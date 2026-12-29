@@ -11,11 +11,12 @@ struct ChatScreen: View {
     /// What to open on. A binding, read when Chat opens: the cover's content
     /// is built with the value from before the tap set it.
     var arrival: Binding<ChatArrival> = .constant(.new)
+    /// The note on screen when Chat was opened: it rides the chat.
+    var note: Binding<String?> = .constant(nil)
     @Environment(VaultStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     @State private var chat = ChatController()
     @State private var dictation = Dictation()
-    @State private var draft = ""
     /// The chats beside this one: open, and mounted until the page is back over them.
     @State private var showChats = false
     @State private var chatsMounted = false
@@ -105,6 +106,8 @@ struct ChatScreen: View {
             }
         }
         .task {
+            // A day with nothing written yet has no note to bring.
+            if let open = note.wrappedValue.flatMap(store.vault.summary(of:)) { chat.showOpen([open], vault: store.vault) }
             switch arrival.wrappedValue {
             case .new: break
             case .conversation(let id): chat.open(id)
@@ -115,19 +118,21 @@ struct ChatScreen: View {
                 composing = true
             case .page(let page, let words):
                 chat.ask(about: page)
-                if let words { draft = words } else { composing = true }
+                if let words { chat.suggest(words) } else { composing = true }
             case .draft(let request):
                 // No keyboard: the request is there to read and send, and focus
                 // taken while the cover zooms in leaves the composer under it.
                 chat.newChat()
-                draft = request
+                chat.suggest(request)
             }
         }
         .sheet(isPresented: $pickingNote) {
-            ChatFocusSheet(initial: chat.attached) { chat.attached = $0 }
+            ChatFocusSheet(initial: chat.context) { chat.focus(on: $0) }
         }
+        // Another chat: what is said there is not this one's.
+        .onChange(of: chat.current.id) { dictation.stop() }
         .onChange(of: dictation.text) { _, words in
-            if dictation.listening { draft = words }
+            if dictation.listening { chat.draft = words }
         }
         .environment(\.openURL, OpenURLAction { url in
             let vault = store.vault
@@ -331,7 +336,7 @@ struct ChatScreen: View {
                 ForEach(shown) { prompt in
                     suggestionRow(prompt.label, icon: "Sparkles") {
                         Haptics.impact(.light)
-                        draft = prompt.body
+                        chat.suggest(prompt.body)
                         composing = true
                     }
                 }
@@ -379,35 +384,13 @@ struct ChatScreen: View {
 
     private var transcript: some View {
         let cards = chat.current.pageCards, pageUndo = chat.streaming ? nil : chat.current.pageUndo?.id, last = chat.current.messages.last?.id
-        return ScrollViewReader { proxy in
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: Tokens.space5) {
-                    ForEach(chat.current.messages) { message in
-                        let isLast = message.id == last
-                        MessageView(message: message, progress: chat.streaming && isLast ? chat.progress : nil,
-                                    isMakingPage: chat.isMakingPage && isLast, pageCards: cards, pageUndo: pageUndo,
-                                    openNote: openNote, retry: { chat.retry(vault: store.vault, pages: store.pageTools, onWrite: wrote) },
-                                    undo: { note in undo(note, in: message) },
-                                    undoPage: { line in undoPage(line, in: message) },
-                                    saveReply: { saveReply(message.id) })
-                            .id(message.id)
-                    }
-                    // The page's bottom margin itself: a jump that stopped
-                    // above it would leave the page short of its end, and the
-                    // scroll anchor below holds only a page that is there.
-                    Color.clear.frame(height: Tokens.space4).id("end")
-                }
-                .scrollTargetLayout()
-                .padding(.horizontal, Tokens.space4)
-                .padding(.top, Tokens.space4)
-            }
-            .modifier(LowersKeyboard(composing: $composing))
-            // Keeps to a growing reply; "Previous message" going back up it, ↓
-            // for the latest line.
-            .modifier(ChatJumps(ids: chat.current.messages.map(\.id), proxy: proxy, end: "end"))
-            .defaultScrollAnchor(.bottom)
-            // A growing reply keeps the transcript pinned to its last line.
-            .defaultScrollAnchor(.bottom, for: .sizeChanges)
+        return ChatTranscript(chat: chat, composing: $composing) { message, progress in
+            MessageView(message: message, progress: progress,
+                        isMakingPage: chat.isMakingPage && message.id == last, pageCards: cards, pageUndo: pageUndo,
+                        openNote: openNote, retry: { chat.retry(vault: store.vault, pages: store.pageTools, onWrite: wrote) },
+                        undo: { note in undo(note, in: message) },
+                        undoPage: { line in undoPage(line, in: message) },
+                        saveReply: { saveReply(message.id) })
         }
     }
 
@@ -415,7 +398,7 @@ struct ChatScreen: View {
 
     /// A typed message while a reply streams redirects it (Kore's steering).
     private var steering: Bool {
-        chat.streaming && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && chat.attachedImages.isEmpty && chat.attachedFiles.isEmpty
+        chat.streaming && !chat.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     private var composer: some View {
@@ -423,12 +406,12 @@ struct ChatScreen: View {
             if let page {
                 ChatPageChip(page: page)
             }
-            if (page == nil && chat.isEmpty || !chat.attached.isEmpty) && !steering {
+            if (page == nil && chat.isEmpty || !chat.context.isEmpty) && !steering {
                 // What the question runs over: all notes, or the picked ones.
-                let scope = ChatScope(titles: chat.attached.map(\.displayTitle), vault: store.vault.root.lastPathComponent)
+                let scope = ChatScope(titles: chat.context.map(\.displayTitle), vault: store.vault.root.lastPathComponent)
                 Button { composing = false; pickingNote = true } label: {
                     HStack(spacing: Tokens.space2) {
-                        KoreIcon(name: chat.attached.isEmpty ? "Notebook" : "Note", size: 16)
+                        KoreIcon(name: chat.context.isEmpty ? "Notebook" : "Note", size: 16)
                         Text(scope.title).font(.kore(.secondary, .medium)).foregroundStyle(Color(token: Tokens.textSecondary))
                         Text(scope.detail).font(.kore(.secondary)).layoutPriority(-1)
                         KoreIcon(name: "ChevronDown", size: 14)
@@ -483,13 +466,13 @@ struct ChatScreen: View {
                 }
                 .scrollIndicators(.hidden)
             }
-            TextField(dictation.listening ? "Listening…" : chat.isEmpty ? "Ask your notes anything…" : "Reply…", text: $draft, axis: .vertical)
+            TextField(dictation.listening ? "Listening…" : chat.isEmpty ? "Ask your notes anything…" : "Reply…", text: $chat.draft, axis: .vertical)
                 .font(.kore(.body))
                 .foregroundStyle(Color(token: Tokens.text))
                 .lineLimit(1...6)
                 .focused($composing)
                 .submitLabel(.send)
-                .onSubmit { send(draft) }
+                .onSubmit { send(chat.draft) }
                 .accessibilityIdentifier("chat-composer")
                 .padding(.horizontal, Tokens.space1)
                 .padding(.top, Tokens.space1)
@@ -547,7 +530,7 @@ struct ChatScreen: View {
         .wrappedInGlassContainer(spacing: Tokens.space3)
         .padding(.horizontal, KoreLayout.margin)
         .padding(.bottom, Tokens.space2)
-        .animation(.koreSnappy, value: chat.attached)
+        .animation(.koreSnappy, value: chat.context)
         .animation(.koreSnappy, value: chat.attachedImages)
         .animation(.koreSnappy, value: chat.attachedFiles)
     }
@@ -618,9 +601,9 @@ struct ChatScreen: View {
     }
 
     private var sendButton: some View {
-        let canSend = !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !chat.attached.isEmpty || !chat.attachedImages.isEmpty || !chat.attachedFiles.isEmpty
+        let canSend = !chat.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !chat.attached.isEmpty || !chat.attachedImages.isEmpty || !chat.attachedFiles.isEmpty
         return Button {
-            if chat.streaming, !steering { chat.stop() } else { send(draft) }
+            if chat.streaming, !steering { chat.stop() } else { send(chat.draft) }
         } label: {
             KoreIcon(name: chat.streaming && !steering ? "Stop" : "ArrowUp", size: 22)
                 .foregroundStyle(Color(token: Tokens.surface))
@@ -643,16 +626,11 @@ struct ChatScreen: View {
 
     private func send(_ text: String) {
         dictation.stop()
-        // New words steer: they stop the reply that is on its way.
-        if steering { chat.stop() }
-        guard !chat.streaming else { return }
         chat.send(text, vault: store.vault, pages: store.pageTools, onWrite: wrote)
-        draft = ""
     }
 
     private func newChat() {
         dictation.stop()
-        draft = ""
         withAnimation(.koreSnappy) {
             chat.newChat()
         }
@@ -713,9 +691,19 @@ private struct MessageView: View {
     let undoPage: (ToolActivity) -> Void
     let saveReply: () -> Void
 
+    /// The answer came while it was on screen: it fades in.
+    @State private var live = false
+
     private var streaming: Bool { progress != nil }
 
     var body: some View {
+        content.onChange(of: progress?.before, initial: true) { before, now in
+            // The words of the try before, back after one that said less, stay put.
+            live = now != nil || (live && before != message.text)
+        }
+    }
+
+    @ViewBuilder private var content: some View {
         if message.role == .user {
             VStack(alignment: .trailing, spacing: Tokens.space2) {
                 if let files = message.files, !files.isEmpty {
@@ -745,9 +733,6 @@ private struct MessageView: View {
             .frame(maxWidth: .infinity, alignment: .trailing)
         } else {
             VStack(alignment: .leading, spacing: Tokens.space3) {
-                if let paths = message.sources, !paths.isEmpty {
-                    ChatContextSources(paths: paths, openNote: openNote)
-                }
                 ChatStatusLine(message: message, progress: progress, style: status) { line in
                     if line.failed { FailedToolRow(line: line) } else { step(line) }
                 }
@@ -756,23 +741,29 @@ private struct MessageView: View {
                     if let page = pageCards[line.id] { ChatPageCard(path: page, open: openNote) }
                 }
                 if isMakingPage { ChatPageCardComing() }
-                if !message.text.isEmpty {
-                    MarkdownText(markdown: message.text, streaming: streaming)
-                    if !streaming {
-                        HStack(spacing: 0) {
-                            CopyReplyButton(text: message.text)
-                            Button(action: saveReply) {
-                                KoreIcon(name: "NotePlus", size: 16)
-                                    .foregroundStyle(Color(token: Tokens.textMuted))
-                                    .frame(width: 44, height: 44)
-                                    .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .padding(.vertical, -10)
-                            .accessibilityLabel("Save reply as note")
-                            .accessibilityIdentifier("chat-save-reply")
+                if let error = message.error { errorRow(error).arrives(live) }
+                let words = progress?.whole ?? message.text
+                if let before = progress?.before, !before.isEmpty {
+                    MarkdownText(markdown: before).opacity(0.4)
+                } else if !words.isEmpty {
+                    MarkdownText(markdown: words, live: live)
+                }
+                AnswerNoteCards(answer: message, streaming: streaming, open: openNote)
+                if !streaming, !message.text.isEmpty {
+                    HStack(spacing: 0) {
+                        CopyReplyButton(text: message.text)
+                        Button(action: saveReply) {
+                            KoreIcon(name: "NotePlus", size: 16)
+                                .foregroundStyle(Color(token: Tokens.textMuted))
+                                .frame(width: 44, height: 44)
+                                .contentShape(Rectangle())
                         }
+                        .buttonStyle(.plain)
+                        .padding(.vertical, -10)
+                        .accessibilityLabel("Save reply as note")
+                        .accessibilityIdentifier("chat-save-reply")
                     }
+                    .arrives(live, order: 4)
                 }
                 // With their Undo, so once the answer has ended.
                 let changed = streaming ? [] : ActivityRuns.changed(message.activity)
@@ -783,28 +774,30 @@ private struct MessageView: View {
                         }
                     }
                 }
-                if let error = message.error {
-                    HStack(alignment: .firstTextBaseline, spacing: Tokens.space2) {
-                        KoreIcon(name: "Info", size: 16)
-                            .onFirstTextLine(capHeight: Tokens.role(.control).capHeight)
-                        Text(error).font(.kore(.control))
-                        Spacer(minLength: 0)
-                        Button("Retry", action: retry)
-                            .font(.kore(.control, .semibold))
-                            .foregroundStyle(Color(token: Tokens.accent))
-                            .frame(minHeight: KoreLayout.target)
-                    }
-                    .foregroundStyle(Color(token: Tokens.textSecondary))
-                    .padding(.horizontal, Tokens.space3)
-                    .background(RoundedRectangle(cornerRadius: Tokens.radiusXl, style: .continuous).fill(Color(token: Tokens.surface)))
-                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
+    /// Over what the answer had written, where it is seen at once.
+    private func errorRow(_ error: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: Tokens.space2) {
+            KoreIcon(name: "Info", size: 16)
+                .onFirstTextLine(capHeight: Tokens.role(.control).capHeight)
+            Text(error).font(.kore(.control))
+            Spacer(minLength: 0)
+            Button("Retry", action: retry)
+                .font(.kore(.control, .semibold))
+                .foregroundStyle(Color(token: Tokens.accent))
+                .frame(minHeight: KoreLayout.target)
+        }
+        .foregroundStyle(Color(token: Tokens.textSecondary))
+        .padding(.horizontal, Tokens.space3)
+        .background(RoundedRectangle(cornerRadius: Tokens.radiusXl, style: .continuous).fill(Color(token: Tokens.surface)))
+    }
+
     private var status: ChatStatusStyle {
-        ChatStatusStyle(font: .kore(.control), ink: Color(token: Tokens.textSecondary), quiet: Color(token: Tokens.textMuted),
+        ChatStatusStyle(font: .kore(.control), ink: Color(token: Tokens.textSecondary), quiet: Color(token: Tokens.textMuted), live: Color(token: Tokens.text),
                         icon: 18, target: KoreLayout.target)
     }
 
@@ -871,21 +864,24 @@ struct FailedToolRow: View {
 /// links that open the note.
 struct MarkdownText: View {
     let markdown: String
-    /// The reply is still arriving: new words fade in.
-    var streaming = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The answer has just come: its blocks fade in from the top.
+    var live = false
+    /// The blocks that were there before the last ones came.
+    @State private var shown = 0
     @Environment(VaultStore.self) private var store
     @State private var titles = ReplyTitles()
 
     var body: some View {
         VStack(alignment: .leading, spacing: Tokens.space2) {
-            let blocks = Self.blocks(markdown, streaming: streaming)
+            let blocks = Self.blocks(markdown)
             ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
-                view(block, arriving: streaming && index == blocks.count - 1)
+                view(block)
+                    .arrives(live, order: index - shown)
                     // A paragraph after a list reads as a new thought: give it air.
                     .padding(.top, index > 0 && block.isParagraph && blocks[index - 1].isBullet ? Tokens.space2 : 0)
             }
         }
+        .onChange(of: markdown, initial: true) { if live { shown = Self.blocks(markdown).count } }
         .textSelection(.enabled)
         .tint(Color(token: Tokens.accent))
     }
@@ -899,17 +895,17 @@ struct MarkdownText: View {
         var isParagraph: Bool { if case .paragraph = self { true } else { false } }
     }
 
-    @ViewBuilder private func view(_ block: Block, arriving: Bool) -> some View {
+    @ViewBuilder private func view(_ block: Block) -> some View {
         switch block {
         case .heading(let text, let level):
-            StreamingText(text: inline(text), animate: animates)
+            Text(inline(text))
                 .font(.kore(.headline))
                 .foregroundStyle(Color(token: Tokens.text))
                 .padding(.top, Tokens.space1)
         case .bullet(let text, let depth, let marker):
             HStack(alignment: .firstTextBaseline, spacing: Tokens.space2) {
                 Text(marker).font(.kore(.row)).foregroundStyle(Color(token: Tokens.textMuted)).frame(minWidth: 14, alignment: .leading)
-                words(text, arriving: arriving, lineSpacing: 3)
+                words(text, lineSpacing: 3)
             }
             .padding(.leading, CGFloat(depth) * Tokens.space4)
         case .quote(let text):
@@ -928,7 +924,7 @@ struct MarkdownText: View {
             .scrollIndicators(.hidden)
             .background(RoundedRectangle(cornerRadius: Tokens.radiusXl, style: .continuous).fill(Color(token: Tokens.surface)))
         case .paragraph(let text):
-            words(text, arriving: arriving, lineSpacing: 4)
+            words(text, lineSpacing: 4)
         case .rule:
             // A pause in the answer, drawn as space and a short tone mark, never a full-width line.
             Capsule().fill(Color(token: Tokens.surfaceHover)).frame(width: 32, height: 4)
@@ -947,18 +943,15 @@ struct MarkdownText: View {
         }
     }
 
-    private var animates: Bool { streaming && !reduceMotion }
-
     /// A paragraph's or a point's words, the notes named after them in a list
-    /// below. While it is still `arriving` they wait: the next word may make
-    /// them part of a sentence.
-    private func words(_ text: String, arriving: Bool, lineSpacing: CGFloat) -> some View {
+    /// below.
+    private func words(_ text: String, lineSpacing: CGFloat) -> some View {
         let sources = ReplySources(ReplyEmbed.words(text), isDay: { EditorSyntax.dateChipLabel($0) != nil }, path: { titles.path($0, in: store) })
         return VStack(alignment: .leading, spacing: 0) {
             if !sources.text.isEmpty {
-                StreamingText(text: inline(sources.text), animate: animates).font(.kore(.row)).foregroundStyle(Color(token: Tokens.text)).lineSpacing(lineSpacing)
+                Text(inline(sources.text)).font(.kore(.row)).foregroundStyle(Color(token: Tokens.text)).lineSpacing(lineSpacing)
             }
-            if !sources.notes.isEmpty, !arriving {
+            if !sources.notes.isEmpty {
                 ReplySourcesList(sources: sources) { ReplyLinks.name($0, title: title) }
                     // The next point stays further off than its own notes.
                     .padding(.bottom, Tokens.space3)
@@ -970,7 +963,7 @@ struct MarkdownText: View {
 
     private func inline(_ text: String) -> AttributedString { Self.inline(text, title: title) }
 
-    private static func blocks(_ source: String, streaming: Bool) -> [Block] {
+    private static func blocks(_ source: String) -> [Block] {
         var blocks: [Block] = [], paragraph: [String] = [], code: [String]? = nil
         func flush() {
             if !paragraph.isEmpty { blocks.append(.paragraph(paragraph.joined(separator: "\n"))); paragraph = [] }
@@ -979,10 +972,9 @@ struct MarkdownText: View {
         var index = 0
         while index < lines.count {
             let raw = lines[index]
-            var line = raw.trimmingCharacters(in: .whitespaces)
-            if code == nil, let reading = ReplyTable.read(lines, at: &index, streaming: streaming) {
-                flush()
-                if case .table(let table) = reading { blocks.append(.table(table)) }
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            if code == nil, let table = ReplyTable.read(lines, at: &index) {
+                flush(); blocks.append(.table(table))
                 continue
             }
             index += 1
@@ -991,7 +983,6 @@ struct MarkdownText: View {
                 continue
             }
             if code != nil { code?.append(raw); continue }
-            if streaming, index == lines.count { line = ReplyEmbed.settled(line) }
             if line.isEmpty { flush(); continue }
             if let embed = ReplyEmbed.read(line) { flush(); blocks.append(.embed(embed)); continue }
             if line.wholeMatch(of: /(?:-\s*){3,}|(?:\*\s*){3,}|(?:_\s*){3,}/) != nil {
@@ -1145,17 +1136,5 @@ private struct ChatNoteCard: View {
         }
         .buttonStyle(PressScaleStyle())
         .accessibilityLabel("Open \(note?.displayTitle ?? path)")
-    }
-}
-
-/// The ways out of typing on the chat's page: a tap on it, or a scroll.
-private struct LowersKeyboard: ViewModifier {
-    let composing: FocusState<Bool>.Binding
-
-    func body(content: Content) -> some View {
-        content
-            .scrollDismissesKeyboard(.immediately)
-            .contentShape(Rectangle())
-            .onTapGesture { composing.wrappedValue = false }
     }
 }

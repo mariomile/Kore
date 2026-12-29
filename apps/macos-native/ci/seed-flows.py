@@ -169,6 +169,9 @@ for theme in ("light", "dark"):
 (root / "Numbers flow.md").write_text("# Numbers flow\n\n- Numbersflow plan")
 answer = "\n\n".join(f"    {words}" for words in ["Boots and a coat.", "**2. Tickets**", "Two for the train.", "**3. Keys**", "Under the pot."])
 (root / "Answer flow.md").write_text(f"# Answer flow\n\n- Answerflow plan\n  - **1. Pack**\n\n{answer}\n- After it\n")
+# Titles, words and quotes to take under the bullet above them (NestedTitlesFlowUITests).
+parts = ["- Titlesflow plan", "## Before you leave", "Two bags and a map.", "### 1. Boots", "> Waxed the night before.", "### 2. Tickets", "> Two for the train."]
+(root / "Titles flow.md").write_text("# Titles flow\n\n" + "\n\n".join(parts) + "\n")
 # Callouts with a fold sign (BlockFlowUITests): one starts shut, one open with a title of two lines.
 (root / "Callout fold flow.md").write_text("# Callout fold flow\n\n> [!note]- Foldflow packing\n> - Tickets\n> - Charger\n\n> [!tip]+ Foldflow plan for the three days in the mountains, with the huts, the trains and the two evenings in town\n> Leave before eight.\n\nAfter them.\n")
 # Signature interactions (SignatureFlowUITests): lines of links to peek, the note
@@ -176,6 +179,9 @@ answer = "\n\n".join(f"    {words}" for words in ["Boots and a coat.", "**2. Tic
 (root / "Peek target.md").write_text("# Peek target\n\nThe peeked note.\n")
 links = "\n\n".join(" ".join(["[[Peek target]]"] * 12) for _ in range(14))
 (root / "Peek flow.md").write_text("# Peek flow\n\n" + links + "\n")
+# One link as long as its row, with room under it (LinkPeekFlowUITests).
+(root / "Hover target.md").write_text("# Hover target\n\nThe hovered note.\n")
+(root / "Hover flow.md").write_text("# Hover flow\n\n[[Hover target|A link as long as the row it stands in, so that the pointer finds it at once, and then some]]\n\nHoverflow words.\n")
 (root / "Swipe flow alpha.md").write_text("# Swipe flow alpha\n\nSwipeflow alpha body.\n")
 (root / "Swipe flow beta.md").write_text("# Swipe flow beta\n\nSwipeflow beta body.\n")
 # Missing Tauri flows (MissingFlowsUITests): a note named in another's prose,
@@ -244,6 +250,11 @@ flow_env("KORE_UITEST_RESTORE_INTO", here / "restore-here")
 (root / "Page guard flow.md").write_text("# Page guard flow\n\n- Guard page ^page-gu4rd1\n  - First thing\n  - Hidden marmalade\n\nAfter the card.\n")
 (root / "Page find flow.md").write_text("# Page find flow\n\nStart here.\n\n- Found page ^page-f0und1\n  - Hidden tangerine\n\n" + "".join(f"Paragraph {n} is about lemons, which are not what the flow looks for.\n\n" for n in range(1, 101)) + "A tangerine in sight.\n\n- Second page ^page-f0und2\n  - Another tangerine\n\nAfter.\n")
 (root / "Page key flow.md").write_text("# Page key flow\n\nStart here.\n")
+(root / "Page make flow.md").write_text("# Page make flow\n\nStart here.\n")
+(root / "Page gather flow.md").write_text("# Page gather flow\n\nStart here.\n\n## Gather plan\n\n- Gather hotel\n  - Two nights\n\nGather last")
+for theme in ("light", "dark"):
+    (root / f"Page place flow {theme}.md").write_text(f"# Page place flow {theme}\n\nStart here.\n\n- Place bullet\n- Place plan ^page-pl4ce1\n  - Book the flights\n  - [ ] Renew the insurance\n  - Lisbon first, then Porto\n\nAfter the page.")
+(root / "Page handle flow.md").write_text("# Page handle flow\n\nHandle first\n\nHandle second\n\nHandle third")
 (root / "Page move target.md").write_text("# Page move target\n\nLanding here.\n")
 # The caret on a line with a mark and no words (CaretFlowUITests).
 for theme in ("light", "dark"):
@@ -331,6 +342,14 @@ for name in ("shared-tasks", "shared-tasks-changed"):
 rank = root.parent / "rank-vault"
 subprocess.run([sys.executable, pathlib.Path(__file__).resolve().parents[2] / "ios-native/ci/make-rank-vault.py", rank], check=True)
 flow_env("KORE_UITEST_RANK_VAULT", rank)
+# The types X and Readwise, no icon in their notes (TypeFlowUITests): a vault of its own,
+# so no other flow finds two more types.
+logos = root.parent / "logo-vault"
+(logos / "tags").mkdir(parents=True, exist_ok=True)
+for tag, title in (("x", "Lantern post"), ("readwise", "Lantern book")):
+    (logos / "tags" / f"{tag}.md").write_text("---\nkore: tag\n---\n")
+    (logos / f"{title}.md").write_text(f"---\ntags: [{tag}]\n---\n# {title}\nA few words.\n")
+flow_env("KORE_UITEST_LOGO_VAULT", logos)
 # A page saved from Chrome (CaptureFlowUITests): the note that sets ci/flow-capture.py off.
 subprocess.run([sys.executable, pathlib.Path(__file__).parent / "flow-capture.py", "seed", root], check=True)
 # Kore in Cursor (CursorFlowUITests): the note, and the config ci/flow-cursor.py reads.
@@ -483,7 +502,8 @@ if os.environ.get("CI") == "true":
     recent.parent.mkdir(parents=True, exist_ok=True)
     before = json.loads(recent.read_text()) if recent.exists() else []
     opened = [{"root": str(shelf / name), "name": name, "openedMs": int(time.time() * 1000)} for name in ("Harbor vault", "Quay vault", "Sunk vault")]
-    recent.write_text(json.dumps(before + opened))
+    # First, as the ones opened last: the page lists five, and the unit tests leave vaults of their own.
+    recent.write_text(json.dumps(opened + before))
     skill = pathlib.Path.home() / ".gemini/skills/tide-tables/SKILL.md"
     skill.parent.mkdir(parents=True, exist_ok=True)
     skill.write_text("---\nname: tide-tables\ndescription: When the harbour asks for the tides\n---\n\nHigh water comes first.\n")
@@ -525,6 +545,7 @@ for name in ("red", "green"):
 (shelf / "night-ferries.csv").write_text("Title,Harbour,Seats\nNight ferry,Kestrel quay,40\nLate ferry,Gull quay,25\n")
 today, tomorrow = (datetime.date.today() + datetime.timedelta(days=days) for days in (0, 1))
 (root / "Dockflow tasks.md").write_text(f"# Dockflow tasks\n\n- [ ] Paint the dockflowhull #dockflow [[{today}]]\n- [ ] Rig the dockflowmast #dockflow [[{tomorrow}]]\n- [x] Order the dockflowrope #dockflow ^dk0001\n")
+(root / "Sailflow tasks.md").write_text(f"# Sailflow tasks\n\n- [ ] !! Patch the sailflowjib #sailflow [[{today}]]\n- [ ] ! Oil the sailflowboom #sailflow\n- [ ] Scrape the sailflowkeel #sailflow @ada\n")
 # What Kore Cloud keeps (CloudKeepsFlowUITests): a note with an earlier version, and a vault kept in Obsidian.
 (root / "Versionflow brief.md").write_text("# Versionflow brief\n\nWhat the team agreed.\n")
 obsidian = root.parent / "obsidian-vault"

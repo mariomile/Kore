@@ -50,7 +50,8 @@ import XCTest
     }
 
     static let left = "\u{F702}", right = "\u{F703}", down = "\u{F701}", escape = "\u{1b}"
-    private static let codes: [Character: UInt16] = ["m": 46, "o": 31, "r": 15, "\r": 36, "\u{1b}": 53, "\u{F702}": 123, "\u{F703}": 124, "\u{F701}": 125, "\u{7f}": 51, " ": 49, "x": 7, "b": 11, "k": 40]
+    private static let codes: [Character: UInt16] = ["m": 46, "o": 31, "r": 15, "\r": 36, "\u{1b}": 53, "\u{F702}": 123, "\u{F703}": 124, "\u{F701}": 125, "\u{7f}": 51, " ": 49, "x": 7, "b": 11, "k": 40,
+                                                    "\t": 48, "1": 18, "2": 19, ".": 47, "/": 44, "[": 33, "]": 30]
 
     /// Posts `keys` to `window`, or where the system would send them: to the key window.
     static func type(_ keys: String, in window: NSWindow? = nil, held: Bool = false) throws {

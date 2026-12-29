@@ -8,39 +8,31 @@ struct BasesPage: View {
     @State private var paths: [String]?
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack { PageTitle("Bases", count: paths.flatMap { $0.isEmpty ? nil : $0.count.formatted() }); Spacer(minLength: 0) }
-                .padding(.leading, NotesTable.inset)
-                .padding(.trailing, MacTokens.space6)
-                .frame(height: MacTokens.pageBar)
-            PageScroll {
-                VStack(alignment: .leading, spacing: MacTokens.space4) {
-                    if let paths {
-                        if paths.isEmpty {
-                            EmptyState(icon: "TableView", title: "No bases yet",
-                                       detail: "A base you build in Obsidian shows up here, live over your notes, the moment its file is in the vault.")
-                                .frame(maxWidth: .infinity, minHeight: 360)
-                        } else {
-                            Text("These tables come from Obsidian and still work there.")
-                                .font(MacTokens.row).foregroundStyle(MacTokens.textSecondary).lineSpacing(3)
-                                .frame(maxWidth: 480, alignment: .leading)
-                                .fixedSize(horizontal: false, vertical: true)
-                            VStack(spacing: 0) {
-                                ForEach(paths, id: \.self) { path in BaseRow(path: path) }
-                            }
-                            .padding(.horizontal, -MacTokens.space3)
-                        }
+        ColumnPage(width: 704) {
+            PageTitle("Bases", count: paths.flatMap { $0.isEmpty ? nil : $0.count.formatted() })
+        } content: {
+            VStack(alignment: .leading, spacing: MacTokens.space4) {
+                if let paths {
+                    if paths.isEmpty {
+                        EmptyState(icon: "TableView", title: "No bases yet",
+                                   detail: "A base you build in Obsidian shows up here, live over your notes, the moment its file is in the vault.")
+                            .frame(maxWidth: .infinity, minHeight: 360)
                     } else {
-                        ProgressView().controlSize(.small).accessibilityLabel("Loading bases")
-                            .frame(maxWidth: .infinity, minHeight: 120)
+                        Text("These tables come from Obsidian and still work there.")
+                            .font(MacTokens.row).foregroundStyle(MacTokens.textSecondary).lineSpacing(3)
+                            .frame(maxWidth: 480, alignment: .leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                        VStack(spacing: 0) {
+                            ForEach(paths, id: \.self) { path in BaseRow(path: path) }
+                        }
+                        .padding(.horizontal, -MacTokens.space3)
                     }
+                } else {
+                    ProgressView().controlSize(.small).accessibilityLabel("Loading bases")
+                        .frame(maxWidth: .infinity, minHeight: 120)
                 }
-                .padding(.leading, NotesTable.inset)
-                .padding(.trailing, MacTokens.space6)
-                .padding(.bottom, MacTokens.space12)
-                .frame(maxWidth: 760, alignment: .leading)
-                .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .padding(.bottom, MacTokens.space12)
         }
         .task(id: store.revision) {
             let vault = store.vault

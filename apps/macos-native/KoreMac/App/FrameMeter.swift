@@ -28,14 +28,13 @@ final class FrameMeter: NSObject {
     private var link: CADisplayLink?
     private weak var linkedView: NSView?
     private var last: CFTimeInterval = 0
-    private var hasTimestamp = false
+    private var lastDelivery: CFTimeInterval = 0
+    private var firstTick = true
     private var until: CFTimeInterval = 0
-    private var scrolls = 0
+    private var activity = FrameActivity()
     /// Frame intervals of the motion in progress, for its cadence line.
     private var intervals = FrameIntervals()
     private var monitor: Any?
-    /// The action last asked for, for as long as its motion lasts.
-    private var action: (name: String, until: CFTimeInterval)?
     /// The frames of one motion, for the speed log. It ends when its action
     /// does, though a moving pointer keeps the link running after it.
     private var motion = (name: String?.none, shown: 0, lost: 0)
@@ -65,15 +64,26 @@ final class FrameMeter: NSObject {
             .beginGesture, .endGesture, .pressure,
         ]
         monitor = NSEvent.addLocalMonitorForEvents(matching: input) { event in
-            MainActor.assumeIsolated { FrameMeter.shared.hold(for: Self.afterInput, in: event.window) }
+            MainActor.assumeIsolated { self.input(event) }
             return event
         }
+    }
+
+    private func input(_ event: NSEvent) {
+        let now = CACurrentMediaTime()
+        if event.type == .scrollWheel {
+            activity.wheel(at: now, began: event.phase.contains(.began))
+        } else if event.type == .keyDown || event.type == .leftMouseDown {
+            activity.endWheel()
+        }
+        until = max(until, now + Self.afterInput)
+        start(in: event.window)
     }
 
     /// Watches the frames for `seconds` after the action `name` starts, its
     /// animation included.
     func watch(_ name: String, for seconds: CFTimeInterval = 1) {
-        action = ("action." + name, CACurrentMediaTime() + seconds)
+        activity.watch(name, until: CACurrentMediaTime() + seconds)
         hold(for: seconds)
     }
 
@@ -85,13 +95,12 @@ final class FrameMeter: NSObject {
     }
 
     @objc private func scrollBegan(_ notification: Notification) {
-        scrolls += 1
-        action = nil
+        activity.beginScroll()
         start(in: (notification.object as? NSScrollView)?.window)
     }
 
     @objc private func scrollEnded() {
-        scrolls = max(0, scrolls - 1)
+        activity.endScroll()
     }
 
     /// A window dragged to another screen: the link follows it, at that
@@ -122,7 +131,8 @@ final class FrameMeter: NSObject {
         self.link = link
         // From now: the action's own turn, before the first frame, counts.
         last = CACurrentMediaTime()
-        hasTimestamp = false
+        lastDelivery = last
+        firstTick = true
     }
 
     private func stop() {
@@ -134,6 +144,7 @@ final class FrameMeter: NSObject {
     @objc private func tick(_ link: CADisplayLink) {
         guard self.link === link else { return }
         let now = link.timestamp
+        let delivery = CACurrentMediaTime()
         let frame = link.targetTimestamp - link.timestamp
         let gap = now - last
         follow(last)
@@ -146,12 +157,13 @@ final class FrameMeter: NSObject {
             log.info("hitch \(self.label, privacy: .public): \(frames) frames, \(ms) ms")
         }
         // The first timestamp follows start() at an arbitrary fraction of a frame.
-        if hasTimestamp { intervals.add(gap) }
-        hasTimestamp = true
+        intervals.record(gap, deliveredAfter: delivery - lastDelivery, first: firstTick)
+        lastDelivery = delivery
+        firstTick = false
         motion.shown += 1
         last = now
         guard now > until else { return }
-        guard scrolls == 0 else { return }
+        guard !activity.live else { return }
         logMotion()
         stop()
     }
@@ -162,7 +174,7 @@ final class FrameMeter: NSObject {
     /// The frame that began at `time` belongs to the action under way, else
     /// to a scroll, else to the input alone.
     private func follow(_ time: CFTimeInterval) {
-        let name = action.flatMap { time <= $0.until ? $0.name : nil } ?? (scrolls > 0 ? "scroll" : nil)
+        let name = activity.name(at: time)
         if name != motion.name { logMotion() }
         motion.name = name
     }
@@ -176,10 +188,49 @@ final class FrameMeter: NSObject {
     }
 
     private func reportCadence() {
-        guard intervals.count >= 8 else { return }
+        if let first = intervals.firstDelivery, motion.name == "scroll" {
+            let ms = String(format: "%.2f", first * 1000)
+            print("[kore-native] scroll firstDeliveryMs \(ms)")
+            log.info("scroll first delivery \(ms, privacy: .public) ms")
+        }
+        guard intervals.count >= 8 || (motion.name == "scroll" && intervals.count > 0) else { return }
         let line = String(format: "%.2f ±%.2f", intervals.mean * 1000, intervals.spread * 1000)
-        print("[kore-native] cadence \(label) \(line) \(intervals.count)")
-        log.info("cadence \(self.label, privacy: .public): \(line, privacy: .public) ms over \(self.intervals.count) frames")
+        let peak = String(format: "%.2f", intervals.longestDelivery * 1000)
+        print("[kore-native] cadence \(label) \(line) \(intervals.count) peakDeliveryMs \(peak)")
+        log.info("cadence \(self.label, privacy: .public): \(line, privacy: .public) ms over \(self.intervals.count) frames, peak delivery gap \(peak, privacy: .public) ms")
+    }
+}
+
+/// A new gesture takes over from an action. Residual momentum from an
+/// earlier gesture must not cancel a tab switch or note open.
+struct FrameActivity {
+    private var action: (name: String, until: CFTimeInterval)?
+    private var wheelUntil: CFTimeInterval = 0
+    private var scrolls = 0
+    var live: Bool { scrolls > 0 }
+
+    mutating func watch(_ name: String, until deadline: CFTimeInterval) {
+        action = ("action." + name, deadline)
+    }
+
+    mutating func beginScroll() {
+        scrolls += 1
+        action = nil
+    }
+
+    mutating func endScroll() { scrolls = max(0, scrolls - 1) }
+
+    mutating func wheel(at time: CFTimeInterval, began: Bool) {
+        if began { action = nil }
+        // Some wheels never send an AppKit live scroll notification.
+        wheelUntil = time + 0.1
+    }
+
+    mutating func endWheel() { wheelUntil = 0 }
+
+    func name(at time: CFTimeInterval) -> String? {
+        if let action, time <= action.until { return action.name }
+        return live || time < wheelUntil ? "scroll" : nil
     }
 }
 
@@ -190,8 +241,19 @@ struct FrameIntervals {
     private var squaredDeviation: Double = 0
     var spread: Double { count == 0 ? 0 : (squaredDeviation / Double(count)).squareRoot() }
 
-    mutating func add(_ gap: CFTimeInterval) {
+    /// A regular display clock can still reach the main thread late.
+    private(set) var longestDelivery: CFTimeInterval = 0
+
+    /// Time from a cold link start to its first callback, separate from cadence.
+    private(set) var firstDelivery: CFTimeInterval?
+
+    mutating func record(_ gap: CFTimeInterval, deliveredAfter delivery: CFTimeInterval, first: Bool = false) {
+        if first {
+            firstDelivery = delivery
+            return
+        }
         guard gap > 0, gap.isFinite else { return }
+        if delivery.isFinite { longestDelivery = max(longestDelivery, delivery) }
         count += 1
         let delta = gap - mean
         mean += delta / Double(count)

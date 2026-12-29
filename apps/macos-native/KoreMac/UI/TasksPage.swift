@@ -39,14 +39,11 @@ struct TasksPage: View {
     @MainActor private static let listing = TaskListing()
     /// This page's search over its view: another pane keeps its own.
     @State private var page = TaskListing.Page()
-    /// The day the groups were made for: midnight and coming back to the app
-    /// move it, so Today and Overdue follow the clock without a save.
-    @State private var today = Calendar.current.startOfDay(for: Date())
 
     private var current: TaskListing {
         let daily = store.daily
         let source = TaskListing.Source(store: ObjectIdentifier(store), tasks: store.tasksVersion, notes: store.notesVersion,
-                                        filters: filters, person: person, day: today, daily: daily.folder + "|" + daily.format)
+                                        filters: filters, person: person, day: session.clock.today, daily: daily.folder + "|" + daily.format)
         let listing = Self.listing
         listing.update(source, open: store.tasks ?? [], done: store.completedTasks ?? [], layout: daily, now: Date()) {
             Set(store.notes.filter(\.pinned).map(\.path))
@@ -145,25 +142,20 @@ struct TasksPage: View {
                     }
                 }
             }
-            .padding(.leading, NotesTable.inset)
-            .padding(.trailing, NotesTable.trailing)
             .padding(.bottom, MacTokens.space8)
-            .frame(maxWidth: 880, alignment: .leading)
+            .pageColumn(816)
             // A ticked task leaves and the rows below close the gap. Only a
             // tick animates: the list loading on open (or a vault change)
             // lands at once, since animating it resolved every row's colours
             // frame by frame (the page's slowest first turn in the bench).
             .animation(desk.settling == 0 ? nil : MacTokens.snappy, value: store.tasksVersion)
             .onReceive(NotificationCenter.default.publisher(for: .koreDemoTick)) { _ in demoTick() }
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .task(id: store.revision) { await store.loadTasks() }
         // Ticked tasks load for Done or Show archived only, as on iPhone.
         .task(id: CompletedLoad(revision: store.revision, needed: view == .done || filters.archived)) {
             if view == .done || filters.archived { await store.loadCompletedTasks() }
         }
-        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in rollDay() }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in rollDay() }
     }
 
     /// The views as filled chips, the active one in the accent's soft tone
@@ -384,11 +376,6 @@ struct TasksPage: View {
     }
 
     private var groups: [TaskGroup] { page.groups(narrowing, in: current) }
-
-    private func rollDay() {
-        let day = Calendar.current.startOfDay(for: Date())
-        if day != today { today = day }
-    }
 
     private struct Shown: Equatable { let version: Int, unfolded: Bool }
 

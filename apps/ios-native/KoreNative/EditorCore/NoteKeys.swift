@@ -33,13 +33,17 @@ enum NoteKeys {
     }
 
     struct Page {
-        let text: NSString
-        let selection: NSRange
+        var text: NSString
+        var selection: NSRange
         /// Settings > Writing: Return at the end of a heading starts a bullet.
         var isBulletAfterHeading = true
         var substitution: Substitution?
         /// One level of a list, when `text` is a part of the note.
         var indentUnit: String?
+        /// The sections folded shut, each from its title on, which Tab moves
+        /// whole; for a Return at the end of a closed page's title, that page,
+        /// which it goes after.
+        var shut: [NSRange] = []
     }
 
     struct Outcome: Equatable {
@@ -96,6 +100,7 @@ private struct Draft {
     private let isBulletAfterHeading: Bool
     private let undoable: NoteKeys.Substitution?
     private let ownUnit: String?
+    private let shut: [NSRange]
     private var isCounted = false
     private var isShifted = false
     private(set) var outcome: NoteKeys.Outcome
@@ -106,6 +111,7 @@ private struct Draft {
         isBulletAfterHeading = page.isBulletAfterHeading
         undoable = page.substitution
         ownUnit = page.indentUnit
+        shut = page.shut
         outcome = NoteKeys.Outcome(edits: [], selection: page.selection)
     }
 
@@ -207,9 +213,14 @@ private struct Draft {
 
     /// Before a heading's first word the whole heading goes down, a line of
     /// words above it. Cut there, the title of a note was left empty.
+    /// An item that is a title goes down with its marks, an empty item above it.
     private mutating func moveHeadingDown(_ line: NoteLine) -> Bool {
         guard let marker = line.heading, caret <= NSMaxRange(marker), line.end > NSMaxRange(marker) else { return false }
-        pushDown(line)
+        guard let item = line.item else { pushDown(line); return true }
+        guard caret > marker.location else { return false }
+        let next = "\n" + item.next(isFolded: false)
+        apply(Edit(range: NSRange(location: marker.location, length: 0), text: next, caret: caret + (next as NSString).length))
+        isCounted = true
         return true
     }
 
@@ -219,14 +230,19 @@ private struct Draft {
         apply(Edit(range: edit.range, text: edit.text, caret: edit.caret + caret - line.range.location))
     }
 
+    /// A title's marks go: it is plain words, where it stands.
+    private mutating func takeOff(_ marks: NSRange, of line: NoteLine) {
+        apply(line.item == nil ? BlockGaps.emptying(marks, marker: true, in: text) : Edit(range: marks, text: "", caret: marks.location))
+    }
+
     private mutating func leaveHeading(_ line: NoteLine) -> Bool {
         guard caret == line.end, let marker = line.heading, caret >= NSMaxRange(marker) else { return false }
         if line.end == NSMaxRange(marker) {
-            apply(BlockGaps.emptying(marker, marker: true, in: text))
+            takeOff(marker, of: line)
             return true
         }
-        guard isBulletAfterHeading, line.hasWords(after: marker) else { return false }
-        write("\n- ", over: selection)
+        guard line.item == nil, isBulletAfterHeading, line.hasWords(after: marker) else { return false }
+        write("\n" + line.indent(upTo: marker.location) + "- ", over: selection)
         return true
     }
 
@@ -235,8 +251,8 @@ private struct Draft {
         guard let item = NoteLine(line.range, upTo: caret, in: text).item else { return false }
         if line.end == NSMaxRange(item.marker) {
             leave(item)
-        } else if let folded = BlockModel.returnAfterFoldedBullet(caret, in: text) {
-            // After the lines a folded bullet hides, which stay its own.
+        } else if let folded = BlockModel.returnAfterFoldedBullet(caret, in: text, shut: shut) {
+            // After the lines a folded bullet or a closed page hides, which stay its own.
             apply(Edit(range: NSRange(location: folded.at, length: 0), text: folded.insert, caret: folded.caret))
         } else {
             let isFolded = item.kind == .bullet && BlockModel.bulletFoldEdit(line.range, in: text, open: true) != nil
@@ -396,7 +412,7 @@ private struct Draft {
     private mutating func backspace(_ range: NSRange) -> Bool {
         let line = NoteLine(at: caret, in: text)
         if let heading = line.heading, NSMaxRange(heading) == caret, !line.isLiteral {
-            apply(BlockGaps.emptying(heading, marker: true, in: text))
+            takeOff(heading, of: line)
             return true
         }
         if let item = line.item(endingAt: caret), !line.isLiteral {
@@ -532,7 +548,7 @@ private struct Draft {
         let lines = selectedLines, protected = BlockModel.protectedRanges(text), walks = LazyWalks()
         // (Of an open page only the title stays as it is.)
         let pages = PageBlocks.all(in: text, skipping: protected).filter { NSLocationInRange($0.line.location, lines) }
-        let kept = protected.fences + [protected.frontmatter].compactMap { $0 } + pages.map(\.block)
+        let kept = BlockModel.verbatim(protected) + pages.map(\.block)
         return BlockModel.blocks(in: lines, of: text) { line in
             BlockGaps.isBlank(text, line) || kept.contains { NSLocationInRange(line.location, $0) }
                 || BlockModel.whole(at: line, in: text, fences: protected.fences, walks: walks) != nil ? nil : line
@@ -568,7 +584,8 @@ private struct Draft {
         let hasNewline = text.substring(with: lines).hasSuffix("\n")
         let end = BlockOps.moved(NSMaxRange(lines), by: edits) - (hasNewline ? 1 : 0)
         // (The break over the first line can go too.)
-        let start = min(lines.location, whole.range.location)
+        let first = edits.first { $0.range.location < lines.location && NSMaxRange($0.range) >= lines.location }
+        let start = first?.range.location ?? lines.location
         apply(Edit(range: whole.range, text: whole.replacement, caret: start))
         select(NSRange(location: start, length: end - start))
         isCounted = true
@@ -580,7 +597,7 @@ private struct Draft {
         let fences = BlockModel.fences(in: text)
         var gains: [Int: String] = [:]
         for line in BlockModel.blocks(in: selectedLines, of: text, block: { $0 }) {
-            guard let item = NoteLine(line, in: text).item, item.kind == .number, !item.isQuoted, let width = BlockModel.width(ofLine: line, in: text) else { continue }
+            guard let item = NoteLine(line, in: text).listItem, item.kind == .number, let width = BlockModel.width(ofLine: line, in: text) else { continue }
             for edit in BlockOps.settled(under: line, inset: width + item.own.length, in: text, fences: fences) {
                 gains[edit.range.location, default: ""] += edit.replacement
             }
@@ -609,7 +626,7 @@ private struct Draft {
     // MARK: Tab
 
     /// A list item sinks under the one above or lifts, with what is under it,
-    /// and words go into the item above or come out;
+    /// and any other block goes under the item above or comes out;
     /// code takes or gives a tab, a table goes cell to cell; anywhere else
     /// nothing, never a stray tab in the words.
     mutating func tab(back: Bool) -> Bool {
@@ -628,8 +645,8 @@ private struct Draft {
             // A selection that began in the indentation gone is shorter by it.
             let moved = BlockModel.line(at: line.range.location, in: text).length - line.range.length
             select(NSRange(location: caret, length: max(0, end + moved - caret)))
-        } else if case let lines = text.lineRange(for: selection), let moves = ItemText.step(lines, back: back, in: text) {
-            if isOneLine { step(moves) } else { move(lines, by: moves) }
+        } else if isOneLine, line.listItem == nil {
+            step(BlockOps.steps(of: [line.range], by: back ? -1 : 1, unit: indentUnit, in: text, fences: BlockModel.fences(in: text), shut: shut).edits)
         }
         return true
     }
@@ -666,17 +683,19 @@ private struct Draft {
             return apply(Edit(range: edit.0, text: edit.1, caret: caret + (step > 0 ? (edit.1 as NSString).length : -out)))
         }
         let line = BlockModel.line(at: caret, in: text)
-        let move = BlockOps.indent(BlockModel.block(at: line, in: text), by: step, unit: indentUnit, caret: caret, in: text)
-        apply(Edit(range: move.range, text: move.replacement, caret: move.caret))
+        let edits = BlockOps.steps(of: [line], by: step, unit: indentUnit, in: text, fences: BlockModel.fences(in: text)).edits
+        guard let whole = BlockOps.merged(edits, in: text) else { return }
+        apply(Edit(range: whole.range, text: whole.replacement, caret: max(line.location, BlockOps.moved(caret + 1, by: edits) - 1)))
     }
 
-    /// Every item the selection reaches, one level in or out, or every line of
-    /// code when it holds no more; the lines stay selected. False when nothing
+    /// Every block the selection reaches, one level in or out, or every line of
+    /// code when it holds no more; the lines stay selected, those that came out
+    /// with them too, so that the other key puts all back. False when nothing
     /// in it has a level.
     private mutating func shiftLines(back: Bool) -> Bool {
-        let lines = text.lineRange(for: selection)
-        guard let shifts = BlockOps.shifts(of: lines, by: back ? -1 : 1, unit: indentUnit, in: text, fences: BlockModel.fences(in: text)) else { return false }
-        move(lines, by: shifts)
+        guard let (lines, edits) = BlockOps.shifts(of: text.lineRange(for: selection), by: back ? -1 : 1, unit: indentUnit, in: text,
+                                                   fences: BlockModel.fences(in: text), shut: shut) else { return false }
+        move(lines, by: edits)
         isShifted = true
         return true
     }

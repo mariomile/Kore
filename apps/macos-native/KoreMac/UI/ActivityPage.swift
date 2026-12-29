@@ -447,11 +447,8 @@ struct ActivityPage: View {
                     content(sittings)
                 }
             }
-            .frame(maxWidth: 720, alignment: .leading)
-            .padding(.leading, NotesTable.inset)
-            .padding(.trailing, MacTokens.space6)
+            .pageColumn(720)
             .padding(.vertical, MacTokens.space5)
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .task(id: store.revision) { await load(reset: true) }
         .koreDialog(item: $undoing) { sitting in

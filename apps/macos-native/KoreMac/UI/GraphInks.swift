@@ -54,7 +54,7 @@ private struct GraphLegendButton: View {
         Button(action: action) {
             HStack(spacing: 6) {
                 Circle().fill(color).frame(width: 8, height: 8)
-                Text(label).lineLimit(1).fixedSize()
+                Text(label).lineLimit(1)
             }
             .foregroundStyle(isPicked || isHovering ? MacTokens.text : MacTokens.textSecondary)
             .padding(.horizontal, MacTokens.space2)

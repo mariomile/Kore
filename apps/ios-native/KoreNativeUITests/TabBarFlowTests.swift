@@ -47,7 +47,7 @@ final class TabBarFlowTests: KoreFlowTestCase {
         XCTAssertTrue(app.buttons["draft-folder"].firstMatch.waitForExistence(timeout: 8), "Notes' + is a new note")
         app.buttons["back-history"].firstMatch.tap()
         hold("Tasks", row: 1, shot: "hold-tasks")
-        XCTAssertTrue(app.textFields["Task title"].firstMatch.waitForExistence(timeout: 8) || app.keyboards.firstMatch.waitForExistence(timeout: 4), "Tasks' + is a new task")
+        XCTAssertTrue(app.buttons["High priority"].firstMatch.waitForExistence(timeout: 8), "Tasks' + is a new task")
         shot("hold-tasks-new")
         app.terminate()
         launch(theme: scheme)

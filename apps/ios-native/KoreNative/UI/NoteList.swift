@@ -59,7 +59,6 @@ struct NoteListScreen: View {
     @State private var removing: TypeRemoval?
     /// The type this page was on until it was removed.
     @State private var goneType: String?
-    /// A write from the page that failed, said at the bottom.
     /// Settings, Notes: the tab opens on the folders instead of the home.
     @AppStorage(AppTab.foldersKey) private var openOnFolders = false
     @State private var placed = false
@@ -163,8 +162,6 @@ struct NoteListScreen: View {
             }
         }
     }
-    /// A page of the tab, pushed as its own card: All notes (with its
-    /// search focused, or filtered by tags), a folder, a type.
     /// The page's name in a note's back history: its folder, its type, or Notes.
     private var pageTitle: String {
         if let folder { return (folder as NSString).lastPathComponent }

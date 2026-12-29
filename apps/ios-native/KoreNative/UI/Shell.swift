@@ -34,8 +34,8 @@ extension EnvironmentValues {
     @Entry var keyboardIsDown = false
 }
 
-/// Quick capture, as Kore's capture drawer: New opens on a text field with
-/// the keyboard up. Type, pick where it goes (today's daily by default, a
+/// Quick capture, as Kore's capture drawer: the widget, a link and the iPad's
+/// New open it on a text field with the keyboard up. Type, pick where it goes (today's daily by default, a
 /// task, or a new note titled by the line, in any folder), send. With nothing typed, Daily,
 /// Task and Note open their screens and the mic records a memo.
 struct CaptureSheet: View {

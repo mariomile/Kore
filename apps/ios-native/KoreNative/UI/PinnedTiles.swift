@@ -51,7 +51,7 @@ struct PinnedTiles: View {
                 let shown = store.pinnedRow(note)
                 let unpin = { _ = Task { await store.setPinned(false, note: note) } }
                 slot(PlaceTile(icon: shown.icon, title: shown.title, subtitle: note.modified.koreShort, note: note), id: nil, name: shown.title, open: { openNote(note) }, unpin: unpin) {
-                    PinMenuButton(pinned: true, action: unpin)
+                    PinMenuButton(pinned: true, toggle: unpin)
                 }
             }
             if editing || empty {

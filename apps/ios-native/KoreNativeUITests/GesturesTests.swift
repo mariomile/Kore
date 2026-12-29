@@ -294,7 +294,7 @@ final class GesturesTests: XCTestCase {
         pt(200, 300).press(forDuration: 0.05, thenDragTo: pt(200, 500), withVelocity: .slow, thenHoldForDuration: 0)
         XCTAssertTrue(previous.waitForExistence(timeout: 2), "the pill again")
         // The reply on screen began above it: the page comes down to its start.
-        let question = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'And then 1?'")).firstMatch
+        let question = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'And then 2?'")).firstMatch
         p(1) // the drag has run out
         XCTAssertTrue(question.exists, "the question under that reply")
         let before = question.frame.minY

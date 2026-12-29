@@ -111,7 +111,10 @@ final class AwayCardFlowUITests: KoreFlowTestCase {
         card.buttons["Undo"].firstMatch.click()
         let rows = app.popovers.descendants(matching: .any).matching(identifier: "picker.row")
         XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 10), "two agents: Undo asks whose work")
-        XCTAssertEqual(Set(rows.allElementsBoundByIndex.map(\.label)), ["Claude", "Codex"])
+        // The vault's history holds another agent's work (ActivityUndoFlowUITests'),
+        // listed here too until something commits as the owner.
+        let agents = rows.allElementsBoundByIndex.map(\.label)
+        XCTAssertEqual(agents.filter { $0 != "Flow agent" }.sorted(), ["Claude", "Codex"])
         shot(app, "away-card-undo")
         app.typeKey(.escape, modifierFlags: [])
         card.buttons["Keep"].firstMatch.click()

@@ -1,13 +1,13 @@
 # The tests of Kore Native for Mac (apps/macos-native): the cheap checks on
-# Linux, then one Mac job that builds the app once and runs the unit tests and
-# the end-to-end flows on that build. Unsigned, no secrets. Never merged to
-# master.
+# Linux, then a Mac that builds the app once and runs the unit tests and the
+# end-to-end flows on that build. Unsigned, no secrets. Never merged to master.
 #
 # The owner branch is the iPhone app's too: a push takes a Mac only when it
 # changes a file the Mac app is built from, and runs the smoke flows plus the
-# ones it changed (scripts/native-ci-plan.mjs). A [dmg] push runs every flow;
-# its green "mac (full)" job is what macos-native-dmg.yml waits for. A feature
-# branch asks for a run by hand:
+# ones it changed (scripts/native-ci-plan.mjs). A [dmg] push runs every flow,
+# shared between Macs: one that freezes has only its own part run again ("Re-run
+# failed jobs"). "mac (full)" is green once every part is, on this one commit,
+# and macos-native-dmg.yml waits for it. A feature branch asks for a run by hand:
 #
 #   gh api -X POST repos/mariomile/Kore/actions/workflows/macos-native-proto.yml/dispatches \
 #     -f ref=<branch> [-f 'inputs[flows]=PickerFlowUITests'] [-f 'inputs[again]=true'] [-f 'inputs[full]=true']
@@ -56,7 +56,7 @@ on:
 # apart too, or a push would replace the one that waits. On a feature branch
 # the newest run is the only one that matters.
 concurrency:
-  group: macos-native-proto-${{ github.ref }}${{ contains(github.event.head_commit.message, '[dmg]') && '-dmg' || inputs.full && '-full' || '' }}-${{ github.run_id }}
+  group: macos-native-proto-${{ github.ref }}${{ contains(github.event.head_commit.message, '[dmg]') && '-dmg' || inputs.full && '-full' || '' }}
   cancel-in-progress: ${{ github.ref_name != 'claude/project-thread-8mb9ds' || contains(github.event.head_commit.message, '[dmg]') }}
 
 permissions:
@@ -65,6 +65,7 @@ permissions:
 env:
   OWNER_BRANCH: claude/project-thread-8mb9ds
   SMOKE_FLOWS: DailyFlowUITests TypingFlowUITests BlockFlowUITests
+  FLOW_MACHINES: 3
 
 jobs:
   plan:
@@ -78,6 +79,7 @@ jobs:
       full: ${{ steps.flows.outputs.full }}
       scope: ${{ steps.flows.outputs.scope }}
       flows: ${{ steps.flows.outputs.flows }}
+      parts: ${{ steps.flows.outputs.parts }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -157,7 +159,7 @@ jobs:
           shared=$(sed -n 's|^ *- path: \.\./ios-native/|apps/ios-native/|p' apps/macos-native/project.yml)
           node scripts/native-ci-plan.mjs --name flows --app "apps/macos-native $shared" \
             --tests apps/macos-native/KoreMacUITests --owner "$OWNER_BRANCH" --smoke "$SMOKE_FLOWS" \
-            --full "$FULL" --ask "$ASK" --since "$since" | tee -a "$GITHUB_OUTPUT" "$GITHUB_STEP_SUMMARY"
+            --full "$FULL" --ask "$ASK" --since "$since" --machines "$FLOW_MACHINES" | tee -a "$GITHUB_OUTPUT" "$GITHUB_STEP_SUMMARY"
       - name: Kore Cloud Worker (the bundle Settings > Sync uploads)
         run: apps/macos-native/ci/bundle-worker.sh
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -166,19 +168,22 @@ jobs:
           path: apps/macos-native/Worker
           retention-days: 1
 
-  mac:
-    name: mac (${{ needs.plan.outputs.scope }})
+  parts:
+    name: mac, ${{ matrix.name }}
     needs: plan
     if: github.event_name != 'push' || needs.plan.outputs.owed == 'true'
     runs-on: ${{ inputs.runner || 'xcode-27' }}
     # A push on the owner branch owes the flows of every merge since its last green one.
-    timeout-minutes: ${{ (needs.plan.outputs.full == 'true' || github.event_name == 'push') && 215 || 150 }}
+    timeout-minutes: ${{ (needs.plan.outputs.full == 'true' || github.event_name == 'push') && 215 || 90 }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.parts) }}
     defaults:
       run:
         working-directory: apps/macos-native
     env:
-      FULL: ${{ needs.plan.outputs.full }}
-      FLOWS: "SidebarResizeFlowUITests/testInFullScreenTheTitleBarButtonSitsOverTheIcons"
+      FLOWS: ${{ matrix.flows }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -219,9 +224,9 @@ jobs:
             | tee build.log | grep -E "error:|warning: .*KoreMac|TEST BUILD (SUCCEEDED|FAILED)" || true
           grep -q "TEST BUILD SUCCEEDED" build.log
       - name: Unit tests
-        if: false
+        if: matrix.units
         run: |
-          ci/watched-tests.py test.log "error:|\[e2e\]|Test Case .*(passed|failed|skipped)|Executed|TEST EXECUTE (SUCCEEDED|FAILED)" -- \
+          ci/watched-tests.py test.log "error:|Test Case .*(passed|failed|skipped)|Executed|TEST EXECUTE (SUCCEEDED|FAILED)" -- \
             xcodebuild test-without-building -project KoreMac.xcodeproj -scheme KoreMac -configuration Debug \
             -destination 'platform=macOS' -derivedDataPath build -only-testing:KoreMacTests
           grep -q "TEST EXECUTE SUCCEEDED" test.log && grep -qE "Executed [1-9]" test.log
@@ -229,7 +234,7 @@ jobs:
       # one batch's sync answers on another batch's notes (2026-12-22): the
       # tests that keep notes safe run on a Release build too.
       - name: Sync tests on a Release build
-        if: needs.plan.outputs.full == 'true'
+        if: matrix.units && needs.plan.outputs.full == 'true'
         run: |
           set -o pipefail
           xcodebuild test -project KoreMac.xcodeproj -scheme KoreMac -configuration Release \
@@ -240,17 +245,19 @@ jobs:
             | tee release-test.log | grep -E "error:|Test Case .*(passed|failed)|Executed|TEST (SUCCEEDED|FAILED)" || true
           grep -q "TEST SUCCEEDED" release-test.log && grep -qE "Executed [1-9]" release-test.log
       - uses: actions/cache@v4
+        if: matrix.units
         with:
           path: ~/kore-models
           key: embeddinggemma-300m-q8_0-0f741b5a6585
       - name: Agents search by meaning (the bundled kore, no Tauri)
+        if: matrix.units
         run: KORE_MODEL_DIR="$HOME/kore-models" ci/prove-agent-search.sh "$(find build/Build/Products -name 'Kore Native.app' -maxdepth 3 | head -1)"
       # A red unit test still fails the job, but the flows run and tell too.
       - name: The made-up vault
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: ci/seed-vault.sh "$PWD/ci-vault"
       - name: Screenshots and motion demo
-        if: needs.plan.outputs.full == 'true' || inputs.shots
+        if: matrix.units && (needs.plan.outputs.full == 'true' || inputs.shots)
         run: |
           app=$(find build/Build/Products -name "Kore Native.app" -maxdepth 3 | head -1)
           ( "$app/Contents/MacOS/Kore Native" -KoreVaultPath "$PWD/ci-vault" -KoreSnapshot "$PWD/shots" -KoreDemoChat YES -KoreDemoVersions YES -KoreDemoEvents YES \
@@ -267,7 +274,7 @@ jobs:
         run: python3 ci/seed-flows.py "$PWD/ci-vault"
       - name: End-to-end flows (real app)
         # AnimationUITests alone has nothing to run here: its own step, below, builds Release.
-        if: ${{ !cancelled() && steps.build.outcome == 'success' && needs.plan.outputs.flows != 'AnimationUITests' }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.flows != '' && needs.plan.outputs.flows != 'AnimationUITests' }}
         # Ends before the job does: a job cut at its own limit loses its whole log.
         # The watcher stops the tests three minutes earlier, so their result bundle still closes and has its pictures.
         timeout-minutes: ${{ needs.plan.outputs.full == 'true' && 180 || 69 }}
@@ -289,10 +296,8 @@ jobs:
           # A model and two web pages (KORE_UITEST_WEB): OwnAgentsFlowUITests, PagesParityFlowUITests.
           python3 ci/flow-web.py 8792 &
           web=$!; trap 'kill $agent $capture $cursor $cloud $web 2>/dev/null || true' EXIT
-          only=(-only-testing:KoreMacUITests)
-          [ "$FULL" = true ] || only=($(printf -- '-only-testing:KoreMacUITests/%s ' $FLOWS))
-          # Its times mean nothing on a Debug build: the step below has it.
-          only+=(-skip-testing:KoreMacUITests/AnimationUITests)
+          # AnimationUITests' times mean nothing on a Debug build: the step below has it.
+          only=($FLOWS -skip-testing:KoreMacUITests/AnimationUITests)
           ci/watched-tests.py e2e.log "error:|\[e2e\]|Test Case .*(passed|failed|skipped)|Executed|TEST EXECUTE (SUCCEEDED|FAILED)|XCTAssert" -- \
             xcodebuild test-without-building -project KoreMac.xcodeproj -scheme KoreMac -configuration Debug \
             -destination 'platform=macOS' -derivedDataPath build "${only[@]}" \
@@ -303,18 +308,19 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: always()
         with:
-          name: test-logs
+          name: test-logs (${{ matrix.name }})
+          overwrite: true
           path: |
             apps/macos-native/test.log
             apps/macos-native/e2e.log
           if-no-files-found: ignore
       - name: Animations not judged in this run
-        if: ${{ !contains(env.FLOWS, 'AnimationUITests') }}
+        if: ${{ matrix.units && !contains(needs.plan.outputs.flows, 'AnimationUITests') }}
         run: |
           echo '::notice::Animations not judged here. Ask for the flow AnimationUITests, which builds Release.'
       - name: Animations, on a Release build
         # A red flow above says nothing about the animations.
-        if: ${{ !cancelled() && steps.build.outcome == 'success' && contains(env.FLOWS, 'AnimationUITests') }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && contains(needs.plan.outputs.flows, 'AnimationUITests') }}
         run: |
           set -o pipefail
           xcodebuild test -project KoreMac.xcodeproj -scheme KoreMac -configuration Release \
@@ -379,7 +385,8 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: always()
         with:
-          name: shots
+          name: shots (${{ matrix.name }})
+          overwrite: true
           path: apps/macos-native/shots
           if-no-files-found: ignore
       - name: Motion demo (screen recording)
@@ -404,3 +411,19 @@ jobs:
           # A compiler crash prints no "error:" line: show its stack dump.
           grep -nE "Stack dump|PLEASE submit|nonzero exit|signal|Assertion|fatal" build.log | head -40
           grep -B2 -A25 -m2 "Stack dump" build.log | cut -c1-300 || true
+
+  # What a release waits for (apps/macos-native/ci/e2e-gate.sh): one part red,
+  # cut or never run, and this is red.
+  mac:
+    name: mac (${{ needs.plan.outputs.scope }})
+    needs: [plan, parts]
+    if: always() && (github.event_name != 'push' || needs.plan.outputs.owed == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every part is green
+        env:
+          PARTS: ${{ needs.parts.result }}
+        run: |
+          echo "the parts together: $PARTS"
+          [ "$PARTS" = success ]

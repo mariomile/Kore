@@ -1,11 +1,13 @@
 #!/bin/bash
-# Runs KoreNativeUITests on the real app ci built (build/), over the made-up
+# Runs KoreNativeUITests on the real app ci built ($BUILD, or build/), over the made-up
 # vaults, once per appearance. Screenshots land in shots/.
 #
 #   ci/flows.sh "light dark" all | ci/flows.sh light <Class or Class/testName>...
+#   ci/flows.sh apart   # prints the flows that never run here
 set -euo pipefail
 cd "$(dirname "$0")/.."
 schemes="$1"; shift
+build="${BUILD:-build}"
 # Flows that need more than a fresh vault run in their own workflow:
 # CloudSafetyFlowTests (native-sync-safety.yml, it empties the vault it is
 # given), RankTests (native-search.yml), TauriMoveFlowTests
@@ -60,8 +62,10 @@ selected() {
   done
 }
 
+# shellcheck disable=SC2086
+[ "$schemes" != apart ] || { echo $own; exit; }
 mkdir -p shots
-app=$(find build/Build/Products -name "Kore Native.app" -maxdepth 3 | head -1)
+app=$(find "$build/Build/Products" -name "Kore Native.app" -maxdepth 3 | head -1)
 # The Kore Cloud AgentApprovalFlowTests talks to, and the GitHub of SyncTests and VaultTests.
 cloud=8791 github=8777
 python3 ci/flow-cloud.py $cloud &
@@ -102,7 +106,7 @@ for scheme in $schemes; do
     TEST_RUNNER_KORE_GITHUB="http://127.0.0.1:$github" \
     TEST_RUNNER_KORE_VAULT="$PWD/ci-vault" TEST_RUNNER_KORE_SHOTS="$PWD/shots" TEST_RUNNER_KORE_SCHEME=$scheme \
       xcodebuild test-without-building -project KoreNative.xcodeproj -scheme KoreNative -configuration "$CONFIGURATION" \
-      -destination "id=$DEVICE" -derivedDataPath build $only 2>&1 \
+      -destination "id=$DEVICE" -derivedDataPath "$build" $only 2>&1 \
       | tee "$log" | grep -E "error:|Test Case .* (passed|failed|skipped)|Executed|TEST EXECUTE (SUCCEEDED|FAILED)|\[motion\]" \
       | xcrun swift-demangle --simplified || true
     # A skipped flow checked nothing: red too.

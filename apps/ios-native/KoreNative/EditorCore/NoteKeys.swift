@@ -152,7 +152,7 @@ private struct Draft {
 
     mutating func enter() -> Bool {
         clearSelection()
-        substitute({ TypingRules.atReturn($0, joinsDashes: joinsDashes) }, typing: "")
+        substitute({ [joinsDashes] in TypingRules.atReturn($0, joinsDashes: joinsDashes) }, typing: "")
         // A caret in a link's hidden end never splits the link.
         let end = BlockGaps.returnCaret(at: caret, in: text)
         if end != caret { select(NSRange(location: end, length: 0)) }
@@ -314,7 +314,7 @@ private struct Draft {
         let joined = BlockGaps.change(selection, typing: typed, selection: selection, in: text)
         if let joined { apply(joined) }
         guard typed == " " || typed == "\t" else { return joined != nil }
-        let isSubstituted = substitute({ TypingRules.afterSpace($0, joinsDashes: joinsDashes) }, typing: joined == nil ? typed : "")
+        let isSubstituted = substitute({ [joinsDashes] in TypingRules.afterSpace($0, joinsDashes: joinsDashes) }, typing: joined == nil ? typed : "")
         if !isSubstituted, joined == nil {
             // The space that ends a number's marker makes an item, which counts.
             guard typed == " ", endsNumber(at: caret) else { return false }

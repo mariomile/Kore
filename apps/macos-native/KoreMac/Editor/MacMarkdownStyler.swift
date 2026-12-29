@@ -1423,7 +1423,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         // (editor/collection-embed, mermaid-diagram); the caret inside it
         // shows the fence as typed.
         if let fence = fences.first(where: { NSIntersectionRange($0, line).length > 0 }),
-           !(caret.map { $0 >= fence.location && $0 <= NSMaxRange(fence) } ?? false),
+           !(caret.map { fence.holds(caret: $0, in: text) } ?? false),
            let drawn = face(fence, text) {
             let p = NSMutableParagraphStyle()
             if line.location == fence.location {

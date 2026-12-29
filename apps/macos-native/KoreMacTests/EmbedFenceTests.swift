@@ -52,6 +52,16 @@ import XCTest
         XCTAssertEqual(style?.minimumLineHeight, HTMLCardFit.standard)
     }
 
+    /// A block picked at the note's end leaves the caret on the line under it.
+    func testTheCaretUnderAFenceLeavesItsCard() {
+        let (styler, storage) = styled("One.\n\n```embed\n<div>widget</div>\n```")
+        styler.moveCaret(to: storage.length, in: storage)
+        XCTAssertNil(block(storage, at: "```embed"), "at the end of its last line the caret is in it")
+        storage.replaceCharacters(in: NSRange(location: storage.length, length: 0), with: "\n")
+        styler.moveCaret(to: storage.length, in: storage)
+        XCTAssertNotNil(block(storage, at: "```embed"), "on the line under it, it is not")
+    }
+
     func testAPrivateNoteLocksBothKinds() throws {
         let (_, storage) = styled("---\nprivate: true\n---\n" + note + "\nhttps://example.com/alone\n")
         for needle in ["```embed\nhttps", "```embed\n<div>"] {

@@ -34,6 +34,21 @@ final class NestedTitlesFlowUITests: KoreBlockFlowTestCase {
             XCTAssertEqual([expand.count, collapse.count], [shut, open], why, line: line)
         }
         editor.click()
+        // One at a time first: a title's arrow comes with what goes in under it,
+        // the caret nowhere near the title.
+        editor.typeKey(.upArrow, modifierFlags: .command)
+        for _ in 0..<2 { editor.typeKey(.downArrow, modifierFlags: []) }
+        editor.typeKey(.tab, modifierFlags: [])
+        editor.typeKey(.downArrow, modifierFlags: [])
+        wait(shut: 0, open: 2, "the title alone in the bullet holds nothing")
+        editor.typeKey(.tab, modifierFlags: [])
+        wait(shut: 0, open: 3, "its arrow comes with the words")
+        shot(app, "titles-one-by-one")
+        editor.typeKey(.tab, modifierFlags: .shift)
+        wait(shut: 0, open: 2, "and leaves with them")
+        editor.typeKey(.upArrow, modifierFlags: [])
+        editor.typeKey(.tab, modifierFlags: .shift)
+        expect(Self.note(), in: editor, "as it was")
         editor.typeKey(.upArrow, modifierFlags: .command)
         // Past the bullet to the first title: the arrows step over the empty lines.
         for _ in 0..<2 { editor.typeKey(.downArrow, modifierFlags: []) }

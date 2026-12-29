@@ -208,7 +208,7 @@ enum PageBlocks {
             }
             if let table = EditorSyntax.table(text, line) {
                 if table.row != 1 {
-                    let cells = raw.trimmingCharacters(in: CharacterSet(charactersIn: " \t|")).components(separatedBy: "|").map(EmbedSyntax.plain)
+                    let cells = EditorSyntax.cellTexts(raw).map(EmbedSyntax.plain)
                     rows += cells.filter { !$0.isEmpty }.map { Row(kind: .text, depth: depth, text: $0) }
                 }
                 continue

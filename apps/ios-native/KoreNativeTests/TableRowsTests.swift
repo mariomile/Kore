@@ -39,18 +39,19 @@ final class TableRowsTests: XCTestCase {
     }
 
     func testRowsThatEndAsATableTurn() {
-        XCTAssertEqual(restyled("| b", "b"), ["|---|---| turned"])
+        XCTAssertEqual(restyled("| b | c |", "b"), ["|---|---| turned"])
         XCTAssertEqual(restyled("|---|---|\n", ""), ["| b | c | turned"])
     }
 
     /// The words over a table end in a pipe, and a newline before it puts that
-    /// pipe first on a line of its own: the run of rows starts there now.
-    func testANewlineOverATableCanEndIt() {
+    /// pipe first on a line of its own: words still, for the table starts at its header.
+    func testANewlineOverATableLeavesItWhole() {
         let before = "a|\n| b | c |\n|---|---|\n| 1 | 2 |" as NSString, text = "a\n|\n| b | c |\n|---|---|\n| 1 | 2 |" as NSString
         var layout = EditorSyntax.TableLayout()
         XCTAssertTrue(layout.advance(before, before.lineRange(for: before.range(of: "| b")), active: false, on: page))
         _ = layout.edit(text, text.paragraphRange(for: NSRange(location: 1, length: 1)), delta: 1, on: page)
-        XCTAssertFalse(layout.advance(text, text.lineRange(for: text.range(of: "| b")), active: false, on: page))
+        XCTAssertTrue(layout.advance(text, text.lineRange(for: text.range(of: "| b")), active: false, on: page))
+        XCTAssertEqual(layout.rows, EditorSyntax.table(text, text.lineRange(for: text.range(of: "| b")))?.rows)
     }
 
     /// Rows still waiting to be styled can have the look of two edits ago.

@@ -331,7 +331,10 @@ final class AgentInkView: NSView {
         context.translateBy(x: 0, y: surface.height * scale)
         context.scaleBy(x: scale, y: -scale)
         appearance.performAsCurrentDrawingAppearance {
+            let row = fragment as? MacMarkerFragment
+            row?.isPicture = true
             fragment.draw(at: CGPoint(x: -surface.minX, y: -surface.minY), in: context)
+            row?.isPicture = false
         }
         return context.makeImage()
     }

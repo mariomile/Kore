@@ -380,6 +380,12 @@ week.mkdir(exist_ok=True)
 plan = "# %s\n\nThe launch plan.\n\n- Beta on Friday\n"
 for name in ("Agentwhy flow", "Agentback flow"):
     (week / f"{name}.md").write_text(plan % name)
+# The other ways a table is written: no outer pipes, sides, breaks (NoteTableFlowUITests).
+(root / "Table shapes.md").write_text("# Table shapes\n\nBed | Plant | Water\n--- | --- | ---\n1 | [[Movedflow guide|The mint]] | daily\n2 | Sage | weekly\n\nWhat they cost:\n\n| Plant | Seen | Cost |\n|:---|:---:|---:|\n| Mint | yes | 4.50 |\n| Sage | no | 12.00 |\n\nWhat goes where:\n\n| Bed | Plants | Why |\n|---|---|---:|\n| 1 | mint<br>sage<br>thyme | they like the same water |\n| 2 | roses | the wall keeps the wind away from them all winter, and the morning sun reaches them first |\n\nUnder the tables.\n")
+# More columns than the page holds: it scrolls sideways (NoteTableFlowUITests).
+months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+harvest = lambda name, first: f"| {name} | " + " | ".join(f"{first + 13 * month}.50" for month in range(12)) + " |\n"
+(root / "Harvest table.md").write_text("# Harvest table\n\nBaskets a month.\n\n| Bed | " + " | ".join(months) + " |\n|---|" + "---:|" * 12 + "\n" + "".join(harvest(f"bed {bed}", 112 + 97 * bed) for bed in range(1, 16)) + "\nUnder the table.\n")
 # A table wider than the page, all the agent's: its words wrap inside their columns.
 # Outside the folder: ••• lists the newest three agents there, and it has its three.
 beds = "# Agenttable flow\n\nWhat a season of the garden takes.\n\n%sWater them in the evening.\n"

@@ -10,12 +10,18 @@ such title, or the first change.
 `scripts/testflight.sh` refuses to upload a version without that shape. Plain
 words for the person using the app: what they can now do, what works better.
 
-## 0.3.58 (2026-12-29)
+## 0.3.58 (2026-12-30)
+
+> Tables that show whole, however wide
 
 ### New
+- A table with more columns than fit scrolls sideways under your finger, with its words whole. It follows the caret.
 - With a block selected, slide your finger along the circles and every block it passes is selected. Slide back and it lets them go; near the edge the page scrolls by itself.
 
 ### Fixed
+- Tables written without outer pipes, with a named link or with a line break in a cell show as tables in a note too.
+- Columns set to the center or to the right are drawn there.
+- Columns stay in line beside code, days, links and tags.
 - A block you carry to the foot of the page scrolls it before your finger reaches the bar.
 
 ## 0.3.57 (2026-12-29)

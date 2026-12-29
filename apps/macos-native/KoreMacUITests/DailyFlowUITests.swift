@@ -117,8 +117,19 @@ class KoreFlowTestCase: XCTestCase {
     /// How many sampled pixels of `element` stand out from its corner on screen: a
     /// web view can hold its words for accessibility and still paint nothing.
     func inks(in element: XCUIElement) -> Int {
-        guard let tiff = element.screenshot().image.tiffRepresentation, let map = NSBitmapImageRep(data: tiff),
-              let ground = map.colorAt(x: 2, y: 2)?.usingColorSpace(.sRGB) else { return 0 }
+        element.screenshot().image.tiffRepresentation.flatMap { NSBitmapImageRep(data: $0) }.map { inks(in: $0) } ?? 0
+    }
+
+    /// The same in a part of the window, measured in parts of its size: the
+    /// picture of a page longer than the window holds what lies around it.
+    func inks(_ app: XCUIApplication, in part: CGRect) -> Int {
+        guard let whole = app.windows.firstMatch.screenshot().image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return 0 }
+        let size = CGAffineTransform(scaleX: CGFloat(whole.width), y: CGFloat(whole.height))
+        return whole.cropping(to: part.applying(size).integral).map { inks(in: NSBitmapImageRep(cgImage: $0)) } ?? 0
+    }
+
+    private func inks(in map: NSBitmapImageRep) -> Int {
+        guard let ground = map.colorAt(x: 2, y: 2)?.usingColorSpace(.sRGB) else { return 0 }
         var found = 0
         for x in stride(from: 0, to: map.pixelsWide, by: 3) {
             for y in stride(from: 0, to: map.pixelsHigh, by: 3) {

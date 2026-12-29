@@ -131,7 +131,7 @@ final class NoteFind {
     /// Whether any letter of it is drawn: Markdown's own signs are not, nor
     /// the lines a card stands for.
     private static func shows(_ hit: NSRange, in storage: NSAttributedString) -> Bool {
-        if let row = (storage.attribute(.macTable, at: hit.location, effectiveRange: nil) as? MacTableRow)?.cells {
+        if let row = MacMarkdownStyler.tableRow(at: hit.location, in: storage)?.cells {
             // A row in cells: its own line is folded away, its words are theirs.
             let start = (storage.string as NSString).paragraphRange(for: hit).location
             return row.cells.contains { cell in

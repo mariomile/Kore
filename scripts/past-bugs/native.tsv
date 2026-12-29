@@ -883,3 +883,4 @@ d7c1f5b26	none	fix(pages): the People page keeps every part of a row when its pa
 d8a6c3274	apps/macos-native/KoreMacTests/NotePageStackTests.swift#testEveryLineUnderThePropertiesTravelsWithThem	fix(native-mac): the line under the title starts with the others
 b58e75fe1	apps/macos-native/KoreMacTests/LinkPeekTests.swift#testALinksCardComesBackEachTimeThePointerDoes	fix(macos-native): a link's preview shows each time the pointer rests on it
 37d202f1f	apps/macos-native/KoreMacTests/FullScreenCoverTests.swift#testAWindowInFullScreenIsNeverAlone	fix(macos): scrolling stays smooth in full screen on a 120 Hz screen
+98322a772	apps/macos-native/KoreMacUITests/LinkPeekFlowUITests.swift#testTheKeysStayInTheNoteWhileACardIsUp	fix(macos-native): a link's preview leaves the keyboard with the note

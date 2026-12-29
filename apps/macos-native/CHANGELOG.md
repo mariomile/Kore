@@ -28,6 +28,8 @@ the app.
 
 ### Fixed
 - What an agent writes in the open note right after you stop typing always shows.
+- A click low in a long note no longer moves its text away under the page.
+- The formatting bar no longer waits at the top of a note you come back to.
 - Backlinks and the Graph no longer go empty when Kore's own index is deleted while the app is open: Kore builds it again.
 - Tables written without outer pipes, with a named link or with a line break in a cell show as tables in a note too.
 - Columns set to the center or to the right are drawn there.

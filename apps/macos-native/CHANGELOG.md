@@ -9,6 +9,16 @@ made by `scripts/whats-new.py stage` gets a page of its own, up to four per
 version; every other line is on the last page. Plain words for the person using
 the app.
 
+## 0.2.62 (2026-12-29)
+
+> Tasks you share with your agents, and smooth scrolling in full screen
+
+### Faster
+- Scrolling in full screen is smooth on a 120 Hz screen.
+
+### Fixed
+- Back in a chat you left halfway, typing goes on after your words instead of replacing them.
+
 ## 0.2.61 (2026-12-29)
 
 > Tasks you share with your agents, and headings that indent under a bullet

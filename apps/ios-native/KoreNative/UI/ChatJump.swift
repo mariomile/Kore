@@ -25,15 +25,11 @@ struct ChatJumps: ViewModifier {
     /// Below the first message's top: there is something to go back to.
     @State private var belowStart = false
 
-    /// How far from the end going up offers the way back to a message's start.
-    private static let far: CGFloat = 240
-
     private var ids: [UUID] { place.messages }
 
     private struct Place: Equatable {
         var scrolled: Bool
         var belowStart: Bool
-        var farFromEnd: Bool
     }
 
     func body(content: Content) -> some View {
@@ -54,13 +50,13 @@ struct ChatJumps: ViewModifier {
                 }
             }
             .onScrollGeometryChange(for: Place.self) { geometry in
-                Place(scrolled: geometry.contentOffset.y > 1, belowStart: geometry.contentOffset.y > Tokens.space6,
-                      farFromEnd: geometry.contentSize.height - geometry.visibleRect.maxY > Self.far)
+                Place(scrolled: geometry.contentOffset.y > 1, belowStart: geometry.contentOffset.y > Tokens.space6)
             } action: { _, now in
                 scrolled = now.scrolled
                 belowStart = now.belowStart
                 offerPrevious()
             }
+            .onChange(of: room.far) { offerPrevious() }
             .onChange(of: place) { lastJump = nil }
             // Lines leave softly under the header, never cut across.
             .overlay(alignment: .top) { ScrollEdgeFade(edge: .top, shown: scrolled) }
@@ -107,6 +103,9 @@ struct ChatJumps: ViewModifier {
         .accessibilityIdentifier("chat-scroll-to-end")
         .frame(maxWidth: .infinity)
         .background(alignment: .bottom) { ScrollEdgeFade(edge: .bottom, height: KoreLayout.target + Tokens.space8) }
+        // The faded text stays gone behind the composer and the keys, down to
+        // the end of the screen.
+        .background(alignment: .bottom) { Color(token: Tokens.surfaceApp).ignoresSafeArea(edges: .bottom).frame(height: 1).allowsHitTesting(false) }
     }
 
     /// The finger set off up the page, or turned back down it.
@@ -118,7 +117,7 @@ struct ChatJumps: ViewModifier {
     /// Going up, away from the end and the start: the pill offers the way
     /// back to where the message began.
     private func offerPrevious() {
-        if goingUp, scrolling, room.hidden > Self.far, belowStart, ids.count > 1 { showPrevious = true }
+        if goingUp, scrolling, room.far, belowStart, ids.count > 1 { showPrevious = true }
     }
 
     /// The top of the message on screen; once there, the one before it.

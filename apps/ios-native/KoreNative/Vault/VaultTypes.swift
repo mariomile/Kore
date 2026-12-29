@@ -37,6 +37,8 @@ struct NoteType: Identifiable, Hashable, Sendable {
     let path: String
     /// `extends:`, folded: the types this one builds on.
     var parents: [String] = []
+    /// `views:`, its saved views in tab order; the first is the one it opens on.
+    var views: [SavedView] = []
 
     var id: String { key }
 
@@ -82,14 +84,32 @@ struct NoteType: Identifiable, Hashable, Sendable {
 
     /// The Kore glyph asset for a symbol icon (`icon:users-group` → `Sym-users-group`).
     var symbol: String? {
-        guard let icon, icon.hasPrefix("icon:") else { return nil }
-        return "Sym-" + icon.dropFirst(5)
+        shownIcon.flatMap(Self.asset(ofIcon:))
+    }
+
+    /// The asset a stored icon names, nil for an emoji.
+    static func asset(ofIcon icon: String) -> String? {
+        icon.hasPrefix("icon:") ? "Sym-" + icon.dropFirst(5) : nil
     }
 
     /// An emoji icon.
     var glyph: String? {
-        guard let icon, !icon.hasPrefix("icon:"), !icon.isEmpty else { return nil }
-        return icon
+        guard let shownIcon, !shownIcon.hasPrefix("icon:"), !shownIcon.isEmpty else { return nil }
+        return shownIcon
+    }
+
+    /// The icon the type is drawn with: the one its definition names, else
+    /// the logo of the service it is named after.
+    var shownIcon: String? { icon ?? Self.logo(forKey: key) }
+
+    /// The logo a type named after a service carries while its definition
+    /// names no icon. The whole tag counts: `work/x` is not the X type.
+    static func logo(forKey key: String) -> String? {
+        switch key {
+        case "x", "type/x": "icon:x"
+        case "readwise", "type/readwise": "icon:readwise"
+        default: nil
+        }
     }
 
     static func fold(_ s: String) -> String {
@@ -131,7 +151,8 @@ extension Vault {
             return NoteType(tag: entry.tag, key: key, icon: (entry.map["icon"] as? String).flatMap { $0.isEmpty ? nil : $0 },
                             folder: folder, summary: entry.map["description"] as? String,
                             properties: properties(key, seen: []), path: entry.path,
-                            parents: TypeDefinition.storedParents(entry.map))
+                            parents: TypeDefinition.storedParents(entry.map),
+                            views: TypeViews.parse(entry.map["views"]))
         }
         .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }

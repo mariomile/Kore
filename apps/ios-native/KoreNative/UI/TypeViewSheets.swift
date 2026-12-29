@@ -16,7 +16,7 @@ private extension View {
 }
 
 /// A list row that opens a page: label, its value, a chevron.
-private struct PageRow: View {
+private struct ViewSettingRow: View {
     let label: String
     var detail: String = ""
     var disabled = false
@@ -242,6 +242,8 @@ struct TypeViewOptionsSheet: View {
     let failed: (String) -> Void
     /// A collection fence in a note: everything is saved in the fence.
     var embedded = false
+    /// The saved view a note's block shows; nil when the block keeps its own.
+    var savedIn: String?
     /// The notes to offer filter values from, when not the type's (a base's rows).
     var members: [NoteSummary]?
     /// The page to open on, with the list of options behind it.
@@ -268,7 +270,7 @@ struct TypeViewOptionsSheet: View {
         NavigationStack(path: $path) {
             List {
                 Section {
-                    PageRow(label: "Filter", detail: view.filters.isEmpty ? "None" : "\(view.filters.count)",
+                    ViewSettingRow(label: "Filter", detail: view.filters.isEmpty ? "None" : "\(view.filters.count)",
                             disabled: properties.isEmpty && view.filters.isEmpty) { path.append(.filter) }
                     let children = store.types.tagsBuilding(on: type.key)
                     if !embedded, !children.isEmpty {
@@ -283,12 +285,14 @@ struct TypeViewOptionsSheet: View {
                         .padding(.horizontal, Tokens.rowPadding)
                         .sheetRow()
                     }
-                    PageRow(label: "Sort", detail: TypeLens.sortSummary(view.sorts, properties: properties)) { path.append(.sort) }
+                    ViewSettingRow(label: "Sort", detail: TypeLens.sortSummary(view.sorts, properties: properties)) { path.append(.sort) }
                     if !groupChoices.isEmpty {
-                        PageRow(label: "Group", detail: groupName) { path.append(.group) }
+                        ViewSettingRow(label: "Group", detail: groupName) { path.append(.group) }
                     }
                 } footer: {
-                    if embedded {
+                    if let savedIn {
+                        Footer("Saved in \u{201C}\(savedIn)\u{201D}, wherever it shows and on your Mac too.")
+                    } else if embedded {
                         Footer("Saved in this note\u{2019}s view block, on your Mac too.")
                     } else {
                         Footer("Filter, sort and group are saved in \u{201C}\(view.name)\u{201D}, on your Mac too.")
@@ -296,9 +300,9 @@ struct TypeViewOptionsSheet: View {
                 }
                 if layout != .board && !properties.isEmpty {
                     Section {
-                        PageRow(label: "Fields", detail: visible.count == properties.count ? "All" : "\(visible.count) of \(properties.count)") { path.append(.fields) }
+                        ViewSettingRow(label: "Fields", detail: visible.count == properties.count ? "All" : "\(visible.count) of \(properties.count)") { path.append(.fields) }
                         if layout == .table && !embedded {
-                            PageRow(label: "Freeze columns", detail: frozenName) { path.append(.freeze) }
+                            ViewSettingRow(label: "Freeze columns", detail: frozenName) { path.append(.freeze) }
                         }
                     } footer: { if !embedded { Footer("Column layout is kept on this iPhone.") } }
                 }
@@ -386,7 +390,7 @@ struct TypeViewOptionsSheet: View {
             Section {
                 ForEach(properties, id: \.key) { property in
                     let count = view.filters.filter { $0.key == property.key }.count
-                    PageRow(label: property.name, detail: count == 0 ? "" : "\(count)") { path.append(.field(property.key)) }
+                    ViewSettingRow(label: property.name, detail: count == 0 ? "" : "\(count)") { path.append(.field(property.key)) }
                 }
             } header: { SectionTitle(text: view.filters.isEmpty ? "Filter by" : "Add a filter") }
             if !view.filters.isEmpty {
@@ -520,7 +524,11 @@ struct TypeViewOptionsSheet: View {
                 ForEach(properties, id: \.key) { property in
                     KoreToggleRow(glyph: PropertyKindIcons.of(property.type), title: property.name, isOn: Binding(get: { !state.hidden.contains(property.key) }, set: { on in
                         Haptics.selection()
-                        state.setHidden(on ? state.hidden.filter { $0 != property.key } : state.hidden + [property.key])
+                        do {
+                            try state.setHidden(on ? state.hidden.filter { $0 != property.key } : state.hidden + [property.key])
+                        } catch {
+                            failed("Couldn’t save the view.")
+                        }
                     }))
                     .sheetRow()
                 }

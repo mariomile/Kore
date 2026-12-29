@@ -11,6 +11,8 @@ private final class ScriptedProvider: @unchecked Sendable {
         /// The connection never opens.
         case unreachable
         case refuses(Int)
+        /// Never answers: only a stop ends it.
+        case waits
     }
 
     private let lock = NSLock()
@@ -33,6 +35,9 @@ private final class ScriptedProvider: @unchecked Sendable {
             case .lines(let lines): return (200, Self.stream(lines, nil))
             case .drops(let lines): return (200, Self.stream(lines, URLError(.networkConnectionLost)))
             case .unreachable: throw URLError(.timedOut)
+            case .waits:
+                try await Task.sleep(for: .seconds(60))
+                throw URLError(.timedOut)
             case .refuses(let status): return (status, Self.stream([#"{"error":{"message":"No \#(status)"}}"#], nil))
             }
         }
@@ -155,6 +160,34 @@ final class ChatReconnectTests: XCTestCase {
         XCTAssertEqual(plan.components(separatedBy: "Ship it").count, 2)
     }
 
+    /// A retry that gets to no answer leaves the longer of the two tries.
+    func testARetryWithoutAnAnswerLosesNothing() async throws {
+        let half = "Half an answer about the plan", cut = ScriptedProvider(Array(repeating: .drops([Self.says("Half an answer about the plan")]), count: 4))
+        try await ask(cut)
+        XCTAssertEqual(reply.text, half)
+        cut.then([.refuses(401)])
+        try await retry()
+        XCTAssertNotNil(reply.error)
+        XCTAssertEqual(reply.text, half, "refused")
+        cut.then([.lines([Self.done])])
+        try await retry()
+        XCTAssertEqual(reply.text, half, "an empty answer")
+        cut.then([.lines([Self.says("Let me check.")] + Self.writes), .refuses(400)])
+        try await retry()
+        XCTAssertEqual(reply.text, half, "it said less, then failed")
+        // On its way when it is stopped: it can't take the next try's answer.
+        cut.then([.waits])
+        let asked = cut.asked.count
+        chat.retry(vault: vault) { _ in }
+        XCTAssertEqual(chat.progress.before, half)
+        for _ in 0..<500 where cut.asked.count == asked { try await Task.sleep(for: .milliseconds(10)) }
+        chat.stop()
+        XCTAssertEqual(reply.text, half, "stopped")
+        cut.then([.lines([Self.says("Done."), Self.done])])
+        try await retry()
+        XCTAssertEqual(reply.text, "Done.", "a whole answer takes its place, however short")
+    }
+
     func testRetryWithoutTheStepsTellsWhatIsSaved() async throws {
         let provider = ScriptedProvider([.lines(Self.writes), .refuses(400)])
         try await ask(provider)
@@ -191,12 +224,12 @@ final class ChatReconnectTests: XCTestCase {
 
     /// A step that read a note the chat may no longer show can't go back.
     func testRetryLeavesOutWhatANoteMadePrivateSaid() async throws {
-        _ = try vault.save("# Plan\n- [ ] Call the plumber\n", to: "Plan.md", base: "# Plan\n")
+        _ = try vault.save("# Plan\n- [ ] Call the plumber [[2026-07-06]]\n", to: "Plan.md", base: "# Plan\n")
         let lists = [Self.event(["type": "response.output_item.done", "item": ["type": "function_call", "call_id": "c1", "name": "list_tasks", "arguments": "{}"]]), Self.done]
         let provider = ScriptedProvider([.lines(lists), .refuses(429), .lines([Self.says("Done."), Self.done])])
         try await ask(provider)
         XCTAssertTrue(provider.asked[1].contains("plumber"))
-        _ = try vault.save("---\nprivate: true\n---\n# Plan\n- [ ] Call the plumber\n", to: "Plan.md", base: "# Plan\n- [ ] Call the plumber\n")
+        _ = try vault.save("---\nprivate: true\n---\n# Plan\n- [ ] Call the plumber [[2026-07-06]]\n", to: "Plan.md", base: "# Plan\n- [ ] Call the plumber [[2026-07-06]]\n")
         try await retry()
         XCTAssertEqual(reply.text, "Done.")
         XCTAssertFalse(provider.asked.last!.contains("plumber"))
@@ -240,6 +273,36 @@ final class ChatReconnectTests: XCTestCase {
         XCTAssertNotNil(saved.error)
         chat.stop()
         XCTAssertNil(ChatHistory().conversation(chat.current.id)?.messages.last?.error)
+    }
+
+    /// A message sent while it answers stops that answer, and tells the model
+    /// what it had saved: the same line isn't written twice.
+    func testAMessageSentWhileItAnswersGoesOnFromWhatIsSaved() async throws {
+        let provider = ScriptedProvider([.lines(Self.writes), .waits, .lines([Self.says("Only that, then."), Self.done])])
+        chat.wire = provider.wire
+        chat.draft = "Add a line to the plan"
+        chat.send(chat.draft, vault: vault) { _ in }
+        XCTAssertEqual(chat.draft, "")
+        for _ in 0..<500 where provider.asked.count < 2 { try await Task.sleep(for: .milliseconds(10)) }
+        chat.send("  ", vault: vault) { _ in }
+        XCTAssertTrue(chat.streaming, "nothing to send stops nothing")
+
+        chat.draft = "Only the plan"
+        chat.send(chat.draft, vault: vault) { _ in }
+        XCTAssertEqual(chat.draft, "")
+        XCTAssertEqual(chat.current.messages.map(\.role), [.user, .assistant, .user, .assistant])
+        XCTAssertEqual(chat.current.messages[1].stopped, true)
+        // A suggestion tapped, or a request sent, over words being typed.
+        chat.draft = "And after lunch"
+        try await answered()
+        XCTAssertEqual(reply.text, "Only that, then.")
+        chat.suggest("Summarize [[Plan]]")
+        chat.send(chat.draft, vault: vault) { _ in }
+        XCTAssertEqual(chat.draft, "And after lunch", "the person's own words are still to send")
+        try await answered()
+        XCTAssertTrue(provider.asked[2].contains("Added to Plan"), "the model hears what is saved")
+        XCTAssertFalse(chat.current.messages[2].text.contains("Added to Plan"), "said to the model, not in the chat")
+        XCTAssertEqual(plan.components(separatedBy: "Ship it").count, 2, "written once")
     }
 
     func testAnOverloadedProviderIsAskedAgainMidAnswer() async throws {

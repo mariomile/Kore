@@ -2,7 +2,8 @@ import CoreGraphics
 
 /// The boxes Obsidian's extra task marks draw as, the same on the Mac and
 /// the iPhone (CoreGraphics only): in progress a ring half filled, dropped
-/// a cross, deferred an arrow onward. The open and done boxes stay each
+/// a cross, deferred an arrow onward, waiting for the user's ok a ring
+/// around an open tick. The open and done boxes stay each
 /// editor's own (Tauri's ring and ticked circle).
 enum TaskGlyph {
     /// Draws `state`'s glyph in `frame`; false for the states it leaves to the editor.
@@ -37,6 +38,15 @@ enum TaskGlyph {
             context.move(to: CGPoint(x: a.minX, y: a.midY)); context.addLine(to: CGPoint(x: a.maxX, y: a.midY))
             context.move(to: CGPoint(x: a.maxX - a.height / 2, y: a.minY)); context.addLine(to: CGPoint(x: a.maxX, y: a.midY))
             context.addLine(to: CGPoint(x: a.maxX - a.height / 2, y: a.maxY))
+            context.strokePath()
+        case .waiting:
+            context.setStrokeColor(accent)
+            context.setLineWidth(1.5)
+            context.strokeEllipse(in: frame.insetBy(dx: 0.75, dy: 0.75))
+            let tick = frame.insetBy(dx: frame.width * 0.29, dy: frame.height * 0.33)
+            context.move(to: CGPoint(x: tick.minX, y: tick.midY + tick.height * 0.06))
+            context.addLine(to: CGPoint(x: tick.minX + tick.width * 0.38, y: tick.maxY))
+            context.addLine(to: CGPoint(x: tick.maxX, y: tick.minY))
             context.strokePath()
         case .todo, .done:
             return false

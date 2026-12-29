@@ -34,7 +34,7 @@ struct WholeLines {
     func writing(_ string: String) -> PostBlock.Edit {
         let string = Self.outdented(string.trimmingCharacters(in: .newlines)), line = first.range.location
         guard string.count > 1, startsBlock(string) else { return write(hung(string), from: wordsStart, id: id) }
-        let start = first.item.map { NSMaxRange($0.indent) } ?? (first.heading == nil ? wordsStart : line)
+        let start = first.item.map { NSMaxRange($0.indent) } ?? (first.heading?.location ?? wordsStart)
         return write(Self.set(string, under: text.substring(with: NSRange(location: line, length: start - line))), from: start, id: "")
     }
 
@@ -45,7 +45,7 @@ struct WholeLines {
 
     /// The lines of `string` after its first, under the first line's words.
     private func hung(_ string: String) -> String {
-        if let item = first.item, item.kind == .quote || item.isQuoted { return Self.set(string, under: item.hang) }
+        if let item = first.item, first.listItem == nil { return Self.set(string, under: item.hang) }
         let marker = text.substring(with: NSRange(location: first.range.location, length: wordsStart - first.range.location))
         return TypingRules.pasteInItem(string, line: marker, caret: (marker as NSString).length)?.text ?? string
     }

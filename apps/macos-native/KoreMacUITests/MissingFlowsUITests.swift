@@ -88,8 +88,8 @@ final class MissingFlowsUITests: KoreFlowTestCase {
         shot(app, "task-edit-in-place")
         app.typeText(" twice")
         app.typeKey(.downArrow, modifierFlags: [])
-        let edited = waitForFile("Keyflow errands.md") { $0.contains("- [ ] Fold the keyflowmap twice\n") }
-        XCTAssertTrue(edited.contains("- [ ] Fold the keyflowmap twice\n"), "moving on keeps the words typed: \(edited)")
+        let edited = waitForFile("Keyflow errands.md") { $0.contains("- [ ] Fold the keyflowmap twice ^kf0001\n") }
+        XCTAssertTrue(edited.contains("- [ ] Fold the keyflowmap twice ^kf0001\n"), "moving on keeps the words typed: \(edited)")
 
         XCUIElement.perform(withKeyModifiers: .command) { task("keyflowmap").click() }
         XCTAssertTrue(app.staticTexts["2 selected"].firstMatch.waitForExistence(timeout: 10), "the selection's bar counts both")
@@ -103,9 +103,9 @@ final class MissingFlowsUITests: KoreFlowTestCase {
         XCTAssertTrue(section.waitForExistence(timeout: 10), "the project's sections follow")
         section.click()
         let target = waitForFile("Moveflow/Moveflow.md") { $0.contains("keyflowlamp") }
-        XCTAssertTrue(target.contains("- [ ] Fold the keyflowmap twice\n- [ ] Charge the keyflowlamp\n"), "both land together, in order: \(target)")
+        XCTAssertTrue(target.contains("- [ ] Fold the keyflowmap twice ^kf0001\n- [ ] Charge the keyflowlamp ^kf0002\n"), "both land together, in order: \(target)")
         let source = waitForFile("Keyflow errands.md") { !$0.contains("keyflowlamp") }
-        XCTAssertEqual(source, "# Keyflow errands\n\n- [ ] Water the keyflowplant\n", "both left their note, the third stayed")
+        XCTAssertEqual(source, "# Keyflow errands\n\n- [ ] Water the keyflowplant ^kf0003\n", "both left their note, the third stayed")
 
         let undo = element(app, "notice.undo")
         XCTAssertTrue(undo.waitForExistence(timeout: 5), "the notice offers Undo")
@@ -144,7 +144,7 @@ final class MissingFlowsUITests: KoreFlowTestCase {
         app.typeText("\r")
         sleep(1)
         app.typeKey(.downArrow, modifierFlags: [])
-        let line = "- [ ] Read the linkflowchart [[Harbor flow]] #linkflowtag\n- [ ] File the linkflowmemo\n"
+        let line = "- [ ] Read the linkflowchart [[Harbor flow]] #linkflowtag ^lf0001\n- [ ] File the linkflowmemo ^lf0002\n"
         let text = waitForFile("Linkflow errands.md") { $0.contains(line) }
         XCTAssertTrue(text.contains(line), "the row keeps the link and the tag: \(text)")
 
@@ -162,8 +162,8 @@ final class MissingFlowsUITests: KoreFlowTestCase {
         app.menuItems["Clear filters"].firstMatch.click()
     }
 
-    /// A reply that read the note beside the chat shows "1 note" over it,
-    /// opens to the note, and the header's Notes in this chat lists it.
+    /// An answer that read the note beside the chat shows its card, and the
+    /// header's Notes in this chat lists it.
     func testAChatReplyShowsTheNotesItRead() {
         let app = launch(["-KoreDemoChat", "YES", "-chat.name", "Mario"])
         quickOpen(app, "Project Atlas")
@@ -174,13 +174,9 @@ final class MissingFlowsUITests: KoreFlowTestCase {
         let field = element(app, "chat.composer")
         XCTAssertTrue(field.waitForExistence(timeout: 15), "the chat opens")
         field.click()
-        field.typeText("What's still open?\r")
-        let pill = element(app, "chat.sources")
-        XCTAssertTrue(pill.waitForExistence(timeout: 20), "the reply shows the notes it read")
-        print("[e2e] sources pill: \(pill.label)")
-        pill.click()
-        let row = element(app, "chat.source")
-        XCTAssertTrue(row.waitForExistence(timeout: 5), "the pill opens to the notes")
+        field.typeText("What's still open, with the notes used?\r")
+        let card = app.buttons.matching(NSPredicate(format: "identifier == 'chat.note' AND label BEGINSWITH 'Project Atlas'")).firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 30), "the answer shows the note it read")
         shot(app, "chat-sources")
         let button = element(app, "chat.notesButton")
         XCTAssertTrue(button.exists, "the header has Notes in this chat")

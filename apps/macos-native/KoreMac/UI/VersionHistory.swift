@@ -6,7 +6,9 @@ import SwiftUI
 // version on the left with what it changed (inserted text on a success wash,
 // removed text struck), "Close" and "Restore this version" above it; on the
 // right one list of the note as it is now, Kore Cloud's versions and the
-// vault's Git history, by day, each with who wrote it. Esc goes back.
+// vault's Git history, by day, each with who wrote it. Esc goes back. A page
+// with no room for both gives the text its whole width: the list opens from
+// the date above it.
 
 /// The history over the note's page; the editor stays mounted under it, so
 /// nothing typed is lost.
@@ -16,6 +18,7 @@ struct VersionHistoryView: View {
     let restore: (String) -> Void
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
+    @Environment(\.pageVisibility) private var visibility
     @State private var history: NoteHistory?
     @State private var picked: HistoryItem.ID?
     @State private var filter = HistoryFilter.all.rawValue
@@ -23,21 +26,36 @@ struct VersionHistoryView: View {
     @State private var texts: [HistoryItem.ID: String] = [:]
     @State private var restoring = false
     @State private var retrying = false
+    /// The list over a narrow page, under where the moment was as it opened.
+    @State private var listOpen = false
+    @State private var listAnchor = CGRect.zero
+    @State private var pillFrame = CGRect.zero
 
     private var pickedItem: HistoryItem? { history?.items.first { $0.id == picked } }
     /// Still as it is now: nothing to restore.
     private var onNow: Bool { pickedItem?.isNow ?? true }
 
+    /// The narrowest page with room for the text beside the list, its bar whole.
+    private static let twoColumns: CGFloat = 720
+    private static let bar = "versions.bar"
+
     var body: some View {
-        HStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 0) {
-                bar
-                preview
+        GeometryReader { page in
+            let wide = page.size.width >= Self.twoColumns
+            HStack(spacing: 0) {
+                VStack(alignment: .leading, spacing: 0) {
+                    if wide { wideBar } else { narrowBar }
+                    if !wide, let failure = history?.failure { failureLine(failure) }
+                    preview
+                }
+                .frame(maxWidth: .infinity)
+                if wide {
+                    list { picked = $0 }
+                        .background(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).fill(MacTokens.surfaceApp))
+                        .padding(MacTokens.space2)
+                }
             }
-            .frame(maxWidth: .infinity)
-            list
-                .panelWidth(292)
-                .padding(MacTokens.space2)
+            .onChange(of: page.size.width) { listOpen = false }
         }
         .background(MacTokens.surface)
         .task(id: path) { await load() }
@@ -46,21 +64,24 @@ struct VersionHistoryView: View {
         .accessibilityLabel("Version history")
     }
 
-    // MARK: Left: the picked version
+    private func list(pick: @escaping (HistoryItem.ID) -> Void) -> VersionList {
+        VersionList(history: history, picked: picked, filter: $filter, retrying: retrying, pick: pick, retry: retry)
+    }
 
-    /// The moment and its writer, then the two actions; a narrow pane gets
-    /// the short words before it would cut the moment.
-    private var bar: some View {
+    // MARK: The picked version
+
+    /// The moment and its writer, then the two actions.
+    private var wideBar: some View {
         ViewThatFits(in: .horizontal) {
-            barRow(short: false)
-            barRow(short: true)
+            wideRow(short: false)
+            wideRow(short: true)
         }
         .padding(.leading, MacTokens.pageGutter)
         .padding(.trailing, MacTokens.space4)
         .frame(height: MacTokens.pageBar)
     }
 
-    private func barRow(short: Bool) -> some View {
+    private func wideRow(short: Bool) -> some View {
         HStack(spacing: MacTokens.space2) {
             if let history {
                 if onNow {
@@ -70,13 +91,84 @@ struct VersionHistoryView: View {
                 }
             }
             Spacer(minLength: MacTokens.space2)
-            SettingsButton(title: "Close", kind: .soft) { close() }
-                .keyboardShortcut(.cancelAction)
-            if !onNow {
-                SettingsButton(title: short ? "Restore" : "Restore this version", kind: .primary, working: restoring,
-                               disabled: picked.flatMap { texts[$0] } == nil) { restorePicked() }
-            }
+            closeButton
+            if !onNow { restoreButton(short ? "Restore" : "Restore this version") }
         }
+    }
+
+    /// In line with the page's corner, the moment opens the list. Its writer
+    /// goes first where room is short, then the actions take a row of their own.
+    private var narrowBar: some View {
+        VersionsBar {
+            moment
+            HStack(spacing: MacTokens.space2) {
+                closeButton
+                if !onNow { restoreButton("Restore") }
+            }
+            if !onNow { VersionsPill(title: momentTitle).hidden() }
+        }
+        .padding(.leading, MacTokens.space5)
+        .padding(.trailing, cornerRoom)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .coordinateSpace(.named(Self.bar))
+        // Where the moment was as it opened: each step changes its width, and
+        // the list would move with it.
+        .popover(isPresented: $listOpen, attachmentAnchor: .rect(.rect(listAnchor)), arrowEdge: .bottom) {
+            VersionListPopover(list: list { picked = $0; listOpen = false }, show: { picked = $0 }, close: { listOpen = false })
+        }
+    }
+
+    /// A lone page has its split and ••• buttons at the end of this line.
+    private var cornerRoom: CGFloat {
+        visibility.split ? MacTokens.space4 : PaneCorner.room(for: .note(path))
+    }
+
+    private var momentTitle: String { onNow ? noteTitle : pickedItem?.moment ?? noteTitle }
+
+    @ViewBuilder private var moment: some View {
+        if let history, !history.isEmpty {
+            VersionsPill(title: momentTitle, phrase: pickedItem?.phrase, open: listOpen) {
+                listAnchor = pillFrame
+                listOpen.toggle()
+            }
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.bar)) } action: { pillFrame = $0 }
+        } else {
+            Group {
+                if history == nil {
+                    Text("Loading versions…").font(MacTokens.meta).foregroundStyle(MacTokens.textSecondary).lineLimit(1)
+                } else {
+                    PageTitle(momentTitle, shortens: true)
+                }
+            }
+            .padding(.horizontal, MacTokens.space3)
+            .frame(height: MacTokens.rowSingle)
+        }
+    }
+
+    /// The list says it too, but here it is closed.
+    private func failureLine(_ words: String) -> some View {
+        HStack(spacing: MacTokens.space3) {
+            Text(words)
+                .font(MacTokens.meta)
+                .foregroundStyle(MacTokens.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            SettingsButton(title: "Try again", kind: .soft, working: retrying) { retry() }
+        }
+        .padding(.leading, MacTokens.pageGutter)
+        .padding(.trailing, MacTokens.space4)
+        .padding(.top, MacTokens.space1)
+        .padding(.bottom, MacTokens.space2)
+    }
+
+    private var closeButton: some View {
+        SettingsButton(title: "Close", kind: .soft) { close() }
+            .keyboardShortcut(.cancelAction)
+    }
+
+    private func restoreButton(_ title: String) -> some View {
+        SettingsButton(title: title, kind: .primary, working: restoring,
+                       disabled: picked.flatMap { texts[$0] } == nil) { restorePicked() }
     }
 
     @ViewBuilder private var preview: some View {
@@ -111,85 +203,17 @@ struct VersionHistoryView: View {
                                  after: String(NoteText.splitFrontmatter(text).1))
     }
 
-    // MARK: Right: every version by day
-
-    private var list: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text("Versions")
-                .font(MacTokens.headline)
-                .foregroundStyle(MacTokens.text)
-                .padding(.horizontal, MacTokens.space5)
-                .padding(.vertical, MacTokens.space3)
-            SegmentedPicker(HistoryFilter.allCases, selected: $filter, fills: true) { $0.rawValue }
-                .padding(.horizontal, MacTokens.space3)
-                .padding(.bottom, MacTokens.space1)
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(days, id: \.label) { day in
-                        Text(day.label)
-                            .font(MacTokens.meta)
-                            .foregroundStyle(MacTokens.textSecondary)
-                            .padding(.horizontal, MacTokens.space3)
-                            .padding(.top, MacTokens.space3)
-                            .padding(.bottom, MacTokens.space1)
-                        ForEach(day.items) { item in
-                            HistoryRow(item: item, selected: item.id == picked) { picked = item.id }
-                                .padding(.bottom, 2)
-                        }
-                    }
-                    if history == nil {
-                        Text("Loading versions…")
-                            .font(MacTokens.row)
-                            .foregroundStyle(MacTokens.textSecondary)
-                            .padding(MacTokens.space3)
-                    }
-                    if history?.cloudFailed == true {
-                        VStack(alignment: .leading, spacing: MacTokens.space3) {
-                            Text(history?.kept.isEmpty == true ? "Kore Cloud didn’t answer." : "Kore Cloud didn’t answer. Only versions from the backup are here.")
-                                .font(MacTokens.row)
-                                .foregroundStyle(MacTokens.textSecondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                            SettingsButton(title: "Try again", kind: .soft, working: retrying) { retry() }
-                        }
-                        .padding(.horizontal, MacTokens.space3)
-                        .padding(.vertical, MacTokens.space4)
-                    }
-                }
-                .padding(.horizontal, MacTokens.space2)
-                .padding(.bottom, MacTokens.space3)
-            }
-            .scrollIndicators(.never)
-            if history?.items.contains(where: { $0.isFromCloud }) == true {
-                Text("Kore Cloud keeps versions for 12 months.")
-                    .font(MacTokens.meta)
-                    .foregroundStyle(MacTokens.textSecondary)
-                    .padding(.horizontal, MacTokens.space5)
-                    .padding(.top, MacTokens.space2)
-                    .padding(.bottom, MacTokens.space3)
-            }
-        }
-        .background(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).fill(MacTokens.surfaceApp))
-    }
-
-    private var days: [(label: String, items: [HistoryItem])] {
-        var out: [(label: String, items: [HistoryItem])] = []
-        let filter = HistoryFilter(rawValue: filter) ?? .all
-        for item in history?.items ?? [] where filter.keeps(item) {
-            let label = NoteVersions.dayLabel(item.date)
-            if out.last?.label == label { out[out.count - 1].items.append(item) } else { out.append((label, [item])) }
-        }
-        return out
-    }
-
     // MARK: Work
 
     private func load() async {
         let found = await HistoryItem.load(path: path, store: store, cloud: session.cloud)
         guard !Task.isCancelled else { return }
         for item in found.items { if let text = item.text { texts[item.id] = text } }
-        history = found
-        let wanted = session.historyCommit.map { "git:" + $0 } ?? picked
+        // With nothing kept to pick, the note as it is now was nobody's choice.
+        let chosen = history?.kept.isEmpty == true ? nil : picked
+        let wanted = session.historyCommit.map { "git:" + $0 } ?? chosen
         session.historyCommit = nil
+        history = found
         // The newest one kept: what it changed says more than the note itself.
         picked = found.items.first { $0.id == wanted }?.id ?? found.items.first { !$0.isNow }?.id ?? HistoryItem.nowID
     }
@@ -228,77 +252,73 @@ struct VersionHistoryView: View {
     }
 }
 
-private struct HistoryRow: View {
-    let item: HistoryItem
-    let selected: Bool
-    let action: () -> Void
+/// The moment and the actions on one line, or the actions under the moment
+/// where its title has no room beside them; third, only of a moment that may
+/// not shorten there, one with its title whole to measure by. One layout, not
+/// one view for each fit: the open list belongs to the moment for VoiceOver,
+/// which would lose it with every new one.
+private struct VersionsBar: Layout {
+    private let gap = MacTokens.space2
+
+    /// What the moment is offered in `width`, and whether the actions go under it.
+    private func fit(_ subviews: Subviews, in width: CGFloat) -> (moment: ProposedViewSize, isStacked: Bool) {
+        let room = width - subviews[1].sizeThatFits(.unspecified).width - 3 * gap
+        guard subviews.count > 2, case let whole = subviews[2].sizeThatFits(.unspecified).width, whole > room else {
+            return (ProposedViewSize(width: max(0, room), height: nil), false)
+        }
+        // No more than its title: on a row of its own it has no writer.
+        return (ProposedViewSize(width: min(width, whole.rounded(.up)), height: nil), true)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let actions = subviews[1].sizeThatFits(.unspecified)
+        let width = proposal.width ?? subviews[0].sizeThatFits(.unspecified).width + 3 * gap + actions.width
+        let (moment, isStacked) = fit(subviews, in: width)
+        guard isStacked else { return CGSize(width: width, height: MacTokens.titleBar) }
+        return CGSize(width: width, height: subviews[0].sizeThatFits(moment).height + actions.height + 3 * gap)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let (moment, isStacked) = fit(subviews, in: bounds.width)
+        if isStacked {
+            let under = bounds.minY + gap + subviews[0].sizeThatFits(moment).height + gap
+            subviews[0].place(at: CGPoint(x: bounds.minX, y: bounds.minY + gap), proposal: moment)
+            subviews[1].place(at: CGPoint(x: bounds.minX + MacTokens.space3, y: under), proposal: .unspecified)
+        } else {
+            subviews[0].place(at: CGPoint(x: bounds.minX, y: bounds.midY), anchor: .leading, proposal: moment)
+            subviews[1].place(at: CGPoint(x: bounds.maxX, y: bounds.midY), anchor: .trailing, proposal: .unspecified)
+        }
+        if subviews.count > 2 { subviews[2].place(at: bounds.origin, proposal: moment) }
+    }
+}
+
+/// The picked version's moment, which opens the list of the others. Its writer
+/// shows where both fit whole, then the title shortens.
+private struct VersionsPill: View {
+    let title: String
+    var phrase: String? = nil
+    var open = false
+    var action: () -> Void = {}
     @State private var hovering = false
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 10) {
-                HistoryAvatar(who: item.who, agent: item.agent, icon: item.icon)
-                VStack(alignment: .leading, spacing: 1) {
-                    HStack(spacing: MacTokens.space2) {
-                        Text(item.title)
-                            .font(MacTokens.font(MacTokens.textXs, .medium))
-                            .foregroundStyle(MacTokens.text)
-                        Spacer(minLength: 0)
-                        if !item.isNow {
-                            Text(NoteVersions.clock(item.date))
-                                .font(MacTokens.meta)
-                                .foregroundStyle(MacTokens.textSecondary)
-                                .monospacedDigit()
-                        }
-                    }
-                    Text(item.summary)
-                        .font(MacTokens.meta)
-                        .foregroundStyle(MacTokens.textSecondary)
+            HStack(spacing: 6) {
+                ViewThatFits(in: .horizontal) {
+                    if let phrase { PageTitle(title, count: phrase, shortens: true) }
+                    PageTitle(title, shortens: true)
                 }
-                .lineLimit(1)
+                KoreIcon(name: "ChevronDown", size: 12).foregroundStyle(MacTokens.textMuted)
             }
             .padding(.horizontal, MacTokens.space3)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .frame(height: 52)
-            .background(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous)
-                .fill(selected ? MacTokens.surfaceActive : hovering ? MacTokens.surfaceHover : .clear).toneFade(hovering))
-            .contentShape(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous))
+            .frame(height: MacTokens.rowSingle)
+            .background(Capsule().fill(open ? MacTokens.surfaceActive : hovering ? MacTokens.surfaceHover : .clear).toneFade(hovering))
+            .contentShape(Capsule())
         }
-        .buttonStyle(KorePress(scale: 0.99))
+        .buttonStyle(.korePlain)
         .onPointer { hovering = $0 }
-        .accessibilityLabel(item.isNow ? "Now, \(item.summary)" : "\(item.moment), \(item.title), \(item.summary)")
-        .accessibilityAddTraits(selected ? .isSelected : [])
-    }
-}
-
-/// Who wrote a version: an agent's real logo, the device it was written on,
-/// or a person's initial.
-struct HistoryAvatar: View {
-    let who: String
-    let agent: Bool
-    var icon: String? = nil
-    var size: CGFloat = 24
-
-    var body: some View {
-        ZStack {
-            if agent {
-                Circle().fill(MacTokens.surfaceHover)
-                if let mark = MemoryFormat.agentMark(who.lowercased()) {
-                    Image(mark).resizable().scaledToFit().frame(width: size * 0.55, height: size * 0.55)
-                } else {
-                    KoreIcon(name: "Bot", size: 14).foregroundStyle(MacTokens.textSecondary)
-                }
-            } else if let icon {
-                Circle().fill(MacTokens.surfaceHover)
-                KoreIcon(name: icon, size: 14).foregroundStyle(MacTokens.textSecondary)
-            } else {
-                Circle().fill(MacTokens.accentSoft)
-                Text(who.prefix(1).uppercased())
-                    .font(MacTokens.font(MacTokens.text2xs, .semibold))
-                    .foregroundStyle(MacTokens.accentSoftText)
-            }
-        }
-        .frame(width: size, height: size)
-        .accessibilityHidden(true)
+        .accessibilityLabel(["Versions", title, phrase].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityValue(open ? "Expanded" : "Collapsed")
+        .accessibilityIdentifier("versions.pill")
     }
 }

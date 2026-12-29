@@ -31,6 +31,8 @@ struct KoreNativeApp: App {
     @State private var searchSeed = ""
     /// What Chat opens on, set just before it does.
     @State private var chatArrival = ChatArrival.new
+    /// The note on screen when Chat was opened: it rides the chat.
+    @State private var chatNote: String?
     /// The chat or Settings page picked in search: each shows over the app, so
     /// it waits for search to be gone.
     @State private var pageAfterSearch: SearchPage?
@@ -132,7 +134,7 @@ struct KoreNativeApp: App {
                         ChatScreen(openNote: { path in
                             showChat = false
                             openNote(at: path)
-                        }, arrival: $chatArrival)
+                        }, arrival: $chatArrival, note: $chatNote)
                         .environment(store)
                         .environment(cloud)
                         .environment(github)
@@ -254,6 +256,7 @@ struct KoreNativeApp: App {
                     lastSeenDay = Calendar.current.startOfDay(for: .now)
                     Perf.shared.dropRunning()
                     SpeedRecorder.shared.flush()
+                    ChatDrafts.shared.flush()
                 }
                 guard launchedGeneration == session.generation else { return }
                 if phase == .active { startAgentFeed() } else { AgentActivityFeed.shared.stop() }
@@ -371,6 +374,10 @@ struct KoreNativeApp: App {
             .onChange(of: inbox.tag) { _, tag in
                 guard tag != nil else { return }
                 tabs.open(.all)
+            }
+            // A task to open there: just captured, or waiting for an ok.
+            .onChange(of: inbox.editTask) { _, task in
+                if task != nil { tabs.open(.tasks) }
             }
             // A "New Note" Shortcut opened the app: land on a fresh note.
             .onChange(of: inbox.newNote) { _, pending in
@@ -592,8 +599,10 @@ struct KoreNativeApp: App {
         if !tabs.popToRoot(item), item == .all { NotificationCenter.default.post(name: .koreNotesHome, object: nil) }
     }
 
+    /// Chat, over the note on screen: it goes along as what the chat is about.
     private func openChat(_ arrival: ChatArrival) {
         chatArrival = arrival
+        chatNote = tabs.note
         showChat = true
     }
 

@@ -22,6 +22,8 @@ struct GraphPage: View {
     @State private var isUnreadable = false
     /// Under this the panel goes below the map.
     private static let wide: CGFloat = 760
+    /// Under this the legend has no room beside the buttons at the map's bottom.
+    private static let narrow: CGFloat = 320
     /// The controls along the map's bottom.
     private static let foot: CGFloat = 52
 
@@ -80,7 +82,7 @@ struct GraphPage: View {
                 EmptyState(icon: "Graph", title: "No notes yet", detail: "Notes show here as you write them, closer the more they are linked.").frame(maxHeight: .infinity)
             } else {
                 GraphMapView(board: board, covered: covered, enter: enter, leave: leave)
-                GraphControls(board: board, map: map, palette: palette, isWide: isWide, isArranging: isArranging, go: go).padding(covered)
+                GraphControls(board: board, map: map, palette: palette, isWide: isWide, isNarrow: size.width < Self.narrow, isArranging: isArranging, go: go).padding(covered)
                 if board.isOpen { panel(map, palette) }
             }
         } else if isUnreadable {
@@ -225,6 +227,7 @@ private struct GraphControls: View {
     let map: VaultMap
     let palette: MapPalette
     let isWide: Bool
+    let isNarrow: Bool
     let isArranging: Bool
     let go: (GraphPart?) -> Void
 
@@ -233,12 +236,15 @@ private struct GraphControls: View {
         VStack(spacing: 0) {
             GraphNotice(words: board.notice, isArranging: isArranging)
             Spacer(minLength: 0)
-            HStack(alignment: .bottom, spacing: MacTokens.space3) {
-                if isBare { Spacer() } else { GraphLegend(board: board, map: map, palette: palette).padding(.bottom, MacTokens.space1) }
-                if !board.isOpen { GraphUnlinkedButton(isShort: !isWide) { go(.unlinked) } }
-                StripButton(icon: "Locate", help: "Show everything") { if !board.refit(), board.isOpen { go(nil) } }
-                    .floatingPill()
-                    .accessibilityIdentifier("graph.fit")
+            VStack(alignment: .leading, spacing: MacTokens.space1) {
+                if !isBare, isNarrow { legend }
+                HStack(alignment: .bottom, spacing: MacTokens.space3) {
+                    if isBare || isNarrow { Spacer() } else { legend }
+                    if !board.isOpen { GraphUnlinkedButton(isShort: !isWide) { go(.unlinked) } }
+                    StripButton(icon: "Locate", help: "Show everything") { if !board.refit(), board.isOpen { go(nil) } }
+                        .floatingPill()
+                        .accessibilityIdentifier("graph.fit")
+                }
             }
             .padding(.leading, MacTokens.space6)
             .padding(.trailing, MacTokens.space5)
@@ -253,6 +259,8 @@ private struct GraphControls: View {
             }
         }
     }
+
+    private var legend: some View { GraphLegend(board: board, map: map, palette: palette).padding(.bottom, MacTokens.space1) }
 }
 
 /// The way to the notes nothing leads to.

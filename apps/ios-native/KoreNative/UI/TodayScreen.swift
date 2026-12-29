@@ -83,6 +83,7 @@ struct TodayScreen: View {
             }
         }
         .pullToSearch()
+        .showsNote(store.daily.path(for: heading ?? day))
         .toolbar(.hidden, for: .navigationBar)
         // Unseen: names the day in a note's back history.
         // A page swiped to rest moves the strip back to its own week.

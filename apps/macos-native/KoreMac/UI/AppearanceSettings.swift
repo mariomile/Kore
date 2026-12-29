@@ -17,6 +17,10 @@ struct AppearanceSettings: View {
     private var previewTheme: KoreTheme { current == .system ? (currentDark ? .dark : .light) : current }
 
     var body: some View {
+        LazyVStack(alignment: .leading, spacing: 0) { sections }
+    }
+
+    @ViewBuilder private var sections: some View {
         SettingsSection("Theme") {
             SchemeCards(selected: theme) {
                 theme = $0.rawValue

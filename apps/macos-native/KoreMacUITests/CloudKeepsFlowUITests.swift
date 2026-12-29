@@ -8,9 +8,7 @@ final class CloudKeepsFlowUITests: KoreFlowTestCase {
 
     private func start(_ vault: String = "KORE_UITEST_VAULT") throws -> (app: XCUIApplication, cloud: String) {
         guard let cloud = ProcessInfo.processInfo.environment["KORE_UITEST_CLOUD"] else { throw XCTSkip("no ci/flow-cloud.py") }
-        let app = launch(["-KoreDemoKoreCloudURL", cloud, "-KoreDemoKoreCloudKey", key, "-KoreDemoKoreCloudOwner", "YES",
-                          "-cloud.vault", flowRoot(vault).standardizedFileURL.path], vault: vault)
-        return (app, cloud)
+        return (launch(cloudArguments(cloud, key: key, vault: vault), vault: vault), cloud)
     }
 
     func testAnEarlierVersionIsReadThenRestored() throws {

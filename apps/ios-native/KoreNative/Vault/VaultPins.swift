@@ -104,6 +104,7 @@ extension VaultStore {
             (vault.noteTypes(), vault.memberTags(), VaultPin.load(root: vault.root))
         }.value
         self.types = types
+        knowsTypes = true
         noteTags = tags
         self.pins = pins
         // Read now, not with the rest: a field hidden meanwhile stays hidden.
@@ -176,19 +177,25 @@ extension VaultStore {
 
     func isPinned(page path: String) -> Bool { pins.contains { $0.kind == .page && $0.target == path } }
 
-    /// The pins drawn on the home: a pin whose folder or page is gone
-    /// (renamed or deleted on another device) is left out, its entry kept
+    /// The pins drawn on the home: a pin whose folder, page or type is
+    /// gone (renamed, removed, deleted on another device) is left out, its entry kept
     /// in the file so it comes back with it.
     var shownPins: [VaultPin] {
         pins.filter { pin in
-            guard pin.kind != .type else { return true }
+            if pin.kind == .type { return type(pin.target) != nil }
             var directory: ObjCBool = false
             return FileManager.default.fileExists(atPath: vault.root.appendingPathComponent(pin.target).path, isDirectory: &directory) && directory.boolValue == (pin.kind == .folder)
         }
     }
 
-    func pin(_ pin: VaultPin) {
-        updatePins { $0.contains { $0.id == pin.id } ? $0 : $0 + [pin] }
+    /// Pins it last, or above the pin named `next` where that one still is.
+    func pin(_ pin: VaultPin, before next: String? = nil) {
+        updatePins { pins in
+            guard !pins.contains(where: { $0.id == pin.id }) else { return pins }
+            var pins = pins
+            pins.insert(pin, at: pins.firstIndex { $0.id == next } ?? pins.count)
+            return pins
+        }
     }
 
     func unpin(_ id: String) {
@@ -214,14 +221,17 @@ extension VaultStore {
         }
     }
 
-    /// Shows `change` at once, then writes it over the file's own pins.
+    /// Shows `change` at once, then writes it over the file's own pins: after
+    /// the changes before it, and an answer older than a later one is not shown.
     private func updatePins(_ change: @escaping @Sendable ([VaultPin]) -> [VaultPin]) {
         pins = change(pins)
-        let root = vault.root
-        Task {
-            if let written = try? await Task.detached(priority: .userInitiated, operation: { try VaultPin.update(root: root, change) }).value, written != pins {
-                pins = written
-            }
+        let root = vault.root, before = pinWrites.last
+        pinWrites.turn += 1
+        let turn = pinWrites.turn
+        pinWrites.last = Task {
+            await before?.value
+            let written = try? await Task.detached(priority: .userInitiated, operation: { try VaultPin.update(root: root, change) }).value
+            if let written, turn == pinWrites.turn, written != pins { pins = written }
         }
         onLocalChange?(nil)
     }

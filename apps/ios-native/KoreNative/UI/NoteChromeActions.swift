@@ -83,7 +83,7 @@ enum NoteChromeMenuItems {
                 Button {
                     UIPasteboard.general.string = gist.url
                     Haptics.selection()
-                    IntentInbox.shared.notice = "Private link copied"
+                    IntentInbox.shared.tell("Private link copied")
                 } label: { MenuLabel("Copy private link", icon: "Globe") }
             }
             if let busy = model.linkBusy {
@@ -300,7 +300,7 @@ extension NoteChromeModel {
                 try await takeBack(published.record, key: key, because: "deleted")
             }
             Haptics.notify(.success)
-            IntentInbox.shared.notice = "Private link copied"
+            IntentInbox.shared.tell("Private link copied")
         } catch {
             Operations.shared.fail("Sharing the private link", error.localizedDescription)
         }

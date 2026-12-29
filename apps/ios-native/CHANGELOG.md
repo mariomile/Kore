@@ -10,6 +10,28 @@ such title, or the first change.
 `scripts/testflight.sh` refuses to upload a version without that shape. Plain
 words for the person using the app: what they can now do, what works better.
 
+## 0.3.58 (2026-12-30)
+
+> A type's views inside your notes, and what each agent did, session by session
+
+### New
+- Put a type's view in a note: type `/` and the type's name, or pick Show in a note from the type page. Change the view in one place and it changes wherever it shows, with Undo; Change only here keeps it apart. Update Kore on your Mac and iPhone before you put views in notes.
+- Make a new type on the iPhone, from a name and a ready scheme. Its views have an order, the first one opens with the type, and search finds them.
+- Remove a type from its menu, with Undo. Its notes, tags and values stay as they are.
+- Activity shows what each agent did to your notes, session by session and line by line, with Undo and Put back.
+- Live pages have a list of their own, where you rename, pin and delete them.
+- Move canvases, photos and PDFs to another folder or to the Trash, and rename canvases. Links in your notes follow.
+- A table with more columns than fit scrolls sideways under your finger, with its words whole. It follows the caret.
+- With a block selected, slide your finger along the circles and every block it passes is selected. Slide back and it lets them go; near the edge the page scrolls by itself.
+- Settings say how many Granola meetings are in your vault.
+
+### Fixed
+- Backlinks and the Graph no longer go empty when Kore's own index is deleted while the app is open: Kore builds it again.
+- Tables written without outer pipes, with a named link or with a line break in a cell show as tables in a note too.
+- Columns set to the center or to the right are drawn there.
+- Columns stay in line beside code, days, links and tags.
+- A block you carry to the foot of the page scrolls it before your finger reaches the bar.
+
 ## 0.3.57 (2026-12-29)
 
 > Tasks you share with your agents, and headings that indent under a bullet

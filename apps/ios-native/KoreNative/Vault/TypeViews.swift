@@ -5,8 +5,10 @@ import Foundation
 /// definition note under `views:`, so a view made on the Mac opens here too.
 /// Frozen columns and widths stay on this device.
 struct SavedView: Hashable, Identifiable, Sendable {
-    enum Layout: String, CaseIterable, Sendable {
+    enum Layout: String, CaseIterable, Identifiable, Sendable {
         case table, list, board, calendar, timeline, grid
+
+        var id: String { rawValue }
 
         /// The label Kore gives the layout: a new view's default name too.
         var label: String {
@@ -33,12 +35,12 @@ struct SavedView: Hashable, Identifiable, Sendable {
 
         var summary: String {
             switch self {
-            case .table: "Rows and columns like a spreadsheet"
-            case .list: "Whole titles, one note under the other"
-            case .board: "Kanban columns grouped by status"
-            case .calendar: "Notes arranged on a monthly calendar"
-            case .timeline: "Schedule bars across days and months"
-            case .grid: "Visual cards with covers and tags"
+            case .table: "Rows and columns"
+            case .list: "Whole titles"
+            case .board: "Cards by status"
+            case .calendar: "Notes on their day"
+            case .timeline: "Notes along the weeks"
+            case .grid: "Cards"
             }
         }
     }
@@ -94,6 +96,18 @@ struct ViewFilter: Equatable, Hashable, Sendable {
     var key: String
     var op: Operator
     var text: String
+}
+
+extension SavedView {
+    /// Whether the view asks for `value` in the field `key`.
+    func asks(for value: String, in key: String) -> Bool { filters.contains(ViewFilter(key: key, op: .is, text: value)) }
+
+    /// Asks for `value` in the field `key`, or no longer. Several of one
+    /// field show the notes with any of them.
+    mutating func toggle(_ value: String, in key: String) {
+        let filter = ViewFilter(key: key, op: .is, text: value)
+        if filters.contains(filter) { filters.removeAll { $0 == filter } } else { filters.append(filter) }
+    }
 }
 
 // MARK: Reading and writing `views:`
@@ -360,6 +374,41 @@ enum TypeLens {
                 }
             }
         }
+    }
+
+    /// The fields a note made in a view starts with, so that it shows there:
+    /// the one value each `is` filter asks for, and today for a date that has
+    /// to be set. With Match any over several filters, none of them.
+    static func starting(_ view: SavedView, _ properties: [SchemaProperty], today: Date = Date()) -> [String: FrontmatterValue] {
+        guard view.match == .all || view.filters.count == 1 else { return [:] }
+        var values: [String: FrontmatterValue] = [:]
+        for filter in view.filters where values[filter.key] == nil {
+            guard let property = properties.first(where: { $0.key == filter.key }) else { continue }
+            switch (filter.op, property.type) {
+            case (.is, "number"), (.is, "rating"): values[filter.key] = Double(filter.text).map(FrontmatterValue.number)
+            case (.is, "multiselect"): values[filter.key] = .list([filter.text])
+            case (.is, "relation"), (.is, "person"): values[filter.key] = .string("[[\(filter.text)]]")
+            case (.is, "relations"): values[filter.key] = .list(["[[\(filter.text)]]"])
+            // Kore keeps these itself, or their text is not what is stored.
+            case (_, "created"), (_, "updated"), (_, "reverse"), (_, "files"), (_, "checkbox"): continue
+            case (.is, _): values[filter.key] = .string(filter.text)
+            case (.notEmpty, "date"): values[filter.key] = .string(dayFormat.string(from: today))
+            default: continue
+            }
+        }
+        return values
+    }
+
+    /// The field that says where a note stands: its status, or its first choice.
+    static func choiceField(_ properties: [SchemaProperty]) -> SchemaProperty? {
+        properties.first { $0.type == "status" } ?? properties.first { $0.type == "select" }
+    }
+
+    /// The filters in a few words: the one there is, or how many.
+    static func summary(_ words: [String]) -> String? {
+        guard let first = words.first else { return nil }
+        let all = words.count == 1 ? first : "\(words.count) filters"
+        return all.count > 32 ? all.prefix(31) + "…" : all
     }
 
     /// The label of a filter (core's filterLabel).

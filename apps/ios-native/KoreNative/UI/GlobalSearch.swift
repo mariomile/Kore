@@ -100,6 +100,7 @@ struct GlobalSearchSheet: View {
         // The first letter leaves the recent notes there until its answer lands.
         let notes = found?.notes ?? recentOnce(store.notesVersion) { store.notes.filter(\.pinned) + store.notes.filter { !$0.pinned } }
         let pages = pagesHere.named(by: found?.words ?? ""), livePages = store.pages.named(found?.words ?? "")
+        let views = store.types.views(named: found?.words ?? "")
         VStack(spacing: 0) {
             HStack(spacing: Tokens.space2) {
                 SearchPill(placeholder: SearchPill.anything, text: $query, focused: $focused, lit: true)
@@ -126,7 +127,10 @@ struct GlobalSearchSheet: View {
                     .padding(.top, pages.isEmpty || livePages.isEmpty ? 0 : Tokens.space4)
                     .opacity(arrived ? 1 : 0)
                     .animation(.koreFade, value: arrived)
-                if !pages.isEmpty, !notes.isEmpty {
+                ViewHitCard(hits: views) { hit in leave { IntentInbox.shared.type = TypeOpening(key: hit.type.key, view: hit.view.id) } }
+                    .padding(.top, views.isEmpty || (pages.isEmpty && livePages.isEmpty) ? 0 : Tokens.space4)
+                    .opacity(arrived ? 1 : 0)
+                if !(pages.isEmpty && views.isEmpty), !notes.isEmpty {
                     SectionLabel(text: "Notes")
                         .padding(.horizontal, Tokens.sectionInset)
                         .padding(.top, Tokens.space4)
@@ -137,7 +141,7 @@ struct GlobalSearchSheet: View {
             }
             .scrollPosition($place)
             .scrollDismissesKeyboard(.immediately)
-            .overlay { emptyState(typed: typed, answered: found != nil, found: !notes.isEmpty || !pages.isEmpty || !livePages.isEmpty).opacity(arrived ? 1 : 0) }
+            .overlay { emptyState(typed: typed, answered: found != nil, found: !notes.isEmpty || !pages.isEmpty || !livePages.isEmpty || !views.isEmpty).opacity(arrived ? 1 : 0) }
         }
         .background(Color(token: Tokens.surfaceApp).ignoresSafeArea().opacity(arrived ? 1 : 0).animation(.koreFade, value: arrived))
         .presentationBackground(.clear)

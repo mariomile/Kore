@@ -491,9 +491,10 @@ extension Vault {
         return TagRename.plan(rename, notes: notes, definitions: types.map { ($0.key, $0.path) }, tags: used, bases: bases)
     }
 
-    /// Every note's vault path, by Kore's one path rule, hidden folders left out.
-    func notePaths() -> [String] {
-        guard let walker = FileManager.default.enumerator(at: root, includingPropertiesForKeys: [.isRegularFileKey], options: [.skipsHiddenFiles, .skipsPackageDescendants]) else { return [] }
+    /// The vault path of every note in `folder` ("" is the whole vault), by
+    /// Kore's one path rule, hidden folders left out.
+    func notePaths(in folder: String = "") -> [String] {
+        guard let walker = FileManager.default.enumerator(at: folder.isEmpty ? root : url(for: folder), includingPropertiesForKeys: [.isRegularFileKey], options: [.skipsHiddenFiles, .skipsPackageDescendants]) else { return [] }
         let rootPath = root.standardizedFileURL.path
         var paths: [String] = []
         for case let url as URL in walker {

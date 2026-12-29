@@ -251,6 +251,35 @@ final class BlockTests: XCTestCase {
         XCTAssertTrue(app.buttons["Daily"].firstMatch.waitForExistence(timeout: 3), "a swipe on the last selected block deselects it")
     }
 
+    /// Craft's quick select: a finger slides along the rings and takes every
+    /// block it passes, whether it moves at once or rests first; the page's
+    /// top doesn't pull down to search, and a drag beside the rings scrolls.
+    func testSlidingAlongTheRingsSelects() {
+        let ring = app.frame.width - 24
+        func slide(from: Int, to: Int, resting: Double = 0.02) {
+            pt(ring, row(from)).press(forDuration: resting, thenDragTo: pt(ring, row(to)), withVelocity: .slow, thenHoldForDuration: 0.1)
+            p(0.8)
+        }
+        let before = file
+        swipe(row: 1, left: true)
+        XCTAssertTrue(app.buttons["Done, 1 block selected"].firstMatch.waitForExistence(timeout: 4), "the swipe selected the block")
+        slide(from: 1, to: 4)
+        shot("ring-slide-down")
+        XCTAssertTrue(app.buttons["Done, 3 blocks selected"].exists, "down from the selected block: every one passed, a child with its block")
+        slide(from: 5, to: 4)
+        XCTAssertTrue(app.buttons["Done, 4 blocks selected"].exists, "up from one that was not")
+        slide(from: 4, to: 5)
+        shot("ring-slide-unselects")
+        XCTAssertTrue(app.buttons["Done, 2 blocks selected"].exists, "over selected ones it unselects")
+        slide(from: 2, to: 5, resting: 0.8)
+        XCTAssertTrue(app.buttons["Turn into"].firstMatch.exists, "a finger that rests first slides too")
+        XCTAssertTrue(app.buttons["Done, 4 blocks selected"].exists, "and selects")
+        pt(200, row(5)).press(forDuration: 0.02, thenDragTo: pt(200, row(2)), withVelocity: .slow, thenHoldForDuration: 0.1)
+        p(0.8)
+        XCTAssertTrue(app.buttons["Done, 4 blocks selected"].exists, "beside the rings a drag selects nothing")
+        XCTAssertEqual(file, before, "nothing moved")
+    }
+
     /// A tap off the blocks clears the whole selection.
     func testTapOutsideClears() {
         swipe(row: 1, left: true)
@@ -389,6 +418,44 @@ final class BlockTests: XCTestCase {
         let cells = row().components(separatedBy: "|")
         XCTAssertTrue(cells.count == 4 && cells[2].contains("zq"), "the words went into the cell under the finger: \(row())")
         XCTAssertFalse(cells.count == 4 && cells[2].hasSuffix("zq "), "not at the row's end: \(row())")
+    }
+
+    /// A table with more columns than the page follows the finger sideways, the
+    /// note's page stays, and a tap then writes in the column under it.
+    func testATableWiderThanThePageScrolls() {
+        let path = (env["KORE_VAULT"] ?? "") + "/Harvest table.md"
+        let months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+        let rows = (1...12).map { bed in "| bed \(bed) | " + months.indices.map { "\(112 + 97 * bed + 13 * $0).50" }.joined(separator: " | ") + " |" }
+        let note = "# Harvest table\n\n| Bed | \(months.joined(separator: " | ")) |\n|---|\(String(repeating: "---:|", count: 12))\n\(rows.joined(separator: "\n"))\n\nUnder the table\n"
+        try? note.write(toFile: path, atomically: true, encoding: .utf8)
+        open("Harvest table.md")
+        shot("v48-table-scroll-start")
+        // From left to right first: a table at its start does not let the page go back.
+        pt(120, 400).press(forDuration: 0.05, thenDragTo: pt(320, 400))
+        p(0.8)
+        shot("v48-table-scroll-stays")
+        for _ in 0..<4 { pt(330, 400).press(forDuration: 0.05, thenDragTo: pt(60, 400), withVelocity: .fast, thenHoldForDuration: 0) }
+        shot("v48-table-scroll-moved")
+        p(2)
+        shot("v48-table-scroll-end")
+        pt(330, 400).tap()
+        p(0.8)
+        app.typeText("zq")
+        shot("v48-table-scroll-editing")
+        let row = { ((try? String(contentsOfFile: path, encoding: .utf8)) ?? "").components(separatedBy: "\n").first { $0.contains("zq") } ?? "" }
+        for _ in 0..<20 where row().isEmpty { p(0.3) }
+        let column = row().components(separatedBy: "|").firstIndex { $0.contains("zq") } ?? 0
+        XCTAssertGreaterThan(column, 9, "the words went into the column under the finger: \(row())")
+    }
+
+    /// The tables an agent writes in other ways than ours show as tables.
+    func testEveryShapeOfTableIsOne() {
+        let note = "# Table shapes\n\nBed | Plant | Water\n--- | --- | ---\n1 | [[Table|The mint]] | daily\n2 | Sage | weekly\n\nWhat they cost:\n\n| Plant | Seen | Cost |\n|:---|:---:|---:|\n| Mint | yes | 4.50 |\n| Sage | no | 12.00 |\n\nWhat goes where:\n\n| Bed | Plants | Why |\n|---|---|---:|\n| 1 | mint<br>sage<br>thyme | they like the same water |\n| 2 | roses | the wall keeps the wind away from them all winter, and the morning sun reaches them first |\n\nUnder the tables.\n"
+        let path = (env["KORE_VAULT"] ?? "") + "/Table shapes.md"
+        try? note.write(toFile: path, atomically: true, encoding: .utf8)
+        open("Table shapes.md")
+        shot("v48-table-shapes")
+        XCTAssertEqual(try? String(contentsOfFile: path, encoding: .utf8), note, "opening it writes nothing")
     }
 
     /// A bullet folds its children away (Mario 2026-12-20, Tauri's

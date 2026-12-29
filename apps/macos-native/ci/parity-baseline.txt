@@ -4,6 +4,10 @@ Add event | context-sidebar/add-meeting-dialog.tsx = the meeting's own name titl
 Blank board | canvas/canvas-index.tsx = the caption of Tauri's New canvas card; the Mac makes one from the page's + button, whose dialog says New canvas
 Filter by author | activity/activity-screen.tsx
 Loading activity | activity/activity-screen.tsx
+No changes yet | activity/activity-screen.tsx = "Nothing here yet", the same words for an agent, for all of them and for you
+The next edit you or an agent makes shows up here. | activity/activity-screen.tsx = named by the filter: "The next note you change" or "an agent changes"
+Turn on backup to see activity | activity/activity-screen.tsx = only your own sessions need it: agents show without a backup too
+What you and your agents changed in this vault, newest first. | activity/activity-screen.tsx = the page opens on the sessions, under Agents and You
 These changes are already undone. | activity/undo-sitting-dialog.tsx
 Waiting for you | activity/waiting-proposals.tsx
 Automation could not run | agent-routines-runner.tsx
@@ -333,11 +337,12 @@ Open USER.md | memory/memory-screen.tsx = the Mac says "Who you are"
 Recent memory writes | memory/memory-overview.tsx = the Mac says "Latest writes"
 Top types | insights/insights-screen.tsx = the Mac says "Most used tags"
 Writing activity | insights/insights-screen.tsx = the Mac says "Your year"
-Convert bases to type views | bases/bases-index.tsx = the Mac says "Add as tabs of their type"
+Convert bases to type views | bases/bases-index.tsx = by choice: a base stays an Obsidian file, the Mac never turns one into a type
 Add group | canvas/canvas-toolbar.tsx = a button named "Group" that VoiceOver reads "Add group"
 Add text card | canvas/canvas-toolbar.tsx = a button named "Text" that VoiceOver reads "Add text"
 Claude / Cursor / Grok | memory/memory-prompts-dialog.tsx = the Mac names each app in its picker
-Conversion summary | bases/convert-to-types.tsx = VoiceOver reads "What changed"
+Conversion summary | bases/convert-to-types.tsx = by choice: the Mac never turns a base into a type
+What didn’t carry over | bases/convert-to-types.tsx = by choice: the Mac never turns a base into a type
 Copy instructions | settings/agent-connect-steps.tsx = "Copy", in a dialog named for them
 Couldn’t undo the episode | memory/memory-episodes.tsx = the Mac says "Couldn’t undo the session"
 Back to current | versions/note-version-view.tsx = the Mac says Close

@@ -51,6 +51,8 @@ export interface CollectionEmbed {
   readonly match: 'all' | 'any'
   /** Property keys hidden in this inline view; absent keeps every column visible. */
   readonly hidden?: readonly string[]
+  /** Lines with a word this app doesn't know, as typed: the Swift apps' `saved:` and `name:`. */
+  readonly unknown?: readonly string[]
 }
 
 /** `sort:` line value → {@link CollectionEmbedSort}, or null when malformed. */
@@ -102,6 +104,17 @@ function isCollectionEmbedView(value: string): value is CollectionEmbedView {
   return (COLLECTION_EMBED_VIEWS as readonly string[]).includes(value)
 }
 
+const KNOWN_KEYS: ReadonlySet<string> = new Set([
+  'tag',
+  'collection',
+  'view',
+  'sort',
+  'match',
+  'group',
+  'filter',
+  'hide',
+])
+
 export function parseCollectionEmbedBody(body: string): CollectionEmbed | null {
   let selection: CollectionEmbedSelection | null = null
   let view: CollectionEmbedView = 'table'
@@ -110,6 +123,7 @@ export function parseCollectionEmbedBody(body: string): CollectionEmbed | null {
   let match: 'all' | 'any' = 'all'
   const filters: CollectionEmbedFilter[] = []
   const hidden: string[] = []
+  const unknown: string[] = []
   for (const rawLine of body.split(/\r?\n/)) {
     const line = rawLine.trim()
     if (line === '') {
@@ -159,6 +173,8 @@ export function parseCollectionEmbedBody(body: string): CollectionEmbed | null {
       }
     } else if (key === 'hide' && isPropertyKey(value) && !hidden.includes(value)) {
       hidden.push(value)
+    } else if (!KNOWN_KEYS.has(key)) {
+      unknown.push(line)
     }
   }
   if (selection === null) {
@@ -172,6 +188,7 @@ export function parseCollectionEmbedBody(body: string): CollectionEmbed | null {
     filters,
     match,
     ...(hidden.length === 0 ? {} : { hidden }),
+    ...(unknown.length === 0 ? {} : { unknown }),
   }
 }
 
@@ -235,5 +252,6 @@ export function formatCollectionEmbedBody(embed: CollectionEmbed): string {
       lines.push(`hide: ${key}`)
     }
   }
+  lines.push(...(embed.unknown ?? []))
   return lines.join('\n')
 }

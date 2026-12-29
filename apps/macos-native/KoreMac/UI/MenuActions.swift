@@ -132,12 +132,26 @@ extension MenuAction {
     /// A file's menu: a PDF, a picture, a page. What only a note can do
     /// (pin, lock, export) is not in it.
     static func attachment(_ path: String, store: VaultStore, session: MacSession) -> [MenuAction] {
+        if CanvasDocument.isCanvas(path) { return canvas(path, store: store, session: session) }
         let url = store.vault.url(for: path)
         return groups(
             [.button("Open", icon: "ArrowRight") { session.openPath(path) }],
             [.moveTo(current: (path as NSString).deletingLastPathComponent, store: store) { FileActions.moveFile(path, to: $0, store: store, session: session) }],
             [.button("Copy file path", icon: "Copy") { FileActions.copy(url.path) }, showInFinder(url)],
             [.button("Move to Trash", icon: "Trash", destructive: true) { FileActions.trashFile(path, store: store, session: session) }])
+    }
+
+    /// A board's menu, on its card and in its •••, where it `isOpen` already.
+    static func canvas(_ path: String, isOpen: Bool = false, store: VaultStore, session: MacSession) -> [MenuAction] {
+        let url = store.vault.url(for: path)
+        var first: [MenuAction] = [
+            .button("Rename…", icon: "Pencil") { FileActions.renameCanvas(path, store: store, session: session) },
+            .moveTo(current: (path as NSString).deletingLastPathComponent, store: store) { FileActions.moveFile(path, to: $0, store: store, session: session) },
+            .button("Copy file path", icon: "Copy") { FileActions.copy(url.path) },
+            showInFinder(url),
+        ]
+        if !isOpen { first.insert(.button("Open", icon: "ArrowRight") { session.go(.canvas(path)) }, at: 0) }
+        return groups(first, [.button("Move to Trash", icon: "Trash", destructive: true) { FileActions.trashFile(path, store: store, session: session) }])
     }
 
     /// A folder's menu. The folders Kore writes into itself keep their name and place.

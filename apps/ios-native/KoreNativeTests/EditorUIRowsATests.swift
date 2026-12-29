@@ -47,7 +47,10 @@ final class EditorUIRowsATests: XCTestCase {
 
     /// The caret on the empty last line stands at the keyline at body height.
     private func assertEmptyLastLine(_ start: String, id: String, file: StaticString = #filePath, line: UInt = #line) {
-        let h = EditorHarness(start)
+        assertEmptyLastLine(EditorHarness(start), of: start, id: id, file: file, line: line)
+    }
+
+    private func assertEmptyLastLine(_ h: EditorHarness, of start: String, id: String, file: StaticString = #filePath, line: UInt = #line) {
         defer { h.tearDown() }
         let r = h.caretRect
         XCTAssertGreaterThanOrEqual(r.height, bodyLine * 0.9, "\(id): full caret on \(start.debugDescription), got \(r)", file: file, line: line)
@@ -85,7 +88,11 @@ final class EditorUIRowsATests: XCTestCase {
 
     func testCAR06_emptyLastLineAfterACallout() { assertEmptyLastLine("> [!note] Title\n> body\n|", id: "CAR-06") }
     func testCAR07_emptyLastLineAfterAClosedFence() { assertEmptyLastLine("```\ncode\n```\n|", id: "CAR-07") }
-    func testCAR08_emptyLastLineAfterATable() { assertEmptyLastLine("| a | b |\n|---|---|\n| 1 | 2 |\n|", id: "CAR-08") }
+    func testCAR08_emptyLastLineAfterATable() {
+        // Its pipes are text: read as the caret's mark, the first one put the caret in the header.
+        let table = "| a | b |\n|---|---|\n| 1 | 2 |\n"
+        assertEmptyLastLine(EditorHarness(raw: table, selection: NSRange(location: (table as NSString).length, length: 0)), of: table, id: "CAR-08")
+    }
     func testCAR09_emptyLastLineAfterAnEmbed() { assertEmptyLastLine("![[Other]]\n|", id: "CAR-09") }
     func testCAR10_emptyLastLineAfterALinkCard() { assertEmptyLastLine("https://example.com/page\n|", id: "CAR-10") }
     func testCAR11_emptyLastLineAfterAnImage() { assertEmptyLastLine("![](assets/a.png)\n|", id: "CAR-11") }

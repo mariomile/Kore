@@ -22,9 +22,14 @@ final class AgentInkFile: @unchecked Sendable {
 
     init(of root: URL) {
         let support = URL.applicationSupportDirectory
-        let name = Data(root.standardizedFileURL.path.utf8).base64EncodedString().replacingOccurrences(of: "/", with: "_").suffix(80)
+        let name = Self.name(of: root)
         url = support.appending(path: "AgentInk/\(name).jsonl")
         old = support.appending(path: "AgentInk/\(name).json")
+    }
+
+    /// A vault's own name for a file of the app's support folder.
+    static func name(of root: URL) -> String {
+        String(Data(root.standardizedFileURL.path.utf8).base64EncodedString().replacingOccurrences(of: "/", with: "_").suffix(80))
     }
 
     /// The writes since `since`, in the order they came. What is older, or

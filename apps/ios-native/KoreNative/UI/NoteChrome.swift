@@ -188,6 +188,8 @@ final class NoteTextView: HistoryTextView {
     /// The agents' marks and the shade an open one brings. Optional, as every
     /// stored property here (`turns`).
     var laidOver: [UIView]?
+    /// The tables wider than the page, once the note shows one.
+    var wideTables: WideTables?
 
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         if focusedSinceTouch, event?.type == .touches {
@@ -646,6 +648,7 @@ final class NoteTextView: HistoryTextView {
         // Every frame, outside the key: the live cards follow the scroll
         // (made near the viewport, dropped past it).
         webEmbeds?.place()
+        placeWideTables()
         onFollow?()
         followOutline()
         if let zoomBar {
@@ -1444,6 +1447,7 @@ final class NoteTextView: HistoryTextView {
     override func scrollRangeToVisible(_ range: NSRange) {
         ScrollProbe.log("asked_range \(range) \(ScrollProbe.state) by=\(ScrollProbe.caller())")
         let there = goNear(range.location)
+        revealCell(at: range.location, isCaret: range.length == 0)
         guard let start = position(from: beginningOfDocument, offset: range.location),
               let end = position(from: start, offset: range.length) else { return }
         bring(caretRect(for: start).union(caretRect(for: end)), animated: !there)

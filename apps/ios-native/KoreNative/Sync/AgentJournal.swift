@@ -55,8 +55,10 @@ enum AgentJournal {
             var rest = try Data(contentsOf: file(root))[...]
             for _ in 0..<count {
                 guard let end = rest.firstIndex(of: newline) else { break }
+                if let entry = try? JSONDecoder().decode(Entry.self, from: Data(rest[..<end])) { committed.append((root, entry)) }
                 rest = rest[(end + 1)...]
             }
+            committed = committed.suffix(committedLimit)
             if rest.isEmpty {
                 try FileManager.default.removeItem(at: file(root))
             } else {
@@ -64,6 +66,26 @@ enum AgentJournal {
             }
         }
     }
+
+    /// The entry of the agent whose write the note at each path is, for the
+    /// notes nobody wrote after it: also one the backup already committed.
+    static func writers(of paths: some Sequence<String>, in vault: Vault) -> [String: Entry] {
+        let root = vault.root
+        var newest: [String: Entry] = [:]
+        for entry in lock.withLock({ committed.filter { $0.root == root }.map(\.entry) }) + read(root).entries {
+            if entry.at >= newest[VaultPath.canonical(entry.path)]?.at ?? 0 { newest[VaultPath.canonical(entry.path)] = entry }
+        }
+        return paths.reduce(into: [:]) { found, path in
+            // A line comes after its write: a file changed later holds the owner's words too.
+            guard let entry = newest[path], let written = vault.modified(path), Int64(written.timeIntervalSince1970 * 1000) <= entry.at else { return }
+            found[path] = entry
+        }
+    }
+
+    /// The last entries `clear` dropped: the backup and Kore Cloud each read
+    /// the journal, and neither waits for the other.
+    nonisolated(unsafe) private static var committed: [(root: URL, entry: Entry)] = []
+    private static let committedLimit = 500
 
     private static let newline = UInt8(ascii: "\n")
 }

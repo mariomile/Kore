@@ -102,7 +102,7 @@ test('a full pass gives every class to one Mac, and a class it cannot see to the
     'One.swift': { AUITests: ['testA', 'testB', 'testC'], BUITests: ['testA'] },
     'Two.swift': { CUITests: ['testA', 'testB'], DUITests: ['testA'] },
   }
-  const parts = planParts({ full: true, tests: [] }, { target: 'App', files, machines: 2 })
+  const parts = planParts({ scope: 'full', tests: [] }, { target: 'App', files, machines: 2 })
   assert.deepEqual(parts, [
     { name: 'full, units', units: true, flows: '' },
     {
@@ -120,13 +120,16 @@ test('a full pass gives every class to one Mac, and a class it cannot see to the
 
 test('a scoped run is one Mac with the units and the tests it owes', () => {
   const tests = ['AUITests', 'BUITests/testA']
-  assert.deepEqual(planParts({ full: false, tests }, { target: 'App', files: {}, machines: 3 }), [
-    {
-      name: 'scoped',
-      units: true,
-      flows: '-only-testing:App/AUITests -only-testing:App/BUITests/testA',
-    },
-  ])
+  assert.deepEqual(
+    planParts({ scope: 'scoped', tests }, { target: 'App', files: {}, machines: 3 }),
+    [
+      {
+        name: 'scoped',
+        units: true,
+        flows: '-only-testing:App/AUITests -only-testing:App/BUITests/testA',
+      },
+    ],
+  )
 })
 
 /** Git as `nearestBase` asks it: each branch's merge base with HEAD, and how far under HEAD it is. */

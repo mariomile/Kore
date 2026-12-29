@@ -12,7 +12,7 @@ enum GranolaCloud {
         var connected: Bool
         /// The first pass is still reading past meetings, a page a run.
         var importing: Bool?
-        /// Meeting notes written so far.
+        /// Meeting notes Kore Cloud wrote itself; `notes` also has the ones it found in the vault.
         var created: Int?
         /// The zone meeting dates and times are written in.
         var timeZone: String?
@@ -31,15 +31,26 @@ enum GranolaCloud {
         /// A connected account with no run yet has just started its first pass.
         var isImporting: Bool { importing == true || (connected && lastRunAt == nil) }
 
-        /// The row's value once connected.
-        var rowValue: String { isImporting ? "Importing…" : "Every 15 minutes" }
+        /// The first pass goes through every past meeting and adds only the missing ones.
+        static let firstPass = "Checking past meetings"
+        var scheduleVerb: String { isImporting ? "is checking past meetings," : "checks" }
 
-        /// "Importing… 12 meetings", "120 meetings", or nil before the first.
-        var notesLine: String? {
-            let created = created ?? 0
-            let meetings = created == 1 ? "1 meeting" : "\(created) meetings"
-            if isImporting { return created == 0 ? "Importing…" : "Importing… \(meetings)" }
-            return created > 0 ? meetings : nil
+        /// The row's value once connected.
+        var rowValue: String { isImporting ? "Checking…" : "Every 15 minutes" }
+
+        /// "312 meetings in your vault, 4 new": as many as the type's page
+        /// lists, whoever wrote them, and during the first pass how many of
+        /// them Kore Cloud added. A device that has none of them yet says
+        /// what Kore Cloud holds.
+        @MainActor func meetingsLine(in store: VaultStore) -> String {
+            let type = NoteType.fold(settings?.type ?? GranolaCloud.defaults.type)
+            // An empty key would count the notes with no type.
+            let here = type.isEmpty ? 0 : store.noteCount(ofType: type)
+            let total = here > 0 ? here : notes ?? 0
+            guard total > 0 else { return "No meeting notes yet" }
+            let line = total == 1 ? "1 meeting in your vault" : "\(total.formatted()) meetings in your vault"
+            let new = created ?? 0
+            return isImporting && new > 0 && new < total ? "\(line), \(new.formatted()) new" : line
         }
 
         /// "Every 15 minutes · Granola", the folder new meeting notes go to.
@@ -102,10 +113,13 @@ enum GranolaCloud {
 typealias GranolaCloudModel = CloudSyncModel<GranolaCloud.Status>
 
 extension CloudSyncModel where Status == GranolaCloud.Status {
-    /// `-KoreGranolaCloudFixture off|connected` draws that state with no Kore Cloud.
+    /// `-KoreGranolaCloudFixture off|checking|connected` draws that state with no Kore Cloud.
     convenience init() {
         self.init(route: "/granola", fixtureKey: "KoreGranolaCloudFixture") {
             ["off": .off,
+             "checking": .init(connected: true, importing: true, created: 4, timeZone: "Europe/Rome",
+                               lastRunAt: Date.now.addingTimeInterval(-3 * 60).formatted(.iso8601),
+                               settings: GranolaCloud.defaults, offers: GranolaCloud.offers, notes: 64),
              "connected": .init(connected: true, importing: false, created: 86, timeZone: "Europe/Rome",
                                 lastRunAt: Date.now.addingTimeInterval(-3 * 60).formatted(.iso8601),
                                 settings: GranolaCloud.defaults, offers: GranolaCloud.offers, notes: 86)]

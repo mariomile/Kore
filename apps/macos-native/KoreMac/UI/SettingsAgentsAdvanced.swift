@@ -266,8 +266,8 @@ private struct RemoteAccessField: View {
 /// The agents with their own key (agents-remote-agents-list.tsx): what each
 /// may do, its key to copy, removing it; a new one gets a name and access.
 private struct RemoteAgentsList: View {
-    /// A new agent proposes until you trust it with more (Tauri's NEW_AGENT_ACCESS).
-    @State private var newAccess: RemoteAccess.Access = .propose
+    /// A new agent only reads until you trust it with more.
+    @State private var newAccess: RemoteAccess.Access = .read
     @State private var name = ""
     @State private var problem: String?
     private let remote = RemoteAccess.shared
@@ -315,7 +315,7 @@ private struct RemoteAgentsList: View {
         do {
             _ = try remote.addAgent(name, access: newAccess)
             name = ""
-            newAccess = .propose
+            newAccess = .read
         } catch { problem = error.localizedDescription }
     }
 }

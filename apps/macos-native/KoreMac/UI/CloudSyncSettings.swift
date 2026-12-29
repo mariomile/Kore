@@ -109,11 +109,20 @@ struct CloudProblemLine<Status: CloudSyncStatus>: View {
 }
 
 /// A Kore Cloud source's card line in Connected apps: whether it can run,
-/// whether it is still importing, and when it last ran. `connected` names the account when there is one.
+/// whether its first import still runs, and when it last ran. `connected` names the account when there is one.
 @MainActor func cloudCardStatus<Status: CloudSyncStatus>(_ model: CloudSyncModel<Status>, connected: String = "Connected") -> String {
     model.phase.label { status in
-        if status.isImporting { return "Importing…" }
+        if status.isImporting { return "\(Status.firstPass)…" }
         return status.lastRun.map { "Synced \(RelativeDay.recency($0))" } ?? connected
+    }
+}
+
+/// A connected source's pill: its first import while it runs, then Connected.
+struct CloudSyncPill<Status: CloudSyncStatus>: View {
+    let status: Status
+
+    var body: some View {
+        SettingsPill(text: status.isImporting ? Status.firstPass : "Connected", icon: status.isImporting ? nil : "Check")
     }
 }
 
@@ -141,7 +150,7 @@ struct ReadwiseCloudDetail: View {
         } summary: {
             let status = model.status ?? .off
             LabeledRow(status.scheduleLine, status.notesLine ?? "No highlights yet") {
-                SettingsPill(text: status.isImporting ? "Importing" : "Connected", icon: status.isImporting ? nil : "Check")
+                CloudSyncPill(status: status)
             }
         } settings: {
             ConnectorShapeSettings(model: model, id: "readwise")
@@ -154,6 +163,7 @@ struct ReadwiseCloudDetail: View {
 /// names with it, and this Mac stops syncing Granola), or a pasted one.
 struct GranolaCloudDetail: View {
     let model: GranolaCloudModel
+    @Environment(VaultStore.self) private var store
     @State private var token = ""
     /// The key this Mac's own connector holds, read once from the keychain.
     @State private var deviceKey = ConnectorSettingsStore.token(.granola)
@@ -188,8 +198,8 @@ struct GranolaCloudDetail: View {
             }
         } summary: {
             let status = model.status ?? .off
-            LabeledRow(status.scheduleLine, status.notesLine ?? "No meetings yet") {
-                SettingsPill(text: status.isImporting ? "Importing" : "Connected", icon: status.isImporting ? nil : "Check")
+            LabeledRow(status.scheduleLine, status.meetingsLine(in: store)) {
+                CloudSyncPill(status: status)
             }
         } settings: {
             ConnectorShapeSettings(model: model, id: "granola")

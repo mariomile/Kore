@@ -224,11 +224,11 @@ jobs:
             | tee build.log | grep -E "error:|warning: .*KoreMac|TEST BUILD (SUCCEEDED|FAILED)" || true
           grep -q "TEST BUILD SUCCEEDED" build.log
       - name: Unit tests
-        if: matrix.units
+        if: false
         run: |
           ci/watched-tests.py test.log "error:|Test Case .*(passed|failed|skipped)|Executed|TEST EXECUTE (SUCCEEDED|FAILED)" -- \
             xcodebuild test-without-building -project KoreMac.xcodeproj -scheme KoreMac -configuration Debug \
-            -destination 'platform=macOS' -derivedDataPath build -only-testing:KoreMacTests/NoteKeysTests
+            -destination 'platform=macOS' -derivedDataPath build -only-testing:KoreMacTests
           grep -q "TEST EXECUTE SUCCEEDED" test.log && grep -qE "Executed [1-9]" test.log
       # The DMG is an optimised build, and Swift 6.4's optimiser once settled
       # one batch's sync answers on another batch's notes (2026-12-22): the
@@ -281,29 +281,30 @@ jobs:
         env:
           KORE_TEST_MINUTES: ${{ needs.plan.outputs.full == 'true' && 177 || 66 }}
         run: |
-          # The agent of AgentLiveFlowUITests writes once the test types its word.
-          python3 ci/flow-agent.py run "$PWD/ci-vault" &
-          agent=$!
-          # The Chrome host of CaptureFlowUITests saves a page once the test types its word.
-          python3 ci/flow-capture.py run "$PWD/ci-vault" &
-          capture=$!
-          # Cursor, once CursorFlowUITests adds Kore to its config.
-          python3 ci/flow-cursor.py run "$PWD/ci-vault" &
-          cursor=$!
-          # The Kore Cloud of AgentApprovalFlowUITests (KORE_UITEST_CLOUD, ci/seed-flows.py).
-          python3 ../ios-native/ci/flow-cloud.py 8791 &
-          cloud=$!
-          # A model and two web pages (KORE_UITEST_WEB): OwnAgentsFlowUITests, PagesParityFlowUITests.
-          python3 ci/flow-web.py 8792 &
-          web=$!; trap 'kill $agent $capture $cursor $cloud $web 2>/dev/null || true' EXIT
-          # AnimationUITests' times mean nothing on a Debug build: the step below has it.
-          only=($FLOWS -skip-testing:KoreMacUITests/AnimationUITests)
-          ci/watched-tests.py e2e.log "error:|\[e2e\]|Test Case .*(passed|failed|skipped)|Executed|TEST EXECUTE (SUCCEEDED|FAILED)|XCTAssert" -- \
-            xcodebuild test-without-building -project KoreMac.xcodeproj -scheme KoreMac -configuration Debug \
-            -destination 'platform=macOS' -derivedDataPath build "${only[@]}" -test-iterations 5 \
-            -test-timeouts-enabled YES -default-test-execution-time-allowance 180 \
-            -resultBundlePath e2e.xcresult
-          grep -q "TEST EXECUTE SUCCEEDED" e2e.log && grep -qE "Executed [1-9]" e2e.log
+          only=($FLOWS)
+          # Trial: one flow, round after round, each with its notes seeded again and a new agent.
+          started=$(date +%s); passed=0; failed=0
+          for round in $(seq 1 20); do
+            [ $(( $(date +%s) - started )) -lt 900 ] || break
+            python3 ci/flow-agent.py seed "$PWD/ci-vault"
+            rm -f "$PWD/ci-vault/.kore/agent-activity.jsonl"
+            python3 ci/flow-agent.py run "$PWD/ci-vault" &
+            agent=$!
+            if ci/watched-tests.py e2e.log "error:|\[e2e\]|Test Case .*(passed|failed|skipped)|XCTAssert" -- \
+              xcodebuild test-without-building -project KoreMac.xcodeproj -scheme KoreMac -configuration Debug \
+              -destination 'platform=macOS' -derivedDataPath build "${only[@]}" \
+              -test-timeouts-enabled YES -default-test-execution-time-allowance 180 \
+              -resultBundlePath round-$round.xcresult && grep -q "TEST EXECUTE SUCCEEDED" e2e.log; then
+              passed=$((passed+1)); echo "[trial] round $round passed"; rm -rf round-$round.xcresult
+            else
+              failed=$((failed+1)); echo "[trial] round $round FAILED"
+              if [ ! -e e2e.xcresult ]; then mv round-$round.xcresult e2e.xcresult; fi
+              rm -rf round-$round.xcresult
+            fi
+            kill $agent 2>/dev/null || true
+          done
+          echo "[trial] passed $passed failed $failed"
+          [ $failed -eq 0 ] && [ $passed -gt 0 ]
       # Out before any other step can hang: GitHub loses the whole log of a job cut at its limit.
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: always()

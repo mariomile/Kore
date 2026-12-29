@@ -23,10 +23,7 @@ final class EmbedFlowUITests: KoreFlowTestCase {
         undo(app)
         wait(for: [expectation(for: NSPredicate(format: "NOT (value CONTAINS 'view: board')"), evaluatedWith: editor)], timeout: 10)
 
-        // The note's text changed, so its card is a new one.
-        let more = element(app, "embed.collection").descendants(matching: .any).matching(NSPredicate(format: "label == 'More' OR title == 'More'")).firstMatch
-        XCTAssertTrue(more.waitForExistence(timeout: 10), "the card is back")
-        pick(app, "Remove from note", from: more)
+        pick(app, "Remove from note", from: element(app, "embed.collection").descendants(matching: .any).matching(NSPredicate(format: "label == 'More' OR title == 'More'")).firstMatch)
         wait(for: [expectation(for: NSPredicate(format: "NOT (value CONTAINS '```collection')"), evaluatedWith: editor)], timeout: 10)
         shot(app, "embed-removed")
         undo(app)

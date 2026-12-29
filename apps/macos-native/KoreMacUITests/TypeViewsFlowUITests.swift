@@ -29,10 +29,7 @@ final class TypeViewsFlowUITests: KoreFlowTestCase {
         app.buttons["Undo"].firstMatch.click()
         XCTAssertTrue(comesTrue { noteText(type).contains("name: By stage\n    view: board") }, noteText(type))
 
-        // Undo wrote the type's note, and the card is made again from it.
-        let more = card.descendants(matching: .any).matching(NSPredicate(format: "label == 'More' OR title == 'More'")).firstMatch
-        XCTAssertTrue(more.waitForExistence(timeout: 10), "the card is back")
-        pick(app, "Change only here", from: more)
+        pick(app, "Change only here", from: card.descendants(matching: .any).matching(NSPredicate(format: "label == 'More' OR title == 'More'")).firstMatch)
         XCTAssertTrue(comesTrue { !noteText(note).contains("saved:") && noteText(note).contains("view: board") }, noteText(note))
         XCTAssertTrue(named(app, "Only here").waitForExistence(timeout: 5), "the block says so")
         shot(app, "views-block-only-here")

@@ -56,6 +56,30 @@ struct NoteHistory: Sendable {
 
     /// Nothing is kept yet, for all anyone knows.
     var isEmpty: Bool { kept.isEmpty && !cloudFailed }
+
+    /// What to say when Kore Cloud left some out.
+    var failure: String? {
+        guard cloudFailed else { return nil }
+        return kept.isEmpty ? "Kore Cloud didn’t answer." : "Kore Cloud didn’t answer. Only versions from the backup are here."
+    }
+
+    /// The versions `filter` keeps, by day.
+    func days(_ filter: HistoryFilter) -> [(label: String, items: [HistoryItem])] {
+        var out: [(label: String, items: [HistoryItem])] = []
+        for item in items where filter.keeps(item) {
+            let label = NoteVersions.dayLabel(item.date)
+            if out.last?.label == label { out[out.count - 1].items.append(item) } else { out.append((label, [item])) }
+        }
+        return out
+    }
+
+    /// The version `by` rows under `id` among those `filter` keeps, the first
+    /// or the last past an end. One the filter leaves out steps to the first.
+    func next(to id: HistoryItem.ID?, by: Int, in filter: HistoryFilter) -> HistoryItem.ID? {
+        let shown = items.filter(filter.keeps)
+        guard let at = shown.firstIndex(where: { $0.id == id }) else { return shown.first?.id }
+        return shown[max(0, min(shown.count - 1, at + by))].id
+    }
 }
 
 extension HistoryItem {

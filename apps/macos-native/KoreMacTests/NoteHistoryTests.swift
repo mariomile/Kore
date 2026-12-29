@@ -27,6 +27,21 @@ final class NoteHistoryTests: XCTestCase {
         XCTAssertEqual(items.filter(HistoryFilter.mine.keeps).map(\.id), [HistoryItem.nowID, "git:mine"])
     }
 
+    func testTheArrowsWalkTheVersionsShownAndStopAtTheirEnds() {
+        let history = NoteHistory(now: "text", kept: [git("mine", minutesAgo: 5), git("agent", minutesAgo: 9, agent: "Claude")], cloudFailed: false, at: noon)
+        XCTAssertEqual(history.next(to: HistoryItem.nowID, by: 1, in: .all), "git:mine")
+        XCTAssertEqual(history.next(to: HistoryItem.nowID, by: 1, in: .agents), "git:agent", "past the ones left out")
+        XCTAssertEqual(history.next(to: "git:agent", by: 1, in: .all), "git:agent")
+        XCTAssertEqual(history.next(to: HistoryItem.nowID, by: -1, in: .all), HistoryItem.nowID)
+        XCTAssertEqual(history.next(to: "git:mine", by: 1, in: .agents), HistoryItem.nowID, "from one the filter leaves out")
+    }
+
+    func testAnUnansweredKoreCloudSaysWhatIsLeft() {
+        XCTAssertNil(NoteHistory(now: "text", kept: [], cloudFailed: false).failure)
+        XCTAssertEqual(NoteHistory(now: "text", kept: [], cloudFailed: true).failure, "Kore Cloud didn’t answer.")
+        XCTAssertEqual(NoteHistory(now: "text", kept: [git("a", minutesAgo: 1)], cloudFailed: true).failure, "Kore Cloud didn’t answer. Only versions from the backup are here.")
+    }
+
     func testABackupsVersionSaysSo() {
         XCTAssertEqual(git("a", minutesAgo: 1).summary, "+1 line, from the backup")
         XCTAssertEqual(git("a", minutesAgo: 1, agent: "Claude").phrase, "by Claude")

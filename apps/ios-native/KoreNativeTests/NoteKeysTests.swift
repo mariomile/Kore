@@ -32,7 +32,7 @@ final class NoteKeysTests: XCTestCase {
 
     /// Past what the page draws as a dot, a box or a title, in each kind of line.
     func testWhereALinesWordsStart() {
-        for marked in ["‸Tide", "- ‸Tide", "\t- ‸Tide", "- [ ] ‸Tide", "12. ‸Tide", "## ‸Tide", "> ‸Tide", "> - ‸Tide", "- ‸", "‸***", "‸",
+        for marked in ["‸Tide", "- ‸Tide", "\t- ‸Tide", "- [ ] ‸Tide", "12. ‸Tide", "## ‸Tide", "- ## ‸Tide", "- [ ] # ‸Tide", "- a\n  ## ‸Tide", "a\n‸  ## Tide", "> ‸Tide", "> - ‸Tide", "- ‸", "‸***", "‸",
                        "> [!note] ‸Tide", "> [!note]- ‸Tide", "> [!tip]‸", "> [!note] Tide\n> ‸Leo", "> Tide\n> ‸[!note] Leo"] {
             let (text, caret) = NoteKeyCase.parse(marked)
             XCTAssertEqual(NoteLine(at: caret.location, in: text as NSString).words, caret.location, marked.debugDescription)
@@ -46,7 +46,7 @@ final class NoteKeysTests: XCTestCase {
         for text in texts {
             let note = text as NSString, all = NSRange(location: 0, length: note.length), fences = BlockModel.fences(in: note)
             for step in [1, -1] {
-                let moves = BlockOps.shifts(of: all, by: step, unit: BlockModel.indentUnit(note), in: note, fences: fences)?.isEmpty == false
+                let moves = BlockOps.shifts(of: all, by: step, unit: BlockModel.indentUnit(note), in: note, fences: fences)?.edits.isEmpty == false
                 XCTAssertEqual(BlockOps.canShift(all, by: step, in: note, fences: fences), moves, "\(text.debugDescription) by \(step)")
             }
         }
@@ -73,7 +73,9 @@ final class NoteKeysTests: XCTestCase {
             (["b"], 1, "1. a\n\nb\n\n2. c\n", "1. a\n\n   b\n\n2. c\n"),
             (["b"], -1, "1. a\n\n   b\n\n2. c\n", "1. a\n\nb\n\n2. c\n"),
             (["b"], 1, "a\n\nb\n", "a\n\nb\n"),
-            (["b", "- c"], 1, "- a\n\nb\n- c\n", "- a\n\nb\n  - c\n"),
+            (["b", "- c"], 1, "- a\n\nb\n- c\n", "- a\n\n  b\n  - c\n"),
+            (["b", "### c", "> d"], 1, "- ## a\nb\n\n### c\n\n> d\n\n### e\n", "- ## a\n  b\n\n  ### c\n\n  > d\n\n### e\n"),
+            (["### c", "> d"], -1, "- ## a\n  b\n\n  ### c\n\n  > d\n", "- ## a\n  b\n\n### c\n\n> d\n"),
             (["```", "  - b"], -1, "```\n  code\n```\n- a\n  - b\n", "```\n  code\n```\n- a\n- b\n"),
         ]
         for (blocks, step, text, expect) in cases {
@@ -105,12 +107,56 @@ final class NoteKeysTests: XCTestCase {
         }
     }
 
+    /// Titles, words and items that went in together come out as they were.
+    func testABlockAndTheItemsBesideItComeBackOut() {
+        for (picked, text, within) in [
+            (["## H", "- x", "w"], "1. a\n\n## H\n\n- x\n\n  w\n", "1. a\n\n   ## H\n\n   - x\n\n     w\n"),
+            (["## H", "- s1"], "- x\n    - y\n\n- a\n\n## H\n\n- s1\n    - s2\n", "- x\n    - y\n\n- a\n\n  ## H\n\n  - s1\n      - s2\n"),
+            (["2. b", "words"], "1. a\n2. b\n\nwords\n", "1. a\n   2. b\n\n   words\n"),
+            (["words", "- x"], "- a\n  - b\n\n  words\n\n  - x\n", "- a\n  - b\n\n    words\n\n    - x\n"),
+        ] {
+            XCTAssertEqual(stepped(text, at: picked, by: 1), within)
+            XCTAssertEqual(stepped(within, at: picked, by: -1), text)
+        }
+    }
+
+    /// A saved post is closed: words go neither into it nor under it.
+    func testNothingGoesIntoAPost() {
+        let text = "- **Ann** @ann [link](https://x.com/ann/status/1)\n  > post\n\nwords\n"
+        XCTAssertEqual(stepped(text, at: ["words"], by: 1), text)
+    }
+
+    func testABreakIsWrittenAsTheNoteWritesIts() {
+        XCTAssertEqual(stepped("- a\r\n  words\r\n", at: ["  words"], by: -1), "- a\r\n\r\nwords\r\n")
+    }
+
     /// What has no step out is left whole.
     func testOutdentLeavesWhatIsUnderNothing() {
         for text in ["# T\n\n    let x\n\n    let y\n\n- a\n", "- [Ann](https://x.com/ann/status/1)\n  > post words\n  - my note\n- b\n", "- - -\n"] {
             for isBlocks in [false, true] { XCTAssertEqual(stepped(text, by: -1, isBlocks: isBlocks), text, "blocks: \(isBlocks)") }
         }
         XCTAssertEqual(stepped("- a\n\n  words\n    more\n", at: ["  words"], by: -1), "- a\n\nwords\n  more\n", "words under an item come out")
+    }
+
+    /// What came out with the lines picked is picked too, so that the step in puts it back.
+    func testWhatComesOutStaysPicked() {
+        let note = "- a\n\n  ## b\n\n  c\n\n  - d\n    e\n\nf\n" as NSString
+        let moved = BlockOps.steps(of: [note.lineRange(for: note.range(of: "## b"))], by: -1, unit: "  ", in: note, fences: [])
+        XCTAssertEqual(moved.blocks.map { note.substring(with: $0) }, ["  ## b\n", "  c\n", "  - d\n    e\n"])
+        XCTAssertEqual(moved.end, note.range(of: "\nf").location)
+    }
+
+    /// A title folded shut moves with all it hides.
+    func testAShutTitleTakesItsSectionAlong() {
+        func pressed(_ key: NoteKeys.Key, _ marked: String, shut words: String) -> String? {
+            let (text, selection) = NoteKeyCase.parse(marked), note = text as NSString, head = note.lineRange(for: note.range(of: words))
+            let section = NSRange(location: head.location, length: BlockModel.sectionEnd(of: NoteLine(head, in: note), before: [], in: note, fences: []) - head.location)
+            let done = NoteKeys.press(key, on: .init(text: note, selection: selection, shut: [section]))
+            return done?.edits.reduce(note) { $0.replacingCharacters(in: $1.range, with: $1.text) as NSString } as String?
+        }
+        XCTAssertEqual(pressed(.tab, "- a\n\n## b‸\n\nc\n\n- d\n", shut: "## b"), "- a\n\n  ## b\n\n  c\n\n  - d\n")
+        XCTAssertEqual(pressed(.tab, "- a\n\n⟦b\n\n## c⟧\n\nd\n", shut: "## c"), "- a\n\n  b\n\n  ## c\n\n  d\n")
+        XCTAssertEqual(pressed(.tab, "- a\n\nb‸\n\n## c\n\nd\n", shut: "## c"), "- a\n\n  b\n\n## c\n\nd\n", "not its own")
     }
 
     /// Thousands of items move, and are counted, in one walk: no line looks at all those above it.
@@ -125,6 +171,16 @@ final class NoteKeysTests: XCTestCase {
         XCTAssertLessThan(Date().timeIntervalSince(start), 3)
     }
 
+    /// Select All asks if a step moves anything: no line looks at all those under it.
+    func testALongNoteIsAskedForAStepInOneWalk() {
+        for (text, step) in [("- top\n" + String(repeating: "  words\n", count: 300), -1), ("words\n" + String(repeating: "  more\n", count: 300) + "\n- a\n", -1),
+                             (String(repeating: "words\n", count: 1000) + "\n- a", 1), (String(repeating: "words\n", count: 5000), 1)] {
+            let note = text as NSString, words = NSRange(location: 0, length: note.length - (text.hasSuffix("- a") ? 3 : 0)), start = Date()
+            XCTAssertFalse(BlockOps.canShift(words, by: step, in: note, fences: []))
+            XCTAssertLessThan(Date().timeIntervalSince(start), 1, text.prefix(12).debugDescription)
+        }
+    }
+
     private func stepped(_ text: String, at starts: [String]? = nil, by step: Int, isBlocks: Bool = true) -> String {
         let note = text as NSString, unit = BlockModel.indentUnit(note), fences = BlockModel.fences(in: note), all = NSRange(location: 0, length: note.length), walks = LazyWalks()
         let blocks = starts.map { $0.map { BlockModel.block(at: note.lineRange(for: note.range(of: $0)), in: note, fences: fences) } }
@@ -132,7 +188,7 @@ final class NoteKeysTests: XCTestCase {
                 BlockModel.isBlank(note.substring(with: line)) ? nil : BlockModel.block(at: line, in: note, fences: fences, walks: walks)
             }
         let edits = isBlocks ? BlockOps.steps(of: blocks, by: step, unit: unit, in: note, fences: fences).edits
-            : BlockOps.shifts(of: all, by: step, unit: unit, in: note, fences: fences) ?? []
+            : BlockOps.shifts(of: all, by: step, unit: unit, in: note, fences: fences)?.edits ?? []
         return BlockOps.merged(edits, in: note).map { note.replacingCharacters(in: $0.range, with: $0.replacement) } ?? text
     }
 
@@ -196,9 +252,9 @@ final class NoteKeysTests: XCTestCase {
                     if key == .enter || mayDelete { XCTAssertGreaterThanOrEqual(note.wholeRows, start.wholeRows, story) }
                     guard key == .tab, note.text != start.text else { continue }
                     note.press(note.text.contains("\t") && !start.text.contains("\t") ? .backspace : .backtab)
-                    // Two lists one under the other are one, and count on.
-                    let unnumbered = { (note: String) in note.filter { !$0.isNumber } }
-                    XCTAssertEqual(unnumbered(note.text), unnumbered(start.text), "\(story), then back")
+                    // Two lists one under the other are one, and count on. A bullet folded shut has opened.
+                    let plain = { (note: String) in note.filter { !$0.isNumber }.replacingOccurrences(of: "+ ", with: "- ") }
+                    XCTAssertEqual(plain(note.text), plain(start.text), "\(story), then back")
                 }
             }
         }

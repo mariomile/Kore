@@ -179,7 +179,8 @@ struct NotesPage: View {
         let vault = store.vault
         let found = await Task.detached(priority: .userInitiated) { vault.files() }.value
         guard !Task.isCancelled else { return }
-        files = found
+        // The same files again would list and sort the vault a second time.
+        if files != found { files = found }
         filesRead = true
     }
 

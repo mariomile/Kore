@@ -77,4 +77,30 @@ final class NoteAboutTests: XCTestCase {
         shot("note-about-ask")
         XCTAssertTrue(opened, "Chat opens with the note attached")
     }
+
+    /// The bar's Chat, tapped on a note, is about that note;
+    /// "All notes" in the picker takes it off, and from a page
+    /// that is no note Chat is about them all.
+    func testChatOpenedOnANoteIsAboutIt() {
+        continueAfterFailure = false
+        launch()
+        let scope = app.buttons["chat-scope"].firstMatch
+        app.buttons["Chat"].firstMatch.tap()
+        XCTAssertTrue(scope.waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 0.6)
+        shot("chat-on-note")
+        XCTAssertTrue(scope.label.contains("Project Atlas"), scope.label)
+        scope.tap()
+        let all = app.buttons["chat-focus-all"].firstMatch
+        XCTAssertTrue(all.waitForExistence(timeout: 5))
+        all.tap()
+        app.buttons["chat-focus-done"].firstMatch.tap()
+        XCTAssertTrue(app.buttons.matching(identifier: "chat-scope").matching(NSPredicate(format: "label CONTAINS 'all notes'")).firstMatch.waitForExistence(timeout: 5), "the note is off")
+        app.buttons["Close"].firstMatch.tap()
+        XCTAssertTrue(scope.waitForNonExistence(timeout: 5))
+        app.buttons["Tasks"].firstMatch.tap()
+        app.buttons["Chat"].firstMatch.tap()
+        XCTAssertTrue(scope.waitForExistence(timeout: 5))
+        XCTAssertTrue(scope.label.contains("all notes"), "from Tasks: \(scope.label)")
+    }
 }

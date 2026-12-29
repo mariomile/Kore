@@ -8,7 +8,7 @@ import SwiftUI
 final class LinkPeek {
     static let shared = LinkPeek()
     private var popover: NSPopover?
-    private var anchor: NSView?
+    private let anchor = GlyphAnchor()
     private var watch: Timer?
     private var pending: Task<Void, Never>?
     private weak var source: NSView?
@@ -22,11 +22,12 @@ final class LinkPeek {
         source = nil
     }
 
-    private var linkOnScreen: NSRect = .zero
+    /// Each row of the link whose card is up.
+    private var linkOnScreen: [NSRect] = []
     /// CI screenshots keep the card up with no pointer on it.
     var holdOpen = false
 
-    func show(_ target: String, at rect: NSRect, in view: NSView) {
+    func show(_ target: String, at glyphs: LinkGlyphs, in view: NSView) {
         pending?.cancel()
         guard let session = MacSession.current, let store = session.store,
               let note = session.linkedNote(target) else { return }
@@ -43,18 +44,18 @@ final class LinkPeek {
                 self?.close()
                 session.go(.note(note.path))
             }
-            self.present(card, at: rect, in: view)
+            self.present(card, at: glyphs, in: view)
         }
     }
 
     /// A footnote's words beside its number, read from the note as it is now.
-    func show(footnote id: String, at rect: NSRect, in view: NSTextView) {
+    func show(footnote id: String, at glyphs: LinkGlyphs, in view: NSTextView) {
         pending?.cancel()
         guard let words = NoteMarks.definitions(in: view.string)[id], !words.isEmpty else { return }
-        present(FootnotePeekCard(words: Self.plain(NoteMarks.reading(words))), at: rect, in: view)
+        present(FootnotePeekCard(words: Self.plain(NoteMarks.reading(words))), at: glyphs, in: view)
     }
 
-    private func present(_ card: some View, at rect: NSRect, in view: NSView) {
+    private func present(_ card: some View, at glyphs: LinkGlyphs, in view: NSView) {
         // Another popover over the page would take the open peek down with it.
         guard !NotePeek.shared.isOpen else { return }
         // A fresh card each time: a shown popover asked to show again stays put.
@@ -64,17 +65,9 @@ final class LinkPeek {
         popover.animates = !holdOpen
         popover.contentViewController = NSHostingController(rootView: card)
         self.popover = popover
-        // Anchored to a stand-in over the link in the window's own (unflipped)
-        // content view: anchored to the scrolled, flipped text view, the card
-        // landed well above the link.
-        guard let window = view.window, let content = window.contentView else { return }
-        let inWindow = view.convert(rect, to: nil)
-        let anchor = self.anchor ?? NSView()
-        if anchor.superview !== content { anchor.removeFromSuperview(); content.addSubview(anchor) }
-        anchor.frame = content.convert(inWindow, from: nil)
-        self.anchor = anchor
+        guard let window = view.window, anchor.cover(glyphs.pointed, of: view) else { return }
         popover.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .minY)
-        linkOnScreen = window.convertToScreen(inWindow)
+        linkOnScreen = glyphs.rows.map { window.convertToScreen(view.convert($0, to: nil)) }
         // Leaving the link doesn't close the card at once: the pointer may be
         // on its way to it. The watch closes it once it is on neither.
         watch?.invalidate()
@@ -97,7 +90,8 @@ final class LinkPeek {
         if holdOpen { return }
         let mouse = NSEvent.mouseLocation
         let card = popover.contentViewController?.view.window?.frame ?? .zero
-        if !card.insetBy(dx: -8, dy: -8).contains(mouse) && !linkOnScreen.insetBy(dx: -4, dy: -4).contains(mouse) { close() }
+        let isOnLink = linkOnScreen.contains { $0.insetBy(dx: -4, dy: -4).contains(mouse) }
+        if !isOnLink, !card.insetBy(dx: -8, dy: -8).contains(mouse) { close() }
     }
 
     /// The note's first lines, frontmatter and title heading left out.

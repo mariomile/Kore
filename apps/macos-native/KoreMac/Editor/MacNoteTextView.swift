@@ -635,7 +635,7 @@ final class MacNoteTextView: NSTextView {
     private var pointerOwned = false
     // TextKit resolves a point once for the cursor, tag, link and footnote
     // checks of this event. Never reuse that position across scrolls or edits.
-    private(set) var pointerInsertion: (point: NSPoint, index: Int)?
+    private var pointerInsertion: (point: NSPoint, index: Int)?
 
     private func insertion(at point: NSPoint) -> Int {
         if let pointerInsertion, pointerInsertion.point == point { return pointerInsertion.index }
@@ -677,7 +677,7 @@ final class MacNoteTextView: NSTextView {
     private var embedViews: [EmbedPlace: NSView] = [:]
     private var placing = false
     private var needsTitlePlacement = false
-    private var scrollWatches: [NSObjectProtocol] = []
+    private var scrollWatch: NSObjectProtocol?
     private(set) var undoWatch: UndoWatch?
 
     override func viewDidHide() {
@@ -698,41 +698,24 @@ final class MacNoteTextView: NSTextView {
         if window == nil { endHover() }
         followCaretSoon()
         (textStorage?.delegate as? MacMarkdownStyler)?.tailPaused = window == nil || isHiddenOrHasHiddenAncestor
-        let center = NotificationCenter.default
-        for watch in scrollWatches { center.removeObserver(watch) }
-        scrollWatches.removeAll()
-        scrollingPage = false
+        if let scrollWatch { NotificationCenter.default.removeObserver(scrollWatch); self.scrollWatch = nil }
         if undoWatch == nil { undoWatch = UndoWatch(self) }
-        guard window != nil, let scroll = enclosingScrollView else { return }
-        let clip = scroll.contentView
+        guard window != nil, let clip = enclosingScrollView?.contentView else { return }
         PageFold.add(self)
         watchTextHeight()
         if columnStale { layoutColumn() }
         clip.postsBoundsChangedNotifications = true
         placeEmbedsSoon()
         // TextKit lays the text out as it scrolls into view: the cards follow.
-        scrollWatches.append(center.addObserver(forName: NSView.boundsDidChangeNotification, object: clip, queue: .main) { [weak self] _ in
+        scrollWatch = NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: clip, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.endHover()
-                self?.scheduleEmbedPlacement()
+                self?.placeEmbedsSoon(updateTitle: false)
                 self?.readingSoon()
                 self?.releaseHold()
                 self?.releasePlace()
             }
-        })
-        guard !embedded else { return }
-        scrollWatches.append(center.addObserver(forName: NSScrollView.willStartLiveScrollNotification, object: scroll, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated {
-                self?.scrollingPage = true
-                self?.nextReading = 0
-            }
-        })
-        scrollWatches.append(center.addObserver(forName: NSScrollView.didEndLiveScrollNotification, object: scroll, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated {
-                self?.scrollingPage = false
-                self?.readingSoon()
-            }
-        })
+        }
         readingSoon()
     }
 
@@ -745,18 +728,10 @@ final class MacNoteTextView: NSTextView {
     }
     private var readingPending = false
     private var lastReading: Int?
-    private(set) var scrollingPage = false
-    private var nextReading: CFTimeInterval = 0
 
-    /// Sample the outline at most 30 times a second during a gesture. Its
-    /// final position is always read, even if the last sample was skipped.
+    /// Once a frame at most: the paragraph at the view's top third.
     private func readingSoon() {
         guard onReadingOffset != nil, !embedded, !readingPending else { return }
-        if scrollingPage {
-            let now = CACurrentMediaTime()
-            guard now >= nextReading else { return }
-            nextReading = now + 1.0 / 30
-        }
         readingPending = true
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
@@ -772,11 +747,6 @@ final class MacNoteTextView: NSTextView {
     func placeEmbedsSoon(updateTitle: Bool = true) {
         if updateTitle { needsTitlePlacement = true }
         refreshPrompt()
-        scheduleEmbedPlacement()
-    }
-
-    /// Scrolling moves the cards without changing the title or empty-note prompt.
-    private func scheduleEmbedPlacement() {
         guard !placing, !isHiddenOrHasHiddenAncestor else { return }
         placing = true
         DispatchQueue.main.async { [weak self] in
@@ -825,7 +795,7 @@ final class MacNoteTextView: NSTextView {
     }
 
     private func embedPlaces(_ storage: NSTextStorage, in viewport: NSRange) -> [(place: EmbedPlace, start: Int)] {
-        let text = storage.mutableString
+        let text = storage.string as NSString
         var found: [(place: EmbedPlace, start: Int)] = []
         var seen: [MacEmbedBlock: Int] = [:]
         storage.enumerateAttribute(.macEmbed, in: viewport) { value, range, _ in

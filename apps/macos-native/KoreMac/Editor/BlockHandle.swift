@@ -43,7 +43,7 @@ final class BlockGrip: NSView {
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
-        guard area == nil else { return }
+        if let area { removeTrackingArea(area) }
         let next = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect, .cursorUpdate], owner: self)
         addTrackingArea(next)
         area = next
@@ -138,7 +138,7 @@ extension MacNoteTextView {
         guard !gripDragging else { return }
         // A post's words are open: no block moves under them.
         guard postWords == nil else { return hideGrip() }
-        guard let line = onGripLine?(point), let frame = firstLineFrame(line), let storage = textStorage else { hideGrip(); return }
+        guard let line = onGripLine?(point), let frame = firstLineFrame(line) else { hideGrip(); return }
         // The block's left edge: its card's, a list item's marker column, else where its text starts.
         let card = textStorage?.attribute(.macBlock, at: line.location, effectiveRange: nil) as? MacBlock
         var indent = card?.inset ?? (textStorage?.attribute(.paragraphStyle, at: line.location, effectiveRange: nil) as? NSParagraphStyle)?.firstLineHeadIndent ?? 0
@@ -151,7 +151,7 @@ extension MacNoteTextView {
         let size = BlockGrip.size
         let origin = NSPoint(x: left - size.width - MacTokens.space1, y: (frame.midY - size.height / 2).rounded())
         grip.line = line
-        grip.lineText = storage.mutableString.substring(with: line).trimmingCharacters(in: .whitespacesAndNewlines)
+        grip.lineText = (string as NSString).substring(with: line).trimmingCharacters(in: .whitespacesAndNewlines)
         if grip.superview == nil { addSubview(grip) }
         if grip.frame.origin != origin {
             grip.frame = NSRect(origin: origin, size: size)
@@ -233,17 +233,10 @@ extension MacNoteTextView {
     /// The line a point beside or on the text is level with.
     func lineLevel(with point: NSPoint) -> NSRange? {
         guard let storage = textStorage, storage.length > 0, point.y >= textTop else { return nil }
-        let text = storage.mutableString
-        // The cursor already hit-tested the window for this mouse move. At
-        // paragraph boundaries or during a drag, resolve from the gutter.
-        if let hit = pointerInsertion, hit.point == point, hit.index < text.length,
-           styler?.pages.isEmpty != false {
-            let line = BlockModel.line(at: hit.index, in: text)
-            if let rect = firstRectForLine(line), point.y >= rect.minY, point.y < rect.maxY { return line }
-        }
         let column = textContainerOrigin.x + (textContainer?.lineFragmentPadding ?? 0)
         let index = characterIndexForInsertion(at: NSPoint(x: column + 1, y: point.y))
         guard index != NSNotFound else { return nil }
+        let text = storage.string as NSString
         var line = BlockModel.line(at: index, in: text)
         // Beside a page's card, the page's own line, never one it hides.
         if let page = styler?.pages.first(where: { NSLocationInRange(line.location, $0.card) }) { line = page.line }
@@ -288,7 +281,8 @@ extension MacNoteTextView {
 extension EditorSession {
     /// The line the grip should sit by for a pointer at `point`.
     func gripLine(at point: NSPoint) -> NSRange? {
-        guard let view = textView, let line = view.lineLevel(with: point), let text = view.textStorage?.mutableString else { return nil }
+        guard let view = textView, let line = view.lineLevel(with: point) else { return nil }
+        let text = view.string as NSString
         // An open page is not a block of its own page: its title has no grip.
         guard !styler.isZoomedTitle(line, in: text),
               let block = styler.gripBlock(at: line, in: text), editStaysInZoom(block) else { return nil }

@@ -4,16 +4,6 @@ import XCTest
 
 /// The pointer lights the row it is on, never its neighbours.
 @MainActor final class PointerSenseTests: XCTestCase {
-    func testScrollingKeepsTheSameVisibleTrackingArea() throws {
-        for view: NSView in [NotesTableView(), BlockGrip()] {
-            view.updateTrackingAreas()
-            let area = try XCTUnwrap(view.trackingAreas.first { ($0.owner as AnyObject?) === view && $0.options.contains(.inVisibleRect) })
-            view.setBoundsOrigin(NSPoint(x: 0, y: 120))
-            view.updateTrackingAreas()
-            XCTAssertTrue(view.trackingAreas.contains { $0 === area })
-        }
-    }
-
     func testARowHearsThePointerOnlyInsideItself() {
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 400), styleMask: [.titled], backing: .buffered, defer: false)
         let list = NSView(frame: NSRect(x: 0, y: 0, width: 300, height: 400))

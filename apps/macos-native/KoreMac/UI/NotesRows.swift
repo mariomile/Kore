@@ -154,7 +154,7 @@ final class NotesTableView: NSTableView {
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
-        guard tracking == nil else { return }
+        if let tracking { removeTrackingArea(tracking) }
         let area = NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self)
         addTrackingArea(area)
         tracking = area

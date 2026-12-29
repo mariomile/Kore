@@ -29,8 +29,8 @@ struct NotesHomeList: View, Equatable {
     @State private var fileFolders: [String] = []
     @State private var hasMemory = false
 
-    /// As many as the menu of the bar's Notes shows.
-    private static let recentCount = 6
+    /// As many as the menu of the bar's Notes shows, and an empty search.
+    static let recentCount = 6
 
     var body: some View {
         // Nothing to list yet: the first step is to write.
@@ -60,10 +60,8 @@ struct NotesHomeList: View, Equatable {
     // MARK: Recently opened
 
     @ViewBuilder private var recent: some View {
-        let opened = store.recentlyOpened(Self.recentCount)
-        // Nothing opened on this iPhone yet: the notes changed last stand in.
-        let shown = opened.isEmpty ? Array(store.notes.prefix(Self.recentCount)) : opened
-        HomeHeading(opened.isEmpty && store.loaded ? "Recently edited" : "Recently opened") {
+        let lately = store.lately(Self.recentCount)
+        HomeHeading(lately.heading) {
             Button(action: allNotes) {
                 HStack(spacing: Tokens.space1) {
                     Text("All notes").font(.kore(.secondary, .medium)).foregroundStyle(Color(token: Tokens.text))
@@ -78,7 +76,7 @@ struct NotesHomeList: View, Equatable {
             .accessibilityLabel("All notes, \(noteCountLabel(store.notes.count))")
             .accessibilityAddTraits(.isButton)
         }
-        RecentRow(notes: shown, zoom: zoom, open: openNote)
+        RecentRow(notes: lately.notes, zoom: zoom, open: openNote)
     }
 
     private var firstNote: some View {

@@ -17,7 +17,7 @@ extension NoteEditor.Coordinator {
               NoteNaming.fold(title) != NoteNaming.fold(titleAtOpen ?? "") else { return }
         let old = titleAtOpen
         // After the save in flight: the queue is serial.
-        io.async { DispatchQueue.main.async { onTitleSettled(title, old) } }
+        io.async { [path] in DispatchQueue.main.async { onTitleSettled(path, title, old) } }
     }
 
     /// The page goes on from what the file holds. A title written elsewhere
@@ -326,7 +326,7 @@ extension NoteEditor.Coordinator {
         guard let view = self.textView else { return }
         // Another note took the name kept for this one.
         if draft != nil {
-            if Vault.present(vault.url(for: path)) { chrome.store?.renameDraft(path) }
+            if Vault.present(vault.url(for: path)) { _ = chrome.store?.renameDraft(path) }
             return
         }
         // Never under marked text (Japanese, Chinese, dictation):
@@ -534,13 +534,11 @@ extension NoteEditor.Coordinator {
         let lf = saved(shown)
         let text = toDisk(lf)
         guard remade || text != base else { return }
-        if draft != nil, let store = chrome.store, Vault.present(vault.url(for: path)) {
-            // Another note took this name meanwhile: `noteMoved` saves this one under the next.
-            store.renameDraft(path)
-            return
-        }
+        // Another note took this name meanwhile: `noteMoved` saves this one under the next.
+        if draft != nil, Vault.present(vault.url(for: path)), chrome.store?.renameDraft(path) == true { return }
         // The note has a file from here on: the seed is its text, not a stand-in.
         seedText = nil
+        let started = draft
         draft = nil
         refreshProperties(lf)
         readLink(lf)
@@ -567,6 +565,8 @@ extension NoteEditor.Coordinator {
                     // next save compares against that and retries,
                     // instead of sending the typing to a conflict copy.
                     if self?.base == text { self?.base = chain.kept ?? base }
+                    // A new note still has no file: its name may be taken before the next try.
+                    if chain.kept == nil { self?.draft = started }
                     // Said, as Tauri's note pane says it, never silent.
                     // Short enough for the toast; the system's reason goes to the log.
                     print("[kore-native] save failed \(path): \(failure?.localizedDescription ?? "-")")
@@ -575,6 +575,8 @@ extension NoteEditor.Coordinator {
                     return
                 }
                 MainActor.assumeIsolated { AgentInk.shared.ownerWrote() }
+                self?.draft = nil
+                store?.draftLanded(path)
                 if let copy = chain.takeCleared() { store?.noteRemovedOnDisk(copy) }
                 switch outcome {
                 case .saved:

@@ -2,7 +2,7 @@ import SwiftUI
 
 /// A voice memo for today's daily, recording as it opens: from the round mic
 /// in Daily, its menu, Siri, the widget or a quick action. Only its own
-/// buttons end it, so a stray tap outside never loses a memo.
+/// buttons end it; should anything else take it away, the memo is kept.
 struct RecordSheet: View {
     @Environment(VaultStore.self) private var store
     @Environment(\.dismiss) private var dismiss
@@ -13,8 +13,8 @@ struct RecordSheet: View {
             .padding(.top, Tokens.space6)
             .frame(maxHeight: .infinity, alignment: .top)
             .interactiveDismissDisabled()
-            .koreFittedDetent(224)
-            .presentationBackground(Color(token: Tokens.surfaceApp))
-            .presentationCornerRadius(28)
+            .koreFittedDetent(242)
+            .presentationBackground(Color(token: Tokens.surface))
+            .presentationCornerRadius(40)
     }
 }

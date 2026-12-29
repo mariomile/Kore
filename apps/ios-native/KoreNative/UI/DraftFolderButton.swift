@@ -6,6 +6,7 @@ struct DraftFolderButton: View {
     let folder: String
     let choose: (String) -> Void
     @Environment(VaultStore.self) private var store
+    @State private var topOnce = Once<Int, [String]>()
 
     var body: some View {
         let name = store.folderLabel(folder)
@@ -35,7 +36,7 @@ struct DraftFolderButton: View {
 
     /// The vault's top, its folders, and the chosen one when it is deeper.
     private var folders: [String] {
-        let top = [""] + FolderPeek.children(of: "", notes: store.notes).map(\.path)
+        let top = topOnce(store.notesVersion) { [""] + FolderPeek.children(of: "", notes: store.notes).map(\.path) }
         return top.contains(folder) ? top : top + [folder]
     }
 }

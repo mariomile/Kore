@@ -65,7 +65,7 @@ struct PlaceTile: View {
 /// Tiles two to a row, all of one row as tall as its tallest; an odd last one
 /// takes the whole row.
 struct TilePairs: Layout {
-    var spacing: CGFloat = Tokens.space3
+    private let spacing = Tokens.space3
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let width = proposal.width ?? 0

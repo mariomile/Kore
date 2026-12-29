@@ -32,7 +32,8 @@ struct SyncStatusReader<Content: View>: View {
     }
 
     var body: some View {
-        content(line)
+        // A view that shows nothing runs no task: the stack is always there.
+        ZStack { content(line) }
             .animation(.koreSnappy, value: line?.kind)
             .onChange(of: currentLine?.kind, initial: true) {
                 if currentLine?.kind != .syncing { held = currentLine }

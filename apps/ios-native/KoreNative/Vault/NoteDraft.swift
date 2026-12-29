@@ -23,20 +23,39 @@ extension VaultStore {
     }
 
     /// The draft at `path` belongs in `folder` now: its page goes on there,
-    /// with whatever was typed in it meanwhile.
-    func moveDraft(_ path: String, to folder: String) {
+    /// with whatever was typed in it meanwhile. With its first save under way
+    /// the file is moved instead, once it is there.
+    func moveDraft(_ path: String, to folder: String) async throws {
         guard let draft = drafts[path], draft.folder != folder else { return }
-        repath(draft, from: path, folder: folder)
+        let file = vault.url(for: path)
+        _ = await NoteWrites.shared.settled(file)
+        if drafts[path] == draft {
+            repath(draft, from: path, folder: folder)
+        } else if Vault.present(file) {
+            _ = try await move(summary(at: path), toFolder: folder)
+        }
     }
 
-    /// Another note took the draft's name before its first save.
-    func renameDraft(_ path: String) {
-        guard let draft = drafts[path] else { return }
+    /// Another note took the draft's name before its first save: it goes on
+    /// under the next free one. False when no draft is kept there.
+    func renameDraft(_ path: String) -> Bool {
+        guard let draft = drafts[path] else { return false }
         repath(draft, from: path, folder: draft.folder)
+        return true
+    }
+
+    /// The draft's own page saved it: a note with a file, opened just now.
+    /// Only that page may say so: a file landing at `path` from elsewhere is
+    /// another note.
+    func draftLanded(_ path: String) {
+        if drafts.removeValue(forKey: path) != nil { recordOpen(path) }
     }
 
     /// The draft's page closed with nothing written in it.
     func dropDraft(_ path: String) { drafts[path] = nil }
+
+    /// The names no other new note may take.
+    var draftPaths: Set<String> { Set(drafts.keys) }
 
     private func repath(_ draft: NoteDraft, from path: String, folder: String) {
         let (new, moved) = compose(type: draft.type.flatMap { self.type($0) }, folder: folder, values: draft.values)
@@ -51,11 +70,11 @@ extension VaultStore {
         if let shape = type ?? homed {
             // Its home may keep each note in a folder of its own.
             let elsewhere = shape.key == homed?.key ? nil : folder
-            made = vault.newNote(of: shape, in: elsewhere, members: members(of: shape.key), values: values, besides: drafts.keys)
+            made = vault.newNote(of: shape, in: elsewhere, members: members(of: shape.key), values: values, besides: draftPaths)
         } else {
             made = Vault.NewNote(text: Vault.newNoteText(title: "Untitled"), name: "Untitled", folder: folder ?? "")
         }
         let draft = NoteDraft(folder: folder ?? type?.homeFolder ?? "", type: type?.key, values: values, text: made.text)
-        return (vault.freePath(for: made.name, in: made.folder, besides: drafts.keys), draft)
+        return (vault.freePath(for: made.name, in: made.folder, besides: draftPaths), draft)
     }
 }

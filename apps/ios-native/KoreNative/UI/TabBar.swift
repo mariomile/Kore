@@ -164,7 +164,7 @@ private struct BareTabs: View {
     private func icon(_ item: TabHold.Slot, sync: SyncStatusLine.Kind? = nil) -> some View {
         let selected = item == .tab(tab)
         return KoreIcon(name: item.icon, size: 24)
-            .foregroundStyle(Color(token: selected ? Tokens.text : Tokens.textMuted))
+            .foregroundStyle(Color(token: selected ? Tokens.text : Tokens.textSecondary))
             .overlay(alignment: .topTrailing) {
                 if let sync { SyncStatusMark(kind: sync).offset(x: 9, y: -6) }
             }

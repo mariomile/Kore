@@ -89,9 +89,10 @@ struct NoteEditorScreen: View {
     private var editor: some View {
         NoteEditor(path: note.path, vault: store.vault, placeholder: IsoWeek(path: note.path)?.prompt(), folder: note.folder, backlinks: backlinks, chrome: chrome, onOpenLink: { openNote(link: $0, in: store) }, suggest: { store.suggestions(for: $0) }, suggestTags: { store.tagSuggestions(for: $0) }, typeOf: { store.types(of: $0).first }, onTag: { addingTag = true }, resolve: { store.resolve($0) }, seed: { NoteTemplates.seed(forPath: note.path, dailyDate: store.dailyDate(of: note.path), vault: store.vault) }, draft: draft?.text, onSaved: { path, text in
             store.didSave(path: path, text: text)
-        }, onTitleSettled: { title, old in
-            // The page was left with a new title line: the file takes it.
-            let vault = store.vault, note = note
+        }, onTitleSettled: { path, title, old in
+            // The page was left with a new title line: the file takes it,
+            // at the name it has by now.
+            let vault = store.vault, note = path == note.path ? note : store.summary(at: path)
             guard !NoteTemplates.isTemplate(note.path, in: vault) else { return }
             let stem = TitleRename.stem(for: title, currentStem: NoteNaming.stem(note.path), byFileName: vault.naming.byFileName, taken: { name in
                       let folder = (note.path as NSString).deletingLastPathComponent
@@ -141,7 +142,11 @@ struct NoteEditorScreen: View {
         // title and section, centred in the bar; while blocks are selected, how many.
         ToolbarItem(placement: .principal) {
             if let draft {
-                DraftFolderButton(folder: draft.folder) { store.moveDraft(note.path, to: $0) }
+                DraftFolderButton(folder: draft.folder) { folder in
+                    Task {
+                        do { try await store.moveDraft(note.path, to: folder) } catch { Operations.shared.fail("Moving note", error.localizedDescription) }
+                    }
+                }
             } else {
                 NoteBarMiddle(title: note.displayTitle, folder: note.folder, chrome: chrome, pageMiddle: middle)
             }
@@ -350,7 +355,7 @@ struct NoteEditor: UIViewRepresentable {
     /// A save landed: the path it went to, and the note's text.
     let onSaved: (_ path: String, _ text: String) -> Void
     /// The note page was left with a changed title line (the words).
-    var onTitleSettled: ((_ title: String, _ old: String?) -> Void)? = nil
+    var onTitleSettled: ((_ path: String, _ title: String, _ old: String?) -> Void)? = nil
 
     func makeCoordinator() -> Coordinator {
         let c = Coordinator(path: path, vault: vault, outside: outside?.file, chrome: chrome, onOpenLink: onOpenLink, suggest: suggest, suggestTags: suggestTags, typeOf: typeOf, onTag: onTag, resolve: resolve, seed: seed, onSaved: onSaved)
@@ -817,7 +822,7 @@ struct NoteEditor: UIViewRepresentable {
         /// The title line's words when the note opened, and what to do with
         /// a different one when the page is left.
         var titleAtOpen: String?
-        var onTitleSettled: ((_ title: String, _ old: String?) -> Void)?
+        var onTitleSettled: ((_ path: String, _ title: String, _ old: String?) -> Void)?
 
         /// A file change that arrived while a word was being composed,
         /// applied once it is committed.

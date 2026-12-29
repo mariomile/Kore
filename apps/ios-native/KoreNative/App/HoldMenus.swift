@@ -6,7 +6,7 @@ import SwiftUI
 struct HoldMenus {
     let store: VaultStore
     let tabs: OpenTabs
-    /// The latest chats, newest first.
+    /// The latest chats, newest first: as many as the menu shows.
     let chats: [(id: UUID, title: String)]
     let openNote: (String) -> Void
     let openChat: (ChatArrival) -> Void
@@ -55,7 +55,7 @@ struct HoldMenus {
     }
 
     private var notes: HoldMenu {
-        let recent = store.recentlyOpened(6)
+        let recent = store.recentlyOpened(NotesHomeList.recentCount)
         return HoldMenu(heading: "Recently opened",
                         rows: recent.map { note in HoldMenu.Item(id: note.path, title: note.displayTitle, icon: "Note", note: note) { openNote(note.path) } },
                         empty: store.loaded ? "No notes opened yet" : nil, add: newNote)
@@ -71,7 +71,7 @@ struct HoldMenus {
         }
         return HoldMenu.Item(id: "new", title: title) {
             tabs.tab = .all
-            tabs.all.append(store.newNote(at: place))
+            tabs.all.append(store.newDraft(at: place))
         }
     }
 
@@ -87,7 +87,7 @@ struct HoldMenus {
 
     private var chat: HoldMenu {
         HoldMenu(heading: "Recent chats",
-                 rows: chats.prefix(3).map { chat in HoldMenu.Item(id: chat.id.uuidString, title: chat.title, icon: "Chat") { openChat(.conversation(chat.id)) } },
+                 rows: chats.map { chat in HoldMenu.Item(id: chat.id.uuidString, title: chat.title, icon: "Chat") { openChat(.conversation(chat.id)) } },
                  empty: "No past chats", add: HoldMenu.Item(id: "new", title: "New chat") { openChat(.new) })
     }
 
@@ -108,11 +108,18 @@ extension VaultStore {
         return recent
     }
 
+    /// The notes a list of recent ones shows, and its name: those opened last,
+    /// or on a phone where none was opened yet those changed last.
+    func lately(_ count: Int) -> (heading: String, notes: [NoteSummary]) {
+        let opened = recentlyOpened(count)
+        return opened.isEmpty && loaded ? ("Recently edited", Array(notes.prefix(count))) : ("Recently opened", opened)
+    }
+
     /// A new note where a tab is: in its folder, of its type, or else at the
     /// vault's top. A folder that is a type's home makes one of that type.
     /// `values` are fields a note of a type starts with. It has no file until
     /// something is written in it.
-    func newNote(at place: TabFront.Shown?, values: [String: FrontmatterValue] = [:]) -> NoteSummary {
+    func newDraft(at place: TabFront.Shown?, values: [String: FrontmatterValue] = [:]) -> NoteSummary {
         switch place {
         case .folder(let folder): newDraft(in: folder, values: values)
         case .type(let key): newDraft(of: type(key), values: values)

@@ -9,7 +9,7 @@ final class TabBarFlowTests: KoreFlowTestCase {
         let icon = app.buttons[tab].firstMatch
         XCTAssertTrue(icon.waitForExistence(timeout: 8), "\(tab) is in the bar")
         let start = icon.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-        let over = start.withOffset(CGVector(dx: 0, dy: -62 - 44 * CGFloat(row - 1)))
+        let over = start.withOffset(CGVector(dx: 0, dy: -74 - 44 * CGFloat(row - 1)))
         // The menu goes as the finger lets go: its picture is taken while it holds.
         let picture = Timer(timeInterval: 1.6, repeats: false) { _ in MainActor.assumeIsolated { self.shot(name) } }
         RunLoop.main.add(picture, forMode: .common)
@@ -102,6 +102,22 @@ final class TabBarFlowTests: KoreFlowTestCase {
         XCTAssertTrue(app.buttons["draft-folder"].firstMatch.waitForExistence(timeout: 8), "it starts one")
     }
 
+    func testSearchStartsWithCardsAndNamesFolders() throws {
+        try seed()
+        launch(theme: scheme)
+        app.buttons["Notes"].firstMatch.tap()
+        app.buttons["Search notes"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Cancel"].firstMatch.waitForExistence(timeout: 8))
+        Thread.sleep(forTimeInterval: 1.5)
+        shot("search-start")
+        app.typeText("tri")
+        let trips = app.descendants(matching: .any)["search-folders"].firstMatch.buttons.firstMatch
+        XCTAssertTrue(trips.waitForExistence(timeout: 8), "a folder is found by its name")
+        shot("search-folder")
+        trips.tap()
+        XCTAssertTrue(app.buttons["New note in Trips"].firstMatch.waitForExistence(timeout: 8), "and opens")
+    }
+
     /// Opened and left, a new note never was; written, it is in the folder picked.
     func testANewNoteHasNoFileUntilItIsWritten() throws {
         try seed()
@@ -128,9 +144,11 @@ final class TabBarFlowTests: KoreFlowTestCase {
         wait("the bar names it") { folder.label == "Folder, Trips" }
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the keyboard stays")
         app.typeText("Madeira")
-        wait("the note is in the folder picked") { files.contains("Trips/Madeira.md") }
+        wait("the note is in the folder picked") { files.contains("Trips/Untitled.md") }
         XCTAssertTrue(app.buttons["Note actions"].firstMatch.waitForExistence(timeout: 5), "now it is a note like any other")
         XCTAssertEqual(files.count, before.count + 1, "one file: \(files)")
         shot("new-note-written")
+        app.buttons["back-history"].firstMatch.tap()
+        wait("left, its file takes its title") { files.contains("Trips/Madeira.md") && files.count == before.count + 1 }
     }
 }

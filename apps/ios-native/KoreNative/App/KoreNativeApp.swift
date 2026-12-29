@@ -609,7 +609,7 @@ struct KoreNativeApp: App {
 
     private func openNewNote() {
         inbox.newNote = false
-        tabs.open(.all, NavigationPath([store.newNote(at: nil)]))
+        tabs.open(.all, NavigationPath([store.newDraft(at: nil)]))
     }
 
     /// Offers what the old iPhone app handed over, when there is any and it

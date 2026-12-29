@@ -879,7 +879,7 @@ final class VaultStore {
     }
 
     func newNote(in folder: String = "") -> NoteSummary? {
-        guard let path = try? vault.createNote(in: folder) else { return nil }
+        guard let path = try? vault.createNote(in: folder, besides: draftPaths) else { return nil }
         let note = NoteSummary(path: path, title: "Untitled", preview: "", modified: Date(), folder: folder)
         notes.insert(note, at: 0)
         onLocalChange?([path])
@@ -889,7 +889,7 @@ final class VaultStore {
     /// A new note of `type`, in its home (or `folder`), already carrying the type.
     /// `values` are fields it starts with (a board lane's, a calendar day's).
     func newNote(of type: NoteType, titled title: String = "Untitled", in folder: String? = nil, values: [String: FrontmatterValue] = [:]) -> NoteSummary? {
-        guard let path = try? vault.createNote(of: type, titled: title, in: folder, members: members(of: type.key), values: values) else { return nil }
+        guard let path = try? vault.createNote(of: type, titled: title, in: folder, members: members(of: type.key), values: values, besides: draftPaths) else { return nil }
         let note = NoteSummary(path: path, title: title, preview: "", modified: Date(), folder: (path as NSString).deletingLastPathComponent)
         notes.insert(note, at: 0)
         noteTags[path] = [type.key]
@@ -904,7 +904,7 @@ final class VaultStore {
         if !tags.isEmpty { all["tags"] = .list(tags) }
         // One write with the values in: a failed second write could leave a
         // note outside the view it was made in, reported as made.
-        guard let path = try? vault.createNote(named: title, in: folder, properties: all.sorted { $0.key < $1.key }.map { ($0.key, $0.value) }) else { return nil }
+        guard let path = try? vault.createNote(named: title, in: folder, properties: all.sorted { $0.key < $1.key }.map { ($0.key, $0.value) }, besides: draftPaths) else { return nil }
         let note = NoteSummary(path: path, title: title, preview: "", modified: Date(), folder: (path as NSString).deletingLastPathComponent)
         notes.insert(note, at: 0)
         if !tags.isEmpty { noteTags[path] = tags.map(NoteType.fold) }
@@ -1001,8 +1001,6 @@ final class VaultStore {
     /// After a save: refresh the row and float it to the top, as Kore's list does.
     func didSave(path: String, text: String) {
         onLocalChange?([path])
-        // A new note has its file now, and counts as opened from here.
-        if drafts.removeValue(forKey: path) != nil { recordOpen(path) }
         if path.hasPrefix("tags/") { Task { await reloadTypes() } }
         readings.removeValue(forKey: path)?.cancel()
         let layout = self.layout

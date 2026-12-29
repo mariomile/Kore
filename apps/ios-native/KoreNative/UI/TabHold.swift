@@ -311,7 +311,7 @@ struct TabHoldOverlay: View {
             return Place(insets: EdgeInsets(top: down ? tab.minY : 0, leading: beside, bottom: down ? 0 : size.height - tab.maxY, trailing: 0),
                          alignment: down ? .topLeading : .bottomLeading)
         }
-        let above = size.height - tab.minY + Tokens.space3, width = HoldMenuCard.width
+        let above = size.height - tab.minY + Tokens.space6, width = HoldMenuCard.width
         let x = min(max(tab.midX - width / 2, Tokens.screenMargin), size.width - Tokens.screenMargin - width)
         return Place(insets: EdgeInsets(top: 0, leading: x, bottom: above, trailing: 0), alignment: .bottomLeading)
     }

@@ -106,9 +106,9 @@ final class EveryPageFlowUITests: KoreFlowTestCase {
         expectWholeLayout(of: list, page: "\(page), list")
         shot(app, page.filter(\.isLetter) + "-list")
         for _ in 0..<8 { app.typeKey(.downArrow, modifierFlags: []) }
-        // The steps rebuild its rows: ask until they stand. On a slow Mac the
-        // list was on screen and still not among the elements after 2 seconds.
-        XCTAssertTrue(list.waitForExistence(timeout: 10), "\(page): the arrows leave the list open")
+        // On screen is not enough: once the bar made its date anew, the list
+        // stayed there and was gone for VoiceOver.
+        XCTAssertTrue(list.waitForExistence(timeout: 5), "\(page): the arrows leave the list open")
         app.typeKey(.escape, modifierFlags: [])
         XCTAssertTrue(list.waitForNonExistence(timeout: 5), "\(page): Esc closes the list")
         XCTAssertTrue(pill.exists, "\(page): and leaves the version on the page")

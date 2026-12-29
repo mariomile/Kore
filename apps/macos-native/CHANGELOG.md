@@ -25,6 +25,7 @@ the app.
 - An agent with its own key either reads, or reads and writes. "Propose changes" is gone, because what it proposed had no place to be accepted: an agent set to it now only reads.
 - A table with more columns than fit scrolls sideways, with its words whole: two fingers on the trackpad, or its bar. It follows the caret and Find.
 - Settings say how many Granola meetings are in your vault.
+- The download opens on a night sky with Kore and Applications: drag one onto the other.
 
 ### Faster
 - All notes, when it shows cards, and Tasks scroll smoothly.

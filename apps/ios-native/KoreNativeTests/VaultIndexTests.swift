@@ -672,8 +672,36 @@ final class VaultIndexTests: XCTestCase {
         try put("a.md", "All about zebras\n")
         XCTAssertEqual(vault.listNotes().map(\.path), ["a.md"])
         try FileManager.default.removeItem(atPath: VaultIndex.file(for: root).path + "-wal")
-        XCTAssertEqual(vault.search("zebras").map(\.path), ["a.md"])
+        let answer = try newConnectionWithoutTheWal()
+        // CI's plain log keeps the lines that say "error:".
+        print("[kore-native] a new connection without the -wal, error: \(answer)")
+        XCTAssertEqual(vault.search("zebras").map(\.path), ["a.md"], answer)
         XCTAssertEqual(vault.listNotes().map(\.path), ["a.md"])
+    }
+
+    /// What SQLite itself says then: each system has its own answer.
+    private func newConnectionWithoutTheWal() throws -> String {
+        let file = root.appendingPathComponent(".plain.sqlite")
+        let open = try SQLite(file, readOnly: false)
+        try open.script("PRAGMA journal_mode = WAL; CREATE TABLE notes (path TEXT); INSERT INTO notes VALUES ('a.md')")
+        try FileManager.default.removeItem(atPath: file.path + "-wal")
+        return try withExtendedLifetime(open) {
+            do {
+                return "none, \(try SQLite(file, readOnly: true).rows("SELECT path FROM notes", [], { $0.text(0) }))"
+            } catch let failure as SQLite.Failure { return "\(failure.code) \(failure)" }
+        }
+    }
+
+    /// The tables can still be in the part that went: some systems then find
+    /// the file in its place, sound, with none of them in it.
+    func testAFileThatLostItsTablesIsMadeAgain() throws {
+        try put("a.md", "All about zebras\n")
+        XCTAssertEqual(vault.listNotes().map(\.path), ["a.md"])
+        for (name, ask) in [("search", { self.vault.search("zebras") }), ("list", { self.vault.listNotes() })] {
+            try SQLite(VaultIndex.file(for: root), readOnly: false)
+                .script("DROP VIEW backlinks; DROP VIEW note_keys; DROP TABLE search_fts; DROP TABLE notes; PRAGMA user_version = 0")
+            XCTAssertEqual(ask().map(\.path), ["a.md"], name)
+        }
     }
 
     /// Another build of the app, open on the same vault, keeps other tables:

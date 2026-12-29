@@ -27,7 +27,7 @@ final class NoteFind {
 
     init(_ session: EditorSession) {
         self.session = session
-        session.styler.onTailStyled = { [weak self] in MainActor.assumeIsolated { self?.noteChanged() } }
+        session.styler.onStyledLate = { [weak self] in MainActor.assumeIsolated { self?.noteChanged() } }
         search(words)
     }
 
@@ -72,7 +72,7 @@ final class NoteFind {
         matches = NoteMatches()
         active = nil
         repaint()
-        session?.styler.onTailStyled = nil
+        session?.styler.onStyledLate = nil
         if MacSession.current?.noteFind === self { MacSession.current?.noteFind = nil }
         guard returnKeys, let view else { return }
         if let last { view.setSelectedRange(last) }

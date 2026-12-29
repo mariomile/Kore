@@ -72,7 +72,10 @@ def tarball(r, folder):
 
 class H(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
-        sys.stderr.write("%s %s\n" % (self.command, self.path))
+        # http.server passes the request line, then the status it answers.
+        status = args[1] if len(args) > 1 else ""
+        sys.stderr.write("%s %s %s %s\n" % (self.log_date_time_string(), self.command, self.path, status))
+        sys.stderr.flush()
 
     def send(self, code, body):
         self.send_bytes(code, json.dumps(body).encode(), "application/json")

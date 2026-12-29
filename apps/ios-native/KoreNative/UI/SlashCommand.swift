@@ -232,10 +232,14 @@ extension SlashCommand {
     /// The most characters a query holds.
     static let queryLimit = 24
 
-    /// Whether a query takes the character: letters and digits, none of the
+    /// Whether a query takes the character: letters and digits, with the
     /// marks some scripts put on them.
-    static func isQueryCharacter(_ character: Character) -> Bool {
-        String(character).range(of: #"^[\p{L}\p{N}]+$"#, options: .regularExpression) != nil
+    static func isQueryCharacter(_ character: Character) -> Bool { character.isLetter || character.isNumber }
+
+    /// Letters and digits, with at most one space after the first of them.
+    private static func isQuery(_ words: String) -> Bool {
+        let parts = words.split(separator: " ", omittingEmptySubsequences: false)
+        return words.isEmpty || parts.count <= 2 && !parts[0].isEmpty && parts.allSatisfy { $0.allSatisfy(isQueryCharacter) }
     }
 
     /// The `/query` the caret is typing on its line: a slash at the line's
@@ -250,7 +254,7 @@ extension SlashCommand {
         guard slash.location != NSNotFound else { return nil }
         if slash.location > 0, before.character(at: slash.location - 1) != 0x20 { return nil }
         let query = before.substring(from: slash.location + 1)
-        guard query.count <= queryLimit, query.range(of: #"^([\p{L}\p{N}]+ ?[\p{L}\p{N}]*)?$"#, options: .regularExpression) != nil,
+        guard query.count <= queryLimit, isQuery(query),
               !NoteLine(at: caret, in: text).isLiteral else { return nil }
         return (NSRange(location: line.location + slash.location, length: caret - line.location - slash.location), query)
     }

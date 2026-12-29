@@ -151,4 +151,22 @@ final class TabBarFlowTests: KoreFlowTestCase {
         app.buttons["back-history"].firstMatch.tap()
         wait("left, its file takes its title") { files.contains("Trips/Madeira.md") && files.count == before.count + 1 }
     }
+
+    /// Kore closed right after the first letters: the note is there the next time.
+    func testANewNotesFirstLettersOutliveTheApp() throws {
+        try seed()
+        launch(theme: scheme)
+        let before = files.count
+        app.buttons["Notes"].firstMatch.tap()
+        app.buttons["New note"].firstMatch.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "it waits for the title")
+        app.typeText("Ferry")
+        XCUIDevice.shared.press(.home)
+        app.terminate()
+        wait("the first letters are on disk") { files.count == before + 1 }
+        app.launch()
+        app.buttons["Notes"].firstMatch.tap()
+        XCTAssertTrue(app.named("Ferry").waitForExistence(timeout: 8), "and in Notes")
+        shot("new-note-after-closing")
+    }
 }

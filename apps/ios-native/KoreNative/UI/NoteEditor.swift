@@ -679,7 +679,7 @@ struct NoteEditor: UIViewRepresentable {
         if let selector = coordinator.blockSelector { BlockSelectionModel.shared.release(selector) }
         coordinator.hideSlash()
         coordinator.liveMarks?.disappeared()
-        coordinator.closePostWords()
+        coordinator.settleWords()
         coordinator.flush()
         if coordinator.draft != nil { coordinator.chrome.store?.dropDraft(coordinator.path) }
         coordinator.closed = true

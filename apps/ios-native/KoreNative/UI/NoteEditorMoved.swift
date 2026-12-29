@@ -75,7 +75,7 @@ extension NoteEditor.Coordinator {
 
     /// A word still being composed, and those of a post open for editing, are
     /// the note's text now.
-    private func settleWords() {
+    func settleWords() {
         if textView?.markedTextRange != nil { textView?.unmarkText() }
         closePostWords()
     }

@@ -22,8 +22,8 @@ struct TaskProjects: Equatable {
     static func isFolderNote(_ path: String) -> Bool {
         let parts = path.split(separator: "/")
         guard parts.count >= 2 else { return false }
-        let name = String(parts[parts.count - 1]).replacingOccurrences(of: #"\.md$"#, with: "", options: [.regularExpression, .caseInsensitive])
-        return name == parts[parts.count - 2]
+        let name = parts[parts.count - 1]
+        return (name.lowercased().hasSuffix(".md") ? name.dropLast(3) : name) == parts[parts.count - 2]
     }
 
     /// The nearest enclosing folder whose folder note exists, else the note itself.
@@ -52,10 +52,12 @@ struct TaskProjects: Equatable {
     private static let wikiLink = try! NSRegularExpression(pattern: #"\[\[([^\]|\n]+)(?:\|[^\]\n]*)?\]\]"#)
     private static let calendarTarget = try! NSRegularExpression(pattern: #"^\d{4}-\d{2}-\d{2}$"#)
 
-    /// The folder notes among `paths`, and for each task the first project
-    /// its own line links. `resolve` names the note path a link target means.
-    static func build(tasks: [TaskItem], paths: [String], resolve: (String) -> String?) -> TaskProjects {
-        let folderNotes = Set(paths.filter(isFolderNote))
+    /// The folder notes among `paths`.
+    static func folderNotes(in paths: [String]) -> Set<String> { Set(paths.filter(isFolderNote)) }
+
+    /// The vault's `folderNotes`, and for each task the first project its own
+    /// line links. `resolve` names the note path a link target means.
+    static func build(tasks: [TaskItem], folderNotes: Set<String>, resolve: (String) -> String?) -> TaskProjects {
         guard !folderNotes.isEmpty else { return .none }
         let base = TaskProjects(notes: folderNotes, linked: [:])
         var linked: [String: TaskProject] = [:]

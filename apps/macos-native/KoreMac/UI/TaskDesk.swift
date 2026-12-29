@@ -18,6 +18,8 @@ final class TaskDesk {
     private(set) var selection = RowSelection()
     /// The task open on its details and what was said: the only one selected.
     private(set) var opened: TaskItem.ID?
+    /// What it shows: all that ⌘↩ approves. Nil until it is on screen.
+    @ObservationIgnored private var seen: TaskThread?
     /// What is being written under the opened task: gone when it closes.
     var reply = TaskReply()
     /// The keys are on one of the opened task's buttons.
@@ -142,6 +144,13 @@ final class TaskDesk {
         }
     }
 
+    /// What the opened `task` shows now, read for its panel.
+    func read(_ task: TaskItem) async -> OpenedThread? {
+        guard let found = await store?.thread(of: task), !Task.isCancelled else { return nil }
+        if opened == task.id { seen = found.thread }
+        return found
+    }
+
     /// The details fold back; the task stays selected.
     func close() { select { _ in opened = nil } }
 
@@ -181,7 +190,7 @@ final class TaskDesk {
         let was = opened
         change(&selection)
         if opened != selection.sole { opened = nil }
-        if opened != was { reply = TaskReply() }
+        if opened != was { (reply, seen) = (TaskReply(), nil) }
         let task = sole.flatMap { $0.isDiscussed || $0.id == opened ? nil : $0 }
         guard task?.id != editing?.id else { return }
         editing = task
@@ -211,6 +220,9 @@ final class TaskDesk {
 
     // MARK: Changing
 
+    /// An approval of what the note no longer says.
+    static let changed = "The task changed meanwhile. Read it again before you approve it."
+
     /// One change a command makes to each task it acts on.
     struct Change {
         let name: String
@@ -218,30 +230,41 @@ final class TaskDesk {
         var ticks = false
         /// Said with Undo once it is done to so many tasks: they left their place on the page.
         var notice: (@Sendable (Int) -> String)?
-        let edit: @Sendable (Vault, TaskItem) throws -> Void
+        /// Said when its one task is no longer as it was.
+        var refusal: String?
+        let edit: @Sendable (Vault, TaskItem) throws -> NoteChange
 
-        static let tick = Change(name: "Complete Task", ticks: true) { _ = try $0.toggleTask($1) }
-        static let delete = Change(name: "Delete Task", notice: { "Deleted \($0 == 1 ? "1 task" : "\($0) tasks")" }) { _ = try $0.removeTask($1) }
-        static let bullet = Change(name: "Convert to Bullet") { _ = try $0.convertTaskToBullet($1) }
+        func failure(_ batch: TaskBatch) -> String {
+            if let refusal, batch.isStale { return refusal }
+            return "Couldn’t change \(batch.failed == 1 ? "a task" : "\(batch.failed) tasks"). Try again."
+        }
+
+        static let tick = Change(name: "Complete Task", ticks: true) { try $0.toggleTask($1) }
+        static let delete = Change(name: "Delete Task", notice: { "Deleted \($0 == 1 ? "1 task" : "\($0) tasks")" }) { try $0.removeTask($1) }
+        static let bullet = Change(name: "Convert to Bullet") { try $0.convertTaskToBullet($1) }
         static func words(_ words: String) -> Change {
             Change(name: "Edit Task") { vault, task in
-                _ = try vault.updateTask(task, text: words, due: task.linkedDay(in: words) ?? task.due,
-                                         time: task.linkedTime(in: words) ?? task.dueTime, priority: task.priority)
+                try vault.updateTask(task, text: words, due: task.linkedDay(in: words) ?? task.due,
+                                     time: task.linkedTime(in: words) ?? task.dueTime, priority: task.priority)
             }
         }
         static func due(_ day: Date?) -> Change {
             Change(name: "Schedule Task") {
-                _ = try $0.updateTask($1, text: $1.editableWords, due: day, time: day == nil ? nil : $1.dueTime, priority: $1.priority)
+                try $0.updateTask($1, text: $1.editableWords, due: day, time: day == nil ? nil : $1.dueTime, priority: $1.priority)
             }
         }
         static func priority(_ level: @escaping @Sendable (Int) -> Int) -> Change {
             Change(name: "Change Priority") {
-                _ = try $0.updateTask($1, text: $1.editableWords, due: $1.due, time: $1.dueTime, priority: level($1.priority))
+                try $0.updateTask($1, text: $1.editableWords, due: $1.due, time: $1.dueTime, priority: level($1.priority))
             }
         }
-        static func step(_ step: TaskStep, on task: TaskItem, in thread: TaskThread) -> Change {
-            var change = Change(name: step.actionName, ticks: step == .approve && thread.lastStep == nil) { _ = try $0.take(step, on: $1) }
-            if let outcome = step.outcome(for: task, in: thread) { change.notice = { _ in outcome } }
+        static func step(_ step: TaskStep, on task: TaskItem) -> Change {
+            var change = Change(name: step.actionName) { try $0.take(step, on: $1) }
+            if case .approve(let seen) = step {
+                change.ticks = seen.lastStep == nil
+                change.refusal = TaskDesk.changed
+            }
+            if let outcome = step.outcome(for: task) { change.notice = { _ in outcome } }
             return change
         }
         /// none, medium, high, none (cycleTaskContentPriority).
@@ -267,7 +290,11 @@ final class TaskDesk {
     /// What waits for an ok is approved once it is open to read, never among others.
     func completeSelection() {
         if editing?.checked == true { return clear() }
-        if let task = sole, task.waitsForApproval { return opened == task.id ? take(.approve, on: task) : open(task.id) }
+        if let task = sole, task.waitsForApproval {
+            guard opened == task.id else { return open(task.id) }
+            if let seen { take(.approve(seen: seen), on: task) }
+            return
+        }
         onSelection { selected in
             let tasks = selected.filter { !$0.waitsForApproval }
             if tasks.count == 1 { self.clear() }
@@ -308,12 +335,8 @@ final class TaskDesk {
         let written = reply
         enqueue {
             defer { done() }
-            guard let thread = await self.store?.thread(of: task)?.thread else {
-                self.session?.notify("Couldn’t change a task. Try again.", failed: true)
-                return
-            }
             if step.leaves, self.opened == task.id { self.clear() }
-            if await self.apply(.step(step, on: task, in: thread), to: [task]) {
+            if await self.apply(.step(step, on: task), to: [task]) {
                 if self.reply == written { self.reply = TaskReply() }
             } else if self.selection.isEmpty, self.known.contains(where: { $0.id == task.id }) {
                 self.open(task.id)
@@ -331,12 +354,12 @@ final class TaskDesk {
         clear()
         enqueue {
             guard let store = self.store else { return }
-            guard let rewrites = await store.moveTasks(tasks, to: target) else {
+            guard let changes = await store.moveTasks(tasks, to: target) else {
                 self.session?.notify("Couldn’t move \(tasks.count == 1 ? "the task" : "the tasks"). Try again.", failed: true)
                 return
             }
             await self.reload()
-            self.session?.notify("Moved \(tasks.count == 1 ? "" : "\(tasks.count) tasks ")to \(label)", undo: self.undoable(rewrites, named: "Move Task"))
+            self.session?.notify("Moved \(tasks.count == 1 ? "" : "\(tasks.count) tasks ")to \(label)", undo: self.undoable(changes, named: "Move Task"))
         }
     }
 
@@ -351,9 +374,9 @@ final class TaskDesk {
             settling += 1
         }
         let batch = await store.changeTasks(tasks, change.edit)
-        let undo = batch.rewrites.isEmpty ? nil : undoable(batch.rewrites, named: change.name)
+        let undo = batch.changes.isEmpty ? nil : undoable(batch.changes, named: change.name)
         if batch.failed > 0 {
-            session?.notify("Couldn’t change \(batch.failed == 1 ? "a task" : "\(batch.failed) tasks"). Try again.", failed: true)
+            session?.notify(change.failure(batch), failed: true)
         } else if let notice = change.notice, let undo {
             session?.notify(notice(tasks.count), undo: undo)
         }
@@ -395,11 +418,11 @@ final class TaskDesk {
     }
 
     /// Puts the change on ⌘Z and returns the same undo for a notice.
-    private func undoable(_ rewrites: [NoteRewrite], named name: String) -> @MainActor () -> Void {
+    private func undoable(_ changes: [NoteChange], named name: String) -> @MainActor () -> Void {
         let undo = UndoOnce(named: name) { [weak self] in
             self?.enqueue {
                 guard let self, let store = self.store else { return }
-                let ok = await store.undo(rewrites)
+                let ok = await store.undo(changes)
                 await self.reload()
                 if !ok { self.session?.notify("The note changed since, so this can’t be undone.", failed: true) }
             }

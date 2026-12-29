@@ -164,8 +164,8 @@ struct TasksScreen: View, Equatable {
                     self.opened = OpenedTask(task: task, editing: false)
                 }
             } else {
-                TaskThreadSheet(task: task, agents: TaskPerson.agents(in: board.open ?? [])) { step, thread in
-                    await take(step, on: task, in: thread)
+                TaskThreadSheet(task: task, agents: TaskPerson.agents(in: board.open ?? [])) { step in
+                    await take(step, on: task)
                 } edit: {
                     self.opened = OpenedTask(task: task, editing: true)
                 } openNote: { note in
@@ -407,30 +407,33 @@ struct TasksScreen: View, Equatable {
 
     /// A write the note's file refused (the line moved under us): the haptic,
     /// and the pill that says what did not happen (Tauri's operations pill).
-    private func refused(_ label: String) {
+    private func refused(_ label: String, _ why: String? = nil) {
         stale += 1
-        Operations.shared.fail(label, "The note has changed. Try again in a moment.")
+        Operations.shared.fail(label, why ?? "The note has changed. Try again in a moment.")
     }
 
     /// The user's step on an agent's task: written in its note, then said
-    /// with an Undo. False when the note refused it.
-    private func take(_ step: TaskStep, on task: TaskItem, in thread: TaskThread) async -> Bool {
+    /// with an Undo.
+    private func take(_ step: TaskStep, on task: TaskItem) async -> TaskBatch {
         let batch = await store.take(step, on: task)
-        guard batch.failed == 0 else { refused("Changing task"); return false }
+        guard batch.failed == 0 else {
+            refused("Changing task", batch.isStale ? nil : batch.refusal?.localizedDescription)
+            return batch
+        }
         acted += 1
-        guard let text = step.outcome(for: task, in: thread) else { return true }
-        let made = TaskNotice(text: text, icon: step.icon, rewrites: batch.rewrites)
+        guard let text = step.outcome(for: task) else { return batch }
+        let made = TaskNotice(text: text, icon: step.icon, changes: batch.changes)
         withAnimation(.koreSnappy) { notice = made }
         Task {
             try? await Task.sleep(for: .seconds(5))
             if notice?.id == made.id { withAnimation(.koreSnappy) { notice = nil } }
         }
-        return true
+        return batch
     }
 
     private func takeBack(_ made: TaskNotice) {
         withAnimation(.koreSnappy) { notice = nil }
-        Task { if !(await store.undo(made.rewrites)) { refused("Undoing") } }
+        Task { if !(await store.undo(made.changes)) { refused("Undoing") } }
     }
 
     /// Puts a task that already left back: unticks it in its file.
@@ -881,7 +884,7 @@ struct TaskNotice: Identifiable {
     let id = UUID()
     let text: String
     let icon: String
-    let rewrites: [NoteRewrite]
+    let changes: [NoteChange]
 }
 
 /// Where a new task goes: a note, or a day's daily.

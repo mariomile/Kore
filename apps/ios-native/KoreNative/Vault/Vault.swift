@@ -273,7 +273,8 @@ struct Vault: Sendable {
 
     /// Adds `line` at the end of a note, creating the note (and its folder,
     /// for a daily) when it does not exist yet. One atomic write.
-    func append(_ line: String, to path: String) throws {
+    @discardableResult
+    func append(_ line: String, to path: String) throws -> NoteChange? {
         try change(path) { onDisk in
             var text = onDisk ?? ""
             if !text.isEmpty, !text.hasSuffix("\n") { text += "\n" }
@@ -314,26 +315,29 @@ struct Vault: Sendable {
     /// or, when there was no file, only as a new one. A file that appeared
     /// or changed in between (another app's write) is read and decided again,
     /// never replaced unread: `next` can run more than once. Nil from it
-    /// leaves the file as it is.
-    func change(_ path: String, _ next: (String?) throws -> String?) throws {
+    /// leaves the file as it is. Returns what this very write found and left,
+    /// never what another writer added after it; nil when there is no file.
+    @discardableResult
+    func change(_ path: String, _ next: (String?) throws -> String?) throws -> NoteChange? {
         let target = url(for: path)
-        try Self.deciding(target) {
+        return try Self.deciding(target) {
+            var done: NoteChange?, isWritten = false
             if outside != nil {
-                var isWritten = false
                 try Self.inPlace(target) { place in
                     // Gone from its folder: never made again.
                     guard let onDisk = try Self.existingText(place) else { throw CocoaError(.fileNoSuchFile) }
-                    guard let text = try next(onDisk) else { return }
-                    try Self.swapIn(Data(text.utf8), at: place)
-                    isWritten = true
+                    let text = try next(onDisk)
+                    if let text { try Self.swapIn(Data(text.utf8), at: place) }
+                    (done, isWritten) = (NoteChange(path: path, before: onDisk, after: text ?? onDisk), text != nil)
                 }
-                if isWritten { Vault.wrote(target) }
-                return
+            } else {
+                let onDisk = try Self.existingText(target), text = try next(onDisk)
+                if let text { try Self.put(text, at: target, over: onDisk) }
+                done = (text ?? onDisk).map { NoteChange(path: path, before: onDisk, after: $0) }
+                isWritten = text != nil
             }
-            let onDisk = try Self.existingText(target)
-            guard let text = try next(onDisk) else { return }
-            try Self.put(text, at: target, over: onDisk)
-            Vault.wrote(target)
+            if isWritten { Vault.wrote(target) }
+            return done
         }
     }
 

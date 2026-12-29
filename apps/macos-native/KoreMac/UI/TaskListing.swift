@@ -36,19 +36,24 @@ final class TaskListing {
     private(set) var people: [TaskPerson.Choice] = []
     /// The open tasks' tags, most used first, for the filter menu.
     private(set) var tags: [TasksPage.TagCount] = []
+    /// Looked for again only when the vault's notes changed, never for a task.
+    private var folderNotes: Set<String> = []
     /// How many times every view was grouped and the tags scanned.
     private(set) var groupings = 0
 
     /// Groups again only when `source` changed.
-    func update(_ source: Source, open openTasks: [TaskItem], done: [TaskItem], layout: DailyLayout, now: Date, pinned: () -> Set<String>) {
+    func update(_ source: Source, open openTasks: [TaskItem], done: [TaskItem], layout: DailyLayout, now: Date,
+                paths: () -> [String], resolve: (String) -> String?, pinned: () -> Set<String>) {
         guard source != self.source else { return }
+        if source.store != self.source?.store || source.notes != self.source?.notes { folderNotes = TaskProjects.folderNotes(in: paths()) }
         self.source = source
         groupings += 1
         let pins = pinned()
         // Show archived lists the ticked tasks with the open ones.
         let listed = openTasks + (source.filters.archived ? done : [])
+        let projects = TaskProjects.build(tasks: listed, folderNotes: folderNotes, resolve: resolve)
         byView = Dictionary(uniqueKeysWithValues: TaskView.allCases.map { v in
-            (v, v.groups(v == .done ? done : listed, layout: layout, now: now, filters: source.filters, person: source.person, pinned: pins))
+            (v, v.groups(v == .done ? done : listed, layout: layout, now: now, filters: source.filters, person: source.person, pinned: pins, projects: projects))
         })
         let countable = openTasks.filter { !$0.checked && (source.filters.checkboxes || $0.isListed) }
         open = countable.count(where: source.person.shows)
@@ -75,7 +80,7 @@ final class TaskListing {
         }
     }
 
-    /// Every word must match (`#tag` words are tags, the rest plain text),
+    /// Every word must match the task or its note's title (`#tag` words are tags),
     /// with the priority and due filters. What matches is never folded away.
     nonisolated static func narrowed(_ all: [TaskGroup], _ narrowing: Narrowing) -> [TaskGroup] {
         let words = narrowing.text.trimmingCharacters(in: .whitespaces).split(separator: " ").map(String.init)
@@ -83,7 +88,7 @@ final class TaskListing {
             var g = group
             g.folded = []
             g.tasks = (group.tasks + group.folded).filter { task in
-                words.allSatisfy { task.text.localizedStandardContains($0) } && TaskFilter.keep(task, priority: narrowing.priority, due: narrowing.due)
+                words.allSatisfy { task.text.localizedStandardContains($0) || task.noteTitle.localizedStandardContains($0) } && TaskFilter.keep(task, priority: narrowing.priority, due: narrowing.due)
             }
             return g.tasks.isEmpty ? nil : g
         }

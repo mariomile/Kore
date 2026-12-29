@@ -37,12 +37,25 @@ import XCTest
         let h = opened("- [/] Write the landing\n\nlast")
         defer { h.tearDown() }
         let box = NSRange(location: 3, length: 1)
-        XCTAssertFalse(h.coordinator.setDone(box, in: h.view), "in progress is open")
+        XCTAssertEqual(h.coordinator.setDone(box, in: h.view), false, "in progress is open")
         XCTAssertTrue(h.text.hasPrefix("- [x] Write"))
-        XCTAssertTrue(h.coordinator.setDone(box, in: h.view))
+        XCTAssertEqual(h.coordinator.setDone(box, in: h.view), true)
         XCTAssertTrue(h.text.hasPrefix("- [ ] Write"))
         h.coordinator.setTask(box, to: .deferred, in: h.view)
         XCTAssertTrue(h.text.hasPrefix("- [>] Write"), "the hold menu writes the picked mark")
+    }
+
+    func testABoxThatWaitsIsApprovedOnlyAsThePageShowsIt() throws {
+        let h = opened("- [?] Send the offer\n  - Then: write to Ada\n\nlast")
+        defer { h.tearDown() }
+        let box = NSRange(location: 3, length: 1), file = h.root.appendingPathComponent(h.path)
+        let changed = "- [?] Send the offer\n  - Then: write to everyone\n\nlast"
+        try changed.write(to: file, atomically: true, encoding: .utf8)
+        XCTAssertNil(h.coordinator.setDone(box, in: h.view), "the step under it is another one by now")
+        XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), changed, "nothing is written")
+        XCTAssertEqual(h.text, changed, "the page shows the new step")
+        XCTAssertNotNil(h.coordinator.setDone(box, in: h.view), "once shown, it can be approved")
+        XCTAssertFalse(h.text.contains("[?]"))
     }
 
     func testCommentsAreHiddenAndTheFileKeepsThem() {
@@ -92,7 +105,7 @@ import XCTest
     func testCompletingARepeatingTaskFromAnyOpenStateLeavesTheNextOne() {
         for mark in [" ", "/", ">"] {
             let h = opened("- [\(mark)] Water plants @repeat(weekly)\n\nlast")
-            XCTAssertFalse(h.coordinator.setDone(NSRange(location: 3, length: 1), in: h.view))
+            XCTAssertEqual(h.coordinator.setDone(NSRange(location: 3, length: 1), in: h.view), false)
             XCTAssertTrue(h.text.contains("- [x] Water plants"), mark)
             XCTAssertTrue(h.text.contains("+ [ ] Water plants @repeat(weekly) [["), "the next one after [\(mark)]")
             h.tearDown()
@@ -115,25 +128,25 @@ import XCTest
         XCTAssertEqual(all.filter(\.checked).map(\.text), ["D", "E"])
 
         let b = try XCTUnwrap(all.first { $0.text == "B" })
-        XCTAssertTrue(try vault.toggleTask(b).contains("- [x] B"), "a tick completes a task in progress")
-        XCTAssertTrue(try vault.toggleTask(b).contains("- [/] B"), "undoing the tick gives its state back")
+        XCTAssertTrue(try vault.toggleTask(b).after.contains("- [x] B"), "a tick completes a task in progress")
+        XCTAssertTrue(try vault.toggleTask(b).after.contains("- [/] B"), "undoing the tick gives its state back")
         let d = try XCTUnwrap(all.first { $0.text == "D" })
-        XCTAssertTrue(try vault.toggleTask(d).contains("- [ ] D"), "a dropped one reopens")
-        XCTAssertTrue(try vault.toggleTask(d).contains("- [-] D"), "undoing that drops it again")
-        XCTAssertTrue(try vault.toggleTask(d, to: true).contains("- [-] D"), "mark done never reopens it")
+        XCTAssertTrue(try vault.toggleTask(d).after.contains("- [ ] D"), "a dropped one reopens")
+        XCTAssertTrue(try vault.toggleTask(d).after.contains("- [-] D"), "undoing that drops it again")
+        XCTAssertTrue(try vault.toggleTask(d, to: true).after.contains("- [-] D"), "mark done never reopens it")
 
         try "- [x] Water @repeat(weekly) [[2030-01-07]]\n".write(to: file, atomically: true, encoding: .utf8)
         let done = try XCTUnwrap(TaskText.extract(try vault.read("Plan.md"), path: "Plan.md", title: "", modified: .now, openOnly: false).first)
-        XCTAssertTrue(try vault.toggleTask(done).contains("- [ ] Water"))
-        XCTAssertEqual(try vault.toggleTask(done).components(separatedBy: "Water").count, 2, "undoing a reopening adds no occurrence")
+        XCTAssertTrue(try vault.toggleTask(done).after.contains("- [ ] Water"))
+        XCTAssertEqual(try vault.toggleTask(done).after.components(separatedBy: "Water").count, 2, "undoing a reopening adds no occurrence")
 
         let recurring = "- [ ] Water @repeat(weekly) [[2030-01-07]]\n\nlast\n"
         try recurring.write(to: file, atomically: true, encoding: .utf8)
         let water = try XCTUnwrap(vault.tasks(in: "Plan.md").first)
-        XCTAssertTrue(try vault.toggleTask(water).hasSuffix("last\n\n+ [ ] Water @repeat(weekly) [[2030-01-14]]\n"))
-        XCTAssertEqual(try vault.toggleTask(water), recurring, "undoing the tick takes the next one back")
-        try (try vault.toggleTask(water) + "more\n").write(to: file, atomically: true, encoding: .utf8)
-        XCTAssertTrue(try vault.toggleTask(water).contains("[[2030-01-14]]\nmore"), "a next one with words after it stays")
+        XCTAssertTrue(try vault.toggleTask(water).after.hasSuffix("last\n\n+ [ ] Water @repeat(weekly) [[2030-01-14]]\n"))
+        XCTAssertEqual(try vault.toggleTask(water).after, recurring, "undoing the tick takes the next one back")
+        try (try vault.toggleTask(water).after + "more\n").write(to: file, atomically: true, encoding: .utf8)
+        XCTAssertTrue(try vault.toggleTask(water).after.contains("[[2030-01-14]]\nmore"), "a next one with words after it stays")
     }
 
     func testBlockCommandsNeverWriteASecondBox() {

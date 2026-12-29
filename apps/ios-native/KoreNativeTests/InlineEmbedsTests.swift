@@ -52,11 +52,11 @@ final class InlineEmbedsTests: XCTestCase {
         XCTAssertFalse(item.editableWords.contains("<!--"), "the field never shows the stored data")
         XCTAssertFalse(item.editableWords.contains("^em0001"), "nor the id")
 
-        let same = try vault.updateTask(item, text: item.editableWords, due: nil, time: nil, priority: 0)
+        let same = try vault.updateTask(item, text: item.editableWords, due: nil, time: nil, priority: 0).after
         XCTAssertEqual(same, source, "saving the words untouched writes the same note")
 
         let typed = item.editableWords.replacingOccurrences(of: "Build", with: "Ship").replacingOccurrences(of: " and ![](https://www.youtube.com/watch?v=dQw4w9WgXcQ)", with: "")
-        let edited = try vault.updateTask(item, text: typed, due: nil, time: nil, priority: 1)
+        let edited = try vault.updateTask(item, text: typed, due: nil, time: nil, priority: 1).after
         XCTAssertEqual(edited, "# Plan\n\n- [ ] ! Ship \(post) ^em0001\n- [ ] Next\n", "the post keeps its snapshot, the video went with its own")
     }
 

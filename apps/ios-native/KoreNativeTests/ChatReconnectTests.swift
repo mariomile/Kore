@@ -305,6 +305,44 @@ final class ChatReconnectTests: XCTestCase {
         XCTAssertEqual(plan.components(separatedBy: "Ship it").count, 2, "written once")
     }
 
+    /// The path of a private note says things its title doesn't; one made
+    /// private later leaves the messages already sent, too.
+    func testAPrivateNoteAttachedGoesByItsTitle() async throws {
+        func put(_ text: String, _ path: String) throws { try text.write(to: root.appendingPathComponent(path), atomically: true, encoding: .utf8) }
+        func note(_ path: String, _ title: String) -> NoteSummary { NoteSummary(path: path, title: title, preview: "", modified: .now, folder: "") }
+        try put("---\nprivate: true\n---\n# Diary\n", "secret-place.md")
+        try put("# Trip\n", "trip-file.md")
+        let answer = ScriptedProvider.Answer.lines([Self.says("Read."), Self.done])
+        let provider = ScriptedProvider([answer, answer, .refuses(400), answer])
+        chat.attached = [note("secret-place.md", "Diary"), note("trip-file.md", "Trip"), note("gone-away.md", "Gone")]
+        XCTAssertTrue(chat.attachesPrivate(in: vault))
+        try await ask(provider)
+        XCTAssertTrue(provider.asked[0].contains("(Attached notes: [[Diary]], [[Trip]] (path: trip-file.md), [[Gone]])"), provider.asked[0])
+        XCTAssertFalse(provider.asked[0].contains("secret-place") || provider.asked[0].contains("gone-away"))
+        XCTAssertEqual(reply.sources, ["secret-place.md", "trip-file.md", "gone-away.md"], "the chat's own chips stay")
+        XCTAssertEqual(chat.current.messages[0].shown, "Add a line to the plan\nAttached: Diary, Trip, Gone")
+
+        chat.attached = []
+        XCTAssertFalse(chat.attachesPrivate(in: vault))
+        try put("---\nprivate: true\n---\n# Trip\n", "trip-file.md")
+        try await ask(provider)
+        XCTAssertTrue(provider.asked[1].contains("[[Trip]]"))
+        XCTAssertFalse(provider.asked[1].contains("trip-file"), "nor in a message sent before")
+    }
+
+    /// Retry goes on from what the provider was sent: not with the path of a note made private since.
+    func testRetryAfterTheAttachedNoteWasMadePrivateStartsOver() async throws {
+        let provider = ScriptedProvider([.lines(Self.writes), .refuses(400), .lines([Self.says("Done."), Self.done])])
+        try "# Trip\n".write(to: root.appendingPathComponent("trip-file.md"), atomically: true, encoding: .utf8)
+        chat.attached = [NoteSummary(path: "trip-file.md", title: "Trip", preview: "", modified: .now, folder: "")]
+        try await ask(provider)
+        XCTAssertTrue(provider.asked[0].contains("trip-file"))
+        try "---\nprivate: true\n---\n# Trip\n".write(to: root.appendingPathComponent("trip-file.md"), atomically: true, encoding: .utf8)
+        try await retry()
+        XCTAssertFalse(provider.asked.last!.contains("trip-file"))
+        XCTAssertTrue(provider.asked.last!.contains("Added to Plan"))
+    }
+
     func testAnOverloadedProviderIsAskedAgainMidAnswer() async throws {
         let trouble = Self.event(["type": "response.failed", "response": ["error": ["code": "server_error", "message": "Try again"]]])
         try await ask(ScriptedProvider([.lines([Self.says("Half"), trouble]), .lines([Self.says("Whole."), Self.done])]))

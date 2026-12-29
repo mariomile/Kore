@@ -450,7 +450,7 @@ extension NoteEditor.Coordinator {
             return
         }
         guard view.isEditable, let box = checkbox(at: point, in: view) else { return }
-        let checked = setDone(box, in: view)
+        guard let checked = setDone(box, in: view) else { return }
         (view as? NoteTextView)?.animateTurn(at: (view.textStorage.string as NSString).lineRange(for: box).location)
         if checked {
             Haptics.impact(.light)

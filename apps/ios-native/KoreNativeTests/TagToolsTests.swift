@@ -69,7 +69,7 @@ final class TagToolsTests: XCTestCase {
         let change = try XCTUnwrap(out.activity.changes?.first)
         XCTAssertEqual(change.before, book)
         XCTAssertEqual(change.after, text("tags/book.md"))
-        try ChatUndo.revert(try XCTUnwrap(out.activity.changes), in: tools.vault)
+        try tools.vault.undo(try XCTUnwrap(out.activity.changes))
         XCTAssertEqual(text("tags/book.md"), book)
         XCTAssertEqual(tools.vault.noteTypes().first?.icon, "icon:book")
     }
@@ -110,7 +110,7 @@ final class TagToolsTests: XCTestCase {
         XCTAssertEqual(type.icon, "icon:book")
         XCTAssertTrue(text("tags/book.md").hasSuffix("---\nBody stays.\n"))
         XCTAssertEqual(out.wrote, ["tags/book.md"])
-        try ChatUndo.revert(try XCTUnwrap(out.activity.changes), in: tools.vault)
+        try tools.vault.undo(try XCTUnwrap(out.activity.changes))
         XCTAssertEqual(text("tags/book.md"), book)
     }
 
@@ -138,7 +138,7 @@ final class TagToolsTests: XCTestCase {
         XCTAssertEqual(text("Plain.md"), plain)
         XCTAssertEqual(Set(out.wrote), ["tags/book.md", "Dune.md", "Emma.md"])
         XCTAssertEqual(out.activity.changes?.count, 3)
-        try ChatUndo.revert(try XCTUnwrap(out.activity.changes), in: tools.vault)
+        try tools.vault.undo(try XCTUnwrap(out.activity.changes))
         XCTAssertEqual(text("Dune.md"), dune)
         XCTAssertEqual(text("Emma.md"), emma)
         XCTAssertEqual(text("tags/book.md"), book)

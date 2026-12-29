@@ -7,8 +7,7 @@ struct TaskThreadSheet: View {
     let task: TaskItem
     /// Every agent with a task, to hand this one to.
     let agents: [String]
-    /// Whether the step is in the note.
-    let take: (TaskStep, TaskThread) async -> Bool
+    let take: (TaskStep) async -> TaskBatch
     let edit: () -> Void
     let openNote: (NoteSummary) -> Void
 
@@ -17,6 +16,8 @@ struct TaskThreadSheet: View {
     @State private var opened: OpenedThread?
     @State private var reply = TaskReply()
     @State private var busy = false
+    /// The last step was refused for what is under the task, which is new.
+    @State private var changed = false
 
     var body: some View {
         KoreSheet(title: "Task", leading: ("Edit", edit)) {
@@ -92,10 +93,11 @@ struct TaskThreadSheet: View {
                 HStack(spacing: Tokens.space2) {
                     Spacer(minLength: 0)
                     KorePill(title: "Send back") { write(.sendBack) }
-                    KorePill(title: "Approve", kind: .primary) { run(.approve) }
+                    KorePill(title: "Approve", kind: .primary) { run(.approve(seen: opened.thread)) }
                 }
                 .disabled(busy)
                 if let step = opened.lastStep(of: task) { note(step) }
+                if changed { note("This changed meanwhile. Read it again before you approve it.") }
             }
         }
     }
@@ -111,17 +113,20 @@ struct TaskThreadSheet: View {
         withAnimation(.koreSnappy) { reply = TaskReply(kind, on: task, agents: agents) }
     }
 
-    /// A comment stays on the sheet; any other step ends with it.
+    /// A comment stays on the sheet; any other step ends with it. One the
+    /// note refused shows what it says now, or closes when the task is gone.
     private func run(_ step: TaskStep) {
-        guard let thread = opened?.thread, !busy else { return }
+        guard !busy else { return }
         busy = true
         Task {
-            let done = await take(step, thread)
-            busy = false
-            guard done else { return dismiss() }
-            guard case .comment = step else { return dismiss() }
-            reply.words = ""
+            let batch = await take(step)
+            if batch.failed == 0 {
+                guard case .comment = step else { return dismiss() }
+                reply.words = ""
+            }
             await load()
+            changed = batch.isStale
+            busy = false
         }
     }
 

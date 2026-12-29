@@ -190,15 +190,30 @@ final class MacLinkCompleter {
         case .mention:
             replacement = "[[\(written)]]"
         case .link:
-            // An auto-closed `]]` after the caret is part of the link.
-            if end + 2 <= text.length, text.substring(with: NSRange(location: end, length: 2)) == "]]" { end += 2 }
-            replacement = written + "]]"
+            // The rest of a link written already goes with the name picked.
+            let rest = Self.rest(ofLinkFrom: caret, in: text)
+            end = rest.map(NSMaxRange) ?? caret
+            replacement = written + (rest.map { Self.shownAs($0, in: text) } ?? "") + "]]"
         }
         let replaced = NSRange(location: current.start, length: end - current.start)
         guard view.shouldChangeText(in: replaced, replacementString: replacement) else { return }
         view.textStorage?.replaceCharacters(in: replaced, with: replacement)
         view.didChangeText()
         view.setSelectedRange(NSRange(location: replaced.location + (replacement as NSString).length, length: 0))
+    }
+
+    /// What is left after `caret` of a link closed on its line, its `]]` included.
+    static func rest(ofLinkFrom caret: Int, in text: NSString) -> NSRange? {
+        let line = text.lineRange(for: NSRange(location: caret, length: 0)), after = NSRange(location: caret, length: NSMaxRange(line) - caret)
+        let close = text.range(of: "]]", range: after), open = text.range(of: "[[", range: after)
+        guard close.location != NSNotFound, open.location == NSNotFound || open.location > close.location else { return nil }
+        return NSRange(location: caret, length: NSMaxRange(close) - caret)
+    }
+
+    /// The words a link shows in place of its name (`|words`), which stay.
+    private static func shownAs(_ rest: NSRange, in text: NSString) -> String {
+        let written = text.substring(with: NSRange(location: rest.location, length: rest.length - 2))
+        return written.firstIndex(of: "|").map { String(written[$0...]) } ?? ""
     }
 
     /// A note's file name, as Kore and Obsidian resolve a link.

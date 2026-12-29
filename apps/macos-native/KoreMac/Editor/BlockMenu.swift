@@ -303,7 +303,9 @@ extension EditorSession {
     /// is then; nil when nothing changed.
     private func write(_ edits: [BlockOps.Edit], around starts: [Int], after change: BlockOps.ListChange, keeping selection: NSRange) -> NSRange? {
         guard let view = textView, let whole = BlockOps.merged(edits, in: view.string as NSString),
-              whole.replacement != (view.string as NSString).substring(with: whole.range), replace(whole.range, with: whole.replacement) else { return nil }
+              whole.replacement != (view.string as NSString).substring(with: whole.range) else { return nil }
+        if blockMode { view.keepBlocksOnUndo() }
+        guard replace(whole.range, with: whole.replacement) else { return nil }
         return recount(around: BlockOps.moved(starts, by: edits), after: change, keeping: BlockOps.moved(selection, by: edits))
     }
 

@@ -457,6 +457,26 @@ enum BlockGaps {
         return "\n" + byline[marker].replacingOccurrences(of: "+", with: "-")
     }
 
+    /// The line under the one holding `line`, past the break between two
+    /// blocks; nil at the note's end.
+    static func nextLine(under line: NSRange, in text: NSString) -> NSRange? {
+        var next = NSMaxRange(text.lineRange(for: line))
+        guard next < text.length else { return nil }
+        let under = text.lineRange(for: NSRange(location: next, length: 0))
+        if isBreak(under, in: text) { next = NSMaxRange(under) } else { return under }
+        return next < text.length ? text.lineRange(for: NSRange(location: next, length: 0)) : nil
+    }
+
+    /// The line over the one holding `line`, past the break between two
+    /// blocks; nil at the note's start.
+    static func previousLine(over line: NSRange, in text: NSString) -> NSRange? {
+        let start = text.lineRange(for: line).location
+        guard start > 0 else { return nil }
+        let above = text.lineRange(for: NSRange(location: start - 1, length: 0))
+        guard isBreak(above, in: text) else { return above }
+        return above.location > 0 ? text.lineRange(for: NSRange(location: above.location - 1, length: 0)) : nil
+    }
+
     /// Where Return acts with the caret at `caret`: a caret in a link's
     /// closing syntax (between or before the `]]` of `[[X posts]]`, or in a
     /// link's `](url)`, hidden or muted, where a tap at a line's end can

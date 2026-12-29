@@ -166,6 +166,22 @@ enum BlockModel {
         return fenceMark(text.substring(with: last)) == mark
     }
 
+    /// Whether `line` opens a code block nobody closed: one that runs to the
+    /// note's end, or, just typed over an empty line, one that took the mark of
+    /// the block under it, which a mark with a language or the note's end tells.
+    static func opensUnclosed(_ line: NSRange, in text: NSString) -> Bool {
+        let fences = fences(in: text)
+        guard let place = fences.firstIndex(where: { $0.location == line.location }), let last = fences.last else { return false }
+        let fence = fences[place], next = NSMaxRange(line)
+        guard isClosed(fence, in: text) else { return true }
+        guard next < text.length, isBlank(text.substring(with: text.lineRange(for: NSRange(location: next, length: 0)))) else { return false }
+        if !isClosed(last, in: text) { return true }
+        let body = text.substring(with: NSRange(location: next, length: NSMaxRange(fence) - next)).trimmingCharacters(in: .newlines)
+        return body.components(separatedBy: "\n").dropLast().contains { inner in
+            fenceMark(inner).map { !inner.trimmingCharacters(in: .whitespaces).dropFirst($0.count).isEmpty } ?? false
+        }
+    }
+
     /// Whether `line` is one of `fence`'s, the empty last line of a note whose
     /// last block is still open included.
     static func holds(_ fence: NSRange, _ line: NSRange, in text: NSString) -> Bool {

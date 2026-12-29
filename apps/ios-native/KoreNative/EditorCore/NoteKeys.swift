@@ -37,6 +37,8 @@ enum NoteKeys {
         var selection: NSRange
         /// Settings > Writing: Return at the end of a heading starts a bullet.
         var isBulletAfterHeading = true
+        /// Settings > Writing: `--` becomes a long dash.
+        var joinsDashes = false
         var substitution: Substitution?
         /// One level of a list, when `text` is a part of the note.
         var indentUnit: String?
@@ -98,6 +100,7 @@ private struct Draft {
     private(set) var text: NSString
     private(set) var selection: NSRange
     private let isBulletAfterHeading: Bool
+    private let joinsDashes: Bool
     private let undoable: NoteKeys.Substitution?
     private let ownUnit: String?
     private let shut: [NSRange]
@@ -109,6 +112,7 @@ private struct Draft {
         text = page.text
         selection = page.selection
         isBulletAfterHeading = page.isBulletAfterHeading
+        joinsDashes = page.joinsDashes
         undoable = page.substitution
         ownUnit = page.indentUnit
         shut = page.shut
@@ -148,7 +152,7 @@ private struct Draft {
 
     mutating func enter() -> Bool {
         clearSelection()
-        substitute(TypingRules.atReturn, typing: "")
+        substitute({ TypingRules.atReturn($0, joinsDashes: joinsDashes) }, typing: "")
         // A caret in a link's hidden end never splits the link.
         let end = BlockGaps.returnCaret(at: caret, in: text)
         if end != caret { select(NSRange(location: end, length: 0)) }
@@ -159,6 +163,7 @@ private struct Draft {
             select(NSRange(location: line.end, length: 0))
             line = NoteLine(at: caret, in: text)
         }
+        if closeCode(line) { return true }
         if let nested = nesting(ofCode: line) {
             // Its spaces are out of sight: the new line of code has them too.
             caret <= NSMaxRange(nested.lead) ? pushDown(line) : apply(BlockGaps.returning(at: caret, in: text, lead: nested.indent))
@@ -166,6 +171,17 @@ private struct Draft {
         }
         if !line.isLiteral, leaveTable(line) || moveHeadingDown(line) || leaveHeading(line) || nextItem(line) || nextItemText(line) { return true }
         apply(BlockGaps.returning(at: caret, in: text))
+        return true
+    }
+
+    /// Return after the mark that opens a code block closes it too, with an
+    /// empty line in it for the caret: left open, all the note under it is code.
+    private mutating func closeCode(_ line: NoteLine) -> Bool {
+        guard caret == line.end, BlockModel.opensUnclosed(line.range, in: text) else { return false }
+        let written = text.substring(with: NSRange(location: line.range.location, length: line.end - line.range.location))
+        let indent = written.prefix { $0 == " " || $0 == "\t" }, mark = written.dropFirst(indent.count).prefix { $0 == written.dropFirst(indent.count).first }
+        let start = "\n" + indent
+        apply(Edit(range: NSRange(location: caret, length: 0), text: start + start + mark, caret: caret + (start as NSString).length))
         return true
     }
 
@@ -298,7 +314,7 @@ private struct Draft {
         let joined = BlockGaps.change(selection, typing: typed, selection: selection, in: text)
         if let joined { apply(joined) }
         guard typed == " " || typed == "\t" else { return joined != nil }
-        let isSubstituted = substitute(TypingRules.afterSpace, typing: joined == nil ? typed : "")
+        let isSubstituted = substitute({ TypingRules.afterSpace($0, joinsDashes: joinsDashes) }, typing: joined == nil ? typed : "")
         if !isSubstituted, joined == nil {
             // The space that ends a number's marker makes an item, which counts.
             guard typed == " ", endsNumber(at: caret) else { return false }
@@ -387,11 +403,22 @@ private struct Draft {
         }
         // (All of the newline, a file written on Windows has two characters.)
         let start = max(NSMaxRange(range), NSMaxRange(line.range))
+        if caret == line.end, isBesideCode(line) { return true }
         guard caret == line.end, start < text.length, case let next = NoteLine(at: start, in: text),
               let hidden = next.isLiteral ? nesting(ofCode: next)?.lead : next.marker else { return false }
         write("", over: NSUnionRange(range, hidden))
         isCounted = true
         return true
+    }
+
+    /// Whether the line under `line`, past a break, opens or closes a code
+    /// block: joined to the words above, it would do neither.
+    private func isBesideCode(_ line: NoteLine) -> Bool {
+        guard !BlockGaps.isBlank(text, line.range), let next = BlockGaps.nextLine(under: line.range, in: text),
+              BlockModel.fenceMark(text.substring(with: next)) != nil else { return false }
+        return BlockModel.fences(in: text).contains { fence in
+            fence.location == next.location || NSMaxRange(fence) == NSMaxRange(next) && BlockModel.isClosed(fence, in: text)
+        }
     }
 
     /// `next`, the line under `line` when not given, joins it without its

@@ -420,6 +420,8 @@ import XCTest
         view.setSelectedRange(NSRange(location: 0, length: 0))
         wait()
         try expectStacked(page, "the caret at the top")
+        // The first ⌘A takes the title's words.
+        view.selectAll(nil)
         view.selectAll(nil)
         view.insertText("# Second name", replacementRange: NSRange(location: NSNotFound, length: 0))
         wait()

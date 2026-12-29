@@ -91,7 +91,7 @@ extension NoteEditor.Coordinator {
     @discardableResult
     func press(_ key: NoteKeys.Key, after last: NoteKeys.Substitution? = nil, in view: UITextView) -> Bool {
         var page = NoteKeys.Page(text: view.textStorage.string as NSString, selection: view.selectedRange,
-                                 isBulletAfterHeading: EditorPrefs.bulletAfterHeading, substitution: last)
+                                 isBulletAfterHeading: EditorPrefs.bulletAfterHeading, joinsDashes: EditorPrefs.joinsDashes, substitution: last)
         if key == .tab || key == .backtab { page.shut = shut }
         guard let outcome = NoteKeys.press(key, on: page, open: styler.openPages) else { return false }
         func carryOut() {

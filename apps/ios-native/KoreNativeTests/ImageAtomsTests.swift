@@ -93,6 +93,17 @@ final class ImageAtomsTests: XCTestCase {
         XCTAssertNil(ImageAtoms.backspace(at: 11, in: "![[a.png]]\n" as NSString))
     }
 
+    func testDeleteSelectsThePictureAfterTheCaret() {
+        let text = two as NSString, a = range(two, "![[a.png]]"), c = range(two, "![[c.png]]")
+        XCTAssertEqual(ImageAtoms.forwardDelete(at: a.location, in: text), a)
+        XCTAssertEqual(ImageAtoms.forwardDelete(at: c.location - 1, in: text), c, "from the end of the pictures over it")
+        let under = "words\n\n![[a.png]]" as NSString
+        XCTAssertEqual(ImageAtoms.forwardDelete(at: 5, in: under), under.range(of: "![[a.png]]"))
+        XCTAssertNil(ImageAtoms.forwardDelete(at: 2, in: under), "a letter goes as ever")
+        XCTAssertNil(ImageAtoms.forwardDelete(at: 0, in: "\n![[a.png]]"), "an empty line just goes")
+        XCTAssertNil(ImageAtoms.forwardDelete(at: 5, in: "words\nmore"))
+    }
+
     func testTypingAfterAPictureLineStartsANewLine() {
         let text = two as NSString
         let line = range(two, "![[a.png]]![[b.png]]")

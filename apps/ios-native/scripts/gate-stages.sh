@@ -4,7 +4,7 @@
 # on the same code, simulator and Xcode. A green gate keeps none.
 #
 # A gate can also be shared out. GATE_PART=<part> runs that part alone and
-# stamps nothing: the cloud Macs take units, light and dark (`inputs[gate]` of
+# stamps nothing: the cloud Macs take units, screens and flows (`inputs[gate]` of
 # ios-native-proto.yml), the Mac the budgets were measured on takes speed. A
 # gate started with no part takes what the cloud passed on this very commit as
 # done and does the rest; GATE_CLOUD=no does it all here. A part counts whole,
@@ -14,8 +14,8 @@
 part_stages() {
   case "$1" in
     units) printf '%s\n' unit testRandomEditSequences testRandomEditSequencesSecondHalf ;;
-    light) printf '%s\n' 'screens light' editor 'e2e light' ;;
-    dark) printf '%s\n' 'screens dark' 'e2e dark' ;;
+    screens) printf '%s\n' 'screens light' 'screens dark' editor ;;
+    flows) printf '%s\n' 'e2e light' 'e2e dark' ;;
     speed) echo perf ;;
     *) echo "gate: no part named $1" >&2; exit 1 ;;
   esac

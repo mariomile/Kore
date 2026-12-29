@@ -77,12 +77,12 @@ test('takes the green parts of every run on the commit, and nothing else', async
     [
       job('plan'),
       job('gate (units)'),
-      job('gate (light)', 'failure'),
-      job('gate (dark)', 'cancelled'),
+      job('gate (screens)', 'failure'),
+      job('gate (flows)', 'cancelled'),
     ],
-    [job('gate (dark)'), job('iphone (full, light)')],
+    [job('gate (flows)'), job('iphone (full, light)')],
   ])
-  assert.deepEqual(found.toSorted(), ['dark', 'units'])
+  assert.deepEqual(found.toSorted(), ['flows', 'units'])
 })
 
 test('takes nothing when the code here is not the commit that passed', async () => {
@@ -93,8 +93,8 @@ test('takes nothing when the code here is not the commit that passed', async () 
 
 test('refuses to go on while a part is still on its way', async () => {
   await assert.rejects(
-    passed([[job('gate (units)'), job('gate (light)', null)]]),
-    /still on its way: light/,
+    passed([[job('gate (units)'), job('gate (screens)', null)]]),
+    /still on its way: screens/,
   )
 })
 
@@ -146,7 +146,7 @@ test('a look with a skipped flow stays red however often the gate is started', (
   try {
     assert.equal(gate({ SKIPS: 'dark' }), 1)
     assert.equal(gate({ SKIPS: 'dark' }), 1)
-    assert.equal(gate({ GATE_PART: 'dark' }), 0)
+    assert.equal(gate({ GATE_PART: 'flows' }), 0)
     assert.equal(stamped(), false)
     assert.equal(gate(), 0)
     assert.equal(stamped(), true)
@@ -156,8 +156,10 @@ test('a look with a skipped flow stays red however often the gate is started', (
 })
 
 test('the cloud has a job for every part but speed, and no part names a stage no gate runs', () => {
-  const parts = /part: \[(units[^\]]*)\]/.exec(readFileSync(WORKFLOW, 'utf8'))[1].split(', ')
-  assert.deepEqual(parts, ['units', 'light', 'dark'])
+  const parts = JSON.parse(
+    /inputs\.gate == 'all' && '([^']+)'/.exec(readFileSync(WORKFLOW, 'utf8'))[1],
+  )
+  assert.deepEqual(parts, ['units', 'screens', 'flows'])
   const gates = ['release-gate.sh', 'e2e-gate.sh'].map((name) =>
     readFileSync(join(SCRIPTS, name), 'utf8'),
   )
@@ -182,8 +184,8 @@ test('a part has nothing to do for the stages of the others', () => {
   const owed = stages(
     `work="${work}"
      for stage in unit 'screens light' 'screens dark' editor perf; do stage_green "$stage" || echo "$stage"; done`,
-    { GATE_PART: 'light' },
+    { GATE_PART: 'screens' },
   )
   rmSync(work, { recursive: true })
-  assert.deepEqual(owed.trim().split('\n'), ['screens light', 'editor'])
+  assert.deepEqual(owed.trim().split('\n'), ['screens light', 'screens dark', 'editor'])
 })

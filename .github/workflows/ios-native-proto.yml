@@ -12,7 +12,7 @@
 #     -f ref=<branch> [-f 'inputs[flows]=GesturesTests'] [-f 'inputs[suites]=NoteMarksEditorTests'] \
 #     [-f 'inputs[dark]=true'] [-f 'inputs[full]=true'] [-f 'inputs[again]=true']
 #
-# With `inputs[gate]=true` it runs TestFlight's own gates on that commit instead
+# With `inputs[gate]=all` it runs TestFlight's own gates on that commit instead
 # (apps/ios-native/scripts/release-gate.sh and e2e-gate.sh), in three jobs, all
 # but the speed budgets, which hold for one Mac only. The gates on that Mac then
 # take the green jobs as done (scripts/gate-stages.sh).
@@ -65,9 +65,8 @@ on:
         type: boolean
         default: false
       gate:
-        description: The release gates of this commit, all but speed, and nothing else
-        type: boolean
-        default: false
+        description: Only the release gates of this commit, all of them but speed, or one part (units, screens, flows) for this kind of Mac
+        default: ''
       dark_runner:
         description: Runner label for the dark flows, when they go to another kind of Mac than the rest
         default: ''
@@ -77,7 +76,7 @@ on:
 # Full passes queue apart, or a push would replace the nightly one that waits.
 # So does a gate, which a push must not cancel: it is about its own commit.
 concurrency:
-  group: ios-native-proto-${{ github.ref }}${{ inputs.full && '-full' || '' }}${{ inputs.gate && format('-gate-{0}', github.sha) || '' }}-${{ inputs.runner || 'xcode-27' }}
+  group: ios-native-proto-${{ github.ref }}${{ inputs.full && '-full' || '' }}${{ inputs.gate && format('-gate-{0}-{1}', inputs.gate, github.sha) || '' }}-${{ inputs.runner || 'xcode-27' }}
   cancel-in-progress: ${{ !inputs.gate && github.ref_name != 'claude/project-thread-8mb9ds' }}
 
 permissions:
@@ -279,11 +278,12 @@ jobs:
     needs: plan
     if: ${{ inputs.gate }}
     runs-on: ${{ inputs.runner || 'xcode-27' }}
-    timeout-minutes: 200
+    # GitHub's Macs take about 2.5 times as long as the others.
+    timeout-minutes: 350
     strategy:
       fail-fast: false
       matrix:
-        part: [units, light, dark]
+        part: ${{ fromJSON(inputs.gate == 'all' && '["units", "screens", "flows"]' || format('["{0}"]', inputs.gate)) }}
     defaults:
       run:
         working-directory: apps/ios-native
@@ -307,9 +307,10 @@ jobs:
           [ "$(xcrun --sdk iphonesimulator --show-sdk-version | cut -d. -f1)" -ge 27 ] || { echo "::error::the gate needs the iOS 27 SDK"; exit 1; }
           { echo "XCODE_XCCONFIG_FILE=$RUNNER_TEMP/unsigned.xcconfig"; echo "DEVELOPER_DIR=$(xcode-select -p)"; } >> "$GITHUB_ENV"
       - name: Release gate
+        if: ${{ matrix.part != 'flows' }}
         run: scripts/release-gate.sh "$DEVICE"
       - name: End to end, the app as TestFlight gets it
-        if: ${{ !cancelled() && matrix.part != 'units' }}
+        if: ${{ matrix.part == 'flows' }}
         run: scripts/e2e-gate.sh "$DEVICE"
       - name: Errors
         if: failure() || cancelled()

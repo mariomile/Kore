@@ -17,7 +17,11 @@
 # 3. Perf: no median over its budget in bench/perf-budgets.json
 #    (scripts/perf-gate.sh, bench/instant.md).
 # A pass writes a stamp of the code it checked; any change after it voids it.
-# Stopped or red, it goes on from its green stages on the same code (gate-stages.sh).
+# Stopped or red, it goes on from its green stages on the same code, and takes
+# as done what the cloud passed on this commit (gate-stages.sh). So only the
+# speed needs a quiet Mac, and it need not wait for the cloud:
+#   GATE_PART=speed apps/ios-native/scripts/release-gate.sh
+# then, once the cloud is green, the same without a part writes the stamp.
 set -eu
 
 # One toolchain for every run (macos-app-skills build): the Xcode in
@@ -93,6 +97,7 @@ if ! stage_green perf; then
   grep -E "^\||perf: green" "$work/perf.log"
   end_stage perf
 fi
+part_ends
 # This build is what the next one is measured beside when the Mac is slow.
 rm -rf "$here/build-previous" && mkdir "$here/build-previous"
 cp -Rp "$here/build-perf/Build/Products/Release-iphonesimulator/Kore Native.app" "$here/build-previous/"

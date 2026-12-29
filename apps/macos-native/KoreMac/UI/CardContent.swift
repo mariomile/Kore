@@ -1,7 +1,6 @@
 import AppKit
 
-/// Everything a note's card draws. Equal contents at one width are drawn alike,
-/// so a card seen before is not measured again when it scrolls back in.
+/// Everything a note's card draws: equal contents at one width are drawn alike.
 struct CardContent: Hashable {
     let title: String
     let isPinned: Bool
@@ -12,21 +11,11 @@ struct CardContent: Hashable {
     /// Moves when the text size, the corners or the accent change.
     let inks: Int
 
-    private struct Key: Hashable { let content: CardContent, width: CGFloat }
-    @MainActor private static var drawings: [Key: CardDrawing] = [:]
-    /// Far more cards than a screen holds, a few KB each.
-    private static let kept = 800
+    @MainActor private static let kept = DrawingsKept<CardContent, CardDrawing>()
 
     @MainActor func drawing(width: CGFloat) -> CardDrawing {
-        let key = Key(content: self, width: width)
-        if let known = Self.drawings[key] { return known }
-        let made = CardDrawing.card(self, width: width)
         // A link's title may still come: drawn again until it did.
-        if made.links.isEmpty {
-            if Self.drawings.count >= Self.kept { Self.drawings.removeAll(keepingCapacity: true) }
-            Self.drawings[key] = made
-        }
-        return made
+        Self.kept.drawing(of: self, width: width, keeps: { $0.links.isEmpty }) { CardDrawing.card(self, width: width) }
     }
 
     /// What VoiceOver reads: the card is one button.

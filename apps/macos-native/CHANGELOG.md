@@ -27,7 +27,7 @@ the app.
 - Settings say how many Granola meetings are in your vault.
 
 ### Faster
-- All notes scrolls smoothly when it shows notes as cards.
+- All notes, when it shows cards, and Tasks scroll smoothly.
 
 ### Fixed
 - What an agent writes in the open note right after you stop typing always shows.

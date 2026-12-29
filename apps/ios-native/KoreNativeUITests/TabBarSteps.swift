@@ -13,17 +13,25 @@ extension XCUIApplication {
     /// Settings, from its button on the Notes home.
     func openSettings(file: StaticString = #filePath, line: UInt = #line) {
         let settings = buttons["Settings"].firstMatch
-        if !settings.exists || !settings.isHittable { buttons["Notes"].firstMatch.tap() }
-        XCTAssertTrue(settings.waitForExistence(timeout: 15), "Settings is on the Notes home", file: file, line: line)
+        // The Notes tab may stand on a page opened from its home: its own icon goes back there.
+        for _ in 0..<2 where !(settings.exists && settings.isHittable) {
+            buttons["Notes"].firstMatch.tap()
+            _ = settings.waitForExistence(timeout: 8)
+        }
+        XCTAssertTrue(settings.exists && settings.isHittable, "Settings is on the Notes home", file: file, line: line)
         settings.tap()
         XCTAssertTrue(navigationBars["Settings"].waitForExistence(timeout: 15), "Settings opens", file: file, line: line)
     }
 
-    /// Quick capture as the widget and a link open it, which starts on Task;
-    /// `chip` is where the line goes instead.
-    func openCapture(_ chip: String? = nil, file: StaticString = #filePath, line: UInt = #line) {
+    /// Quick capture as the widget and a link open it, which starts on Task.
+    /// `words` are typed first: with nothing typed a chip opens its own screen.
+    func openCapture(_ words: String? = nil, to chip: String? = nil, file: StaticString = #filePath, line: UInt = #line) {
         open(URL(string: "korenative://capture")!)
         XCTAssertTrue(descendants(matching: .any)["capture-field"].firstMatch.waitForExistence(timeout: 15), "the capture field", file: file, line: line)
-        if let chip { buttons["capture-\(chip)"].firstMatch.tap() }
+        if let words { typeText(words) }
+        if let chip {
+            buttons["capture-\(chip)"].firstMatch.tap()
+            XCTAssertTrue(buttons["capture-\(chip)"].firstMatch.wait(for: \.isSelected, toEqual: true, timeout: 5), "the line goes to \(chip)", file: file, line: line)
+        }
     }
 }

@@ -437,7 +437,7 @@ final class TourTests: XCTestCase {
         app.buttons["Close"].firstMatch.tap()
         p(1.2)
         mark("Nuovo: daily, attività, nota, voce")
-        app.openCapture("daily")
+        app.openCapture()
         p(2)
         shot("06-new")
         tapIfThere(app.buttons["Note"].firstMatch)

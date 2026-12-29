@@ -178,6 +178,7 @@ final class DailyHeaderTests: XCTestCase {
         at(200, 756).tap()
         p(2)
         XCTAssertTrue(app.keyboards.firstMatch.exists, "the keyboard is up")
+        shot("daily-last-line")
         // "Check Atlas Launch Plan numbers" sits here once the page has scrolled.
         let y: CGFloat = 305
         at(330, y).press(forDuration: 0.02, thenDragTo: at(170, y), withVelocity: .slow, thenHoldForDuration: 0.1)

@@ -22,6 +22,8 @@ struct PagesBar<Tabs: View>: View {
             FrontPageButton(button: button)
         } else if !keyboard.visible, !FocusMode.shared.active {
             tabs
+                // As wide as the page: the fade behind takes its width.
+                .frame(maxWidth: .infinity)
                 .offset(y: bar.hidden ? KoreTabBar.clearance + Tokens.space8 : 0)
                 .opacity(bar.hidden ? 0 : 1)
                 .allowsHitTesting(!bar.hidden)

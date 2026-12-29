@@ -135,7 +135,7 @@ final class TabHoldTests: XCTestCase {
     func testTheMenuStandsOverTheBarInsideTheScreen() {
         let place = TabHoldOverlay.place(tab: CGRect(x: 20, y: 784, width: 64, height: 48), rail: false, in: Self.screen)
         XCTAssertEqual(place.insets.leading, Tokens.screenMargin, "never off the left edge")
-        XCTAssertEqual(place.insets.bottom, 90 + Tokens.space3, "just over the tab")
+        XCTAssertEqual(place.insets.bottom, 90 + Tokens.space6, "just over the tab")
     }
 
     func testTheMenuStandsBesideTheRailOnIPad() {

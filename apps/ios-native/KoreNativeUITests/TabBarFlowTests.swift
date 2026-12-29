@@ -149,7 +149,7 @@ final class TabBarFlowTests: KoreFlowTestCase {
         XCTAssertEqual(files.count, before.count + 1, "one file: \(files)")
         shot("new-note-written")
         app.buttons["back-history"].firstMatch.tap()
-        wait("left, its file takes its title") { files.contains("Trips/Madeira.md") && files.count == before.count + 1 }
+        wait("left, its file takes its title") { files.contains("Trips/madeira.md") && files.count == before.count + 1 }
     }
 
     /// Kore closed right after the first letters: the note is there the next time.

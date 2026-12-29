@@ -23,12 +23,6 @@ final class CaptureTests: XCTestCase {
         try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(dir)/\(tag)-\(scheme).png"))
     }
 
-    private func openCapture(_ chip: String) {
-        app.openCapture(chip)
-        p(0.8)
-        XCTAssertTrue(app.buttons["capture-\(chip)"].isSelected, "the line goes to \(chip)")
-    }
-
     private var today: String {
         (try? String(contentsOfFile: "\(env["KORE_VAULT"] ?? "")/daily/\(Date.now.localDay).md", encoding: .utf8)) ?? ""
     }
@@ -38,9 +32,11 @@ final class CaptureTests: XCTestCase {
     }
 
     func testTypedLineLandsOnTodaysDaily() {
-        openCapture("daily")
+        app.openCapture()
         shot("capture-empty")
         app.typeText("Buy oat milk")
+        app.buttons["capture-daily"].tap()
+        XCTAssertTrue(app.buttons["capture-daily"].isSelected, "the line goes to the day")
         shot("capture-typed")
         app.buttons["capture-send"].tap()
         p(1.5)
@@ -51,8 +47,7 @@ final class CaptureTests: XCTestCase {
     }
 
     func testTaskChipAddsATaskToToday() {
-        openCapture("task")
-        app.typeText("Call the plumber")
+        app.openCapture("Call the plumber", to: "task")
         app.buttons["capture-send"].tap()
         p(1.5)
         // The new task opens to be edited, with the tab bar away: start again on Daily.
@@ -66,8 +61,7 @@ final class CaptureTests: XCTestCase {
     }
 
     func testNoteChipCreatesAndOpensANoteTitledByTheLine() {
-        openCapture("note")
-        app.typeText("Trip ideas for spring")
+        app.openCapture("Trip ideas for spring", to: "note")
         app.buttons["capture-send"].tap()
         p(2)
         shot("capture-note-opened")

@@ -99,8 +99,10 @@ struct PriorityFlag: View {
     var body: some View {
         KoreIcon(name: "Flag", size: 12)
             .foregroundStyle(priority >= 2 ? MacTokens.destructive : MacTokens.warning)
-            .help(priority >= 2 ? "High priority" : "Medium priority")
+            .help(Self.name(priority))
     }
+
+    static func name(_ priority: Int) -> String { priority >= 2 ? "High priority" : "Medium priority" }
 }
 
 /// A task's menu (task-row context menu): due date, priority, edit, delete.

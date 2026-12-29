@@ -202,28 +202,6 @@ final class CardFaceView: PointerSense.Sensor, NSDraggingSource {
         CATransaction.commit()
     }
 
-    /// `KorePress` for a layer: it sinks a little and dims while held.
-    private func press(_ held: Bool) {
-        let scale: CGFloat = held ? 0.99 : 1, opacity: Float = held ? 0.85 : 1
-        guard card.opacity != opacity else { return }
-        let from = card.presentation() ?? card
-        let still = MacTokens.reduceMotion, spring = KoreTokensGen.Motion.snappy
-        let moves: [(String, Any?, Any)] = [("transform.scale", from.value(forKeyPath: "transform.scale"), scale), ("opacity", from.opacity, opacity)]
-        for (key, start, end) in moves {
-            let motion: CABasicAnimation = still ? CABasicAnimation() : CASpringAnimation(perceptualDuration: spring.duration, bounce: 1 - spring.damping)
-            motion.keyPath = key
-            motion.fromValue = start
-            motion.toValue = end
-            motion.duration = (motion as? CASpringAnimation)?.settlingDuration ?? KoreTokensGen.Motion.fade
-            card.add(motion, forKey: key)
-        }
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        card.transform = CATransform3DMakeScale(scale, scale, 1)
-        card.opacity = opacity
-        CATransaction.commit()
-    }
-
     override func hitTest(_ point: NSPoint) -> NSView? {
         !isHidden && bounds.contains(convert(point, from: superview)) ? self : nil
     }
@@ -233,7 +211,7 @@ final class CardFaceView: PointerSense.Sensor, NSDraggingSource {
     override func mouseDown(with event: NSEvent) {
         if event.modifierFlags.contains(.control) { return rightMouseDown(with: event) }
         pressedAt = event.locationInWindow
-        press(true)
+        card.press(true, scale: 0.99)
     }
 
     override func mouseDragged(with event: NSEvent) {
@@ -241,14 +219,14 @@ final class CardFaceView: PointerSense.Sensor, NSDraggingSource {
         let now = event.locationInWindow
         guard hypot(now.x - start.x, now.y - start.y) > 4 else { return }
         pressedAt = nil
-        press(false)
+        card.press(false)
         carry(event)
     }
 
     override func mouseUp(with event: NSEvent) {
         guard pressedAt != nil else { return }
         pressedAt = nil
-        press(false)
+        card.press(false)
         if bounds.contains(convert(event.locationInWindow, from: nil)) { open() }
     }
 

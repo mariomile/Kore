@@ -29,7 +29,10 @@ final class TypeViewsFlowUITests: KoreFlowTestCase {
         app.buttons["Undo"].firstMatch.click()
         XCTAssertTrue(comesTrue { noteText(type).contains("name: By stage\n    view: board") }, noteText(type))
 
-        pick(app, "Change only here", from: card.descendants(matching: .any).matching(NSPredicate(format: "label == 'More' OR title == 'More'")).firstMatch)
+        // Undo wrote the type's note, and the card is made again from it.
+        let more = card.descendants(matching: .any).matching(NSPredicate(format: "label == 'More' OR title == 'More'")).firstMatch
+        XCTAssertTrue(more.waitForExistence(timeout: 10), "the card is back")
+        pick(app, "Change only here", from: more)
         XCTAssertTrue(comesTrue { !noteText(note).contains("saved:") && noteText(note).contains("view: board") }, noteText(note))
         XCTAssertTrue(named(app, "Only here").waitForExistence(timeout: 5), "the block says so")
         shot(app, "views-block-only-here")
@@ -76,12 +79,18 @@ final class TypeViewsFlowUITests: KoreFlowTestCase {
         app.buttons["Undo"].firstMatch.click()
         XCTAssertTrue(comesTrue { order == ["Every plan", "By stage"] }, noteText(type))
 
+        // The file is written before the tabs have slid back: a click on one that still moves is lost.
+        XCTAssertTrue(comesTrue { every.frame.minX < board.frame.minX }, "the tabs stand in the old order")
+        sleep(1)
         board.doubleClick()
+        shot(app, "views-tab-double-click")
         XCTAssertTrue(element(app, "type.view.name").waitForExistence(timeout: 5), "a double click names a tab")
         app.typeKey("a", modifierFlags: .command)
         app.typeText("By step\r")
         XCTAssertTrue(comesTrue { order == ["Every plan", "By step"] }, noteText(type))
+        XCTAssertTrue(tab(app, "By step").waitForExistence(timeout: 5), "the tab has its new name")
         tab(app, "By step").doubleClick()
+        XCTAssertTrue(element(app, "type.view.name").waitForExistence(timeout: 5), "and takes another")
         app.typeKey("a", modifierFlags: .command)
         app.typeText("By stage\r")
         XCTAssertTrue(comesTrue { order == ["Every plan", "By stage"] }, noteText(type))

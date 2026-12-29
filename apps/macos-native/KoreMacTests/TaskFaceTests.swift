@@ -20,14 +20,15 @@ import XCTest
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("task-face-" + UUID().uuidString)
         let store = VaultStore(vault: Vault(root: folder), id: "task-face"), session = MacSession.current ?? MacSession(), desk = TaskDesk()
         let long = "[ ] The ferry leaves the north pier at seven and every other boat waits for the tide before it follows it out of the harbor."
-        for task in [task("[ ] Call the pier"), task(long), task(long + " [[2026-01-09]] @15:00", depth: 1), task("[ ] Call the pier", update: "The pier is closed on Monday.")] {
+        let tasks = [task("[ ] Call the pier"), task(long), task(long + " [[2026-01-09]] @15:00", depth: 1), task("[ ] Call the pier", update: "The pier is closed on Monday.")]
+        for shown in tasks {
             for (room, width) in [(TaskRow.Room.wide, 780), (.wide, 640), (.narrow, 420), (.card, 256)] as [(TaskRow.Room, CGFloat)] {
                 for agents in [[], ["claude"]] {
-                    let row = LiveTaskRow(task: task, done: false, selected: false, editing: false, opened: false,
+                    let row = LiveTaskRow(task: shown, done: false, selected: false, editing: false, opened: false,
                                           context: TaskRow.Context(agents: agents, showsDay: true, room: room), desk: desk, source: "Harbor")
                     let host = NSHostingView(rootView: row.environment(session).environment(store).fixedSize(horizontal: false, vertical: true).frame(width: width))
-                    let drawn = look(task, room: room, person: !agents.isEmpty).drawing(width: width).height
-                    XCTAssertEqual(drawn, host.fittingSize.height, accuracy: 1, "\(task.words.prefix(20)) in \(room) at \(width), agents \(agents)")
+                    let drawn = look(shown, room: room, person: !agents.isEmpty).drawing(width: width).height
+                    XCTAssertEqual(drawn, host.fittingSize.height, accuracy: 1, "\(shown.words.prefix(20)) in \(room) at \(width), agents \(agents)")
                 }
             }
         }

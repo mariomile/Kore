@@ -136,13 +136,10 @@ final class EditorEdgesTests: XCTestCase {
 
     /// The step of Undo a second line is, and the one a pause starts.
     func testUndoTakesBackALineAtATime() throws {
-        let view = try open("‸")
-        for letter in "one" { view.insertText(String(letter), replacementRange: NSRange(location: NSNotFound, length: 0)) }
-        view.doCommand(by: #selector(NSResponder.insertNewline(_:)))
-        for letter in "two" { view.insertText(String(letter), replacementRange: NSRange(location: NSNotFound, length: 0)) }
-        RunLoop.main.run(until: Date())
+        let view = try open("a‸")
+        press([.type(" one"), .enter, .type("two")], in: view)
         press([.undo], in: view)
-        XCTAssertEqual(view.string.trimmingCharacters(in: .newlines), "one")
+        XCTAssertEqual(view.string.trimmingCharacters(in: .newlines), "a one")
     }
 
     func testTheRestOfAClosedLinkGoesWithTheNamePicked() {
@@ -177,8 +174,21 @@ final class EditorEdgesTests: XCTestCase {
         let opened = NoteEditors([EditorSession(path: path, vault: vault)]), view = opened.views[0]
         editors = opened
         XCTAssertTrue(opened.window.makeFirstResponder(view))
+        settle(view)
         view.setSelectedRange(selection)
         return view
+    }
+
+    /// The column takes its place in the window over a few turns, and an arrow
+    /// or a press before that is measured from where it was.
+    private func settle(_ view: MacNoteTextView) {
+        var last: CGFloat?
+        for _ in 0..<25 {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+            let place = view.glyphRect(for: NSRange(location: 0, length: 0))?.minX
+            if place != nil, place == last { return }
+            last = place
+        }
     }
 
     private func press(_ keys: [Key], in view: MacNoteTextView) {

@@ -21,8 +21,9 @@ final class NoteKeysEditorTests: XCTestCase {
         try? FileManager.default.removeItem(at: root)
     }
 
+    /// Letters typed on a divider go under it here (`EditorEdgesTests`).
     func testEveryKeyLeavesWhatTheTableSays() throws {
-        try run(NoteKeyCase.all.map { (nil, $0) })
+        try run(NoteKeyCase.all.filter { $0.id != "SEL-41 a divider" }.map { (nil, $0) })
     }
 
     func testEveryKeyInAPageLeavesWhatTheTableSays() throws {

@@ -262,6 +262,11 @@ final class VaultIndex: @unchecked Sendable {
         let failure = error as? SQLite.Failure
         if failure?.isDamage == true { return letGo(deleting: true) }
         if failure?.isCutOff == true { return letGo(deleting: false) }
+        // The tables are not in it, or were not when this was asked.
+        if failure?.isUnknownName == true {
+            if (try? Self.schema(of: SQLite(file, readOnly: true))) != Self.schema { letGo(deleting: true) }
+            return
+        }
         // Another question mended it while this one waited.
         if !(error is Replaced) { throw error }
     }

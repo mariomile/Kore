@@ -31,15 +31,17 @@ extension EditorSession {
         popover.show(relativeTo: anchor, of: view, preferredEdge: .maxY)
     }
 
+    /// The blocks at `line` go together, a title with its section.
     private func move(_ line: NSRange, to note: NoteSummary) {
         guard let view = textView else { return }
         let text = view.string as NSString
-        guard NSMaxRange(line) <= text.length else { return }
-        let head = text.substring(with: line)
-        let branch = head.range(of: #"^#{1,6} "#, options: .regularExpression) != nil
-            ? BlockModel.branch(at: line, in: text)
-            : styler.gripBlock(at: line, in: text) ?? BlockModel.block(at: line, in: text)
-        guard editStaysInZoom(branch), carry(branch, to: note.path) else { NSSound.beep(); return }
+        let branches = blocks(at: line.location).map { block in
+            let line = BlockModel.line(at: block.location, in: text)
+            return NoteLine(line, in: text).isTitle ? BlockModel.branch(at: line, in: text) : block
+        }
+        guard let first = branches.first else { NSSound.beep(); return }
+        let whole = branches.reduce(first, NSUnionRange)
+        guard editStaysInZoom(whole), carry(whole, to: note.path) else { NSSound.beep(); return }
     }
 
     /// A block let go on a day of a calendar (MacDayDrop): it goes to the end of
@@ -91,7 +93,7 @@ extension EditorSession {
         if !copying {
             let place = takeOut(block)
             retargetOwnLinks(links)
-            view.setSelectedRange(NSRange(location: min(place, storage.length), length: 0))
+            placeCaret(place)
         }
         registerMoveUndo(landing, in: target)
         view.undoManager?.endUndoGrouping()

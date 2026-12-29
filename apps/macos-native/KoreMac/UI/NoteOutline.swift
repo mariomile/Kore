@@ -10,6 +10,7 @@ struct NoteOutline: View {
     let path: String
     let text: String
     let title: String?
+    let handle: EditorHandle
     @State private var headings: [NoteHeading] = []
     @State private var open = false
     /// The section being read: the last heading above the view's top third.
@@ -39,12 +40,20 @@ struct NoteOutline: View {
             shallowest = found.lazy.map(\.level).min() ?? 1
             headings = found
         }
-        .onReceive(NotificationCenter.default.publisher(for: .koreReadingOffset)) { note in
-            // By value: a bridged path is a new object each time it is posted.
-            guard note.object as? String == path, let offset = note.userInfo?["offset"] as? Int else { return }
-            let now = NoteHeading.reading(headings, at: offset)
-            if now != current { current = now }
+        // Only a rail with two or more sections needs a TextKit position
+        // while scrolling. Two panes on the same note follow their own editor.
+        .onChange(of: headings, initial: true) { _, sections in
+            guard sections.count > 1 else {
+                handle.onReadingOffset = nil
+                current = 0
+                return
+            }
+            handle.onReadingOffset = { [selection = $current] offset in
+                let now = NoteHeading.reading(sections, at: offset)
+                if now != selection.wrappedValue { selection.wrappedValue = now }
+            }
         }
+        .onDisappear { handle.onReadingOffset = nil }
         .onChange(of: path) { open = false }
     }
 
@@ -79,7 +88,7 @@ struct NoteOutline: View {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(headings.enumerated()), id: \.element.location) { index, heading in
                         OutlineRow(heading: heading, depth: depth(heading), current: index == current) {
-                            NotificationCenter.default.post(name: .koreRevealOffset, object: path, userInfo: ["offset": heading.location])
+                            handle.reveal(heading.location)
                             withAnimation(MacTokens.snappy) { open = false }
                         }
                         .id(heading.location)

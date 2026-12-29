@@ -251,7 +251,7 @@ actor GitHubAuth {
 // MARK: - HTTP
 
 enum GitHubHTTP {
-    private static let session: URLSession = {
+    static let session: URLSession = {
         let config = URLSessionConfiguration.default
         config.timeoutIntervalForRequest = 60
         return URLSession(configuration: config)

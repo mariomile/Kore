@@ -65,14 +65,6 @@ final class EveryPageFlowUITests: KoreFlowTestCase {
             menu(app, "Version History")
             if name == "small" {
                 walkTheVersions(app, "Versions, small")
-                // Two panes in the smallest window are as narrow as one gets.
-                menu(app, "Split Right")
-                sleep(1)
-                quickOpen(app, "Marks flow")
-                menu(app, "Version History")
-                XCTAssertTrue(element(app, "versions.pill").waitForExistence(timeout: 15), "the narrowest pane has its versions")
-                look(app, "Versions, narrowest")
-                shot(app, "Versionsnarrowest")
             } else {
                 XCTAssertTrue(named(app, "Versions").waitForExistence(timeout: 15), "the versions are beside the note")
                 look(app, "Versions, \(name)")
@@ -88,6 +80,20 @@ final class EveryPageFlowUITests: KoreFlowTestCase {
         }
     }
 
+    /// Two panes in the smallest window that takes two are as narrow as one gets.
+    @MainActor func testTheVersionsFitTheNarrowestPane() {
+        let app = launch(CGSize(width: 772, height: 520), ["-KoreDemoVersions", "YES", "-kore.mac.sidebarWidth", "260"])
+        quickOpen(app, "Page key flow")
+        menu(app, "Split Right")
+        XCTAssertTrue(named(app, "Open in this pane").waitForExistence(timeout: 10), "the window splits")
+        quickOpen(app, "Marks flow")
+        menu(app, "Version History")
+        XCTAssertTrue(element(app, "versions.pill").waitForExistence(timeout: 15), "the narrowest pane has its versions")
+        look(app, "Versions, narrowest")
+        shot(app, "Versionsnarrowest")
+        app.terminate()
+    }
+
     /// A narrow page's versions, from the newest to the one with the longest
     /// date, with the arrows. Esc closes the list, then the versions.
     @MainActor private func walkTheVersions(_ app: XCUIApplication, _ page: String) {
@@ -100,7 +106,9 @@ final class EveryPageFlowUITests: KoreFlowTestCase {
         expectWholeLayout(of: list, page: "\(page), list")
         shot(app, page.filter(\.isLetter) + "-list")
         for _ in 0..<8 { app.typeKey(.downArrow, modifierFlags: []) }
-        XCTAssertTrue(list.exists, "\(page): the arrows leave the list open")
+        // On screen is not enough: once the bar made its date anew, the list
+        // stayed there and was gone for VoiceOver.
+        XCTAssertTrue(list.waitForExistence(timeout: 5), "\(page): the arrows leave the list open")
         app.typeKey(.escape, modifierFlags: [])
         XCTAssertTrue(list.waitForNonExistence(timeout: 5), "\(page): Esc closes the list")
         XCTAssertTrue(pill.exists, "\(page): and leaves the version on the page")

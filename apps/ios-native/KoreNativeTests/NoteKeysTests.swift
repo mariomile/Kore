@@ -171,6 +171,16 @@ final class NoteKeysTests: XCTestCase {
         XCTAssertLessThan(Date().timeIntervalSince(start), 3)
     }
 
+    /// Select All asks if a step moves anything: no line looks at all those under it.
+    func testALongNoteIsAskedForAStepInOneWalk() {
+        for (text, step) in [("- top\n" + String(repeating: "  words\n", count: 300), -1), ("words\n" + String(repeating: "  more\n", count: 300) + "\n- a\n", -1),
+                             (String(repeating: "words\n", count: 1000) + "\n- a", 1), (String(repeating: "words\n", count: 5000), 1)] {
+            let note = text as NSString, words = NSRange(location: 0, length: note.length - (text.hasSuffix("- a") ? 3 : 0)), start = Date()
+            XCTAssertFalse(BlockOps.canShift(words, by: step, in: note, fences: []))
+            XCTAssertLessThan(Date().timeIntervalSince(start), 1, text.prefix(12).debugDescription)
+        }
+    }
+
     private func stepped(_ text: String, at starts: [String]? = nil, by step: Int, isBlocks: Bool = true) -> String {
         let note = text as NSString, unit = BlockModel.indentUnit(note), fences = BlockModel.fences(in: note), all = NSRange(location: 0, length: note.length), walks = LazyWalks()
         let blocks = starts.map { $0.map { BlockModel.block(at: note.lineRange(for: note.range(of: $0)), in: note, fences: fences) } }

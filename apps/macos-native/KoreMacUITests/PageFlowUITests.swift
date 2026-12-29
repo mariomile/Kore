@@ -117,7 +117,7 @@ final class PageFlowUITests: KoreBlockFlowTestCase {
         XCTAssertEqual(text(editor), before, "never an edit")
         expand.click()
         XCTAssertTrue(collapse.waitForExistence(timeout: 5))
-        page.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).click()
+        collapse.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).withOffset(CGVector(dx: 200, dy: 0)).click()
         XCTAssertTrue(element(app, "zoom.crumb").waitForExistence(timeout: 5), "the rest of the row opens it full size")
         app.typeKey(.escape, modifierFlags: [])
         XCTAssertTrue(collapse.waitForExistence(timeout: 5), "back in the note it is still open")
@@ -134,8 +134,14 @@ final class PageFlowUITests: KoreBlockFlowTestCase {
         print("[e2e] page arrow \(when): \(arrow.isHittable ? "found" : "covered") after \(Int(Date().timeIntervalSince(start) * 1000)) ms")
         guard !arrow.isHittable else { return }
         let middle = CGPoint(x: arrow.frame.midX, y: arrow.frame.midY)
-        let there = app.descendants(matching: .any).allElementsBoundByIndex.filter { $0.frame.contains(middle) }
-        XCTFail("\(when), the pointer on the arrow at \(middle) finds: \(there.map { "\($0.elementType.rawValue) \($0.identifier) \($0.label) \($0.frame)" })")
+        // One snapshot: asking each element takes minutes.
+        let there = app.debugDescription.split(separator: "\n").filter { line in
+            guard let from = line.range(of: "{{"), let to = line.range(of: "}}") else { return false }
+            let sides = line[from.upperBound..<to.lowerBound].components(separatedBy: CharacterSet(charactersIn: "{}, ")).compactMap(Double.init)
+            return sides.count == 4 && CGRect(x: sides[0], y: sides[1], width: sides[2], height: sides[3]).contains(middle)
+        }
+        for line in there { print("[e2e] there: \(line.prefix(200))") }
+        XCTFail("\(when), the pointer on the arrow at \(middle) doesn't find it")
     }
 
     /// The handle's menu on one of several selected blocks acts on them all.

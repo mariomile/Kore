@@ -9,7 +9,17 @@ made by `scripts/whats-new.py stage` gets a page of its own, up to four per
 version; every other line is on the last page. Plain words for the person using
 the app.
 
-## 0.2.61 (2026-12-28)
+## 0.2.62 (2026-12-29)
+
+> Tasks you share with your agents, and smooth scrolling in full screen
+
+### Faster
+- Scrolling in full screen is smooth on a 120 Hz screen.
+
+### Fixed
+- Back in a chat you left halfway, typing goes on after your words instead of replacing them.
+
+## 0.2.61 (2026-12-29)
 
 > Tasks you share with your agents, and headings that indent under a bullet
 
@@ -50,6 +60,7 @@ the app.
 - The ChatGPT chat answers also when all your attachments are in private notes.
 - Steps in the chat read in plain words, and a failed one says why when you point at it.
 - Kore Cloud updates by itself while Kore stays open, not only when you open it.
+- Kore's menu bar icon no longer redraws over and over with a second display connected, which could make the app stop for moments.
 - Kore no longer risks closing by itself after you open another vault while the first one is still loading.
 
 ## 0.2.60 (2026-12-27)

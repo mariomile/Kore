@@ -551,8 +551,6 @@ final class MacNoteTextView: NSTextView {
 
     /// The pieces over the text (header, footer, cards) are its children for
     /// VoiceOver and UI tests too: a text view names only its text otherwise.
-    /// SwiftUI, which holds the editor, gives the pointer the first of them it
-    /// is on: a page's arrow goes before the card it is drawn on.
     override func accessibilityChildren() -> [Any]? {
         for kept in [bylineElements, pictureElements, boxElements, pageElements, arrowElements] { kept.startOver() }
         let drawn: [Any] = postBylines() + drawnPictures() + drawnTaskBoxes() + drawnFoldArrows() + drawnPages()

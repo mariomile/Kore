@@ -63,14 +63,12 @@ struct LinkFollow {
         names = Set(claims + moving.map { TextRules.fold(TextRules.stem(place($0))) })
         paths = Set(moving.flatMap { [TextRules.foldPath($0), TextRules.foldPath(place($0))] })
         reached = try Self.links(index, names: names, paths: paths, sources: moving)
-        // A link that shows no picture (`[[Folder/plan.pdf]]`) has no name in
-        // the index, so the notes with any such link are looked at too.
         showing = Set(try index.current("""
             SELECT note_path FROM attachments WHERE path = ?1 OR substr(path, 1, length(?1) + 1) = ?1 || '/' OR lower(path) = lower(?3)
               OR note_path IN (SELECT value FROM json_each(?2))
             """, [.text(from), Self.json(moving), .text(fileName ?? from)]) { $0.text(0) })
         if !VaultPath.isNote(from) {
-            showing.formUnion(try index.current("SELECT source_path FROM links WHERE kind = 'wiki' AND target_key IN ('', ?) AND target_path_key IS NULL", [.text(TextRules.fold(fileName ?? ""))]) { $0.text(0) })
+            showing.formUnion(try index.notesThatMayLinkFile(named: fileName))
         }
     }
 
@@ -312,6 +310,15 @@ struct LinkFollow {
 
     private static func json(_ list: some Collection<String>) -> SQLite.Value {
         .text((try? JSONEncoder().encode(Array(list))).map { String(decoding: $0, as: UTF8.self) } ?? "[]")
+    }
+}
+
+extension VaultIndex {
+    /// The notes that may link a file without showing it (`[[Folder/plan.pdf]]`):
+    /// such a link has no path in the index, so each is to be read. `name` is
+    /// the file's, when that alone finds it.
+    func notesThatMayLinkFile(named name: String?) throws -> [String] {
+        try current("SELECT DISTINCT source_path FROM links WHERE kind = 'wiki' AND target_key IN ('', ?) AND target_path_key IS NULL", [.text(TextRules.fold(name ?? ""))]) { $0.text(0) }
     }
 }
 

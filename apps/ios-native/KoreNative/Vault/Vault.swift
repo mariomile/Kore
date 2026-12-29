@@ -448,16 +448,38 @@ struct Vault: Sendable {
         return text
     }
 
-    /// Writes a whole new note (or another text file, by its `ending`) once,
-    /// under the first free name for `title` in `folder`, never over a file
-    /// there. Nothing is written when it fails.
-    func writeNewNote(_ text: String, named title: String, in folder: String, ending: String = ".md") throws -> String {
+    /// A note not written yet: its text, and the name and folder it is meant for.
+    struct NewNote {
+        let text: String, name: String, folder: String
+    }
+
+    /// The first free name for a note called `title` in `folder`: no file has
+    /// it, nor any of `reserved`, the notes still without one.
+    func freePath(for title: String, in folder: String, besides reserved: some Collection<String>) -> String {
+        let start = (folder.isEmpty ? "" : folder + "/") + Self.fileStem(for: title)
+        var path = start + ".md", count = 2
+        while reserved.contains(path) || Vault.present(url(for: path)) {
+            path = "\(start) \(count).md"
+            count += 1
+        }
+        return path
+    }
+
+    /// The file name a note called `title` starts with.
+    private static func fileStem(for title: String) -> String {
         let stem = title.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
             // No link could name a file with one.
             .replacingOccurrences(of: "#", with: "")
             .trimmingCharacters(in: .whitespacesAndNewlines)
         // A line turned into a note can be long.
-        let base = stem.isEmpty ? "Untitled" : String(stem.prefix(Self.longestStem)).trimmingCharacters(in: .whitespaces)
+        return stem.isEmpty ? "Untitled" : String(stem.prefix(longestStem)).trimmingCharacters(in: .whitespaces)
+    }
+
+    /// Writes a whole new note (or another text file, by its `ending`) once,
+    /// under the first free name for `title` in `folder`, never over a file
+    /// there. Nothing is written when it fails.
+    func writeNewNote(_ text: String, named title: String, in folder: String, ending: String = ".md") throws -> String {
+        let base = Self.fileStem(for: title)
         let dir = folder.isEmpty ? "" : folder + "/"
         var path = dir + base + ending
         var n = 2

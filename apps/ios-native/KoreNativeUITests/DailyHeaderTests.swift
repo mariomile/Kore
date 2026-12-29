@@ -98,7 +98,7 @@ final class DailyHeaderTests: XCTestCase {
         XCTAssertTrue(search.waitForNonExistence(timeout: 3), "Cancel closes search")
         p(0.6)
         shot("pull-search-cancelled")
-        XCTAssertTrue(app.buttons["Settings"].firstMatch.isHittable, "Cancel gives Daily its top row back")
+        XCTAssertTrue(app.buttons["Record for today"].firstMatch.isHittable, "Cancel gives Daily its top row back")
         let moved = lines().dropFirst(before).filter { $0.contains("scroll_tick") && $0.contains("tracking=1") }
         XCTAssertTrue(moved.isEmpty, "the note moved under the pull:\n" + moved.prefix(10).joined(separator: "\n"))
         // The probe does see a note move under a finger: scroll this one.

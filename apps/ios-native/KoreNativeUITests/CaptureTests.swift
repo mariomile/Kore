@@ -1,6 +1,6 @@
 import XCTest
 
-/// New opens Kore's quick capture: type a line, pick Daily, Task or Note,
+/// Kore's quick capture, as a widget or a link opens it: type a line, pick Daily, Task or Note,
 /// send. Run on a copy of ci/make-vault.py's vault (it writes today's daily
 /// and a new note).
 final class CaptureTests: XCTestCase {
@@ -23,12 +23,10 @@ final class CaptureTests: XCTestCase {
         try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(dir)/\(tag)-\(scheme).png"))
     }
 
-    private func openCapture() -> XCUIElement {
-        app.buttons["New"].firstMatch.tap()
-        let field = app.descendants(matching: .any)["capture-field"].firstMatch
-        XCTAssertTrue(field.waitForExistence(timeout: 4), "New opens on the capture field")
+    private func openCapture(_ chip: String) {
+        app.openCapture(chip)
         p(0.8)
-        return field
+        XCTAssertTrue(app.buttons["capture-\(chip)"].isSelected, "the line goes to \(chip)")
     }
 
     private var today: String {
@@ -40,9 +38,8 @@ final class CaptureTests: XCTestCase {
     }
 
     func testTypedLineLandsOnTodaysDaily() {
-        _ = openCapture()
+        openCapture("daily")
         shot("capture-empty")
-        XCTAssertTrue(app.buttons["capture-daily"].isSelected, "Daily is the default destination")
         app.typeText("Buy oat milk")
         shot("capture-typed")
         app.buttons["capture-send"].tap()
@@ -54,10 +51,8 @@ final class CaptureTests: XCTestCase {
     }
 
     func testTaskChipAddsATaskToToday() {
-        _ = openCapture()
+        openCapture("task")
         app.typeText("Call the plumber")
-        app.buttons["capture-task"].tap()
-        XCTAssertTrue(app.buttons["capture-task"].isSelected)
         app.buttons["capture-send"].tap()
         p(1.5)
         // The new task opens to be edited, with the tab bar away: start again on Daily.
@@ -71,9 +66,8 @@ final class CaptureTests: XCTestCase {
     }
 
     func testNoteChipCreatesAndOpensANoteTitledByTheLine() {
-        _ = openCapture()
+        openCapture("note")
         app.typeText("Trip ideas for spring")
-        app.buttons["capture-note"].tap()
         app.buttons["capture-send"].tap()
         p(2)
         shot("capture-note-opened")

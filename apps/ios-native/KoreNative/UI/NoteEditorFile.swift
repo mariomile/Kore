@@ -51,13 +51,13 @@ extension NoteEditor.Coordinator {
         readPrivacy(disk)
         crlf = disk.contains("\r\n")
         let stored = fromDisk(disk)
-        seedText = stored.isEmpty ? seedProvider?() : nil
+        seedText = stored.isEmpty ? draft ?? seedProvider?() : nil
         let text = seedText ?? opened(stored)
         // Decided on load, never per keystroke: typing a new title would
         // otherwise flash the old name above it until the rename settles.
-        let naming = vault.naming
-        let summary = NoteText.summarize(head: String(stored.prefix(NoteText.headLength)), path: path, naming: naming) { stored }
-        var inlineName = naming.inlineTitle(text: stored, name: summary.title, path: path)
+        let naming = vault.naming, held = stored.isEmpty ? draft ?? "" : stored
+        let summary = NoteText.summarize(head: String(held.prefix(NoteText.headLength)), path: path, naming: naming) { held }
+        var inlineName = naming.inlineTitle(text: held, name: summary.title, path: path)
         // A daily note opened as a page (from its folder, a search) has
         // no Daily header above it: its date is its title, as on Tauri.
         if inlineName == nil, chrome.isPage, let day = naming.daily.date(of: path) {
@@ -324,6 +324,11 @@ extension NoteEditor.Coordinator {
 
     func diskChanged() {
         guard let view = self.textView else { return }
+        // Another note took the name kept for this one.
+        if draft != nil {
+            if Vault.present(vault.url(for: path)) { chrome.store?.renameDraft(path) }
+            return
+        }
         // Never under marked text (Japanese, Chinese, dictation):
         // reloading or merging there broke the composition.
         if view.markedTextRange != nil { diskChangeWaiting = true; return }
@@ -529,8 +534,14 @@ extension NoteEditor.Coordinator {
         let lf = saved(shown)
         let text = toDisk(lf)
         guard remade || text != base else { return }
+        if draft != nil, let store = chrome.store, Vault.present(vault.url(for: path)) {
+            // Another note took this name meanwhile: `noteMoved` saves this one under the next.
+            store.renameDraft(path)
+            return
+        }
         // The note has a file from here on: the seed is its text, not a stand-in.
         seedText = nil
+        draft = nil
         refreshProperties(lf)
         readLink(lf)
         if let view = textView { guardWritingTools(lf, in: view) }

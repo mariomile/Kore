@@ -67,8 +67,7 @@ final class KeyboardCornersTests: XCTestCase {
 
     func testCapture() {
         launch()
-        tap(app.buttons["New"].firstMatch)
-        XCTAssertTrue(element("capture-field").waitForExistence(timeout: 8), "the capture field")
+        app.openCapture()
         checkCorners("capture")
     }
 

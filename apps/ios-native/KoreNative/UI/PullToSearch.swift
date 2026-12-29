@@ -11,8 +11,6 @@ import SwiftUI
     /// How far the field has been pulled out, in points of the finger. It
     /// stays at the threshold while the search it opened is up.
     private(set) var distance: CGFloat = 0
-    /// The screen already leads with its search field: the pull wakes that one.
-    private(set) var fieldLeads = false
     /// Counts the times a finger reached the point where letting go opens.
     private(set) var snaps = 0
     /// The field stood at its full width when search opened: the two are one
@@ -26,10 +24,9 @@ import SwiftUI
 
     var armed: Bool { distance >= Self.threshold }
 
-    func pull(by translation: CGFloat, fieldLeads: Bool) {
+    func pull(by translation: CGFloat) {
         let start = start ?? onScreen
         self.start = start
-        self.fieldLeads = fieldLeads
         let next = max(0, start + translation)
         if !armed, next >= Self.threshold { snaps += 1 }
         distance = next
@@ -69,21 +66,19 @@ import SwiftUI
 
 extension View {
     /// Pull down from the top of this screen to open global search.
-    /// `fieldLeads`: the screen's first row is a search field already.
-    func pullToSearch(fieldLeads: Bool = false) -> some View { modifier(PullToSearch(fieldLeads: fieldLeads)) }
+    func pullToSearch() -> some View { modifier(PullToSearch()) }
 }
 
 /// A vertical pull that starts with the screen's scroller at its top. It
 /// watches the touch beside the scroll views, never taking it from them, so
 /// scrolling and the Daily day pager (a mostly sideways drag) are untouched.
 private struct PullToSearch: ViewModifier {
-    let fieldLeads: Bool
     @Environment(\.openSearch) private var openSearch
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
         content.gesture(PullPan(isEnabled: openSearch != nil, changed: { distance in
-            PullSearch.shared.pull(by: distance, fieldLeads: fieldLeads)
+            PullSearch.shared.pull(by: distance)
         }, ended: { velocity in
             let kept = openSearch == nil || PinchIn.recent ? nil : velocity
             if PullSearch.shared.release(velocity: kept, animation: .koreSnappy.reduced(reduceMotion)) { openSearch?() }
@@ -99,7 +94,7 @@ struct PulledSearchField: View {
 
     var body: some View {
         let pull = PullSearch.shared
-        PulledField(distance: pull.distance, fieldLeads: pull.fieldLeads, still: reduceMotion)
+        PulledField(distance: pull.distance, still: reduceMotion)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
             .koreFeedback(.selection, trigger: pull.snaps)
@@ -110,7 +105,6 @@ struct PulledSearchField: View {
 /// back is the way out in reverse. Only a path, offsets and opacity change.
 private struct PulledField: View, Animatable {
     var distance: CGFloat
-    let fieldLeads: Bool
     /// Reduce Motion: the field fades in where it will be.
     let still: Bool
 
@@ -121,24 +115,22 @@ private struct PulledField: View, Animatable {
 
     var body: some View {
         let pulled = min(1, max(0, distance / PullSearch.threshold))
-        let open = still || fieldLeads ? 1 : pulled * pulled * (3 - 2 * pulled)
+        let open = still ? 1 : pulled * pulled * (3 - 2 * pulled)
         let armed = distance >= PullSearch.threshold
         let ink = Color(token: armed ? Tokens.accent : Tokens.textMuted)
         ZStack(alignment: .top) {
             Color(token: Tokens.surfaceApp).ignoresSafeArea().opacity(0.5 * pulled)
-            if !fieldLeads {
-                // The row under the field leaves before the field shows.
-                Color(token: Tokens.surfaceApp)
-                    .frame(height: SearchPill.height)
-                    .opacity(ramp(pulled, 0.02, 0.17))
-            }
+            // The row under the field leaves before the field shows.
+            Color(token: Tokens.surfaceApp)
+                .frame(height: SearchPill.height)
+                .opacity(ramp(pulled, 0.02, 0.17))
             HStack(spacing: Tokens.space2) {
                 KoreIcon(name: "Search", size: 18).foregroundStyle(ink)
                 Text(SearchPill.anything)
                     .font(.kore(.row))
                     .foregroundStyle(Color(token: Tokens.textMuted))
                     .lineLimit(1)
-                    .opacity(fieldLeads ? 1 : ramp(pulled, 0.45, 0.9))
+                    .opacity(ramp(pulled, 0.45, 0.9))
                     .decoration(alignment: .leading) {
                         Capsule().fill(ink).frame(width: 2, height: 20)
                             .opacity(armed ? 1 : 0)
@@ -153,7 +145,7 @@ private struct PulledField: View, Animatable {
             .background(PillPath(share: open, anchor: 0.5).fill(Color(token: Tokens.surface)))
             .padding(.horizontal, Tokens.space4)
             .offset(y: drop(pulled))
-            .opacity(fieldLeads ? ramp(pulled, 0, 0.1) : ramp(pulled, 0.15, 0.36))
+            .opacity(ramp(pulled, 0.15, 0.36))
         }
     }
 
@@ -161,7 +153,7 @@ private struct PulledField: View, Animatable {
     private func drop(_ pulled: CGFloat) -> CGFloat {
         guard !still else { return 0 }
         let past = max(0, distance - PullSearch.threshold)
-        return (1 - pulled) * (fieldLeads ? Tokens.space1 : -10) + 8 * past / (past + 60)
+        return (pulled - 1) * 10 + 8 * past / (past + 60)
     }
 
     private func ramp(_ value: CGFloat, _ from: CGFloat, _ to: CGFloat) -> CGFloat {

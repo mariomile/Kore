@@ -853,7 +853,7 @@ final class EndToEndTests: XCTestCase {
         app.buttons["Daily"].firstMatch.tap()
         p(2)
         // Where the file is shared from: Settings, About Kore, Speed.
-        try XCTUnwrap(shown(app.buttons.matching(identifier: "Settings")), "Settings").tap()
+        app.openSettings()
         let about = app.buttons["About Kore"].firstMatch, speed = app.buttons["Speed"].firstMatch
         XCTAssertTrue(about.waitForExistence(timeout: 8), "Settings opens")
         for _ in 0..<4 where !about.isHittable { app.swipeUp() }

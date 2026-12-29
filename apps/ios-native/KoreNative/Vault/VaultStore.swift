@@ -594,6 +594,8 @@ final class VaultStore {
     @ObservationIgnored var onFileMove: ((_ from: String, _ to: String) -> Void)?
     /// The notes and folders being moved right now.
     @ObservationIgnored private var moving: [String] = []
+    /// The new notes open with nothing written yet, by the path kept for each.
+    var drafts: [String: NoteDraft] = [:]
 
     /// Where the note that was at `path` is now, after the moves from
     /// `since` on (a count of `fileMoves`) and any still under way: in
@@ -654,11 +656,20 @@ final class VaultStore {
         let vault = self.vault
         for departure in left {
             guard let new = departure.movedTo, Vault.present(vault.url(for: new)) else { continue }
-            moving.append(departure.path)
-            defer { moved(departure.path) }
-            NotificationCenter.default.post(name: .koreNoteMoved, object: departure)
-            guard await NoteWrites.shared.settled(vault.url(for: new)), vault.root == self.vault.root else { continue }
-            fileMoves.append((departure.path, new))
+            await pagesFollow(from: departure.path, to: new).value
+        }
+    }
+
+    /// What is open on `path` goes on at `new`: the words first, then the pages.
+    @discardableResult
+    func pagesFollow(from path: String, to new: String) -> Task<Void, Never> {
+        let vault = self.vault
+        moving.append(path)
+        NotificationCenter.default.post(name: .koreNoteMoved, object: Departure(path: path, movedTo: new))
+        return Task {
+            defer { moved(path) }
+            guard await NoteWrites.shared.settled(vault.url(for: new)), vault.root == self.vault.root else { return }
+            fileMoves.append((path, new))
             revision += 1
         }
     }
@@ -990,6 +1001,8 @@ final class VaultStore {
     /// After a save: refresh the row and float it to the top, as Kore's list does.
     func didSave(path: String, text: String) {
         onLocalChange?([path])
+        // A new note has its file now, and counts as opened from here.
+        if drafts.removeValue(forKey: path) != nil { recordOpen(path) }
         if path.hasPrefix("tags/") { Task { await reloadTypes() } }
         readings.removeValue(forKey: path)?.cancel()
         let layout = self.layout

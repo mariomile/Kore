@@ -94,7 +94,34 @@ final class UndoSaveTests: XCTestCase {
         try writeRightAfterASave { $0.checkDisk() } after: { _ in }
     }
 
+    /// Whether or not the page showed that write, typing on loses neither
+    /// side: on the line above it, or in a new line right there.
+    func testTypingAfterAWriteThatFollowedASaveKeepsBoth() throws {
+        for (typed, kept) in [(" words", "One more words\n\nTheirs\n"), ("\nMine", "One more\nMine\n\nTheirs\n")] {
+            try withAWriteRightAfterASave { vault, session, view in
+                settle()
+                session.checkDisk()
+                view.setSelectedRange(NSRange(location: 8, length: 0))
+                view.insertText(typed, replacementRange: view.selectedRange())
+                settle()
+                XCTAssertEqual(try vault.read("Note.md"), kept)
+                XCTAssertEqual(view.string, kept)
+            }
+        }
+    }
+
     private func writeRightAfterASave(meanwhile: (EditorSession) -> Void, after: (EditorSession) -> Void) throws {
+        try withAWriteRightAfterASave { _, session, view in
+            meanwhile(session)
+            settle()
+            after(session)
+            XCTAssertEqual(view.string, "One more\n\nTheirs\n")
+        }
+    }
+
+    /// A note whose save is on disk, with another app's lines written after
+    /// it, before the page has heard of its save.
+    private func withAWriteRightAfterASave(_ body: (Vault, EditorSession, NSTextView) throws -> Void) throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("write-after-save-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: root) }
         let vault = Vault(root: root)
@@ -114,10 +141,7 @@ final class UndoSaveTests: XCTestCase {
         XCTAssertEqual(try vault.read("Note.md"), "One more\n")
         XCTAssertEqual(session.saving, 1, "the page has not heard yet")
         try "One more\n\nTheirs\n".write(to: file, atomically: true, encoding: .utf8)
-        meanwhile(session)
-        settle()
-        after(session)
-        XCTAssertEqual(view.string, "One more\n\nTheirs\n")
+        try body(vault, session, view)
         editors.close()
     }
 

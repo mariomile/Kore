@@ -100,6 +100,35 @@ final class WideTablesTests: XCTestCase {
         XCTAssertEqual(scroll.offset, 0, accuracy: 1)
     }
 
+    /// A table that grew too wide while its header was over the window: the
+    /// rows in sight say how far it is scrolled, also to the header that waits.
+    func testAHeaderOverTheWindowScrollsWithItsRows() throws {
+        let styler = MacMarkdownStyler(), storage = NSTextStorage()
+        storage.delegate = styler
+        styler.setColumnWidth(360, in: storage)
+        let table = "| Bed | One | Two | Six |\n|---|---|---|---|\n" + (1...3).map { "| bed \($0) | potatoes | potatoes | potatoes |\n" }.joined()
+        storage.replaceCharacters(in: NSRange(location: 0, length: 0), with: "Over it.\n\n\(table)\n| A | B |\n|---|---|\n| mint | sage |\n\nUnder it.\n")
+        func at(_ words: String) -> Int { (storage.string as NSString).range(of: words).location }
+        func scroll(_ words: String) -> TableScroll? { MacMarkdownStyler.tableRow(at: at(words), in: storage)?.scroll }
+        XCTAssertNotNil(MacMarkdownStyler.tableRow(at: at("| Bed"), in: storage))
+        styler.moveCaret(to: at("bed 2") + 5, in: storage)
+        storage.replaceCharacters(in: NSRange(location: at("bed 2") + 5, length: 0), with: " strawberries-and-raspberries")
+        XCTAssertNil(scroll("| bed 2"), "not under the caret")
+        styler.windowStart = { at("| bed 2") }
+        styler.moveCaret(to: at("Under"), in: storage)
+        let shared = try XCTUnwrap(scroll("| bed 2"))
+        XCTAssertTrue(scroll("| bed 3") === shared)
+        XCTAssertNil(scroll("| Bed"), "over the window it waits")
+        // Another table is styled in between: this one is read again.
+        styler.moveCaret(to: at("mint"), in: storage)
+        styler.moveCaret(to: at("bed 3"), in: storage)
+        XCTAssertTrue(scroll("| bed 3") === shared)
+        styler.moveCaret(to: at("mint"), in: storage)
+        XCTAssertTrue(scroll("| bed 3") === shared)
+        styler.styleUnseenLines(in: NSRange(location: 0, length: storage.length), of: storage)
+        for row in ["| Bed", "| bed 1", "| bed 2", "| bed 3"] { XCTAssertTrue(scroll(row) === shared, row) }
+    }
+
     /// As Find and the outline do, wherever the caret is.
     func testAskedToShowAPlaceItGoesToItsColumn() throws {
         let scroll = try scroll()

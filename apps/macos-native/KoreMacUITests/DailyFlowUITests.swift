@@ -25,8 +25,10 @@ class KoreFlowTestCase: XCTestCase {
 
     /// Every flow starts in the same window, its sidebar open: macOS and Kore
     /// keep both as the flow before left them, and one that stopped half way
-    /// in a small window took forty others down with it.
-    static let knownSize = CGSize(width: 1280, height: 696)
+    /// in a small window took forty others down with it. On GitHub's Macs the
+    /// screen is 1024 points wide: a wider window has buttons past its edge,
+    /// where no click lands.
+    static let knownSize = CGSize(width: min(1280, CGDisplayBounds(CGMainDisplayID()).width), height: 696)
     static let knownWindow = ["-KoreWindowSize", "\(Int(knownSize.width))x\(Int(knownSize.height))", "-kore.mac.sidebar", "YES"]
 
     /// `extra`: more launch arguments (`-KoreDemoEvents`: three meetings a day).

@@ -134,10 +134,11 @@ final class EveryPageFlowUITests: KoreFlowTestCase {
     }
 
     /// The pages that stop at a width of their own, and that width: each stands
-    /// in the middle of the pane, its title at the column's edge.
+    /// in the middle of the pane, its title at the column's edge. Activity's
+    /// column holds two panes and takes all of a window this wide.
     @MainActor func testAPageWithAColumnStandsInTheMiddle() {
         let app = launch(Self.sizes[1].1, ["-kore.mac.sidebarWidth", "260"])
-        for (page, width) in [("Activity", 720), ("Insights", 720), ("Bases", 704), ("Tasks", 816)] as [(String, CGFloat)] {
+        for (page, width) in [("Insights", 720), ("Bases", 704), ("Tasks", 816)] as [(String, CGFloat)] {
             menu(app, page)
             sleep(2)
             shot(app, "column-\(page)")

@@ -3,7 +3,7 @@ import Foundation
 
 /// A note's card, read and ready to draw: its words, and its picture with the
 /// height it will take.
-struct NoteLook: Sendable {
+struct NoteLook: Hashable, Sendable {
     struct Picture: Hashable, Sendable {
         let file: CardFile
         let ratio: CGFloat

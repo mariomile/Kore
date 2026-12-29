@@ -213,7 +213,11 @@ final class TypeFlowUITests: KoreFlowTestCase {
     /// The Grid view: every card sits inside the grid, and the cards share
     /// one width (before: a long option badge widened its card past the page).
     func testGridCardsShareOneWidthInsideThePage() {
-        let app = launch()
+        for theme in ["light", "dark"] { checkGrid(theme) }
+    }
+
+    private func checkGrid(_ theme: String) {
+        let app = launch(["-kore.mac.theme", theme])
         openProjects(app)
         let tab = element(app, "type.view.grid")
         XCTAssertTrue(tab.waitForExistence(timeout: 20), "the type has its Grid view")
@@ -222,7 +226,7 @@ final class TypeFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(grid.waitForExistence(timeout: 10), "the Grid layout shows")
         let cards = app.descendants(matching: .any).matching(identifier: "note.card")
         XCTAssertTrue(cards.firstMatch.waitForExistence(timeout: 10), "the grid has cards")
-        shot(app, "type-grid")
+        shot(app, "type-grid-\(theme)")
 
         let frames = cards.allElementsBoundByIndex.map(\.frame).filter { !$0.isEmpty }
         print("[e2e] grid \(grid.frame) cards \(frames)")
@@ -233,6 +237,7 @@ final class TypeFlowUITests: KoreFlowTestCase {
             XCTAssertGreaterThanOrEqual(frame.minX, grid.frame.minX - 1, "a card starts inside the grid")
             XCTAssertLessThanOrEqual(frame.maxX, grid.frame.maxX + 1, "a card ends inside the grid")
         }
+        app.terminate()
     }
 
     /// The board, the calendar and the timeline each take the table's place

@@ -8,12 +8,14 @@ struct AgentAvatar: View {
     let agent: String
     var size: CGFloat = 20
     var working = false
+    /// How much of the tile its logo takes.
+    static let symbol = 0.58
 
     var body: some View {
         ZStack {
             Circle().fill(MacTokens.surfaceApp)
             Circle().strokeBorder(MacTokens.border)
-            AgentSymbol(agent: agent, size: size * 0.58).foregroundStyle(MacTokens.text)
+            AgentSymbol(agent: agent, size: size * Self.symbol).foregroundStyle(MacTokens.text)
         }
         .frame(width: size, height: size)
         .overlay {
@@ -30,12 +32,14 @@ struct AgentAvatar: View {
 struct AgentSymbol: View {
     let agent: String
     let size: CGFloat
+    /// An initial's font size, of a logo's side.
+    static let letter = 0.86
 
     var body: some View {
         if let mark = AgentLook.mark(agent.lowercased()) {
             AgentLogo(mark: mark, size: size)
         } else {
-            Text(agent.prefix(1).uppercased()).font(MacTokens.font(size * 0.86, .semibold))
+            Text(agent.prefix(1).uppercased()).font(MacTokens.font(size * Self.letter, .semibold))
         }
     }
 }
@@ -46,8 +50,10 @@ struct AgentLogo: View {
     let mark: String
     let size: CGFloat
 
+    static func side(of mark: String, _ size: CGFloat) -> CGFloat { mark == "MarkKore" ? size * 0.84 : size }
+
     var body: some View {
-        let side = mark == "MarkKore" ? size * 0.84 : size
+        let side = Self.side(of: mark, size)
         Image(mark).renderingMode(.template).resizable().scaledToFit().frame(width: side, height: side)
     }
 }

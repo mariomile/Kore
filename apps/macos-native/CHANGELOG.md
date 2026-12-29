@@ -27,7 +27,7 @@ the app.
 - Settings say how many Granola meetings are in your vault.
 
 ### Faster
-- All notes scrolls smoothly when it shows notes as cards.
+- All notes, when it shows cards, and Tasks scroll smoothly.
 
 ### Fixed
 - What an agent writes in the open note right after you stop typing always shows.
@@ -39,7 +39,6 @@ the app.
 - Columns stay in line beside code, days, links and tags.
 - The arrow beside the notes under an answer goes away at the last card.
 - A link's preview no longer shows a blue ring.
-- A heading's arrow comes as soon as you indent something under it.
 
 ## 0.2.62 (2026-12-29)
 

@@ -29,15 +29,15 @@ struct CardFace: NSViewRepresentable {
 
 /// A hover, a press and a drag are AppKit's; `PointerSense.Sensor` says when
 /// the pointer is on the card and not on something over the window.
-final class CardFaceView: PointerSense.Sensor, NSDraggingSource {
+final class CardFaceView: DrawnFace, NSDraggingSource {
     var path = ""
     var open: () -> Void = {}
     var actions: () -> NSMenu = { NSMenu() }
 
     private var content: CardContent?
     private var drawing: CardDrawing?
-    /// The width it was last measured at, and the one it is drawn at.
-    private var measured: CGFloat = 0, drawn: CGFloat = 0
+    /// The width it is drawn at.
+    private var drawn: CGFloat = 0
     /// Everything that sinks when the card is pressed.
     private let card = CALayer()
     /// The two shadows of grid-card-classes.ts, the lifted one faded in over
@@ -54,8 +54,6 @@ final class CardFaceView: PointerSense.Sensor, NSDraggingSource {
 
     override init(frame: NSRect) {
         super.init(frame: frame)
-        wantsLayer = true
-        layerContentsRedrawPolicy = .onSetNeedsDisplay
         for shape in [lifted, resting, clip, edge] { shape.cornerRadius = Self.radius; shape.cornerCurve = .continuous }
         lifted.opacity = 0
         for (shape, opacity, blur, drop) in [(lifted, Float(0.1), CGFloat(8), CGFloat(4)), (resting, 0.05, 1.5, 1)] {
@@ -88,12 +86,10 @@ final class CardFaceView: PointerSense.Sensor, NSDraggingSource {
 
     // MARK: What it shows
 
-    /// Its height for `width`. The words are laid out at whole points, and the
-    /// layout below keeps the ones measured here: a frame a hair wider or
-    /// narrower would wrap them another way.
+    /// Its height for `width`.
     func height(of content: CardContent, at width: CGFloat) -> CGFloat {
-        measured = width.rounded(.down)
-        return Self.pictureHeight(content, width: measured) + content.drawing(width: measured).height
+        let width = measure(width)
+        return Self.pictureHeight(content, width: width) + content.drawing(width: width).height
     }
 
     private static func pictureHeight(_ content: CardContent, width: CGFloat) -> CGFloat {
@@ -130,7 +126,7 @@ final class CardFaceView: PointerSense.Sensor, NSDraggingSource {
             lifted.shadowPath = shape
             resting.shadowPath = shape
         }
-        let width = abs(measured - bounds.width) < 1 ? measured : bounds.width.rounded(.down)
+        let width = layoutWidth
         let top = Self.pictureHeight(content, width: width)
         picture.isHidden = top == 0
         picture.frame = CGRect(x: 0, y: 0, width: bounds.width, height: top)
@@ -158,8 +154,6 @@ final class CardFaceView: PointerSense.Sensor, NSDraggingSource {
         }
     }
 
-    override var wantsUpdateLayer: Bool { true }
-
     /// The inks as they are now: AppKit asks again for a new look or accent.
     override func updateLayer() {
         CATransaction.begin()
@@ -174,21 +168,9 @@ final class CardFaceView: PointerSense.Sensor, NSDraggingSource {
         CATransaction.commit()
     }
 
-    override func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        needsDisplay = true
-        needsLayout = true
-    }
-
-    override func viewDidChangeBackingProperties() {
-        super.viewDidChangeBackingProperties()
-        needsLayout = true
-    }
-
     /// Off screen the card lets its picture go; the shared cache decides what stays.
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        needsLayout = true
         if window == nil { picture.show(nil, on: self) }
     }
 
@@ -202,38 +184,10 @@ final class CardFaceView: PointerSense.Sensor, NSDraggingSource {
         CATransaction.commit()
     }
 
-    /// `KorePress` for a layer: it sinks a little and dims while held.
-    private func press(_ held: Bool) {
-        let scale: CGFloat = held ? 0.99 : 1, opacity: Float = held ? 0.85 : 1
-        guard card.opacity != opacity else { return }
-        let from = card.presentation() ?? card
-        let still = MacTokens.reduceMotion, spring = KoreTokensGen.Motion.snappy
-        let moves: [(String, Any?, Any)] = [("transform.scale", from.value(forKeyPath: "transform.scale"), scale), ("opacity", from.opacity, opacity)]
-        for (key, start, end) in moves {
-            let motion: CABasicAnimation = still ? CABasicAnimation() : CASpringAnimation(perceptualDuration: spring.duration, bounce: 1 - spring.damping)
-            motion.keyPath = key
-            motion.fromValue = start
-            motion.toValue = end
-            motion.duration = (motion as? CASpringAnimation)?.settlingDuration ?? KoreTokensGen.Motion.fade
-            card.add(motion, forKey: key)
-        }
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        card.transform = CATransform3DMakeScale(scale, scale, 1)
-        card.opacity = opacity
-        CATransaction.commit()
-    }
-
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        !isHidden && bounds.contains(convert(point, from: superview)) ? self : nil
-    }
-
-    override var mouseDownCanMoveWindow: Bool { false }
-
     override func mouseDown(with event: NSEvent) {
         if event.modifierFlags.contains(.control) { return rightMouseDown(with: event) }
         pressedAt = event.locationInWindow
-        press(true)
+        card.press(true, scale: 0.99)
     }
 
     override func mouseDragged(with event: NSEvent) {
@@ -241,14 +195,14 @@ final class CardFaceView: PointerSense.Sensor, NSDraggingSource {
         let now = event.locationInWindow
         guard hypot(now.x - start.x, now.y - start.y) > 4 else { return }
         pressedAt = nil
-        press(false)
+        card.press(false)
         carry(event)
     }
 
     override func mouseUp(with event: NSEvent) {
         guard pressedAt != nil else { return }
         pressedAt = nil
-        press(false)
+        card.press(false)
         if bounds.contains(convert(event.locationInWindow, from: nil)) { open() }
     }
 

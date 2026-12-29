@@ -111,8 +111,12 @@ enum MacTokens {
     }
 
     /// `--destructive`, `--warning`, `--success`.
-    static let destructive = Color(nsColor: dynamic(c(0xC42020), c(0xF87171)))
-    static let warning = Color(nsColor: dynamic(c(0x9A4A0A), c(0xFBBF24)))
+    static let destructiveNS = dynamic(c(0xC42020), c(0xF87171))
+    static let destructive = Color(nsColor: destructiveNS)
+    /// The ground of a chip in the destructive ink.
+    static let destructiveWashNS = dynamic(c(0xC42020, 0.12), c(0xF87171, 0.12))
+    static let warningNS = dynamic(c(0x9A4A0A), c(0xFBBF24))
+    static let warning = Color(nsColor: warningNS)
     static let success = Color(nsColor: dynamic(c(0x15703A), c(0x4ADE80)))
     /// A callout kind's colour (callouts.css `--callout-color`): note, info
     /// and todo are the accent; the status kinds read the status inks; the
@@ -379,16 +383,23 @@ struct KoreIcon: View {
     @MainActor private static var rasters: [String: CGImage] = [:]
 
     @MainActor static func raster(_ name: String, size: CGFloat, scale: CGFloat) -> CGImage? {
-        let key = "\(name) \(size) \(scale)"
+        raster(asset: asset(name, size: size), size: size, scale: scale)
+    }
+
+    /// Any one-colour image of the app, whole in a square.
+    @MainActor static func raster(asset: String, size: CGFloat, scale: CGFloat) -> CGImage? {
+        let key = "\(asset) \(size) \(scale)"
         if let known = rasters[key] { return known }
-        guard let vector = NSImage(named: asset(name, size: size)),
+        guard let vector = NSImage(named: asset), vector.size.width > 0, vector.size.height > 0,
               let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
         let pixels = Int((size * scale).rounded(.up))
         guard let context = CGContext(data: nil, width: pixels, height: pixels, bitsPerComponent: 8, bytesPerRow: 0,
                                       space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
         NSGraphicsContext.saveGraphicsState()
         NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
-        vector.draw(in: NSRect(x: 0, y: 0, width: pixels, height: pixels))
+        let fit = CGFloat(pixels) / max(vector.size.width, vector.size.height)
+        let drawn = NSSize(width: vector.size.width * fit, height: vector.size.height * fit)
+        vector.draw(in: NSRect(x: (CGFloat(pixels) - drawn.width) / 2, y: (CGFloat(pixels) - drawn.height) / 2, width: drawn.width, height: drawn.height))
         NSGraphicsContext.restoreGraphicsState()
         let made = context.makeImage()
         rasters[key] = made

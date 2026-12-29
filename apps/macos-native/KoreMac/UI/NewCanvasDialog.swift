@@ -44,7 +44,7 @@ struct NewCanvasDialog: View {
         .task {
             let vault = store.vault
             let newest = await Task.detached { CanvasLibrary.entries(vault.files()).first { !$0.archived } }.value
-            if let newest, folder.isEmpty { folder = CanvasLibrary.folder(newest.path) }
+            if let newest, folder.isEmpty { folder = Vault.folder(of: newest.path) }
         }
     }
 

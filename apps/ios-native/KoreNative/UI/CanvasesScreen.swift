@@ -55,14 +55,14 @@ struct CanvasesScreen: View {
                 }
                 .buttonStyle(KorePressStyle(shape: AnyShape(RoundedRectangle(cornerRadius: Tokens.radius2xl, style: .continuous))))
                 .contextMenu {
-                    Section("\(CanvasDocument.displayName(entry.path))\n\(CanvasLibrary.folderName(entry.path))") {
+                    Section("\(CanvasDocument.displayName(entry.path))\n\(Vault.folderName(of: entry.path))") {
                         Button { openNote.route(.canvas(entry.path)) } label: { MenuLabel("Open", icon: "ArrowRight") }
                         CanvasMenuButtons(path: entry.path) { change = $0 }
                     }
                     TrashMenuButton { change = .trash(entry.path) }
                 }
                 .accessibilityLabel(CanvasDocument.displayName(entry.path))
-                .accessibilityValue(CanvasLibrary.folderName(entry.path))
+                .accessibilityValue(Vault.folderName(of: entry.path))
             }
         }
         .padding(.horizontal, KoreLayout.margin)
@@ -117,7 +117,7 @@ private struct CanvasEntryCard: View {
                     .foregroundStyle(Color(token: muted ? Tokens.textSecondary : Tokens.text))
                     .lineLimit(1)
                 HStack(spacing: 6) {
-                    Text(CanvasLibrary.folderName(entry.path)).lineLimit(1)
+                    Text(Vault.folderName(of: entry.path)).lineLimit(1)
                     Spacer(minLength: 0)
                     Text(DatePrefs.recency(entry.modified)).monospacedDigit().fixedSize()
                 }

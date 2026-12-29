@@ -87,7 +87,7 @@ struct CanvasPage: View {
             .overlay(alignment: .topLeading) {
                 // A file outside the vault has its name in the line over the board.
                 if outside == nil {
-                    PageTitle(CanvasDocument.displayName(path), count: CanvasLibrary.folderName(path), shortens: true)
+                    PageTitle(CanvasDocument.displayName(path), count: Vault.folderName(of: path), shortens: true)
                         .floatingWords(on: MacTokens.surfaceApp)
                         .frame(height: MacTokens.pageBar)
                         .padding(.leading, NotesTable.inset)

@@ -69,7 +69,7 @@ class KoreFlowTestCase: XCTestCase {
         element.tap()
     }
 
-    /// The switch of a settings row: the row is one element, the switch inside takes the tap.
+    /// The switch of a settings row, on the page.
     func toggle(_ label: String) -> XCUIElement {
         let row = app.switches.matching(NSPredicate(format: "label BEGINSWITH %@", label)).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 5), "the switch \(label)")
@@ -78,8 +78,7 @@ class KoreFlowTestCase: XCTestCase {
     }
 
     func flip(_ label: String, to on: Bool) {
-        let row = toggle(label), inner = row.switches.firstMatch
-        (inner.exists ? inner : row).tap()
+        toggle(label).flipSwitch()
         wait("\(label) is \(on ? "on" : "off")", 4) { toggle(label).value as? String == (on ? "1" : "0") }
     }
 

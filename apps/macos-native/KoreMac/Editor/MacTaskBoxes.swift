@@ -100,7 +100,7 @@ struct DrawnControl {
 }
 
 /// A drawn control VoiceOver can press.
-private final class DrawnControlElement: NSAccessibilityElement {
+class DrawnControlElement: NSAccessibilityElement {
     var press: (@MainActor () -> Void)?
     override func isAccessibilityElement() -> Bool { true }
     override func accessibilityPerformPress() -> Bool {

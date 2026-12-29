@@ -25,6 +25,11 @@ extension XCUIElement {
     /// the top corner of its text: a note got what was typed before its title.
     func tapMiddle() { coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
 
+    /// Presses the switch of a settings row, at the row's trailing end. The
+    /// row is one element; the switch inside it has an empty frame on some
+    /// simulators, where a tap on it fails as not hittable.
+    func flipSwitch() { coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap() }
+
     /// Replaces a text field's text: the caret goes to the end (a tap puts
     /// it where it lands, and these fields are right aligned), the old text
     /// goes, the new one is typed.

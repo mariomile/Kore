@@ -31,6 +31,27 @@ enum LivePageFile: Equatable, Sendable {
         } catch { self = .broken("The page's mark is not valid JSON.") }
     }
 
+    /// The page with `name` in its mark, and nothing else changed; nil when it
+    /// has no mark to write it in.
+    static func renamed(_ html: String, to name: String) -> String? {
+        let bytes = Array(html.utf8)
+        var scanner = MetaScanner(Array(bytes.prefix(head)))
+        guard let json = scanner.content(named: mark), let place = scanner.contentPlace,
+              var object = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any] else { return nil }
+        object["name"] = name
+        // Sorted, so the same mark is always written the same way.
+        guard let next = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys, .withoutEscapingSlashes]) else { return nil }
+        let value = [("&", "&amp;"), ("'", "&#39;"), ("<", "&lt;")].reduce(String(decoding: next, as: UTF8.self)) { $0.replacingOccurrences(of: $1.0, with: $1.1) }
+        return String(decoding: bytes[..<place.lowerBound] + Array("'\(value)'".utf8) + bytes[place.upperBound...], as: UTF8.self)
+    }
+
+    /// Whether two versions of a page are one, whatever name each goes by.
+    static func isSame(_ one: String, _ other: String) -> Bool {
+        if one == other { return true }
+        guard let one = renamed(one, to: ""), let other = renamed(other, to: "") else { return false }
+        return one == other
+    }
+
     /// From the head of the file at `url`; nil when there is none to read.
     init?(headOf url: URL) {
         guard let file = try? FileHandle(forReadingFrom: url) else { return nil }
@@ -171,6 +192,8 @@ struct LivePageManifest: Equatable, Sendable {
 private struct MetaScanner {
     private let bytes: [UInt8]
     private var at = 0
+    /// Where the tag last read has its `content`, quotes included.
+    private(set) var contentPlace: Range<Int>?
 
     init(_ bytes: [UInt8]) { self.bytes = bytes }
 
@@ -222,6 +245,7 @@ private struct MetaScanner {
     /// The tag's attributes up to its `>`; the first of a name wins, as in a browser.
     private mutating func attributes() -> [String: String] {
         var found: [String: String] = [:]
+        contentPlace = nil
         while at < bytes.count, bytes[at] != UInt8(ascii: ">") {
             guard !Self.isSpace(bytes[at]), bytes[at] != UInt8(ascii: "/") else { at += 1; continue }
             let start = at
@@ -232,7 +256,9 @@ private struct MetaScanner {
             if at < bytes.count, bytes[at] == UInt8(ascii: "=") {
                 at += 1
                 while at < bytes.count, Self.isSpace(bytes[at]) { at += 1 }
+                let start = at
                 value = self.value()
+                if name == "content", contentPlace == nil { contentPlace = start..<at }
             } else if at == start {
                 at += 1
             }

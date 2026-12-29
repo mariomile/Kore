@@ -339,6 +339,12 @@ final class AgentInk {
         changed()
     }
 
+    /// No more ink for what `session` wrote, taken back from Activity.
+    func keep(_ session: ActivitySession) {
+        let ids = week.filter { ActivityAuthor.agent($0.agent).key == session.author.key && $0.startMs <= session.endMs + 1000 && $0.endMs >= session.startMs }.map(\.id)
+        if !ids.isEmpty { keep(ids) }
+    }
+
     /// Takes `runs` of one agent out of the notes they touched, by NoteUndo's
     /// rule: what was written since, or between two of their writes, stays.
     @discardableResult

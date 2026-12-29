@@ -8,16 +8,22 @@ struct RouteMenu: ViewModifier {
     /// On a row of the Pinned shelf: takes it off.
     var unpin: (() -> Void)?
     @Environment(MacSession.self) private var session
+    @Environment(VaultStore.self) private var store
 
     func body(content: Content) -> some View {
         content.contextMenu { MenuItems(items: actions) }
     }
 
     private var actions: [MenuAction] {
-        var own: [MenuAction] = []
-        if case .type(let key) = route { own.append(.button("Edit type…", icon: "Pencil") { session.editingType = EditingType(tag: key) }) }
+        var own: [MenuAction] = [], remove: [MenuAction] = []
+        if case .type(let key) = route {
+            own.append(.button("Edit type…", icon: "Pencil") { session.editingType = EditingType(tag: key) })
+            if let type = store.type(key) {
+                remove.append(.button("Remove type…", icon: "Trash", destructive: true) { FileActions.removeType(type, store: store, session: session) })
+            }
+        }
         if let unpin { own.append(.button("Unpin", icon: "PinOff", unpin)) }
-        return MenuAction.groups(MenuAction.open(route, in: session), own, MenuAction.file(of: route, in: session))
+        return MenuAction.groups(MenuAction.open(route, in: session), own, MenuAction.file(of: route, in: session), remove)
     }
 }
 

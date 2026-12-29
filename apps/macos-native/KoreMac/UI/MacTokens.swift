@@ -111,8 +111,12 @@ enum MacTokens {
     }
 
     /// `--destructive`, `--warning`, `--success`.
-    static let destructive = Color(nsColor: dynamic(c(0xC42020), c(0xF87171)))
-    static let warning = Color(nsColor: dynamic(c(0x9A4A0A), c(0xFBBF24)))
+    static let destructiveNS = dynamic(c(0xC42020), c(0xF87171))
+    static let destructive = Color(nsColor: destructiveNS)
+    /// The ground of a chip in the destructive ink.
+    static let destructiveWashNS = dynamic(c(0xC42020, 0.12), c(0xF87171, 0.12))
+    static let warningNS = dynamic(c(0x9A4A0A), c(0xFBBF24))
+    static let warning = Color(nsColor: warningNS)
     static let success = Color(nsColor: dynamic(c(0x15703A), c(0x4ADE80)))
     /// A callout kind's colour (callouts.css `--callout-color`): note, info
     /// and todo are the accent; the status kinds read the status inks; the
@@ -208,6 +212,12 @@ enum MacTokens {
             ?? NSFontManager.shared.convert(.systemFont(ofSize: size), toHaveTrait: .italicFontMask)
     }
 
+    /// `font` with figures of one width.
+    static func tabular(_ font: NSFont) -> NSFont {
+        let digits: [NSFontDescriptor.FeatureKey: Int] = [.typeIdentifier: kNumberSpacingType, .selectorIdentifier: kMonospacedNumbersSelector]
+        return NSFont(descriptor: font.fontDescriptor.addingAttributes([.featureSettings: [digits]]), size: font.pointSize) ?? font
+    }
+
     static func mono(_ size: CGFloat) -> NSFont { .monospacedSystemFont(ofSize: size, weight: .regular) }
 
     /// Settings > Appearance > Text size > Interface steps every cut.
@@ -270,17 +280,17 @@ enum MacTokens {
     ]
 
     /// An option badge's wash: the 500 hue at 15% (20% for brown).
-    static func optionWash(_ color: OptionColor) -> Color {
-        Color(nsColor: c(optionHues[color]!.dot, color == .brown ? 0.2 : 0.15))
-    }
+    static func optionWash(_ color: OptionColor) -> Color { Color(nsColor: optionWashNS(color)) }
+    static func optionWashNS(_ color: OptionColor) -> NSColor { c(optionHues[color]!.dot, color == .brown ? 0.2 : 0.15) }
 
     /// An option's dot: the 500 hue (a graph node, a select dot).
     static func optionDot(_ color: OptionColor) -> Color { Color(nsColor: c(optionHues[color]!.dot)) }
 
     /// An option badge's text: the 700 hue, 300 in dark.
-    static func optionInk(_ color: OptionColor) -> Color {
+    static func optionInk(_ color: OptionColor) -> Color { Color(nsColor: optionInkNS(color)) }
+    static func optionInkNS(_ color: OptionColor) -> NSColor {
         let hue = optionHues[color]!
-        return Color(nsColor: dynamic(c(hue.light), c(hue.dark)))
+        return dynamic(c(hue.light), c(hue.dark))
     }
 
     // MARK: Space and shape (4px grid, house radius 8)
@@ -373,16 +383,23 @@ struct KoreIcon: View {
     @MainActor private static var rasters: [String: CGImage] = [:]
 
     @MainActor static func raster(_ name: String, size: CGFloat, scale: CGFloat) -> CGImage? {
-        let key = "\(name) \(size) \(scale)"
+        raster(asset: asset(name, size: size), size: size, scale: scale)
+    }
+
+    /// Any one-colour image of the app, whole in a square.
+    @MainActor static func raster(asset: String, size: CGFloat, scale: CGFloat) -> CGImage? {
+        let key = "\(asset) \(size) \(scale)"
         if let known = rasters[key] { return known }
-        guard let vector = NSImage(named: asset(name, size: size)),
+        guard let vector = NSImage(named: asset), vector.size.width > 0, vector.size.height > 0,
               let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
         let pixels = Int((size * scale).rounded(.up))
         guard let context = CGContext(data: nil, width: pixels, height: pixels, bitsPerComponent: 8, bytesPerRow: 0,
                                       space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
         NSGraphicsContext.saveGraphicsState()
         NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
-        vector.draw(in: NSRect(x: 0, y: 0, width: pixels, height: pixels))
+        let fit = CGFloat(pixels) / max(vector.size.width, vector.size.height)
+        let drawn = NSSize(width: vector.size.width * fit, height: vector.size.height * fit)
+        vector.draw(in: NSRect(x: (CGFloat(pixels) - drawn.width) / 2, y: (CGFloat(pixels) - drawn.height) / 2, width: drawn.width, height: drawn.height))
         NSGraphicsContext.restoreGraphicsState()
         let made = context.makeImage()
         rasters[key] = made

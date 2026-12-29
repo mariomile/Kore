@@ -79,7 +79,7 @@
     "count": 1,
     "why": "Not motion: a split tab is wider."
   },
-  "size UI/TasksPage.swift": {
+  "size UI/TaskRow.swift": {
     "count": 2,
     "why": "Not motion: how wide the person and note columns are in the room the page has."
   }

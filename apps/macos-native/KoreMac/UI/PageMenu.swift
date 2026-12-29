@@ -15,39 +15,56 @@ struct PageMenuButton: View {
     @State private var open = false
     @State private var hovering = false
 
-    /// The pages with a ••• of their own: a note, a day, a folder, a live page.
+    /// The pages with a ••• of their own: a note, a day, a folder, a board, a live page.
     static func shows(_ route: MacRoute) -> Bool {
         switch route {
-        case .note, .today, .day, .folder: true
+        case .note, .today, .day, .folder, .canvas: true
         case .file(let path): MacSession.current?.store?.pages.entry(path) != nil
         default: false
         }
     }
 
     var body: some View {
-        Button { open.toggle() } label: {
-            KoreIcon(name: "MoreHorizontal", size: 14)
-                .foregroundStyle(hovering || open ? MacTokens.text : MacTokens.textMuted)
-                .frame(width: 28, height: 28)
-                .background(Circle().fill(hovering || open ? MacTokens.surfaceHover : .clear).toneFade(hovering))
-                .contentShape(Circle())
+        Group {
+            // A board's is the menu its card has.
+            if case .canvas(let path) = route {
+                Menu { MenuItems(items: MenuAction.canvas(path, isOpen: true, store: store, session: session)) } label: { dots }
+                    .menuStyle(.button)
+                    .buttonStyle(.plain)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+            } else {
+                card
+            }
         }
-        .buttonStyle(.korePlain)
         .onPointer { hovering = $0 }
         .iconHelp("More")
         .accessibilityIdentifier("page.more")
-        .background { if let page = session.livePages[pane] { MenuAnchor(spot: page.corner).id(ObjectIdentifier(page)) } }
-        .popover(isPresented: $open, arrowEdge: .bottom) {
-            Group {
-                if case .file(let path) = route {
-                    LivePageMenu(path: path, pane: pane) { open = false }
-                } else {
-                    PageMenu(route: route, pane: pane) { open = false }
+    }
+
+    private var dots: some View {
+        KoreIcon(name: "MoreHorizontal", size: 14)
+            .foregroundStyle(hovering || open ? MacTokens.text : MacTokens.textMuted)
+            .frame(width: 28, height: 28)
+            .background(Circle().fill(hovering || open ? MacTokens.surfaceHover : .clear).toneFade(hovering))
+            .contentShape(Circle())
+    }
+
+    private var card: some View {
+        Button { open.toggle() } label: { dots }
+            .buttonStyle(.korePlain)
+            .background { if let page = session.livePages[pane] { MenuAnchor(spot: page.corner).id(ObjectIdentifier(page)) } }
+            .popover(isPresented: $open, arrowEdge: .bottom) {
+                Group {
+                    if case .file(let path) = route {
+                        LivePageMenu(path: path, pane: pane) { open = false }
+                    } else {
+                        PageMenu(route: route, pane: pane) { open = false }
+                    }
                 }
+                .environment(session)
+                .environment(store)
             }
-            .environment(session)
-            .environment(store)
-        }
     }
 }
 
@@ -354,11 +371,13 @@ private struct LivePageMenu: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
+            let page = store.pages.pinned(path)
+            MenuRow(icon: "Pencil", title: "Rename…") { run { LivePageActions.rename(page, store: store, session: session) } }
             MenuRow(icon: "Sparkles", title: "Ask to change it", hint: "opens right") {
                 run { session.ask(about: path, beside: pane) }
             }
             let pin = VaultPin(kind: .page, target: path), pinned = store.isPinned(page: path)
-            MenuRow(icon: pinned ? "PinOff" : "Pin", title: pinned ? "Un-pin" : "Pin", active: pinned) { run { store.togglePin(pin) } }
+            MenuRow(icon: pinned ? "PinOff" : "Pin", title: pinned ? "Unpin" : "Pin", active: pinned) { run { store.togglePin(pin) } }
             if let page = session.livePages[pane], let sharing = page.seat?.sharing, sharing != .no {
                 MenuRow(icon: "Share", title: "Share", hint: "PDF, web, image", isOpen: isSharing, off: sharing.refusal()?.hint) {
                     isSharing = true
@@ -376,8 +395,9 @@ private struct LivePageMenu: View {
                     run { store.letLivePage(path, manifest, act: !acts) }
                 }
             }
+            Color.clear.frame(height: MacTokens.space2)
             MenuRow(icon: "Trash", title: "Move to Trash", destructive: true) {
-                run { LivePageActions.trash(path, store: store, session: session) }
+                run { FileActions.trashFile(page.path, named: page.name, store: store, session: session) }
             }
             if case .live(let manifest)? = file?.kind {
                 VStack(alignment: .leading, spacing: 3) {

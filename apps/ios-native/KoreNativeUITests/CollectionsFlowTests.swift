@@ -43,9 +43,22 @@ final class CollectionsFlowTests: KoreFlowTestCase {
         XCTAssertTrue(card.staticTexts["Packed"].firstMatch.waitForExistence(timeout: 10), "as the view's board")
         shot("collection-saved-view")
 
-        tap(card.buttons["Grid"].firstMatch)
+        tap(card.buttons["View options"].firstMatch)
+        XCTAssertTrue(app.staticTexts["view.reach"].firstMatch.waitForExistence(timeout: 5), "the options say where a change shows")
+        shot("collection-saved-options")
+        tap(app.buttons["Layout"].firstMatch)
+        tap(app.buttons["Grid"].firstMatch)
+        app.buttons["Done"].firstMatch.tap()
         wait("the view changes in the type's note") { self.read("tags/trip.md")?.contains("name: By stage\n    view: grid") == true }
         XCTAssertEqual(read("Plan.md"), note, "the note stays as it was")
+        XCTAssertTrue(app.staticTexts["Changed “By stage” wherever it shows"].firstMatch.waitForExistence(timeout: 5), "and it says how far it goes")
+        shot("collection-saved-changed")
+        app.buttons["Undo"].firstMatch.tap()
+        wait("Undo gives the view back") { self.read("tags/trip.md")?.contains("name: By stage\n    view: board\n    group: stage") == true }
+
+        tap(card.buttons["View options"].firstMatch)
+        tap(app.buttons["view-keep"].firstMatch)
+        wait("the block keeps the settings itself") { self.read("Plan.md")?.contains("saved:") == false && self.read("Plan.md")?.contains("view: board") == true }
     }
 
     func testATypeListsTheOnesThatBuildOnIt() throws {

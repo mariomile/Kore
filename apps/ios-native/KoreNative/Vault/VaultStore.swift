@@ -58,12 +58,16 @@ final class VaultStore {
     private(set) var loadFailed = false
     /// The vault's types (`tags/<name>.md` marked `kore: tag`), by name.
     var types: [NoteType] = [] { didSet { typeCounts = nil } }
+    /// Read at least once: until then a tag with no type is only not known yet.
+    var knowsTypes = false
     /// Each note's member tags, folded: its types are the typed ones.
     var noteTags: [String: [String]] = [:] { didSet { typeCounts = nil } }
     /// How many notes carry each type, counted once per change of the list.
     @ObservationIgnored var typeCounts: [String: Int]?
     /// The folders and types pinned on the Notes home (`.kore.json`).
     var pins: [VaultPin] = []
+    /// Their writes to that file, one after the other.
+    @ObservationIgnored var pinWrites: (turn: Int, last: Task<Void, Never>?) = (0, nil)
     /// The vault's live pages, by the name each gives itself.
     @ObservationIgnored let pages: LivePageShelf
     /// The fields the person hid from the notes' properties.
@@ -91,6 +95,9 @@ final class VaultStore {
     func reloadDaily() { layout = NoteLayout.load(root: vault.root); revision += 1 }
     /// Bumped on every save, so day dots and rows that read the disk refresh.
     private(set) var revision = 0
+    /// Each type's views drawn small, by its key, and the revision they were
+    /// read at (`glances`).
+    @ObservationIgnored var glancesRead: [String: (revision: Int, glances: Task<[String: ViewGlance], Never>)] = [:]
     /// Called after every change to the vault made in this app, with the paths
     /// it wrote or removed: Kore Cloud pushes just those. Nil when a change
     /// covers more than can be named (a folder moved, an import): sync then
@@ -581,6 +588,8 @@ final class VaultStore {
     @ObservationIgnored private(set) var fileMoves: [(from: String, to: String)] = [] {
         didSet { if let move = fileMoves.last { onFileMove?(move.from, move.to) } }
     }
+    /// A file that is no note went from one path to another.
+    func fileMoved(from old: String, to new: String) { fileMoves.append((old, new)) }
     /// Hears each of them, for what the app keeps by path outside the vault.
     @ObservationIgnored var onFileMove: ((_ from: String, _ to: String) -> Void)?
     /// The notes and folders being moved right now.
@@ -701,12 +710,15 @@ final class VaultStore {
     }
 
     /// Moves the note to the vault's trash. Returns where it went, for Undo.
-    func trash(_ note: NoteSummary) async throws -> String {
-        moving.append(note.path)
-        defer { moved(note.path) }
-        let trashed = try await taking(note.path) { try $0.trash(note.path) }
-        fileMoves.append((note.path, trashed))
-        noteRemovedOnDisk(note.path)
+    func trash(_ note: NoteSummary) async throws -> String { try await trash(at: note.path) }
+
+    /// The same for a note no list shows, as a type's definition.
+    func trash(at path: String) async throws -> String {
+        moving.append(path)
+        defer { moved(path) }
+        let trashed = try await taking(path) { try $0.trash(path) }
+        fileMoves.append((path, trashed))
+        noteRemovedOnDisk(path)
         return trashed
     }
 
@@ -717,6 +729,7 @@ final class VaultStore {
         notes.removeAll { $0.path == path }
         conflicts.removeAll { $0.path == path }
         noteTags[path] = nil
+        if path.hasPrefix("tags/") { Task { await reloadTypes() } }
         revision += 1
         Task.detached(priority: .background) { await NoteSearchIndex.remove(path) }
         TodayWidgetSync.refresh(vault)
@@ -781,8 +794,9 @@ final class VaultStore {
             || daily.folder == destination || destination.hasPrefix(daily.folder + "/") { await load() }
     }
 
-    /// Moves a folder and the notes in it to the vault's trash.
-    func trashFolder(_ folder: String) async throws {
+    /// Moves a folder and all that is in it to the vault's trash. Returns where it went.
+    @discardableResult
+    func trashFolder(_ folder: String) async throws -> String {
         moving.append(folder)
         defer { moved(folder) }
         let vault = self.vault
@@ -798,6 +812,21 @@ final class VaultStore {
         onLocalChange?(nil)
         Task.detached(priority: .background) { for path in gone { await NoteSearchIndex.remove(path) } }
         TodayWidgetSync.refresh(vault)
+        return trashed
+    }
+
+    /// Puts a trashed folder back whole. False when it can't go there: another has its name now.
+    func restoreFolder(_ trashed: String, to folder: String) async -> Bool {
+        let vault = self.vault
+        guard let back = try? await Task.detached(priority: .userInitiated, operation: {
+            try vault.restore(trashed, to: folder)
+            return vault.notePaths(in: folder)
+        }).value else { return false }
+        fileMoves.append((trashed, folder))
+        revive(folder)
+        await notesChangedOnDisk(back, removed: [])
+        onLocalChange?(nil)
+        return true
     }
 
     /// A file moved: the old row goes, the new one comes in at the top.

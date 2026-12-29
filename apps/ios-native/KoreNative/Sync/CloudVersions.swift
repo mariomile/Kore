@@ -60,7 +60,7 @@ extension CloudClient {
         return answer.notes
     }
 
-    private static func query(_ value: String) -> String {
+    static func query(_ value: String) -> String {
         var allowed = CharacterSet.urlQueryAllowed
         allowed.remove(charactersIn: "&=+?#/")
         return value.addingPercentEncoding(withAllowedCharacters: allowed) ?? value

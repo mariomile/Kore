@@ -6,10 +6,15 @@ import SwiftUI
 struct CollectionTools: View {
     let state: TypeViewState
     let type: NoteType
+    /// An Obsidian base shown as this page: `type` only stands for its columns,
+    /// so there is none to edit or remove.
+    let isBase: Bool
     /// The values each field's filter offers, by field key.
     let choices: [String: [String]]
     @Binding var query: String
     @Binding var searching: Bool
+    /// The view whose name is being typed in its tab.
+    @Binding var renaming: String?
     /// Import and Export CSV (a type's page; a base has none).
     var csv: CSVActions? = nil
     /// Icons alone, for a page too narrow for the words.
@@ -41,46 +46,22 @@ struct CollectionTools: View {
     // MARK: Group
 
     private func groupMenu(_ view: SavedView) -> some View {
-        let board = view.view == .board
-        let kinds = board ? CollectionPage.laneKinds : TypeLens.tableGroupable
-        let groupable = type.properties.filter { kinds.contains($0.type) }
-        let key = board ? view.group ?? groupable.first?.key : view.tableGroup
+        let grouping = ViewGrouping(view: view, properties: type.properties)
         return Menu {
-            if !board {
-                Toggle("None", isOn: Binding(get: { key == nil }, set: { _ in change { $0.tableGroup = nil } }))
-            }
-            ForEach(groupable, id: \.key) { property in
-                Toggle(property.name, isOn: Binding(get: { key == property.key }, set: { _ in
-                    change { if board { $0.group = property.key } else { $0.tableGroup = property.key } }
-                }))
-            }
+            GroupChoices(view: view, properties: type.properties, change: change)
         } label: {
-            ToolLabel(icon: "Layers", title: "Group", value: groupable.first { $0.key == key }?.name, compact: compact)
+            ToolLabel(icon: "Layers", title: "Group", value: grouping.name, compact: compact)
         }
         .toolMenu()
         .iconHelp("Group")
-        .disabled(groupable.isEmpty)
+        .disabled(grouping.fields.isEmpty)
     }
 
     // MARK: Sort
 
     private func sortMenu(_ view: SavedView) -> some View {
         Menu {
-            ForEach(TypeLens.sortFields(type.properties), id: \.key) { field in
-                Button {
-                    change { $0.sorts = TypeLens.cycle($0.sorts, key: field.key) }
-                } label: {
-                    if let current = view.sorts.first(where: { $0.key == field.key }) {
-                        Label(field.name, image: current.ascending ? "ArrowUp" : "ArrowDown").menuIcon()
-                    } else {
-                        Text(field.name)
-                    }
-                }
-            }
-            if !view.sorts.isEmpty {
-                Divider()
-                Button("Clear sorting") { change { $0.sorts = [] } }
-            }
+            SortChoices(view: view, properties: type.properties, change: change)
         } label: {
             ToolLabel(icon: "SortVertical", title: "Sort",
                       value: view.sorts.isEmpty ? nil : TypeLens.sortSummary(view.sorts, properties: type.properties), compact: compact)
@@ -100,23 +81,7 @@ struct CollectionTools: View {
                     Toggle(ownWords, isOn: Binding(get: { state.ownOnly }, set: { state.ownOnly = $0 }))
                     Divider()
                 }
-                ForEach(Array(view.filters.enumerated()), id: \.offset) { index, filter in
-                    Button {
-                        change { $0.filters.remove(at: index) }
-                    } label: {
-                        Label(TypeLens.label(filter, properties: type.properties), image: "Close").menuIcon()
-                    }
-                }
-                if !view.filters.isEmpty { Divider() }
-                ForEach(type.properties, id: \.key) { property in
-                    Menu(property.name) {
-                        FilterChoices(property: property, values: choices[property.key] ?? property.options) { filter in change { if !$0.filters.contains(filter) { $0.filters.append(filter) } } }
-                    }
-                }
-                if view.filters.count > 1 {
-                    Divider()
-                    Toggle("Match any", isOn: Binding(get: { view.match == .any }, set: { any in change { $0.match = any ? .any : .all } }))
-                }
+                FilterFields(view: view, properties: type.properties, choices: choices, change: change)
             } label: {
                 ToolLabel(icon: "Sym-filter", title: "Filter", value: filterWords(view), compact: compact)
             }
@@ -134,9 +99,7 @@ struct CollectionTools: View {
     private func filterWords(_ view: SavedView) -> String? {
         let own = state.ownOnly ? [ownWords] : []
         let all = own + view.filters.map { TypeLens.label($0, properties: type.properties) }
-        guard let first = all.first else { return nil }
-        let words = all.count == 1 ? first : "\(all.count) filters"
-        return words.count > 32 ? words.prefix(31) + "…" : words
+        return TypeLens.summary(all)
     }
 
     private var ownWords: String { "Only #\(type.tag)" }
@@ -145,11 +108,7 @@ struct CollectionTools: View {
 
     private var fieldsMenu: some View {
         Menu {
-            ForEach(type.properties, id: \.key) { property in
-                Toggle(property.name, isOn: Binding(get: { !state.hidden.contains(property.key) }, set: { shown in
-                    state.setHidden(shown ? state.hidden.filter { $0 != property.key } : state.hidden + [property.key], in: session)
-                }))
-            }
+            FieldChoices(properties: type.properties, hidden: state.hidden) { state.setHidden($0, in: session) }
         } label: {
             ToolLabel(icon: "Sliders", title: "Fields", value: nil, compact: true)
         }
@@ -159,27 +118,37 @@ struct CollectionTools: View {
     }
 
     private func moreMenu(_ view: SavedView) -> some View {
-        Menu {
+        let saved = view.id != SavedView.liveID
+        return Menu {
+            if !isBase {
+                Button { session.showing = ViewToShow(type: type, view: saved ? view : nil) } label: { Label("Show in a note…", image: "Note").menuIcon() }
+                if saved { Button { renaming = view.id } label: { Label("Rename view", image: "Pencil").menuIcon() } }
+                Divider()
+            }
             Menu("Layout") {
                 ForEach(CollectionPage.layouts.filter { CollectionPage.fits($0, type.properties) }, id: \.self) { layout in
                     // A List made on the iPhone shows as a table here.
                     Toggle(layout.label, isOn: Binding(get: { view.view == layout || (layout == .table && view.view == .list) }, set: { chosen in
                         guard chosen else { return }
-                        do { try state.setLayout(view.id, layout) } catch { session.notify("Could not save the view", failed: true) }
+                        state.save(in: session) { try state.setLayout(view.id, layout) }
                     }))
                 }
             }
-            Button { session.editingType = EditingType(tag: type.tag) } label: { Label("Edit the type", image: "Settings").menuIcon() }
+            if !isBase {
+                Button { session.editingType = EditingType(tag: type.tag) } label: { Label("Edit the type", image: "Settings").menuIcon() }
+            }
             if let csv {
                 Divider()
                 Button { csv.importFile() } label: { Label("Import CSV", image: "Inbox").menuIcon() }
                 Button { csv.export() } label: { Label("Export CSV", image: "Share").menuIcon() }
             }
-            if view.id != SavedView.liveID && state.views.count > 1 {
+            if saved, state.views.count > 1 {
                 Divider()
-                Button("Delete view", role: .destructive) {
-                    do { try state.delete(view.id) } catch { session.notify("Could not delete the view", failed: true) }
-                }
+                Button("Delete the “\(view.name)” view", role: .destructive) { state.delete(view, in: session) }
+            }
+            if !isBase {
+                Divider()
+                Button(role: .destructive) { FileActions.removeType(type, store: store, session: session) } label: { Label("Remove type…", image: "Trash").menuIcon() }
             }
         } label: {
             ToolLabel(icon: "MoreHorizontal", title: "More", value: nil, compact: true)
@@ -204,18 +173,6 @@ struct CollectionTools: View {
         .buttonStyle(.korePlain)
         .iconHelp("New \(type.name.lowercased())")
         .padding(.leading, 6)
-    }
-}
-
-extension TypeViewState {
-    /// Changes the view on screen, and says so when it could not be saved.
-    func change(in session: MacSession?, _ edit: (inout SavedView) -> Void) {
-        do { try change(edit) } catch { session?.notify("Could not save the view", failed: true) }
-    }
-
-    /// Hides these fields in the view on screen, and says so when it could not be saved.
-    func setHidden(_ keys: [String], in session: MacSession?) {
-        do { try setHidden(keys) } catch { session?.notify("Could not save the view", failed: true) }
     }
 }
 

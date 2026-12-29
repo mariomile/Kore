@@ -159,6 +159,8 @@ struct KoreRow: View {
     var glyphTint: UIColor = Tokens.textSecondary
     /// A control on the trailing edge (a Toggle, a Picker, a Menu), after any accessory.
     var trailingView: AnyView? = nil
+    /// More where the title is a sentence.
+    var titleLines = 1
 
     var body: some View {
         HStack(spacing: KoreLayout.glyphGap) {
@@ -168,7 +170,7 @@ struct KoreRow: View {
                 KoreGlyph(name: glyph, tint: glyphTint)
             }
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.kore(.row)).foregroundStyle(Color(token: tint)).lineLimit(1)
+                Text(title).font(.kore(.row)).foregroundStyle(Color(token: tint)).lineLimit(titleLines).multilineTextAlignment(.leading)
                 if let subtitle {
                     Text(subtitle).font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.textSecondary)).lineLimit(2)
                 }

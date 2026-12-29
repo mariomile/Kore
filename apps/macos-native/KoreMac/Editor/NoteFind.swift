@@ -27,7 +27,7 @@ final class NoteFind {
 
     init(_ session: EditorSession) {
         self.session = session
-        session.styler.onTailStyled = { [weak self] in MainActor.assumeIsolated { self?.noteChanged() } }
+        session.styler.onStyledLate = { [weak self] in MainActor.assumeIsolated { self?.noteChanged() } }
         search(words)
     }
 
@@ -72,7 +72,7 @@ final class NoteFind {
         matches = NoteMatches()
         active = nil
         repaint()
-        session?.styler.onTailStyled = nil
+        session?.styler.onStyledLate = nil
         if MacSession.current?.noteFind === self { MacSession.current?.noteFind = nil }
         guard returnKeys, let view else { return }
         if let last { view.setSelectedRange(last) }
@@ -131,7 +131,7 @@ final class NoteFind {
     /// Whether any letter of it is drawn: Markdown's own signs are not, nor
     /// the lines a card stands for.
     private static func shows(_ hit: NSRange, in storage: NSAttributedString) -> Bool {
-        if let row = (storage.attribute(.macTable, at: hit.location, effectiveRange: nil) as? MacTableRow)?.cells {
+        if let row = MacMarkdownStyler.tableRow(at: hit.location, in: storage)?.cells {
             // A row in cells: its own line is folded away, its words are theirs.
             let start = (storage.string as NSString).paragraphRange(for: hit).location
             return row.cells.contains { cell in

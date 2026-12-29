@@ -146,11 +146,20 @@ enum KoreCloudSetup {
 
     // MARK: Turning it on
 
+    /// A test build sees no Kore Cloud of this Mac's: setting one up would
+    /// upload over the one the installed Kore made, and change its key.
+    static func checkCanSetUp() throws {
+        guard AppBuild.current.isReleased else {
+            throw Failure(message: "A test build can’t make a Kore Cloud. Use a pairing link.")
+        }
+    }
+
     /// Set Kore Cloud up for `vault`, or update it in place when this Mac
     /// already set it up for the same vault (same Worker, same owner key).
     /// The owner entry is saved before the Worker is awaited, so the key is
     /// kept even if it is slow to start.
     static func activate(token raw: String, vault: Vault, step: @escaping @MainActor (Step) -> Void) async throws -> KoreAppCloud.Owner {
+        try checkCanSetUp()
         let token = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !token.isEmpty else { throw Failure(message: "Paste the token Cloudflare showed you.") }
         let saved = KoreAppCloud.owner().flatMap { KoreAppCloud.sameRoot($0.vaultRoot, vault.root) ? $0 : nil }

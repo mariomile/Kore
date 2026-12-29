@@ -39,6 +39,9 @@ enum MemoryKitScript {
         return try await status(in: root)
     }
 
+    /// Take the permission back: memory writes wait for a new yes.
+    static func disallow(in root: URL) async throws -> Status { try await brain(["untrust"], in: root) }
+
     /// Put in the kit Kore ships, with the kit's own `upgrade`.
     static func update(in root: URL) async throws -> Status { try await brain(["upgrade"], in: root) }
 

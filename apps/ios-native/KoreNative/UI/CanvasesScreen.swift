@@ -3,11 +3,18 @@ import SwiftUI
 /// Tauri's Canvases page on the iPhone (canvas-index.tsx, #957): every
 /// canvas in the vault as a card that draws the board itself, newest
 /// first, two to a row. Boards under an `archive` folder wait behind a
-/// collapsed Archived pill. Canvases are views here, so it makes none.
+/// collapsed Archived pill. Boards are drawn on the Mac: here they are
+/// opened, renamed, moved and trashed.
 struct CanvasesScreen: View {
     @Environment(VaultStore.self) private var store
+    @Environment(\.openNote) private var openNote
     @State private var entries: [CanvasLibrary.Entry]?
     @State private var archiveOpen = false
+    @State private var change: FileChange?
+    /// Goes up when a file came, went or moved.
+    @State private var filesTurn = 0
+
+    private struct Reading: Equatable { let notes: Int, files: Int }
 
     private let columns = [GridItem(.flexible(), spacing: Tokens.space3), GridItem(.flexible(), spacing: Tokens.space3)]
 
@@ -32,7 +39,9 @@ struct CanvasesScreen: View {
             }
         }
         .koreCollectionTitle("Canvases", count: entries?.filter { !$0.archived }.count, withBack: true)
-        .task(id: store.revision) {
+        .changesFiles($change)
+        .onReceive(NotificationCenter.default.publisher(for: .koreFilesChangedOnDisk)) { _ in filesTurn += 1 }
+        .task(id: Reading(notes: store.revision, files: filesTurn)) {
             let vault = store.vault
             entries = await Task.detached(priority: .userInitiated) { CanvasLibrary.entries(vault.files()) }.value
         }
@@ -45,8 +54,15 @@ struct CanvasesScreen: View {
                     CanvasEntryCard(entry: entry, muted: muted)
                 }
                 .buttonStyle(KorePressStyle(shape: AnyShape(RoundedRectangle(cornerRadius: Tokens.radius2xl, style: .continuous))))
+                .contextMenu {
+                    Section("\(CanvasDocument.displayName(entry.path))\n\(Vault.folderName(of: entry.path))") {
+                        Button { openNote.route(.canvas(entry.path)) } label: { MenuLabel("Open", icon: "ArrowRight") }
+                        CanvasMenuButtons(path: entry.path) { change = $0 }
+                    }
+                    TrashMenuButton { change = .trash(entry.path) }
+                }
                 .accessibilityLabel(CanvasDocument.displayName(entry.path))
-                .accessibilityValue(CanvasLibrary.folderName(entry.path))
+                .accessibilityValue(Vault.folderName(of: entry.path))
             }
         }
         .padding(.horizontal, KoreLayout.margin)
@@ -66,6 +82,17 @@ struct CanvasesScreen: View {
             if archiveOpen { grid(archived, muted: true) }
         }
         .padding(.top, Tokens.space4)
+    }
+}
+
+/// Another name and another folder, in a board's menu: on its card and on it.
+struct CanvasMenuButtons: View {
+    let path: String
+    let ask: (FileChange) -> Void
+
+    var body: some View {
+        Button { ask(.rename(path)) } label: { MenuLabel("Rename…", icon: "Pencil") }
+        Button { ask(.move(path)) } label: { MenuLabel("Move to…", icon: "FolderMove") }
     }
 }
 
@@ -90,7 +117,7 @@ private struct CanvasEntryCard: View {
                     .foregroundStyle(Color(token: muted ? Tokens.textSecondary : Tokens.text))
                     .lineLimit(1)
                 HStack(spacing: 6) {
-                    Text(CanvasLibrary.folderName(entry.path)).lineLimit(1)
+                    Text(Vault.folderName(of: entry.path)).lineLimit(1)
                     Spacer(minLength: 0)
                     Text(DatePrefs.recency(entry.modified)).monospacedDigit().fixedSize()
                 }

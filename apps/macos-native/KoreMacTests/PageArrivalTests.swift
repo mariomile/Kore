@@ -124,7 +124,7 @@ import XCTest
             _ = note.embedView(for: block)
             let undo = try XCTUnwrap(note.undoManager), moved = caret > at ? caret + 12 : caret
             undo.groupsByEvent = false
-            try XCTUnwrap(card).change(board)
+            _ = try XCTUnwrap(card).write(board)
             XCTAssertEqual(note.string, text.replacingOccurrences(of: fence, with: board))
             for _ in 1...2 {
                 XCTAssertEqual(note.selectedRange(), NSRange(location: moved, length: 0), "changed")

@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import XCTest
 @testable import Kore_Native
 
@@ -341,6 +342,23 @@ final class BlockSelectTests: XCTestCase {
         XCTAssertGreaterThan(words.height, 0)
         for selected in ["Two\n", "One\n\nTwo\n\n"] {
             XCTAssertEqual(SelectionBar.end(of: (note as NSString).range(of: selected), in: view), words, selected.debugDescription)
+        }
+    }
+
+    /// Off its window the words have no place: the bar stood at the page's top
+    /// when the page came back.
+    func testAPageLeftBeforeTheBarShowsComesBackWithoutIt() throws {
+        for leaves in [false, true] {
+            let (session, view) = try editor(selecting: "Two\n")
+            let page = try XCTUnwrap(view.superview)
+            session.selectionBar.view = view
+            view.window?.makeFirstResponder(view)
+            view.setSelectedRange((note as NSString).range(of: "Three\n"))
+            if leaves { view.removeFromSuperview() }
+            RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+            if leaves { page.addSubview(view) }
+            XCTAssertEqual(view.subviews.contains { $0 is NSHostingView<SelectionPill> }, !leaves, leaves ? "left" : "stays")
+            editors?.close()
         }
     }
 

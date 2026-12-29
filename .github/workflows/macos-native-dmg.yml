@@ -136,8 +136,9 @@ jobs:
           set -euo pipefail
           # Sparkle's EdDSA key, derived from a secret the repo already holds
           # (HKDF over the App Store Connect key): the same key on every run,
-          # no extra secret to set. The public half goes in Info.plist, so only
-          # signed DMGs update themselves (App/Updates.swift).
+          # no extra secret to set. The public half goes in Info.plist, and
+          # marks the app as a released one (Sync/AppBuild.swift): it updates
+          # itself, and finds the keys and the Kore Cloud of the Kore before it.
           python3 -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/pip" install -q cryptography
           pub=$("$RUNNER_TEMP/venv/bin/python" - "$RUNNER_TEMP/sparkle.key" <<'PY'
@@ -182,6 +183,10 @@ jobs:
           codesign --force --timestamp --options runtime --entitlements "$RUNNER_TEMP/app.entitlements" \
             --keychain "$KC" --sign "$IDENTITY" "$APP"
           codesign --verify --deep --strict --verbose=2 "$APP"
+          # Without it the app would take itself for a test build: no updates,
+          # and the person's keys and Kore Cloud out of sight (Sync/AppBuild.swift).
+          /usr/libexec/PlistBuddy -c "Print :SUPublicEDKey" "$APP/Contents/Info.plist" | grep -q . ||
+            { echo "::error::the signed app has no updater key"; exit 1; }
       - name: DMG, notarize, staple
         env:
           API_KEY: ${{ secrets.APPLE_API_KEY }}

@@ -86,7 +86,7 @@ struct SettingsButton: View {
                 Text(title)
                     .font(MacTokens.font(MacTokens.textXs, inDialogFoot || kind == .primary ? .medium : .regular))
                     .lineLimit(1)
-                if let keys { Text(keys).font(MacTokens.secondary).opacity(0.7) }
+                if let keys { Text(keys).font(MacTokens.secondary).opacity(0.7).accessibilityHidden(true) }
             }
             .fixedSize(horizontal: !wide, vertical: false)
             .foregroundStyle(ink)
@@ -290,7 +290,7 @@ struct SettingsTextArea: View {
 }
 
 /// What a field is typed on.
-private struct SettingsFieldSurface: View {
+struct SettingsFieldSurface: View {
     var body: some View {
         RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).fill(MacTokens.surface)
             .shadow(color: .black.opacity(0.1), radius: 1, y: 0.5)

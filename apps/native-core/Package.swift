@@ -18,6 +18,8 @@ let appleOnly = [
     "EditorCore/HiddenMarker.swift",
     "EditorCore/LastWordEnd.swift",
     "EditorCore/TableCells.swift",
+    "EditorCore/TableStage.swift",
+    "LivePages/LivePageBars.swift",
     "LivePages/LivePageCard.swift",
     "LivePages/LivePageHost.swift",
     "LivePages/LivePageSeat.swift",

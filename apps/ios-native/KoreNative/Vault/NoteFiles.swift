@@ -4,10 +4,11 @@ import Foundation
 /// go with it (`LinkFollow`).
 extension Vault {
     enum FileError: LocalizedError {
-        case taken(String), badName, unsaved, unread
+        case taken(String), fileTaken(String), badName, unsaved, unread
         var errorDescription: String? {
             switch self {
             case .taken(let name): "A note called \(name) is already there. Rename one of them first."
+            case .fileTaken(let path): "\(Vault.folderName(of: path)) already has “\((path as NSString).lastPathComponent)”."
             case .badName: "That name can't be used for a note."
             case .unsaved: "Its last edits could not be saved yet, so it stays where it is."
             case .unread: "Your notes are still being read, so its links can't follow yet. Try again in a moment."
@@ -97,7 +98,7 @@ extension Vault {
                 try files.moveItem(at: old, to: temp)
                 try files.moveItem(at: temp, to: new)
             } else {
-                guard !files.fileExists(atPath: new.path) else { throw FileError.taken(name) }
+                guard !files.fileExists(atPath: new.path) else { throw VaultPath.classify(next) == .attachment ? FileError.fileTaken(next) : .taken(name) }
                 try files.createDirectory(at: new.deletingLastPathComponent(), withIntermediateDirectories: true)
                 try files.moveItem(at: old, to: new)
             }

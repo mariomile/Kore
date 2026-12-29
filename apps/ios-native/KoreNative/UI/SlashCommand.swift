@@ -10,8 +10,12 @@ enum SlashCommand: Equatable {
     case callout(String)
     /// A note template (its path and name), inserted at the caret.
     case template(String, String)
-    /// A live view of a type's notes (its tag and name): a collection fence.
-    case collection(String, String)
+    /// One of a type's views, or all its notes: a collection block.
+    case view(SlashView)
+    /// A view made on the spot, and the block that shows it.
+    case newView(SlashType)
+    /// A type, whose views the menu then shows.
+    case type(SlashType)
     #if os(iOS)
     /// A formula block, and a file from Files. The Mac editor has neither yet.
     case math, file
@@ -31,7 +35,9 @@ enum SlashCommand: Equatable {
         switch self {
         case .callout(let kind): "Callout: " + kind.prefix(1).uppercased() + kind.dropFirst()
         case .template(_, let name): name
-        case .collection(let tag, _): "Type: #" + tag
+        case .view(let view): view.name
+        case .newView(let type): "New view of " + type.name
+        case .type(let type): type.name
         case .heading1: "Heading 1"
         case .heading2: "Heading 2"
         case .heading3: "Heading 3"
@@ -75,7 +81,9 @@ enum SlashCommand: Equatable {
         case .embedHTML: "Layers"
         case .callout(let kind): Self.calloutIcons[kind] ?? "Quote"
         case .template: "Note"
-        case .collection: "TableView"
+        case .view(let view): view.layout.icon
+        case .newView: "Plus"
+        case .type: "Layers"
         #if os(iOS)
         case .math: "Sym-calculator"
         case .file: "Paperclip"
@@ -102,7 +110,8 @@ enum SlashCommand: Equatable {
         case .embedLink, .embedHTML: "```"
         case .callout: "> [!"
         case .template: "Template"
-        case .collection: "View"
+        case .view, .newView: ""
+        case .type: "Type"
         #if os(iOS)
         case .math: "```math"
         case .file: ""
@@ -132,7 +141,9 @@ enum SlashCommand: Equatable {
         case .embedHTML: ["embed", "html", "iframe", "widget", "raw"]
         case .callout(let kind): [kind] + EditorSyntax.calloutAliases.filter { $0.value == kind }.map(\.key)
         case .template: ["template"]
-        case .collection(let tag, let name): ["type", "collection", "database", "view", tag.lowercased(), name.lowercased()]
+        case .view(let view): view.type.keywords
+        case .newView(let type): type.keywords
+        case .type: ["type", "collection", "database", "view"]
         #if os(iOS)
         case .math: ["latex"]
         case .file: ["attachment", "file", "upload"]
@@ -141,11 +152,17 @@ enum SlashCommand: Equatable {
     }
 
     /// Matches when a word of the title or a keyword starts with the query.
-    /// The thirteen callouts and the templates wait for a query, so the bare `/` list stays short.
+    /// The thirteen callouts, the templates and the types wait for a query, so the bare `/` list stays short.
     func matches(_ query: String) -> Bool {
         let q = query.lowercased().trimmingCharacters(in: .whitespaces)
-        if q.isEmpty { switch self { case .callout, .template, .collection: return false; default: break } }
+        if q.isEmpty { switch self { case .callout, .template, .view, .newView, .type: return false; default: break } }
         guard !q.isEmpty else { return true }
+        switch self {
+        // By their type's words, or a view's own: "New" and "All" are nobody's.
+        case .newView, .type: return keywords.contains { $0.hasPrefix(q) }
+        case .view(let view) where view.id == nil: return keywords.contains { $0.hasPrefix(q) }
+        default: break
+        }
         let title = title.lowercased()
         if title.hasPrefix(q) { return true }
         let words = title.split(separator: " ").map(String.init) + keywords
@@ -156,7 +173,7 @@ enum SlashCommand: Equatable {
 extension SlashCommand {
     /// What it writes, `today` and `now` as a note names them; nil for what
     /// the app itself has to fetch or make first: a picture, a file, a
-    /// template, a page.
+    /// template, a page, a new view, a type's views.
     func pick(today: String, now: String) -> NotePick? {
         switch self {
         case .heading1: .marker("# ")
@@ -176,14 +193,17 @@ extension SlashCommand {
         case .divider: .block(.init(text: "---", caret: .under))
         case .embedLink: .block(.init(text: EmbedSyntax.urlFence, caret: .at(17), isCard: true))
         case .embedHTML: .block(.init(text: EmbedSyntax.htmlFence, caret: .at(22), isCard: true))
-        case .collection(let tag, _): .block(.init(text: CollectionFence(selection: .tag(tag)).block, caret: .under))
+        case .view(let view): Self.block(of: CollectionFence(selection: .tag(view.type.tag), saved: view.id))
         #if os(iOS)
         case .math: .block(.init(text: "```math\n\n```", caret: .at(8), isApart: false))
         case .file: nil
         #endif
-        case .page, .image, .template: nil
+        case .page, .image, .template, .newView, .type: nil
         }
     }
+
+    /// A collection block, the caret on the line under it.
+    static func block(of fence: CollectionFence) -> NotePick { .block(.init(text: fence.block, caret: .under)) }
 
     private static func words(_ words: String) -> NotePick { .words(words, caret: (words as NSString).length) }
 
@@ -209,6 +229,19 @@ extension SlashCommand {
         "example": "List", "quote": "Quote",
     ]
 
+    /// The most characters a query holds.
+    static let queryLimit = 24
+
+    /// Whether a query takes the character: letters and digits, with the
+    /// marks some scripts put on them.
+    static func isQueryCharacter(_ character: Character) -> Bool { character.isLetter || character.isNumber }
+
+    /// Letters and digits, with at most one space after the first of them.
+    private static func isQuery(_ words: String) -> Bool {
+        let parts = words.split(separator: " ", omittingEmptySubsequences: false)
+        return words.isEmpty || parts.count <= 2 && !parts[0].isEmpty && parts.allSatisfy { $0.allSatisfy(isQueryCharacter) }
+    }
+
     /// The `/query` the caret is typing on its line: a slash at the line's
     /// start or after a space, then up to 24 letters and digits (one space
     /// allowed). Its range runs from the slash to the caret. Never in code or
@@ -221,7 +254,7 @@ extension SlashCommand {
         guard slash.location != NSNotFound else { return nil }
         if slash.location > 0, before.character(at: slash.location - 1) != 0x20 { return nil }
         let query = before.substring(from: slash.location + 1)
-        guard query.count <= 24, query.range(of: #"^([A-Za-z0-9]+ ?[A-Za-z0-9]*)?$"#, options: .regularExpression) != nil,
+        guard query.count <= queryLimit, isQuery(query),
               !NoteLine(at: caret, in: text).isLiteral else { return nil }
         return (NSRange(location: line.location + slash.location, length: caret - line.location - slash.location), query)
     }

@@ -48,6 +48,33 @@ struct LivePageMemory: Sendable {
 
     func forget() { try? FileManager.default.removeItem(at: folder) }
 
+    /// Takes all of it away from the page, which is going to the trash: a new
+    /// one in its place starts from nothing. Returns where it waits, for Undo:
+    /// in the system's temporary folder, so it goes by itself.
+    func setAside() -> URL? {
+        let aside = FileManager.default.temporaryDirectory.appendingPathComponent("LivePage-\(UUID().uuidString)", isDirectory: true)
+        do {
+            try FileManager.default.moveItem(at: folder, to: aside)
+            return aside
+        } catch {
+            forget()
+            return nil
+        }
+    }
+
+    /// The page is back from the trash, and so is what `setAside` took.
+    func bringBack(_ aside: URL) {
+        forget()
+        try? FileManager.default.createDirectory(at: folder.deletingLastPathComponent(), withIntermediateDirectories: true)
+        do {
+            try FileManager.default.moveItem(at: aside, to: folder)
+        } catch {
+            // The page itself is back: it asks for its permissions again, and
+            // its older versions are gone.
+            print("[kore-native] live page: not brought back: \(error.localizedDescription)")
+        }
+    }
+
     /// Forgets the pages that are not in `pages` any more: one deleted or
     /// moved outside Kore leaves no picture behind.
     static func prune(vault: String, keeping pages: [String]) { prune(in: base(vault: vault), keeping: pages) }
@@ -93,17 +120,24 @@ struct LivePageMemory: Sendable {
 
     // MARK: Versions
 
-    /// `html` opened and drew without an error.
+    private func kept(_ name: String) -> String? { read(name).map { String(decoding: $0, as: UTF8.self) } }
+
+    /// `html` opened and drew without an error. A page that only took another
+    /// name, here or on another device, is still the same version.
     func opened(_ html: String) {
-        let last = read("last.html"), data = Data(html.utf8)
-        guard last != data else { return }
-        if let last { write(last, "before.html") }
-        write(data, "last.html")
+        let last = kept("last.html")
+        guard last != html else { return }
+        if let last, !LivePageFile.isSame(last, html) { write(Data(last.utf8), "before.html") }
+        write(Data(html.utf8), "last.html")
     }
 
-    /// The newest version that opened and is not `html`.
+    /// The newest version that opened and is not `html`, under the name the
+    /// page goes by now.
     func version(before html: String) -> String? {
-        ["last.html", "before.html"].lazy.compactMap(read).first { $0 != Data(html.utf8) }.map { String(decoding: $0, as: UTF8.self) }
+        guard let before = ["last.html", "before.html"].lazy.compactMap(kept).first(where: { !LivePageFile.isSame($0, html) }) else { return nil }
+        // Written again only when the name is another: the rest of the mark stays as it was typed.
+        guard case .live(let now) = LivePageFile(html: html), case .live(let then) = LivePageFile(html: before), then.name != now.name else { return before }
+        return LivePageFile.renamed(before, to: now.name) ?? before
     }
 
     // MARK: Summary

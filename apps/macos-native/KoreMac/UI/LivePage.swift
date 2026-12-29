@@ -274,11 +274,6 @@ private struct LivePageNotice: View {
             }
         }
     }
-
-    static func trash(_ path: String, store: VaultStore, session: MacSession) {
-        do { try store.trashLivePage(path) } catch { FileActions.fail(error, doing: "move the page to Trash"); return }
-        if session.route == .file(path) { session.go(.today) }
-    }
 }
 
 extension LivePageFrame.Theme {

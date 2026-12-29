@@ -110,7 +110,7 @@ struct VersionHistoryView: View {
         // which makes the moment a new view and would close its popover. One
         // element that stays: accessibility hangs a popover on its anchor's,
         // so on the moment's old one VoiceOver would lose the open list.
-        .accessibilityElement(children: .contain)
+        .modifier(TrialStay())
         .popover(isPresented: $listOpen, attachmentAnchor: .rect(.rect(listAnchor)), arrowEdge: .bottom) {
             VersionListPopover(list: list { picked = $0; listOpen = false }, show: { picked = $0 }, close: { listOpen = false })
         }
@@ -301,5 +301,12 @@ private struct VersionsPill: View {
         .accessibilityLabel(["Versions", title, phrase].compactMap { $0 }.joined(separator: ", "))
         .accessibilityValue(open ? "Expanded" : "Collapsed")
         .accessibilityIdentifier("versions.pill")
+    }
+}
+
+/// TRIAL ONLY, never merged: the cure, off with -KoreTrialNoStay YES.
+private struct TrialStay: ViewModifier {
+    @ViewBuilder func body(content: Content) -> some View {
+        if UserDefaults.standard.bool(forKey: "KoreTrialNoStay") { content } else { content.accessibilityElement(children: .contain) }
     }
 }

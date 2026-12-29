@@ -80,6 +80,48 @@ final class EveryPageFlowUITests: KoreFlowTestCase {
         }
     }
 
+    // TRIAL ONLY, never merged: the list's place among the elements, many times.
+    @MainActor func testTrialStayOff() { print("[trial] cure OFF lost \(lostLists(["-KoreTrialNoStay", "YES"])) of 40") }
+    @MainActor func testTrialStayOn() {
+        let lost = lostLists([])
+        print("[trial] cure ON lost \(lost) of 40")
+        XCTAssertEqual(lost, 0)
+    }
+    @MainActor func testTrialWholeFlowThreeTimes() {
+        for _ in 0..<3 { testTheMonthAndTheVersionsFitTheirWindow() }
+    }
+
+    @MainActor private func lostLists(_ more: [String]) -> Int {
+        var lost = 0
+        for split in [false, true] {
+            let app = launch(split ? Self.sizes[1].1 : Self.sizes[0].1, ["-KoreDemoVersions", "YES"] + more)
+            if split {
+                quickOpen(app, "Page key flow")
+                menu(app, "Split Right")
+                sleep(1)
+            }
+            quickOpen(app, "Audit post")
+            menu(app, "Version History")
+            let pill = element(app, "versions.pill"), list = element(app, "versions.popover")
+            guard pill.waitForExistence(timeout: 15) else { XCTFail("no pill"); return 40 }
+            for round in 0..<10 {
+                for key in [XCUIKeyboardKey.downArrow, .upArrow] {
+                    pill.click()
+                    guard list.waitForExistence(timeout: 10) else { XCTFail("the list did not open"); return 40 }
+                    for _ in 0..<8 { app.typeKey(key, modifierFlags: []) }
+                    let kept = list.waitForExistence(timeout: 2)
+                    if !kept { lost += 1 }
+                    print("[trial] split \(split) round \(round) \(key == .downArrow ? "down" : "up") \(kept ? "kept" : "LOST") \(pill.label)")
+                    app.typeKey(.escape, modifierFlags: [])
+                    _ = list.waitForNonExistence(timeout: 5)
+                    sleep(1)
+                }
+            }
+            app.terminate()
+        }
+        return lost
+    }
+
     /// Two panes in the smallest window that takes two are as narrow as one gets.
     @MainActor func testTheVersionsFitTheNarrowestPane() {
         let app = launch(CGSize(width: 772, height: 520), ["-KoreDemoVersions", "YES", "-kore.mac.sidebarWidth", "260"])

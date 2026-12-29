@@ -16,6 +16,10 @@ final class MemoryKitState {
         await act(root) { try await MemoryKitScript.allow(digest, in: root) }
     }
 
+    func disallow(in root: URL) async {
+        await act(root) { try await MemoryKitScript.disallow(in: root) }
+    }
+
     /// True once the kit Kore ships is in.
     func update(in root: URL) async -> Bool {
         await act(root) { try await MemoryKitScript.update(in: root) }
@@ -38,7 +42,8 @@ final class MemoryKitState {
 }
 
 /// Settings, Connect agents, Advanced (agents-memory-kit-field.tsx): only the
-/// script content allowed here runs, and a synced edit takes that back.
+/// script content allowed here runs; a synced edit takes that back, and so
+/// does Stop allowing.
 struct MemoryKitField: View {
     let kit: MemoryKitState
     let status: MemoryKitScript.Status
@@ -53,12 +58,16 @@ struct MemoryKitField: View {
                     .help(status.script)
                 switch status.trust {
                 case .trusted:
-                    HStack(spacing: 4) { KoreIcon(name: "Check", size: 12); Text("Allowed to run") }
-                        .font(MacTokens.secondary).foregroundStyle(MacTokens.textSecondary)
-                        .accessibilityElement(children: .combine)
-                        .accessibilityIdentifier("memoryKit.allowed")
+                    HStack(spacing: MacTokens.space3) {
+                        HStack(spacing: 4) { KoreIcon(name: "Check", size: 12); Text("Allowed to run") }
+                            .font(MacTokens.secondary).foregroundStyle(MacTokens.textSecondary)
+                            .accessibilityElement(children: .combine)
+                            .accessibilityIdentifier("memoryKit.allowed")
+                        SettingsButton(title: "Stop allowing", disabled: kit.busy) { Task { await kit.disallow(in: root) } }
+                            .accessibilityIdentifier("memoryKit.disallow")
+                    }
                 case .new:
-                    ask("Kore hasn’t run this script on this Mac yet. Memory writes wait until you allow it.")
+                    ask("This script isn’t allowed to run on this Mac. Memory writes wait until you allow it.")
                 case .changed:
                     ask("The script changed since you allowed it (a sync or an edit). Memory writes wait until you allow this version.")
                 }

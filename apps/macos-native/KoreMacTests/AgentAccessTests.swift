@@ -83,7 +83,7 @@ import XCTest
     func testReadsTheKoreAppsAgentKeys() throws {
         let stored = #"[{"id":"a","name":"Grok","key":"k","write":true},{"id":"b","name":"Bot","key":"k2","access":"propose"},{"id":"c","name":"Old","key":"k3"}]"#
         let agents = try JSONDecoder().decode([RemoteAccess.Agent].self, from: Data(stored.utf8))
-        XCTAssertEqual(agents.map(\.access), [.write, .propose, .read])
+        XCTAssertEqual(agents.map(\.access), [.write, .read, .read], "an agent that could only propose changes reads")
         let written = String(decoding: try JSONEncoder().encode(agents), as: UTF8.self)
         XCTAssertFalse(written.contains("\"write\":"))
     }

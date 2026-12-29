@@ -199,7 +199,7 @@ struct CollectionEmbedView: View {
             let had = written.isOnlyHere
             // The block's own settings go with the choice.
             guard let undo = change(written, written.showing(view)), had else { return }
-            IntentInbox.shared.toast = PropertyNotice(text: "Now it shows “\(view?.name ?? CollectionFence.allNotes)”", undo: undo)
+            IntentInbox.shared.tell("Now it shows “\(view?.name ?? CollectionFence.allNotes)”", icon: "Check", undo: undo)
         }))
     }
 
@@ -233,7 +233,7 @@ struct CollectionEmbedView: View {
     /// From now on the block keeps the view's settings itself.
     private func detach(_ fence: CollectionFence) {
         guard let undo = change(fence, fence.detached(as: store.lens(of: fence))) else { return }
-        IntentInbox.shared.toast = PropertyNotice(text: "Now it changes only here", undo: undo)
+        IntentInbox.shared.tell("Now it changes only here", icon: "Check", undo: undo)
     }
 
     /// The options have closed on a saved view that changed: it did so
@@ -242,7 +242,7 @@ struct CollectionEmbedView: View {
         guard var now = store.type(type.key)?.views.first(where: { $0.id == before.id }) else { return }
         now.name = before.name
         guard now != before else { return }
-        IntentInbox.shared.toast = PropertyNotice(text: "Changed “\(before.name)” wherever it shows") { [store] in
+        IntentInbox.shared.tell("Changed “\(before.name)” wherever it shows", icon: "Check") { [store] in
             do { try store.restoreSettings(of: before, in: type) } catch { failed() }
         }
     }
@@ -256,7 +256,7 @@ struct CollectionEmbedView: View {
         options(type, isNew: true)
     }
 
-    private func failed() { IntentInbox.shared.notice = "Couldn’t save the view" }
+    private func failed() { IntentInbox.shared.tell("Couldn’t save the view") }
 
     // MARK: A removed type
 
@@ -331,7 +331,7 @@ struct CollectionEmbedView: View {
     private var trash: some View {
         iconButton("Trash", label: "Remove from note", lit: false) {
             guard let undo = change(written, nil) else { return }
-            IntentInbox.shared.toast = PropertyNotice(text: "Removed from note", undo: undo)
+            IntentInbox.shared.tell("Removed from note", icon: "Check", undo: undo)
         }
     }
 

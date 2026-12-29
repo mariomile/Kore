@@ -1,6 +1,6 @@
 import Foundation
 
-/// What the page says after a change that went further than the value in
+/// A line over the screen after a change that went further than what is in
 /// front of the person, with a way back when there is one.
 struct PropertyNotice: Identifiable {
     let id = UUID()

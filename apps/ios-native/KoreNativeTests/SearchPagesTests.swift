@@ -5,6 +5,7 @@ import XCTest
 final class SearchPagesTests: XCTestCase {
     func testAPageIsFoundByItsNameAWordOfItOrAKeyword() {
         XCTAssertEqual(SearchPage.all.named(by: "memory"), [.memory])
+        XCTAssertEqual(SearchPage.all.named(by: "activity"), [.activity])
         XCTAssertEqual(SearchPage.all.named(by: "Canv"), [.canvases])
         XCTAssertEqual(SearchPage.all.named(by: "deleted"), [.recentlyDeleted])
         XCTAssertEqual(SearchPage.all.named(by: "theme"), [.settingsPage(.appearance)])

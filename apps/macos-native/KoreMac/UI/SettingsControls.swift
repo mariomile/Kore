@@ -86,7 +86,7 @@ struct SettingsButton: View {
                 Text(title)
                     .font(MacTokens.font(MacTokens.textXs, inDialogFoot || kind == .primary ? .medium : .regular))
                     .lineLimit(1)
-                if let keys { Text(keys).font(MacTokens.secondary).opacity(0.7) }
+                if let keys { Text(keys).font(MacTokens.secondary).opacity(0.7).accessibilityHidden(true) }
             }
             .fixedSize(horizontal: !wide, vertical: false)
             .foregroundStyle(ink)

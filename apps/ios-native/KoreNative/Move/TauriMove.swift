@@ -81,7 +81,7 @@ final class TauriMove: Identifiable {
         try await Task.detached(priority: .userInitiated) { try Self.bringChats(handoff) }.value
         finished.insert(.chats)
 
-        TauriPhoneSettings.apply(document, root: home?.root, defaults: defaults)
+        TauriPhoneSettings.apply(document, defaults: defaults)
         finished.insert(.settings)
 
         try TauriSecrets.bring(keys)

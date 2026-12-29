@@ -14,6 +14,9 @@ enum ChatArrival {
     /// A new chat with a request drafted, unsent.
     case draft(String)
 
+    /// A live page is made by asking: the ask begun.
+    static let newLivePage = draft("Make a live page that shows ")
+
     /// Asks the app to open Chat on this, from any screen.
     @MainActor func open() { NotificationCenter.default.post(name: Self.asked, object: self) }
 

@@ -85,13 +85,20 @@ final class IntentInbox {
     /// The view a block was just put in a note to show: its card opens the
     /// options on its name.
     @ObservationIgnored var namingView: String?
-    /// A notice at the bottom of the screen, whatever page is on it.
-    var toast: PropertyNotice?
-    /// The same with words alone (a link that can't open yet).
-    var notice: String? {
-        get { toast?.text }
-        set { toast = newValue.map { PropertyNotice(text: $0, icon: "Info") } }
+    /// A short notice at the bottom of the screen: a link that can't open yet,
+    /// a file moved from a screen that is gone.
+    private(set) var notice: PropertyNotice?
+
+    @discardableResult
+    func tell(_ text: String, icon: String = "Info", undo: (() -> Void)? = nil, button: String = "Undo") -> PropertyNotice.ID {
+        let line = PropertyNotice(text: text, icon: icon, undo: undo, button: button)
+        notice = line
+        return line.id
     }
+
+    /// Takes the notice down, unless another came since.
+    func forget(_ id: PropertyNotice.ID) { if notice?.id == id { notice = nil } }
+
     /// Where a `[[Note#Heading]]` or `[[Note#^block]]` link lands: the
     /// note's editor scrolls there once it has laid the note out.
     var anchor: NoteAnchor?

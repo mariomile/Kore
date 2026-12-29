@@ -630,6 +630,14 @@ targets:
       # The tasks people and their agents share.
       - path: ../ios-native/KoreNativeTests/SharedTaskTests.swift
         group: Shared
+      # What each agent did, session by session.
+      - path: ../ios-native/KoreNativeTests/ActivityModelTests.swift
+        group: Shared
+      # Files that are no notes, and personalities: another name, the trash and back.
+      - path: ../ios-native/KoreNativeTests/FileMovesTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/PersonalityTests.swift
+        group: Shared
     dependencies:
       - target: KoreMac
     settings:

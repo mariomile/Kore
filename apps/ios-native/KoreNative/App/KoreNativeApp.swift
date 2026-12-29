@@ -157,19 +157,9 @@ struct KoreNativeApp: App {
                         }
                     }
                     .animation(.koreSnappy, value: announcement)
-                    // A link that can't open yet says why (Tauri #968).
-                    .overlay(alignment: .bottom) {
-                        if let toast = inbox.toast {
-                            GlassToast(text: toast.text, icon: toast.icon, action: toast.undo.map { undo in ("Undo", { inbox.toast = nil; undo() }) })
-                                .tabBarRoom(keyboard)
-                                .id(toast.id)
-                                .task(id: toast.id) {
-                                    try? await Task.sleep(for: .seconds(toast.undo == nil ? 4 : 6))
-                                    if inbox.toast?.id == toast.id { withAnimation(.koreSnappy) { inbox.toast = nil } }
-                                }
-                        }
-                    }
-                    .animation(.koreSnappy, value: inbox.toast?.id)
+                    // A link that can't open yet says why (Tauri #968), a file moved or
+                    // trashed offers Undo.
+                    .showsNotices(over: keyboard)
                     .sheet(isPresented: $showsWhatsNew) { WhatsNewView() }
                     .fullScreenCover(isPresented: $showSearch, onDismiss: {
                         // Cancelled, or taken down by another sheet: the field goes back.
@@ -508,7 +498,9 @@ struct KoreNativeApp: App {
         case .allNotes: tabs.open(.all, NavigationPath([NoteListScreen.Place()]))
         case .tasks: tabs.open(.tasks)
         case .canvases: tabs.open(.all, NavigationPath([FileRoute.canvases]))
+        case .livePages: tabs.open(.all, NavigationPath([FileRoute.livePages]))
         case .memory: tabs.open(.all, NavigationPath([FileRoute.memory]))
+        case .activity: tabs.open(.all, NavigationPath([FileRoute.activity]))
         case .recentlyDeleted: tabs.open(.all, NavigationPath([FileRoute.recentlyDeleted]))
         case .settings: tabs.open(.daily, NavigationPath([SettingsRoute()]))
         case .settingsPage(let page): settingsPage = page
@@ -580,7 +572,7 @@ struct KoreNativeApp: App {
             if let note = store.resolve(target) {
                 openNote(at: note.path)
             } else {
-                inbox.notice = "Kore couldn\u{2019}t find \u{201C}\(target)\u{201D}"
+                inbox.tell("Kore couldn\u{2019}t find \u{201C}\(target)\u{201D}")
             }
         case .capture(let line):
             let path = store.daily.path(for: .now)
@@ -589,9 +581,9 @@ struct KoreNativeApp: App {
                 NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path)
                 noteChanged(path)
                 Haptics.notify(.success)
-                inbox.notice = "Added to today\u{2019}s daily"
+                inbox.tell("Added to today\u{2019}s daily")
             } catch {
-                inbox.notice = error.localizedDescription
+                inbox.tell(error.localizedDescription)
             }
         case nil:
             break
@@ -664,12 +656,12 @@ struct KoreNativeApp: App {
     }
 
     /// Harness hooks: `korenative://open?path=<vault-relative path>` opens a note
-    /// the way a tap does; `korenative://today`, `settings`, `all`, `canvases`, `tasks` and `chat` show those screens; `korenative://pair?url=…&code=…` connects Kore Cloud; `korenative://approve?url=…&id=…` asks to let an AI app in; `korenative://report`
+    /// the way a tap does; `korenative://today`, `settings`, `all`, `canvases`, `live-pages`, `tasks` and `chat` show those screens; `korenative://pair?url=…&code=…` connects Kore Cloud; `korenative://approve?url=…&id=…` asks to let an AI app in; `korenative://report`
     /// prints the timing summary; `korenative://search?q=` opens global search on
     /// those words; `korenative://bench?do=scroll|type` runs a bench driver (PerfBench).
     private func open(_ url: URL) {
         if url.isFileURL {
-            guard let grant = OutsideGrant(url) else { inbox.notice = "Kore can’t show “\(url.lastPathComponent)”"; return }
+            guard let grant = OutsideGrant(url) else { inbox.tell("Kore can’t show “\(url.lastPathComponent)”"); return }
             return openFile(grant)
         }
         let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
@@ -692,6 +684,8 @@ struct KoreNativeApp: App {
             tabs.open(.all)
         case "canvases":
             open(SearchPage.canvases)
+        case "live-pages":
+            open(SearchPage.livePages)
         case "deleted":
             open(SearchPage.recentlyDeleted)
         case "chat":

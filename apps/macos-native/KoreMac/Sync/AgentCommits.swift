@@ -100,78 +100,31 @@ enum AgentCommits {
         let ownerMs: Int64
     }
 
-    /// Nil when the history is still at `known`, or there is none to read.
-    static func week(of root: URL, known: String?, now: Date = .now) -> Week? {
+    /// The newest commit; nil when the vault has no Git history to read.
+    static func head(of root: URL) -> String? {
         guard NoteGit.available, FileManager.default.fileExists(atPath: root.appending(path: ".git").path),
               let head = NoteGit.git(["rev-parse", "-q", "--verify", "HEAD"], in: root)?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !head.isEmpty, head != known else { return nil }
+              !head.isEmpty else { return nil }
+        return head
+    }
+
+    /// Nil when the history is still at `known`, or there is none to read.
+    static func week(of root: URL, known: String?, now: Date = .now) -> Week? {
+        guard let head = head(of: root), head != known else { return nil }
         let since = Int64(now.timeIntervalSince1970 * 1000) - AgentInk.weekMs
-        let format = ["%x1e%H", "%at", "%an", "%ae", "%(trailers:key=\(agentTrailer),valueonly,separator=%x1d)",
-                      "%(trailers:key=\(whyTrailer),valueonly,separator=%x1d)", ""].joined(separator: "%x1f")
-        guard let log = NoteGit.git(["log", "-n", String(commitLimit), "--since=\(since / 1000)", "--raw", "--no-abbrev", "-M", "-z",
-                                     "--format=\(format)"], in: root) else { return nil }
-        let owner = ActivityLog.identity(root)
-        let commits = log.split(separator: "\u{1e}").compactMap { Commit($0, owner: owner) }
-        let changes = commits.filter { $0.atMs >= since }.flatMap(\.agentChanges).filter { VaultPath.isNote($0.path) }.prefix(noteLimit)
-        guard let texts = GitBackup.texts(Set(changes.flatMap { [$0.before, $0.after].compactMap { $0 } }), in: root) else { return nil }
-        return Week(head: head, writes: changes.compactMap { $0.write(texts) }.sharingTexts(),
+        guard let commits = GitActivity.log(root, from: head, limit: commitLimit, sinceMs: since) else { return nil }
+        let changes = commits.filter(\.author.isAgent).flatMap(\.writes).filter { $0.atMs >= since && VaultPath.isNote($0.path) }.prefix(noteLimit)
+        guard let texts = GitBackup.texts(Set(changes.flatMap(\.blobs)), in: root) else { return nil }
+        return Week(head: head, writes: changes.compactMap { AgentWrite($0, texts) }.sharingTexts(),
                     ownerMs: commits.filter { $0.author == .owner }.map(\.atMs).max() ?? 0)
     }
+}
 
-    /// One commit of the log.
-    private struct Commit {
-        let id: String
-        let author: ActivityAuthor
-        let atMs: Int64
-        let why: String?
-        /// ":<mode> <mode> <id> <id> <kind>", then the path; a rename has the
-        /// old one before it.
-        private let raw: [String]
-
-        init?(_ record: Substring, owner: (name: String, email: String)?) {
-            let fields = record.split(separator: "\u{1f}", maxSplits: 6, omittingEmptySubsequences: false).map(String.init)
-            guard fields.count == 7, let seconds = Int64(fields[1]) else { return nil }
-            id = fields[0]
-            atMs = seconds * 1000
-            author = ActivityLog.author(name: fields[2], email: fields[3], agent: NoteGit.trailer(fields[4]), owner: owner)
-            why = NoteGit.trailer(fields[5])
-            raw = fields[6].split(separator: "\0").map { $0.trimmingCharacters(in: .newlines) }.filter { !$0.isEmpty }
-        }
-
-        /// The notes an agent changed in it; none when no agent made it.
-        var agentChanges: [Change] {
-            guard case .agent(let agent) = author else { return [] }
-            var changes: [Change] = []
-            var parts = raw[...]
-            while let head = parts.popFirst()?.split(separator: " "), head.count == 5, var path = parts.popFirst() {
-                if head[4].hasPrefix("R") {
-                    guard let renamed = parts.popFirst() else { break }
-                    path = renamed
-                }
-                func text(_ id: Substring) -> String? { id.allSatisfy { $0 == "0" } ? nil : String(id) }
-                changes.append(Change(commit: id, agent: agent, why: why, atMs: atMs, path: path, before: text(head[2]), after: text(head[3])))
-            }
-            return changes
-        }
-    }
-
-    /// One note in one agent's commit, its texts still by their Git ids.
-    private struct Change {
-        let commit: String
-        let agent: String
-        let why: String?
-        let atMs: Int64
-        let path: String
-        /// Nil: there was no note.
-        let before: String?
-        let after: String?
-
-        func write(_ texts: [String: String]) -> AgentWrite? {
-            if let before, texts[before] == nil { return nil }
-            if let after, texts[after] == nil { return nil }
-            // Its place in the ink is its commit's, the same at every read.
-            return AgentWrite(path: path, agent: agent, why: why, atMs: atMs, seq: Int(commit.prefix(15), radix: 16) ?? 0,
-                              before: before.flatMap { texts[$0] }, after: after.flatMap { texts[$0] })
-        }
+private extension AgentWrite {
+    init?(_ write: ActivityWrite, _ texts: [String: String]) {
+        guard case .agent(let agent) = write.author, let edit = write.edit(texts) else { return nil }
+        // Its place in the ink is its commit's, the same at every read.
+        self.init(path: write.path, agent: agent, why: write.why, atMs: write.atMs, seq: Int(write.moment.prefix(15), radix: 16) ?? 0,
+                  before: edit.before, after: edit.after)
     }
 }

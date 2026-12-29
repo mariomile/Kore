@@ -495,10 +495,14 @@ actor CloudSyncEngine {
         var round = 0
         while round < Self.maxPushRounds, !writes.isEmpty {
             var retries: [CloudWrite] = []
+            let agents = AgentJournal.writers(of: writes.lazy.filter { $0.source != nil }.map(\.path), in: vault)
             let batches = CloudMoves.batches(writes, size: CloudClient.pushBatch, path: \.path, moves: moves).map { batch in
                 batch.map { write -> CloudWrite in
                     var write = write
-                    if write.source != nil { write.why = reasons[write.path] }
+                    // A move is one write in two halves.
+                    let agent = agents[write.source == nil ? moves[write.path] ?? "" : write.path]
+                    write.author = agent?.agent
+                    write.why = write.source == nil ? agent?.why : reasons[write.path] ?? agent?.why
                     return write
                 }
             }

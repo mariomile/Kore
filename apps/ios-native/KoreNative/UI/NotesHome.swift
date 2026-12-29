@@ -168,7 +168,9 @@ struct NotesHomeList: View, Equatable {
     let open: (VaultPin) -> Void
     let allNotes: () -> Void
     let canvases: () -> Void
+    let livePages: () -> Void
     let memory: () -> Void
+    let activity: () -> Void
     let recentlyDeleted: () -> Void
     let openNote: (NoteSummary) -> Void
     let removeType: (NoteType) -> Void
@@ -189,7 +191,10 @@ struct NotesHomeList: View, Equatable {
             Card {
                 PlaceRow(icon: "Notes", title: "All notes", count: store.notes.count, action: allNotes)
                 PlaceRow(icon: "BoardView", title: "Canvases", count: boards, counted: { "\($0) \($0 == 1 ? "canvas" : "canvases")" }, action: canvases)
+                PlaceRow(icon: "Sym-pulse", title: "Live pages", count: store.pages.isRead ? store.pages.all.count : nil,
+                         counted: { "\($0) \($0 == 1 ? "live page" : "live pages")" }, action: livePages)
                 if hasMemory { PlaceRow(icon: "Notebook", title: "Memory", action: memory) }
+                PlaceRow(icon: "History", title: "Activity", action: activity)
                 if cloud.connected || VersionsDemo.on {
                     PlaceRow(icon: "Trash", title: "Recently deleted", action: recentlyDeleted)
                 }
@@ -264,6 +269,7 @@ struct NotesHomeList: View, Equatable {
     /// What the first card says that the notes' list doesn't hold.
     private func readPlaces() async {
         let vault = store.vault
+        store.pages.list()
         hasMemory = await MemoryStore.isSetUp(root: vault.root)
         boards = await Task.detached(priority: .utility) { CanvasLibrary.entries(vault.files()).count { !$0.archived } }.value
     }

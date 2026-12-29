@@ -22,6 +22,7 @@ enum MacRoute: Hashable, Codable {
     case type(String)
     case tag(String)
     case canvases
+    case livePages
     case canvas(String)
     case memory
     case insights
@@ -57,6 +58,7 @@ enum MacRoute: Hashable, Codable {
         case .type: "open.type"
         case .tag: "open.tag"
         case .canvases: "open.canvases"
+        case .livePages: "open.livePages"
         case .canvas: "open.canvas"
         case .memory: "open.memory"
         case .insights: "open.insights"
@@ -1069,6 +1071,7 @@ final class MacSession {
         case .type(let key): store?.type(key)?.name ?? "#\(key)"
         case .tag(let tag): "#\(tag)"
         case .canvases: "Canvases"
+        case .livePages: "Live pages"
         case .canvas(let path): CanvasDocument.displayName(path)
         case .memory: "Memory"
         case .insights: "Insights"
@@ -1292,6 +1295,7 @@ final class MacSession {
         case "graph": go(.graph)
         case "chat": go(.chat)
         case "canvases": go(.canvases)
+        case "live-pages": go(.livePages)
         case "bases": go(.base("", nil))
         case "memory": go(.memory)
         case "insights": go(.insights)

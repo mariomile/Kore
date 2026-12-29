@@ -704,7 +704,7 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
     private func staysAsIs(_ start: Int) -> Bool {
         guard let view, let block = editor?.wholeBlock(at: start) else { return false }
         let isCallout = BlockKind.of((view.textStorage.string as NSString).substring(with: block)) == .callout
-        IntentInbox.shared.notice = isCallout ? "A callout stays as it is." : Self.atomsStay
+        IntentInbox.shared.tell(isCallout ? "A callout stays as it is." : Self.atomsStay)
         return true
     }
 
@@ -719,11 +719,11 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         switch kind {
         case .callout, .code:
             if edits.isEmpty, state(in: view).kind != kind {
-                IntentInbox.shared.notice = kind == .code ? "Blocks with a table, a page or code in them can't become code." : "Tables, code blocks and pages can't go in a callout."
+                IntentInbox.shared.tell(kind == .code ? "Blocks with a table, a page or code in them can't become code." : "Tables, code blocks and pages can't go in a callout.")
             }
         default:
             let stays = { (now: BlockKind?) in now == nil || now == .code && kind != .text }
-            if starts.contains(where: { stays(self.kind(at: $0, in: text)) }) { IntentInbox.shared.notice = Self.atomsStay }
+            if starts.contains(where: { stays(self.kind(at: $0, in: text)) }) { IntentInbox.shared.tell(Self.atomsStay) }
         }
         editor.leavePage(changedBy: edits)
         // A fence that comes or goes changes how every line after it reads.
@@ -845,7 +845,7 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
     /// Copy link, for the one selected block.
     func copyLink() {
         guard let editor, starts.count == 1, let start = starts.first else { return }
-        if editor.copyLink(at: start) { Haptics.notify(.success) } else { IntentInbox.shared.notice = "Code blocks and tables can't be linked to." }
+        if editor.copyLink(at: start) { Haptics.notify(.success) } else { IntentInbox.shared.tell("Code blocks and tables can't be linked to.") }
     }
 
     /// Moves the selected blocks, each with its children (a heading with its

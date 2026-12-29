@@ -149,7 +149,7 @@ extension NoteEditor.Coordinator {
             press(.pick(SlashCommand.block(of: added.fence), over: range), in: view)
         } catch {
             Haptics.notify(.error)
-            IntentInbox.shared.notice = "Couldn’t add the view"
+            IntentInbox.shared.tell("Couldn’t add the view")
         }
     }
 

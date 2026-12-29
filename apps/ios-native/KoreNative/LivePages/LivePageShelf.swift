@@ -40,6 +40,8 @@ struct LivePageEntry: Hashable, Identifiable, Sendable {
     /// The files read, or being read: a sealed page is not read again.
     @ObservationIgnored private var asked: Set<String> = []
     @ObservationIgnored private var isListed = false
+    /// Every page of the vault is in `entries`.
+    private(set) var isRead = false
     @ObservationIgnored private var listening: NSObjectProtocol?
 
     init(root: URL, vault: String) {
@@ -65,13 +67,28 @@ struct LivePageEntry: Hashable, Identifiable, Sendable {
     /// The page at `path` for a row that stands there whatever its file says: a pin.
     func pinned(_ path: String) -> LivePageEntry { entry(path) ?? LivePageEntry(unread: path) }
 
+    /// All of them, by name. Whoever shows them asks for the `list` first.
+    var all: [LivePageEntry] {
+        entries.values.sorted { left, right in
+            let order = left.name.localizedStandardCompare(right.name)
+            return order == .orderedSame ? left.path < right.path : order == .orderedAscending
+        }
+    }
+
     /// Those whose name holds every word of `query`, by name.
     func named(_ query: String) -> [LivePageEntry] {
         let words = query.split(separator: " ")
         guard !words.isEmpty else { return [] }
         list()
-        return entries.values.filter { page in words.allSatisfy { page.name.localizedStandardContains($0) } }
-            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        return all.filter { page in words.allSatisfy { page.name.localizedStandardContains($0) } }
+    }
+
+    /// Why the page at `path` can't go by `name`; nil when it can. Two pages of
+    /// one name could not be told apart in a list or in search.
+    func problem(_ name: String, for path: String) -> String? {
+        let wanted = TextRules.fold(name)
+        if wanted.isEmpty { return "Enter a name." }
+        return entries.values.contains { $0.path != path && TextRules.fold($0.name) == wanted } ? "There’s already a live page with this name." : nil
     }
 
     /// Finds every live page of the vault, once: a search is about to need them,
@@ -87,17 +104,22 @@ struct LivePageEntry: Hashable, Identifiable, Sendable {
                 if !files.isEmpty { LivePageMemory.prune(vault: vaultID, keeping: pages) }
                 return pages
             }.value
-            read(paths.filter { !asked.contains($0) })
+            // Those asked for on their own meanwhile are read here too: the
+            // list is whole only with them.
+            await take(paths)
+            isRead = true
         }
     }
 
     private func read(_ paths: [String]) {
         guard !paths.isEmpty else { return }
+        Task { await take(paths) }
+    }
+
+    private func take(_ paths: [String]) async {
         asked.formUnion(paths)
         let root = root
-        Task {
-            let found = await Task.detached(priority: .userInitiated) { paths.map { LivePageEntry(path: $0, in: root) } }.value
-            for (path, entry) in zip(paths, found) where entries[path] != entry { entries[path] = entry }
-        }
+        let found = await Task.detached(priority: .userInitiated) { paths.map { LivePageEntry(path: $0, in: root) } }.value
+        for (path, entry) in zip(paths, found) where entries[path] != entry { entries[path] = entry }
     }
 }

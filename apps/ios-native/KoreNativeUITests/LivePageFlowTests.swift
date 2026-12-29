@@ -176,9 +176,9 @@ final class LivePageFlowTests: XCTestCase {
         pin.tap()
         XCTAssertTrue(words("Nadia Flow").waitForExistence(timeout: Self.opening), "let in once, it does not ask again")
         app.buttons["Page actions"].firstMatch.tap()
-        app.buttons["Delete"].firstMatch.tap()
-        p(1)
-        app.buttons.matching(identifier: "Delete").allElementsBoundByIndex.last?.tap()
+        app.buttons["Move to Trash"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Cancel"].firstMatch.waitForExistence(timeout: 5), "it asks first")
+        app.buttons["Move to Trash"].firstMatch.tap()
         wait("a deleted page leaves the home") { !pin.exists }
         XCTAssertTrue(FileManager.default.fileExists(atPath: vault + "/.trash/People.html"), "and waits in the vault's trash")
     }

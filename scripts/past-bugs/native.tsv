@@ -885,3 +885,4 @@ d8a6c3274	apps/macos-native/KoreMacTests/NotePageStackTests.swift#testEveryLineU
 b58e75fe1	apps/macos-native/KoreMacTests/LinkPeekTests.swift#testALinksCardComesBackEachTimeThePointerDoes	fix(macos-native): a link's preview shows each time the pointer rests on it
 37d202f1f	apps/macos-native/KoreMacTests/FullScreenCoverTests.swift#testAWindowInFullScreenIsNeverAlone	fix(macos): scrolling stays smooth in full screen on a 120 Hz screen
 98322a772	apps/macos-native/KoreMacUITests/LinkPeekFlowUITests.swift#testTheKeysStayInTheNoteWhileACardIsUp	fix(macos-native): a link's preview leaves the keyboard with the note
+edab164fe	apps/macos-native/KoreMacTests/KeychainOwnerTests.swift#testABuildWithoutATeamNeverReadsTheInstalledAppsSecrets	fix(macos-native): a local build of Kore no longer asks for the login password

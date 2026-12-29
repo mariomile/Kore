@@ -15,18 +15,34 @@ import Security
 /// it is needed: macOS asks once ("Always Allow" ends it), and never again,
 /// even when the answer was no.
 ///
+/// A build with no team in its signature (CodeSignature.swift) is a new app
+/// to macOS at every compile. It files its secrets under a service of its own
+/// and never looks at the installed app's: reading those would ask for the
+/// login password at every build.
+///
 /// The iPhone app can also see Kore (Tauri) for iPhone's items, which it
 /// takes over only when asked (TauriKeychain.swift). So every query here
 /// names this app's own access group: one without a group would match, and
 /// rewrite or delete, Tauri's items too.
 enum Keychain {
     #if os(macOS)
-    private static let service = "kore-native"
+    private static let service = serviceName(for: .own)
     /// Kore's (Tauri's) items, read once per secret and never written.
     private static let shared = "kore"
     /// The secrets already taken from `shared` or set here, so a shared item
     /// is never read again (and a key removed here never comes back from it).
     private static let settledKey = "kore.mac.keychainSettled"
+
+    static func serviceName(for signature: CodeSignature) -> String {
+        switch signature {
+        case .team: "kore-native"
+        case .build(let hash): "kore-native-build-\(hash)"
+        }
+    }
+
+    /// Only an app with a team takes over Kore's items, and writes the list
+    /// of settled ones: every build shares the installed app's settings.
+    private static let adoptsShared = CodeSignature.own == .team
     #else
     private static let service = "kore"
     #endif
@@ -66,14 +82,20 @@ enum Keychain {
     /// Whether a secret is kept here or by Kore, from its attributes alone,
     /// which never asks for the password.
     static func exists(_ account: String) -> Bool {
-        has(account, service) || (!settled.contains(account) && has(account, shared))
+        has(account, service) || offersShared(account)
     }
 
     private static var settled: Set<String> {
         Set(UserDefaults.standard.stringArray(forKey: settledKey) ?? [])
     }
 
+    /// Whether Kore keeps a secret this app may still take over.
+    private static func offersShared(_ account: String) -> Bool {
+        adoptsShared && !settled.contains(account) && has(account, shared)
+    }
+
     private static func settle(_ account: String) {
+        guard adoptsShared else { return }
         var all = settled
         if all.insert(account).inserted { UserDefaults.standard.set(all.sorted(), forKey: settledKey) }
     }
@@ -81,7 +103,7 @@ enum Keychain {
     /// Kore's copy of a secret this app has never had: read once (macOS may
     /// ask, this one time) and filed as this app's own.
     private static func adoptShared(_ account: String) -> String? {
-        guard !settled.contains(account), has(account, shared) else { return nil }
+        guard offersShared(account) else { return nil }
         // Settled before the read: a "Deny" is an answer, not a question to ask again.
         settle(account)
         guard let value = read(account, shared) else { return nil }

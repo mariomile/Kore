@@ -1,6 +1,6 @@
 import AppKit
 
-/// What a card draws, measured for one width: words, icons and tones, each
+/// What a card or a row draws, measured for one width: words, icons and tones, each
 /// in its place. Drawn by AppKit in one pass, because SwiftUI built every line
 /// of a card as a view of its own, again each time the card scrolled in: about
 /// 30 ms a card on the bench's Mac, many frames for one row of cards.
@@ -8,7 +8,11 @@ import AppKit
 @MainActor struct CardDrawing {
     private indirect enum Piece {
         case words(NSAttributedString, CGRect)
-        case icon(String, MacTokens.Ink, CGRect)
+        /// A one-colour image of the app, by its asset's name.
+        case icon(String, NSColor, CGRect)
+        /// A circle's line, inside its box.
+        case ring(NSColor, CGRect, line: CGFloat)
+        case state(NoteMarks.TaskState, CGRect)
         case tone(NSColor, CGRect, radius: CGFloat)
         /// An X post's face, round; the letter stands in until it is read.
         case face(CardFile?, letter: NSAttributedString, CGRect)
@@ -48,7 +52,12 @@ import AppKit
 
     /// Words, an icon or a tone at a place of its own.
     mutating func place(_ words: NSAttributedString, in rect: CGRect) { pieces.append(.words(words, rect)) }
-    mutating func place(icon: String, _ ink: MacTokens.Ink, in rect: CGRect) { pieces.append(.icon(icon, ink, rect)) }
+    mutating func place(icon: String, _ ink: MacTokens.Ink, in rect: CGRect) { place(icon: icon, MacTokens.ns(ink), in: rect) }
+    mutating func place(icon: String, _ ink: NSColor, in rect: CGRect) { place(logo: KoreIcon.asset(icon, size: rect.width), ink, in: rect) }
+    mutating func place(logo: String, _ ink: NSColor, in rect: CGRect) { pieces.append(.icon(logo, ink, rect)) }
+    mutating func place(ring: NSColor, line: CGFloat, in rect: CGRect) { pieces.append(.ring(ring, rect, line: line)) }
+    /// A mark an agent leaves in a task's box.
+    mutating func place(state: NoteMarks.TaskState, in rect: CGRect) { pieces.append(.state(state, rect)) }
     mutating func place(tone: NSColor, in rect: CGRect, radius: CGFloat) { pieces.append(.tone(tone, rect, radius: radius)) }
 
     /// `other` at `x`, whole up to `limit` and faded out where it is cut.
@@ -164,7 +173,11 @@ import AppKit
     /// A line of a note, its marks read.
     static func line(_ text: String, weight: MacTokens.Weight = .regular, ink: MacTokens.Ink = .textSecondary, struck: Bool = false) -> NSAttributedString {
         let words = CardWords.shared.drawn(text, size: MacTokens.textXs, weight: weight, ink: ink, style: wrapped)
-        guard struck else { return words }
+        return struck ? self.struck(words) : words
+    }
+
+    /// `words` with a line through them, in their own ink.
+    static func struck(_ words: NSAttributedString) -> NSAttributedString {
         let out = NSMutableAttributedString(attributedString: words)
         out.addAttribute(.strikethroughStyle, value: NSUnderlineStyle.single.rawValue, range: NSRange(location: 0, length: out.length))
         return out
@@ -172,14 +185,22 @@ import AppKit
 
     /// Words as they are, cut to one line unless `wraps`.
     static func plain(_ text: String, _ size: CGFloat, _ weight: MacTokens.Weight = .regular, ink: MacTokens.Ink, wraps: Bool = false) -> NSAttributedString {
-        NSAttributedString(string: text, attributes: [.font: MacTokens.scaledInter(size, weight), .foregroundColor: MacTokens.ns(ink),
+        plain(text, size, weight, ink: MacTokens.ns(ink), wraps: wraps)
+    }
+
+    static func plain(_ text: String, _ size: CGFloat, _ weight: MacTokens.Weight = .regular, ink: NSColor, wraps: Bool = false) -> NSAttributedString {
+        NSAttributedString(string: text, attributes: [.font: MacTokens.scaledInter(size, weight), .foregroundColor: ink,
                                                       .paragraphStyle: wraps ? NSParagraphStyle.default : oneLine])
     }
 
     static func width(of words: NSAttributedString) -> CGFloat { ceil(words.size().width) }
 
-    static func height(of words: NSAttributedString, width: CGFloat) -> CGFloat {
-        ceil(words.boundingRect(with: CGSize(width: max(1, width), height: .greatestFiniteMagnitude), options: options).height)
+    static func height(of words: NSAttributedString, width: CGFloat) -> CGFloat { size(of: words, width: width).height }
+
+    /// The room `words` take when they wrap at `width`: as wide as their longest line.
+    static func size(of words: NSAttributedString, width: CGFloat) -> CGSize {
+        let box = words.boundingRect(with: CGSize(width: max(1, width), height: .greatestFiniteMagnitude), options: options)
+        return CGSize(width: ceil(box.width), height: ceil(box.height))
     }
 
     static func lineHeight(_ size: CGFloat) -> CGFloat {
@@ -195,7 +216,16 @@ import AppKit
             switch piece {
             // A little room below: AppKit leaves out a line that misses its box by a hair.
             case let .words(words, rect): words.draw(with: CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: rect.height + 4), options: Self.options)
-            case let .icon(name, ink, rect): Self.draw(icon: name, MacTokens.ns(ink), in: rect, scale: scale)
+            case let .icon(asset, ink, rect): Self.draw(icon: asset, ink, in: rect, scale: scale)
+            case let .ring(tone, rect, line):
+                tone.setStroke()
+                let ring = NSBezierPath(ovalIn: rect.insetBy(dx: line / 2, dy: line / 2))
+                ring.lineWidth = line
+                ring.stroke()
+            case let .state(state, rect):
+                guard let context = NSGraphicsContext.current?.cgContext else { continue }
+                TaskGlyph.draw(state, in: rect, accent: MacTokens.ns(.accent).cgColor, muted: MacTokens.ns(.textMuted).cgColor,
+                               warning: MacTokens.warningNS.cgColor, context: context)
             case let .tone(tone, rect, radius):
                 tone.setFill()
                 NSBezierPath(roundedRect: rect, xRadius: min(radius, rect.width / 2, rect.height / 2), yRadius: min(radius, rect.width / 2, rect.height / 2)).fill()
@@ -217,8 +247,8 @@ import AppKit
             .draw(from: CGPoint(x: 0, y: rect.height - Self.fade), to: CGPoint(x: 0, y: rect.height), options: .drawsAfterEndingLocation)
     }
 
-    private static func draw(icon name: String, _ ink: NSColor, in rect: CGRect, scale: CGFloat) {
-        guard let context = NSGraphicsContext.current?.cgContext, let mask = KoreIcon.raster(name, size: rect.width, scale: scale) else { return }
+    private static func draw(icon asset: String, _ ink: NSColor, in rect: CGRect, scale: CGFloat) {
+        guard let context = NSGraphicsContext.current?.cgContext, let mask = KoreIcon.raster(asset: asset, size: rect.width, scale: scale) else { return }
         context.saveGState()
         defer { context.restoreGState() }
         // Images are drawn bottom up: turned over in this flipped context.
@@ -263,14 +293,35 @@ extension CardDrawing {
             switch piece {
             case let .words(words, _): words.string == "•" ? [] : [words.string]
             case let .cut(drawing, _): drawing.spoken
-            case .icon, .tone, .face: []
+            case .icon, .ring, .state, .tone, .face: []
             }
         }
     }
 }
 
+/// The drawings made lately, so what was seen before is not measured again
+/// when it scrolls back in.
+@MainActor final class DrawingsKept<Content: Hashable, Drawing> {
+    private struct Key: Hashable { let content: Content, width: CGFloat }
+    private var drawings: [Key: Drawing] = [:]
+    /// Far more than a screen holds, a few KB each.
+    private static var most: Int { 800 }
+
+    /// `make`'s drawing, or the one it made before; kept only where `keeps` says so.
+    func drawing(of content: Content, width: CGFloat, keeps: (Drawing) -> Bool = { _ in true }, make: () -> Drawing) -> Drawing {
+        let key = Key(content: content, width: width)
+        if let known = drawings[key] { return known }
+        let made = make()
+        if keeps(made) {
+            if drawings.count >= Self.most { drawings.removeAll(keepingCapacity: true) }
+            drawings[key] = made
+        }
+        return made
+    }
+}
+
 /// The layer a `CardDrawing` is drawn in: drawn once, then moved by the
-/// window server as its card scrolls.
+/// window server as its card or row scrolls.
 final class CardInkLayer: CALayer {
     var drawing: CardDrawing? { didSet { setNeedsDisplay() } }
     var appearance: NSAppearance?
@@ -280,8 +331,10 @@ final class CardInkLayer: CALayer {
         let sharp = view.window?.backingScaleFactor ?? 2
         if contentsScale != sharp { contentsScale = sharp; setNeedsDisplay() }
         if appearance !== view.effectiveAppearance { appearance = view.effectiveAppearance; setNeedsDisplay() }
-        if frame.size != place.size { setNeedsDisplay() }
-        frame = place
+        if bounds.size != place.size { setNeedsDisplay() }
+        // By its middle: one that is pressed is scaled, and a frame set then would be wrong.
+        bounds = CGRect(origin: .zero, size: place.size)
+        position = CGPoint(x: place.midX, y: place.midY)
     }
 
     override func draw(in context: CGContext) {

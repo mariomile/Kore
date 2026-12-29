@@ -60,4 +60,21 @@ final class ActivityUndoFlowUITests: KoreFlowTestCase {
         XCTAssertEqual(waitForFile("Guests flow.md") { $0.contains("Grace") }, before, "every line is back in its place")
         XCTAssertTrue(app.buttons["Undo session"].firstMatch.waitForExistence(timeout: 10), "and it can be undone again")
     }
+
+    /// Every agent's sessions in one list, by their reasons, and the lines of
+    /// the one that is open: in both themes.
+    func testASessionTellsWhyAndWhat() {
+        for theme in ["light", "dark"] {
+            let app = launch(["-kore.mac.theme", theme])
+            XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 30))
+            app.menuBars.menuItems["Activity"].click()
+            let row = app.buttons.matching(NSPredicate(format: "identifier == 'activity.session' AND label CONTAINS 'You asked who still has to send a logo'")).firstMatch
+            XCTAssertTrue(row.waitForExistence(timeout: 20), "a session goes by its reason")
+            row.click()
+            let line = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", "Ask Giulia for the logos", "Ask Giulia for the logos")).firstMatch
+            XCTAssertTrue(line.waitForExistence(timeout: 10), "and shows the lines it wrote")
+            shot(app, "activity-agents-\(theme)")
+            app.terminate()
+        }
+    }
 }

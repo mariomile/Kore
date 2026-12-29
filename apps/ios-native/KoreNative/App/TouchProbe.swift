@@ -10,13 +10,9 @@ import UIKit
     static func note(_ line: @autoclosure () -> String) {
         guard let file else { return }
         let text = String(format: "%.3f ", CACurrentMediaTime() - begin) + line() + "\n"
-        if let handle = FileHandle(forWritingAtPath: file) {
-            handle.seekToEndOfFile()
-            handle.write(Data(text.utf8))
-            try? handle.close()
-        } else {
-            try? Data(text.utf8).write(to: URL(fileURLWithPath: file))
-        }
+        guard let out = fopen(file, "a") else { return }
+        fputs(text, out)
+        fclose(out)
     }
 
     static func start() {

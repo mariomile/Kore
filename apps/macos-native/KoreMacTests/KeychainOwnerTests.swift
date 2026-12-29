@@ -37,10 +37,17 @@ final class KeychainOwnerTests: XCTestCase {
     func testTheInstalledAppKeepsItsItemsAcrossUpdates() {
         let hash = Data([0x0a, 0xff])
         let signed: [String: Any] = [kSecCodeInfoTeamIdentifier as String: "TEAM", kSecCodeInfoUnique as String: hash]
-        XCTAssertEqual(Keychain.serviceName(for: CodeSignature(signingInformation: signed)), "kore-native")
-        XCTAssertEqual(Keychain.serviceName(for: CodeSignature(signingInformation: nil)), "kore-native")
+        let released = AppBuild(updateKey: "key")
+        XCTAssertEqual(Keychain.serviceName(for: released, signedAs: CodeSignature(signingInformation: signed)), "kore-native")
+        XCTAssertEqual(Keychain.serviceName(for: released, signedAs: CodeSignature(signingInformation: nil)), "kore-native")
         XCTAssertEqual(CodeSignature(signingInformation: [:]), .team)
         XCTAssertEqual(CodeSignature(signingInformation: [kSecCodeInfoUnique as String: hash]), .build("0aff"))
+    }
+
+    func testEachCompileWithoutATeamHasAServiceOfItsOwn() {
+        let test = AppBuild(updateKey: nil)
+        let services = [CodeSignature.team, .build("0a"), .build("ff")].map { Keychain.serviceName(for: test, signedAs: $0) }
+        XCTAssertEqual(Set(services + ["kore-native", "kore"]).count, 5)
     }
 
     private func item(_ service: String) -> [String: Any] {

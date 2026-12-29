@@ -358,7 +358,7 @@ targets:
         NSDesktopFolderUsageDescription: Kore opens and saves the files you open with it from the Desktop.
         NSDocumentsFolderUsageDescription: Kore opens and saves the files you open with it from Documents.
         # Sparkle (App/Updates.swift). SUPublicEDKey is written by the DMG
-        # workflow, so only signed DMGs update themselves.
+        # workflow, and makes a build a released one (Sync/AppBuild.swift).
         SUFeedURL: https://github.com/mariomile/Kore/releases/download/native-mac-updates/appcast.xml
         SUEnableAutomaticChecks: true
         SUAutomaticallyUpdate: true

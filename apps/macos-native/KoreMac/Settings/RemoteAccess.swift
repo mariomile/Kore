@@ -14,8 +14,10 @@ import Security
 @Observable
 final class RemoteAccess {
     static let shared = RemoteAccess()
-    static let enabledKey = "kore.mac.remoteAccessEnabled"
-    static let readOnlyKey = "kore.mac.remoteAccessReadOnly"
+    /// The switches go with the token: on for the installed Kore, they would
+    /// have a test build take its port and refuse its agents.
+    static let enabledKey = AppBuild.current.own("kore.mac.remoteAccessEnabled")
+    static let readOnlyKey = AppBuild.current.own("kore.mac.remoteAccessReadOnly")
     static let port = 8765
     static let tokenSecret = "kore-mcp-token"
     static let agentsSecret = "kore-mcp-agents"

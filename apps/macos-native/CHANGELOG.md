@@ -32,6 +32,7 @@ the app.
 - Columns stay in line beside code, days, links and tags.
 - The arrow beside the notes under an answer goes away at the last card.
 - A link's preview no longer shows a blue ring.
+- A heading's arrow comes as soon as you indent something under it.
 
 ## 0.2.62 (2026-12-29)
 

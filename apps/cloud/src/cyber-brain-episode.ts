@@ -34,7 +34,7 @@ export interface CyberBrainEpisodeArgs {
   /** What the session left undone, for whoever picks the work up. */
   readonly next: readonly string[]
   readonly touched: readonly string[]
-  readonly started?: string
+  readonly started?: string | undefined
 }
 
 function isoSeconds(date: Date): string {
@@ -56,9 +56,6 @@ export async function writeCyberBrainEpisode(
   const { system, episodes } = await requirePaths(store)
   const title = collapseOneLine(args.title)
   const summary = args.summary.trim()
-  if (title === '' || summary === '') {
-    throw new ToolError('`title` and `summary` are required')
-  }
   const next = args.next.map(collapseOneLine).filter(Boolean)
   const facts = args.facts
     .map(parseLearnedFact)
@@ -130,7 +127,7 @@ export async function writeCyberBrainEpisode(
     const commit = {
       preconditions: [{ path, version: 0 }, ...(queued === null ? [] : [queued.precondition])],
       writes: [
-        { path, source: note, baseVersion: 0, author: caller.agent },
+        { path, source: note, baseVersion: 0, author: caller.agent, why: caller.why },
         ...(queued?.write == null ? [] : [queued.write]),
       ],
       logs: [run],

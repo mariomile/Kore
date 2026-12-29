@@ -222,6 +222,24 @@ describe('sync mass-deletion guard', () => {
     ])
   })
 
+  it('never holds a folder move whose notes were edited', async () => {
+    for (let from = 0; from < 30; from += 10) {
+      const moved = await pushTo({
+        writes: Array.from({ length: 10 }, (_, k) => [
+          {
+            path: `Moved/${from + k}.md`,
+            source: '# New\n',
+            baseVersion: 0,
+            meta: { title: '', tags: [], text: '' },
+          },
+          { path: `${from + k}.md`, source: null, baseVersion: 1 },
+        ]).flat(),
+      })
+      expect(moved.paused).toBeUndefined()
+      expect(moved.results.every((result) => result.status === 'ok')).toBe(true)
+    }
+  })
+
   it('lifts the hold once the user confirms', async () => {
     await pushTo({ writes: deletions(0, 5) })
     await pushTo({ writes: deletions(5, 15) })

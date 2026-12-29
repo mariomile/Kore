@@ -8,23 +8,22 @@ import {
   X_TYPE_TAG,
   xTypePageSource,
 } from '@kore/core/x/post-note'
-import type { DailyLine } from './daily-lines'
-import { applyStatus } from './connector-apply'
+import { splitFrontmatter } from '@kore/core/markdown/frontmatter'
+import { z } from 'zod'
+import { newAccount, readAccount, saveConnection, type ConnectorAccount } from './connector-run'
 import {
   CONNECTOR_AUTHORS,
-  connectorOffers,
   ensureConnectorType,
   readConnectorSettings,
   type CloudConnectorSpec,
 } from './connector-settings'
-import { deleteSetting, readSetting, saveSetting } from './settings-row'
+import type { DailyLine } from './daily-lines'
 import type { NoteStore } from './store'
-import type { XUser } from './x-tweet'
+import { meSchema, tokenSchema } from './x-tweet'
 
 /**
  * The connected X account: the owner's own X app signs in with OAuth 2.0
- * PKCE, the Worker keeps the tokens in D1 `settings`, and `/x/status` reads
- * them back for the Integrations row. See `x-bookmarks.ts` for the sync.
+ * PKCE, and the Worker keeps the tokens in D1 `settings`. See `x-bookmarks.ts` for the sync.
  */
 
 const X_API = 'https://api.x.com/2'
@@ -53,7 +52,14 @@ export const X_SPEC: CloudConnectorSpec = {
   typePage: xTypePageSource,
   author: X_AUTHOR,
   table: 'x_posts',
-  lease: 'x:run',
+  owns: (source, { sourceId }) => {
+    // The post's link as the note's own property, or in the first line of its card: not any link to it.
+    const link = `/status/${sourceId}`
+    return (
+      new RegExp(String.raw`${link}(?!\d)`).test(splitFrontmatter(source).raw ?? '') ||
+      new RegExp(String.raw`^- .*${link}\) \[\[`, 'm').test(source)
+    )
+  },
   fileName: (stem, ordinal) => collisionStem(noteFileStemForTitle(stem), ordinal),
   fieldsOf: (values) => ({
     author: propertyText(values.author),
@@ -68,10 +74,8 @@ const STATE_TTL_SECONDS = 600
 /** Posts read in a month before the sync stops itself (X's own spending limit is the real cap). */
 export const MONTHLY_READ_CAP = 10_000
 
-const ACCOUNT_KEY = 'x:account'
-
-/** What the Worker keeps about the connected X account (D1 `settings`). */
-export interface XAccount {
+/** What the Worker keeps about the connected X account beside what every source does. */
+export interface XAccount extends ConnectorAccount {
   clientId: string
   clientSecret: string | null
   accessToken: string
@@ -80,22 +84,45 @@ export interface XAccount {
   expiresAt: number
   userId: string
   username: string
-  timeZone: string
   /** The whole list has been read once; from then on only the top. */
   backfilled: boolean
-  /** Where the first full read stopped, to go on from next run. */
+  /**
+   * When the last read that got from the top of the list to its goal, in one
+   * run, ended: every bookmark from a post known by then down has its note.
+   * `null`: none has, so the next one goes to the end of the list.
+   */
+  readTo: string | null
+  /** The page a read stopped on; it only saves reading the ones above again. */
   cursor: string | null
-  imported: number
   month: string
   monthReads: number
-  lastRunAt: string | null
-  lastError: string | null
   /** Daily lines waiting for that day's daily note to exist. */
   pendingDaily: DailyLine[]
-  /** Pagination tokens of older bookmarks a stopped top read left unread, newest last. */
-  gaps: string[]
-  /** When this sign-in was made: a run saves its copy only while it is still this one. */
-  connectedAt: number
+}
+
+/** An account as any Worker wrote it: before 0.28.0, `gaps` were the pages of older bookmarks left unread. */
+type StoredAccount = Omit<XAccount, 'readTo'> & {
+  readTo?: string | null
+  imported?: number
+  gaps?: string[]
+  connectedAt?: number
+}
+
+/**
+ * An earlier Worker's account goes on from its last run, or reads the whole
+ * list once more (X gives the newest 800) when it had left pages unread.
+ */
+export function upgradeXAccount(stored: StoredAccount): XAccount {
+  const { imported, gaps = [], connectedAt: _at, readTo, ...account } = stored
+  if (readTo !== undefined) {
+    return { ...account, readTo }
+  }
+  return {
+    ...account,
+    created: imported ?? account.created,
+    cursor: account.backfilled ? null : account.cursor,
+    readTo: account.backfilled && gaps.length === 0 ? account.lastRunAt : null,
+  }
 }
 
 export interface XEnv {
@@ -110,44 +137,14 @@ export function xFetch(env: XEnv): typeof fetch {
   return env.X_FETCH ?? fetch
 }
 
-export class XError extends Error {}
+/** X refused, with the status it answered. */
+export class XError extends Error {
+  readonly status: number | null
 
-export async function readAccount(db: D1Database): Promise<XAccount | null> {
-  const stored = await readSetting<Partial<XAccount> & Omit<XAccount, 'gaps' | 'connectedAt'>>(
-    db,
-    ACCOUNT_KEY,
-  )
-  if (stored === null) {
-    return null
+  constructor(message: string, status: number | null = null) {
+    super(message)
+    this.status = status
   }
-  const account: XAccount = {
-    ...stored,
-    gaps: stored.gaps ?? [],
-    connectedAt: stored.connectedAt ?? 0,
-  }
-  if (stored.connectedAt === undefined) {
-    // Saved by Worker 0.10.0, before runs matched on the sign-in: stamp it once.
-    await saveAccount(db, account)
-  }
-  return account
-}
-
-export async function saveAccount(db: D1Database, account: XAccount): Promise<void> {
-  await saveSetting(db, ACCOUNT_KEY, account)
-}
-
-/**
- * Save a run's copy of the account, only over the same sign-in: a
- * disconnect or a new sign-in made while the run went on wins.
- */
-export async function updateAccount(db: D1Database, account: XAccount): Promise<void> {
-  await db
-    .prepare(
-      `UPDATE settings SET value = ?2, updated_at = ?3
-       WHERE name = ?1 AND json_extract(value, '$.connectedAt') = ?4`,
-    )
-    .bind(ACCOUNT_KEY, JSON.stringify(account), new Date().toISOString(), account.connectedAt)
-    .run()
 }
 
 function base64url(bytes: Uint8Array): string {
@@ -166,12 +163,12 @@ async function challengeFor(verifier: string): Promise<string> {
   return base64url(new Uint8Array(digest))
 }
 
-interface PendingSignIn {
-  verifier: string
-  clientId: string
-  clientSecret: string | null
-  timeZone: string
-}
+const signInSchema = z.object({
+  verifier: z.string(),
+  clientId: z.string(),
+  clientSecret: z.string().nullable(),
+  timeZone: z.string(),
+})
 
 /** The sign-in URL for the owner's X app, with PKCE; the browser comes back to `/x/callback`. */
 export async function startConnect(
@@ -181,7 +178,7 @@ export async function startConnect(
 ): Promise<{ authorizeUrl: string; callbackUrl: string }> {
   const state = randomToken()
   const verifier = randomToken()
-  const pending: PendingSignIn = { verifier, ...input }
+  const pending: z.infer<typeof signInSchema> = { verifier, ...input }
   await env.OAUTH_KV.put(`x-signin:${state}`, JSON.stringify(pending), {
     expirationTtl: STATE_TTL_SECONDS,
   })
@@ -198,18 +195,12 @@ export async function startConnect(
   return { authorizeUrl: `${X_AUTHORIZE}?${query.toString()}`, callbackUrl }
 }
 
-interface TokenAnswer {
-  access_token: string
-  refresh_token?: string
-  expires_in: number
-}
-
 export async function tokenRequest(
   env: XEnv,
   clientId: string,
   clientSecret: string | null,
   form: Record<string, string>,
-): Promise<TokenAnswer> {
+): Promise<z.infer<typeof tokenSchema>> {
   const headers: Record<string, string> = { 'content-type': 'application/x-www-form-urlencoded' }
   if (clientSecret !== null) {
     headers.authorization = `Basic ${btoa(`${clientId}:${clientSecret}`)}`
@@ -220,9 +211,10 @@ export async function tokenRequest(
     body: new URLSearchParams({ client_id: clientId, ...form }).toString(),
   })
   if (!response.ok) {
-    throw new XError(`X refused the sign-in (${response.status}): ${await response.text()}`)
+    const reason = await response.text()
+    throw new XError(`X refused the sign-in (${response.status}): ${reason}`, response.status)
   }
-  return (await response.json()) as TokenAnswer
+  return tokenSchema.parse(await response.json())
 }
 
 /** Finish the sign-in: keep the tokens, learn who signed in, write the X type page. */
@@ -238,81 +230,65 @@ export async function finishConnect(
     throw new XError('This X sign-in expired. Start it again from Kore.')
   }
   await env.OAUTH_KV.delete(`x-signin:${state}`)
-  const pending = JSON.parse(raw) as PendingSignIn
+  const pending = signInSchema.parse(JSON.parse(raw))
   const token = await tokenRequest(env, pending.clientId, pending.clientSecret, {
     grant_type: 'authorization_code',
     code,
     redirect_uri: `${origin}/x/callback`,
     code_verifier: pending.verifier,
   })
-  const me = await xGet<{ data: XUser }>(env, token.access_token, '/users/me')
-  const previous = await readAccount(env.DB)
-  const sameUser = previous?.userId === me.data.id
+  const { data: user } = await xGet(env, token.access_token, meSchema, '/users/me')
+  const previous = await readAccount<XAccount>(env.DB, { spec: X_SPEC, upgrade: upgradeXAccount })
+  const { month, monthReads, lastRunAt } = previous ?? {
+    month: monthOf(new Date()),
+    monthReads: 0,
+    lastRunAt: null,
+  }
+  const progress =
+    previous?.userId === user.id
+      ? previous
+      : { ...newAccount(), pendingDaily: [], backfilled: false, readTo: null, cursor: null }
   const account: XAccount = {
+    ...progress,
     clientId: pending.clientId,
     clientSecret: pending.clientSecret,
     accessToken: token.access_token,
     refreshToken: token.refresh_token ?? '',
     expiresAt: Date.now() + token.expires_in * 1000,
-    userId: me.data.id,
-    username: me.data.username,
+    userId: user.id,
+    username: user.username,
     timeZone: pending.timeZone,
-    backfilled: sameUser ? previous.backfilled : false,
-    cursor: sameUser ? previous.cursor : null,
-    imported: sameUser ? previous.imported : 0,
-    month: previous?.month ?? monthOf(new Date()),
-    monthReads: previous?.monthReads ?? 0,
-    lastRunAt: previous?.lastRunAt ?? null,
-    lastError: null,
-    pendingDaily: sameUser ? previous.pendingDaily : [],
-    gaps: sameUser ? previous.gaps : [],
-    connectedAt: Date.now(),
+    month,
+    monthReads,
+    lastRunAt,
   }
-  await saveAccount(env.DB, account)
+  await saveConnection(env.DB, X_SPEC, account)
   await ensureConnectorType(store, X_SPEC, await readConnectorSettings(env.DB, X_SPEC))
   return account
 }
 
-export async function disconnect(db: D1Database): Promise<void> {
-  await deleteSetting(db, ACCOUNT_KEY)
-}
-
-/** What the apps show on the X row of Integrations. */
-export async function xStatus(db: D1Database): Promise<Record<string, unknown>> {
-  const account = await readAccount(db)
-  if (account === null) {
-    return { connected: false }
-  }
-  return {
-    connected: true,
-    settings: await readConnectorSettings(db, X_SPEC),
-    offers: connectorOffers(X_SPEC),
-    ...(await applyStatus(db, X_SPEC)),
-    username: account.username,
-    backfilled: account.backfilled,
-    imported: account.imported,
-    monthReads: account.monthReads,
-    monthReadCap: MONTHLY_READ_CAP,
-    lastRunAt: account.lastRunAt,
-    lastError: account.lastError,
-  }
-}
-
-export async function xGet<T>(
+/** Read `path` of X's API, checked against `schema`. */
+export async function xGet<Schema extends z.ZodType>(
   env: XEnv,
   token: string,
+  schema: Schema,
   path: string,
   query?: URLSearchParams,
-): Promise<T> {
+): Promise<z.infer<Schema>> {
   const url = `${X_API}${path}${query === undefined ? '' : `?${query.toString()}`}`
   const response = await xFetch(env)(url, { headers: { authorization: `Bearer ${token}` } })
   if (response.status === 429) {
-    throw new XError('X asked to slow down; the next run goes on.')
+    throw new XError('X asked to slow down; the next run goes on.', response.status)
   }
   if (!response.ok) {
-    throw new XError(`X answered ${response.status} on ${path}: ${await response.text()}`)
+    const reason = await response.text()
+    throw new XError(`X answered ${response.status} on ${path}: ${reason}`, response.status)
   }
-  return (await response.json()) as T
+  const answer = schema.safeParse(await response.json())
+  if (!answer.success) {
+    throw new XError(`X answered ${path} in a shape Kore can’t read`)
+  }
+  return answer.data
 }
 
 export function monthOf(date: Date): string {

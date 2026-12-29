@@ -13,8 +13,9 @@ import {
   type TaskNote,
   type TaskVault,
 } from '../tasks/task-vault'
+import { tickTask } from './tick-task'
 
-/** What the CLI asks for: one task tool, or whether a free edit may stand. */
+/** What the CLI asks for: one task tool, a task ticked by its words, or whether a free edit may stand. */
 const requestSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('tool'),
@@ -22,6 +23,14 @@ const requestSchema = z.discriminatedUnion('kind', [
     arguments: z.unknown(),
     agent: z.string().nullable(),
     newId: z.string().nullable(),
+  }),
+  z.object({
+    kind: z.literal('tick'),
+    text: z.string(),
+    note: z.string().nullable(),
+    undo: z.boolean(),
+    byAgent: z.boolean(),
+    today: z.string(),
   }),
   z.object({ kind: z.literal('checkEdit'), before: z.string(), after: z.string() }),
 ])
@@ -39,7 +48,7 @@ const MAX_ATTEMPTS = 5
 /** The vault's files as the task tools read and write them, over the CLI's commands. */
 const fileTaskVault: TaskVault = {
   openTaskNotes: async () => await notesWith(OPEN_TASK_BOXES),
-  notesWithId: async (id) => await notesWith([` ^${id}`]),
+  notesWithId: async (id) => await notesWith([`^${id}`]),
   findNote,
   tasksNote: async () => {
     try {
@@ -86,6 +95,17 @@ async function notesWith(containsAny: readonly string[]): Promise<TaskNote[]> {
   return await call('task_notes', { containsAny }, z.array(noteSchema))
 }
 
+/** The notes to look in: the one named, else all that may hold a task to tick. */
+async function tickableNotes(request: {
+  readonly note: string | null
+  readonly undo: boolean
+}): Promise<readonly TaskNote[]> {
+  if (request.note !== null) {
+    return [await findNote(request.note)]
+  }
+  return await (request.undo ? notesWith(['[x]', '[X]']) : fileTaskVault.openTaskNotes())
+}
+
 /** Do what the CLI asked and hand back the result, or why it was refused. */
 export async function runTaskCommand(): Promise<void> {
   const request = await call('task_request', {}, requestSchema)
@@ -106,6 +126,9 @@ export async function runTaskCommand(): Promise<void> {
 async function answer(request: z.output<typeof requestSchema>): Promise<unknown> {
   if (request.kind === 'checkEdit') {
     return refuseApproval(request.before, request.after)
+  }
+  if (request.kind === 'tick') {
+    return await tickTask(fileTaskVault, await tickableNotes(request), request)
   }
   const tool = TASK_TOOLS.find(({ name }) => name === request.tool)
   if (tool === undefined) {

@@ -1,15 +1,22 @@
+import { addDaysIso } from '@kore/utils'
 import {
   taskContentPriority,
   withTaskContentPriority,
   type TaskPriority,
 } from '../indexing/task-priority'
-import { formatTaskRepeat, nextOccurrenceContent, taskContentRepeat } from '../indexing/task-repeat'
+import {
+  formatTaskRepeat,
+  nextOccurrenceContent,
+  taskContentDueDate,
+  taskContentRepeat,
+} from '../indexing/task-repeat'
 import { clearTaskDueDate, setTaskDueDate, setTaskDueTime } from '../markdown/edit'
 import { dueDateLinkInContent, matchDueTimePrefix } from '../markdown/task-due'
 import {
   APPROVE_RE,
   ASSIGNEE_RE,
   assigneeOf,
+  readSharedTasks,
   readTaskLine,
   withoutMatch,
   type SharedTask,
@@ -134,6 +141,68 @@ function formatComment(comment: TaskComment): string {
   return `${comment.at}, ${comment.by}: ${comment.text}`
 }
 
+/** The line a repeating task leaves below itself once done; none for any other. */
+function nextOccurrence(lead: string, content: string, today: string, eol: string): string[] {
+  const repeat = taskContentRepeat(content)
+  return repeat === null
+    ? []
+    : [`${lead}[ ] ${nextOccurrenceContent(content, repeat, today)}${eol}`]
+}
+
+/**
+ * `source` with only the mark of `task` changed, every other byte of its line
+ * kept. Completing a repeating task adds its next occurrence, as
+ * {@link patchSharedTask} does.
+ */
+export function setTaskState(
+  source: string,
+  task: SharedTask,
+  state: TaskState,
+  today: string,
+): string {
+  const lines = source.split('\n')
+  const line = lines[task.line] ?? ''
+  const parts = readTaskLine(task.raw)
+  if (parts === null) {
+    throw new Error('not a task line')
+  }
+  const { lead, content } = parts
+  lines[task.line] = `${lead}[${MARK_OF_STATE[state]}]${line.slice(lead.length + '[ ]'.length)}`
+  if (state === 'done') {
+    const eol = line.endsWith('\r') ? '\r' : ''
+    lines.splice(task.end, 0, ...nextOccurrence(lead, content, today, eol))
+  }
+  return lines.join('\n')
+}
+
+/**
+ * `source` without the next occurrence that completing the repeating `task`
+ * left below it. Null when there is none, or when it is no longer as it was
+ * made: someone may be on it by now.
+ */
+export function withoutNextOccurrence(
+  source: string,
+  task: SharedTask,
+  today: string,
+): string | null {
+  const next = readSharedTasks(source).find(({ line }) => line === task.end)
+  const done = readTaskLine(task.raw)
+  if (next === undefined || next.end !== next.line + 1 || done === null) {
+    return null
+  }
+  // It may have been made on an earlier day: at the latest, the one before it is due.
+  const due = taskContentDueDate(readTaskLine(next.raw)?.content ?? '')
+  const eve = due === null ? today : addDaysIso(due, -1)
+  const days = eve < today ? [today, eve] : [today]
+  if (!days.some((day) => nextOccurrence(done.lead, done.content, day, '')[0] === next.raw)) {
+    return null
+  }
+  return source
+    .split('\n')
+    .filter((_line, index) => index !== next.line)
+    .join('\n')
+}
+
 /**
  * `source` with `patch` applied to `task` (as {@link readSharedTasks} just
  * read it from the same text), carrying `id` on its line. Completing a
@@ -167,9 +236,8 @@ export function patchSharedTask(
     }
     block.splice(at, 0, `${indent}- ${formatComment(patch.comment)}${eol}`)
   }
-  const repeat = patch.state === 'done' ? taskContentRepeat(content) : null
-  if (repeat !== null) {
-    block.push(`${parts.lead}[ ] ${nextOccurrenceContent(content, repeat, today)}${eol}`)
+  if (patch.state === 'done') {
+    block.push(...nextOccurrence(parts.lead, content, today, eol))
   }
   lines.splice(task.line, task.end - task.line, ...block)
   return lines.join('\n')

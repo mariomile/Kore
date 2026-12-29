@@ -105,10 +105,18 @@ export interface PathSyncKind<
   list(): Promise<readonly { path: string; modifiedMs: number; placeholder?: boolean }[]>
   /** What this device would send for `path` now, or undefined when nothing. */
   outgoing(path: string, hint: Hint | undefined): Promise<Out | undefined>
+  /**
+   * What goes in place of `outs`, seen together: some `now`, and the paths
+   * that are asked again ({@link PathSyncKind.outgoing}) once those are in.
+   */
+  plan?(outs: readonly Out[]): Promise<{ now: readonly Out[]; later: readonly string[] }>
   pathOf(out: Out): string
+  /** Whether `out` takes away what may be nowhere else, so many wait for a yes. */
   isDeletion(out: Out): boolean
   /** A path new to Kore Cloud: with a deletion of the same name, a move. */
   isCreation(out: Out): boolean
+  /** The moves told by more than a name, deleted path → created path. */
+  renames?(deletions: readonly Out[], creations: readonly Out[]): Promise<Map<string, string>>
   push(outs: readonly Out[], confirmed: boolean): Promise<PathPushResponse<Result>>
   /**
    * Settle an `ok` or `conflict` result (the engine handles `rejected`);
@@ -322,6 +330,19 @@ export function createPathSync<
   }
 
   async function pushEntries(entries: readonly [string, Hint | undefined][]): Promise<void> {
+    let left = entries
+    for (let round = 0; round < MAX_PUSH_ROUNDS && left.length > 0; round += 1) {
+      left = (await pushNow(left)).map((path) => [path, undefined])
+    }
+    for (const [path] of left) {
+      store.queue(path)
+    }
+  }
+
+  /** Push what the kind has for `entries`; returns the paths that go after these. */
+  async function pushNow(
+    entries: readonly [string, Hint | undefined][],
+  ): Promise<readonly string[]> {
     let outs: Out[] = []
     const present = entries.filter(([path]) => !evicted.has(path))
     await eachParallel(present, parallel, async ([path, hint]) => {
@@ -330,11 +351,16 @@ export function createPathSync<
         outs.push(out)
       }
     })
-    // A move deletes a path and creates one of the same name elsewhere:
-    // nothing is lost, so the guard leaves it out of its count.
+    const plan = await kind.plan?.(outs)
+    outs = [...(plan?.now ?? outs)]
+    // A move deletes a path and creates another: nothing is lost, so the guard
+    // leaves it out of its count.
+    const deletions = outs.filter((out) => kind.isDeletion(out))
+    const creations = outs.filter((out) => kind.isCreation(out))
     const moves = pairMoves(
-      outs.filter((out) => kind.isDeletion(out)).map((out) => kind.pathOf(out)),
-      outs.filter((out) => kind.isCreation(out)).map((out) => kind.pathOf(out)),
+      deletions.map((out) => kind.pathOf(out)),
+      creations.map((out) => kind.pathOf(out)),
+      await kind.renames?.(deletions, creations),
     )
     if (confirmed !== 'outgoing') {
       const tracked = (await known()).size
@@ -379,6 +405,7 @@ export function createPathSync<
     for (const out of outs) {
       store.queue(kind.pathOf(out))
     }
+    return plan?.later ?? []
   }
 
   /** Returns false while Kore Cloud has no feed for this kind. */

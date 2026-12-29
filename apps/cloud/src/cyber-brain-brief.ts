@@ -33,7 +33,7 @@ export async function cyberBrainFacts(
 /** The start-of-session brief (SPEC 4.9) over the vault in Kore Cloud. */
 export async function cyberBrainBrief(
   store: NoteStore,
-  args: { readonly topic?: string; readonly budget?: number },
+  args: { readonly topic?: string | undefined; readonly budget?: number | undefined },
   caller: Caller,
 ): Promise<Brief> {
   const paths = await requirePaths(store)

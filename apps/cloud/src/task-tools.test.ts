@@ -101,6 +101,19 @@ Started.
     expect(await sourceOf('notes/tasks.md')).toContain('- [ ] !! Sort photos @ada ^')
   })
 
+  it('lists the same open tasks of the vault as of their note, however the box ends', async () => {
+    const boxes = ['- [ ]\tTab @ada', '1) [/]\tNumber @ada', '* [?] Space @ada', '- [>]\t', '- [ ]']
+    for (const [index, box] of boxes.entries()) {
+      const path = `daily/2026-12-0${index + 1}.md`
+      await note(path, `${box}${index % 2 === 0 ? '\r\n' : ''}`)
+      const scoped = await call('Ada', 'list_tasks', { note: path })
+      expect(scoped.value.tasks, box).toHaveLength(1)
+      const { tasks } = (await call('Ada', 'list_tasks', {})).value
+      expect(tasks, box).toHaveLength(index + 1)
+      expect(tasks).toEqual(expect.arrayContaining(scoped.value.tasks ?? []))
+    }
+  })
+
   it('lets only one of two agents claim the same task at once', async () => {
     await note('Projects/Trip.md', '- [ ] Book train [[2026-12-23]]\n')
     const claims = await Promise.all(

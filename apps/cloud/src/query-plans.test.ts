@@ -23,7 +23,7 @@ import { callTool } from './tools'
  * reading one through is no walk of the vault.
  */
 function walksTable(detail: string): boolean {
-  if (/ USING INDEX (?:notes_open_tasks|notes_block_ids)$/.test(detail)) {
+  if (/ USING INDEX (?:notes_open_boxes|notes_block_ids)$/.test(detail)) {
     return false
   }
   if (/\bSCAN (?:notes|files|blobs|[nfb])\b/.test(detail)) {
@@ -91,15 +91,19 @@ describe('frequent queries', () => {
     }
     await callTool(store, 'note_neighborhood', { note: 'Kore' }, OWNER)
     await store.byTitle('Kore')
-    await callTool(store, 'move_note', { from: 'Projects/Kore.md', to: 'Archive/Kore.md' }, OWNER)
+    await store.byTitle('Èlia')
+    await callTool(store, 'read_note', { note: 'Èlia' }, OWNER)
+    await callTool(store, 'move_note', { from: 'Projects/Kore.md', to: 'Archive/Èlia.md' }, OWNER)
+    await callTool(store, 'read_note', { note: 'Kore' }, OWNER)
+    await store.write({ path: 'Archive/Èlia.md', source: null, baseVersion: 1, purge: true })
     await store.inFolder('System/memory/episodes', 3)
     await store.deletionPressure(60 * 60_000)
     await files.deletionPressure(60 * 60_000)
     await devices()
     await store.changes(0, 100)
     await files.changes(0, 100)
-    await store.activity('agents', 100)
-    await store.writeTexts('Projects/Kore.md', 1)
+    await store.activity.page('agents', 100)
+    await store.activity.texts('Projects/Kore.md', 1)
     fake.sqlite.prepare = prepare
 
     expect(await store.byTitle('Review')).not.toBeNull()

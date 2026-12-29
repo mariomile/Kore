@@ -1,0 +1,453 @@
+[
+  {
+    "name": "remember",
+    "description": "Keep one durable memory the way the vault's kit does: a fact line `- fact [source: …; since: …]` in the note it belongs to (or the agent inbox, when the vault queues writes), with a run record and a commit. Give `source` (where it came from: a meeting, a chat, a document) for anything but a lesson; give `replaces` with the old line when a fact changes.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "description": "The memory, one line, in the vault's language"
+        },
+        "kind": {
+          "description": "fact (default), block (identity: NOW, USER or SOUL), observation, or lesson (yours)",
+          "type": "string",
+          "enum": [
+            "fact",
+            "block",
+            "observation",
+            "lesson"
+          ]
+        },
+        "source": {
+          "type": "string",
+          "description": "Where it came from"
+        },
+        "target": {
+          "type": "string",
+          "description": "The note it belongs in, or NOW/USER/SOUL for a block"
+        },
+        "replaces": {
+          "type": "string",
+          "description": "The line this one replaces, kept as was:"
+        },
+        "since": {
+          "type": "string",
+          "description": "YYYY-MM-DD the fact holds from (default today)"
+        },
+        "now": {
+          "description": "The user asked to write it now, even when the vault queues writes",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "text"
+      ]
+    },
+    "writes": true,
+    "command": [
+      "remember"
+    ],
+    "options": [
+      [
+        "text",
+        "text"
+      ],
+      [
+        "kind",
+        "kind"
+      ],
+      [
+        "source",
+        "source"
+      ],
+      [
+        "target",
+        "target"
+      ],
+      [
+        "replaces",
+        "replaces"
+      ],
+      [
+        "since",
+        "since"
+      ],
+      [
+        "now",
+        "now"
+      ]
+    ]
+  },
+  {
+    "name": "forget",
+    "description": "Forget a topic or fact with the vault's kit: records an exclusion in System/memory/exclusions.md so no agent or import re-adds it. Pass `target` to also archive matching lines from that specific non-private note into System/archive/ (unscoped vault-wide scans are disabled to protect private notes).",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "description": "Topic or phrase to forget and exclude"
+        },
+        "target": {
+          "type": "string",
+          "description": "Optional non-private note path whose matching lines should also be archived; omit to only record the exclusion"
+        },
+        "reason": {
+          "type": "string",
+          "description": "Optional short reason for forgetting"
+        },
+        "no_exclude": {
+          "description": "Only valid with `target`: archive matching lines without adding an exclusion entry",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "text"
+      ]
+    },
+    "writes": true,
+    "command": [
+      "forget"
+    ],
+    "options": [
+      [
+        "text",
+        "text"
+      ],
+      [
+        "target",
+        "target"
+      ],
+      [
+        "reason",
+        "reason"
+      ],
+      [
+        "no_exclude",
+        "no-exclude"
+      ]
+    ]
+  },
+  {
+    "name": "open_loop",
+    "description": "Open a loop (something someone owes or must come back to) with the vault's kit: it gets an id, lands in the loop list and today's daily note, with a run record and a commit. Dates are YYYY-MM-DD.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "What has to happen, one line"
+        },
+        "owner": {
+          "type": "string",
+          "description": "Who owes it (default the user)"
+        },
+        "due": {
+          "type": "string",
+          "description": "YYYY-MM-DD it is due"
+        },
+        "resurface": {
+          "type": "string",
+          "description": "YYYY-MM-DD to bring it back up"
+        },
+        "state": {
+          "type": "string",
+          "description": "Where it stands now"
+        },
+        "context": {
+          "type": "string",
+          "description": "The note or meeting it comes from"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "open",
+            "waiting-user"
+          ]
+        }
+      },
+      "required": [
+        "title"
+      ]
+    },
+    "writes": true,
+    "command": [
+      "loop",
+      "open"
+    ],
+    "options": [
+      [
+        "title",
+        "title"
+      ],
+      [
+        "owner",
+        "owner"
+      ],
+      [
+        "due",
+        "due"
+      ],
+      [
+        "resurface",
+        "resurface"
+      ],
+      [
+        "state",
+        "state"
+      ],
+      [
+        "context",
+        "context"
+      ],
+      [
+        "status",
+        "status"
+      ]
+    ]
+  },
+  {
+    "name": "update_loop",
+    "description": "Update an open loop by its id: where it stands, its status, when to resurface it, or who owns it.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "The loop's id"
+        },
+        "state": {
+          "type": "string",
+          "description": "Where it stands now"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "open",
+            "waiting-user",
+            "closed"
+          ]
+        },
+        "resurface": {
+          "type": "string",
+          "description": "YYYY-MM-DD to bring it back up"
+        },
+        "owner": {
+          "type": "string",
+          "description": "Who owes it now"
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    "writes": true,
+    "command": [
+      "loop",
+      "update"
+    ],
+    "options": [
+      [
+        "id",
+        "id"
+      ],
+      [
+        "state",
+        "state"
+      ],
+      [
+        "status",
+        "status"
+      ],
+      [
+        "resurface",
+        "resurface"
+      ],
+      [
+        "owner",
+        "owner"
+      ]
+    ]
+  },
+  {
+    "name": "close_loop",
+    "description": "Close a loop by its id with how it ended.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "The loop's id"
+        },
+        "outcome": {
+          "type": "string",
+          "description": "How it ended, one line"
+        }
+      },
+      "required": [
+        "id",
+        "outcome"
+      ]
+    },
+    "writes": true,
+    "command": [
+      "loop",
+      "close"
+    ],
+    "options": [
+      [
+        "id",
+        "id"
+      ],
+      [
+        "outcome",
+        "outcome"
+      ]
+    ]
+  },
+  {
+    "name": "record_decision",
+    "description": "Record a decision the user made as its own decision note, the vault's kit format, with a run record and a commit. Only for a decision the user actually took, not a hypothesis.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "Short title"
+        },
+        "description": {
+          "type": "string",
+          "description": "One line: what was decided about (defaults to the decision itself)"
+        },
+        "decision": {
+          "type": "string",
+          "description": "What was decided"
+        },
+        "context": {
+          "type": "string",
+          "description": "Why it came up"
+        },
+        "options": {
+          "type": "string",
+          "description": "The options considered"
+        },
+        "tradeoffs": {
+          "type": "string",
+          "description": "What it costs, what it buys"
+        }
+      },
+      "required": [
+        "title",
+        "decision"
+      ]
+    },
+    "writes": true,
+    "command": [
+      "decision",
+      "new"
+    ],
+    "options": [
+      [
+        "title",
+        "title"
+      ],
+      [
+        "description",
+        "description"
+      ],
+      [
+        "decision",
+        "decision"
+      ],
+      [
+        "context",
+        "context"
+      ],
+      [
+        "options",
+        "options"
+      ],
+      [
+        "tradeoffs",
+        "tradeoffs"
+      ]
+    ]
+  },
+  {
+    "name": "log_episode",
+    "description": "End a working session with one episode, the vault's kit format: a note saying what you did and what you learned, linked to the notes it touched, with each learned fact written to the note it belongs in (as `remember` would), and `next`: what is left to do, which the next agent sees first. One per session, as the last step, not one per change. Never put transcripts or secrets in it.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "What the session was about, a few words"
+        },
+        "summary": {
+          "type": "string",
+          "description": "What you did and agreed, one to three sentences"
+        },
+        "facts": {
+          "description": "What you learned, one fact each as `fact -> Note.md` (the note it belongs in), or `fact -> ?` when you don't know the note",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "next": {
+          "description": "What is left to do, one item each, worded so another agent can pick the work up",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "touched": {
+          "description": "Notes you read or changed (paths)",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "started": {
+          "type": "string",
+          "description": "When the session started, ISO time (default: since your last episode today)"
+        }
+      },
+      "required": [
+        "title",
+        "summary"
+      ]
+    },
+    "writes": true,
+    "command": [
+      "episode"
+    ],
+    "options": [
+      [
+        "title",
+        "title"
+      ],
+      [
+        "summary",
+        "summary"
+      ],
+      [
+        "facts",
+        "fact"
+      ],
+      [
+        "next",
+        "next"
+      ],
+      [
+        "touched",
+        "touched"
+      ],
+      [
+        "started",
+        "started"
+      ]
+    ]
+  }
+]

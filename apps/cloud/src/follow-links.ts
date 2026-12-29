@@ -2,7 +2,8 @@ import { wikiNoteReference } from '@kore/core/graph/note-reference'
 import { foldGraphPath } from '@kore/core/graph/paths'
 import { foldKey } from '@kore/core/markdown/keys'
 import { respellWikiLinks } from '@kore/core/markdown/retitle'
-import { type NameClaim, RANK_FILE_NAME } from './link-names'
+import { RANK_FILE_NAME } from './link-names'
+import { type Claim, claimsTo } from './note-names'
 import type { NoteStore, StoredNote } from './store'
 
 /** How the links to a note follow it to another path. */
@@ -60,12 +61,12 @@ export async function planLinkMove(
   const from = stemOf(note.path)
   const next = stemOf(to)
   const keepsName = foldKey(from) === foldKey(next)
-  const isAnother = ({ path }: NameClaim): boolean => path !== note.path
+  const isAnother = (claim: Claim): boolean => claim.note.path !== note.path
   // Only a new name, and a path at the vault's top, need to know who has it.
   const isNameFree =
     (!keepsName || !to.includes('/')) &&
     isLinkName(next) &&
-    !(await store.claims(next)).some(isAnother)
+    !(await claimsTo(store, next)).some(isAnother)
   const path = {
     from: withoutExtension(note.path),
     to: isNameFree && !to.includes('/') ? next : exact,
@@ -73,9 +74,8 @@ export async function planLinkMove(
   if (keepsName) {
     return { path, name: null }
   }
-  const claims = await store.claims(from)
-  const strongest = Math.min(...claims.map(({ rank }) => rank))
-  const meant = claims.filter(({ rank }) => rank === strongest)
+  const claims = await claimsTo(store, from)
+  const meant = claims.filter(({ rank }) => rank === claims[0]?.rank)
   // A `plan.md` titled `Plan`, or with that alias, keeps its links by it.
   const staysNamed =
     note.title !== from && claims.some((claim) => !isAnother(claim) && claim.rank < RANK_FILE_NAME)
@@ -88,7 +88,7 @@ export async function planLinkMove(
       from,
       to: isNameFree ? next : exact,
       display: next,
-      sharedWith: meant.find(isAnother)?.path ?? null,
+      sharedWith: meant.find(isAnother)?.note.path ?? null,
     },
   }
 }

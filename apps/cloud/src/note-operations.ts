@@ -5,11 +5,10 @@ import type { ToolCaller } from './caller'
 import { resolveNoteToWrite } from './note-writes'
 import { receiptOwner } from './operations'
 import { OwnWrites } from './own-writes'
-import type { WriteTool } from './receipt-tools'
-import { batchKey } from './receipts'
 import type { NoteStore } from './store'
-import { type Args, type Tool, WRITES, requiredArg, whySchema } from './tool'
+import { type Args, type Tool, cloudTool, keyArg, optional, whyArg } from './tool'
 import { FAILURES, ToolError, reportFailure } from './tool-error'
+import { runWrite } from './write-call'
 
 /**
  * Many note writes in one call. Each operation is a call of the write tool it
@@ -28,49 +27,61 @@ const MAX_CHARACTERS = 100_000
 const MAX_KEY = 120
 const MAX_ID = 60
 
-/** Arguments of the write tools that a batch takes once, for all of its operations. */
-const OF_THE_BATCH: ReadonlySet<string> = new Set(['idempotency_key', 'dry_run'])
+/** Arguments a batch takes once, for all of its operations. */
+const OF_THE_BATCH = ['idempotency_key', 'dry_run'] as const
 
 /** One operation of a batch: a call of `tool`. */
 interface NoteOperation {
   readonly id: string
-  readonly tool: WriteTool
+  readonly tool: Tool
   readonly args: Args
 }
 
-/** Read the operations of a batch, or refuse all of it. */
-function readOperations(value: unknown, tools: readonly WriteTool[]): NoteOperation[] {
-  const byName = new Map(tools.map((tool) => [tool.name, tool]))
-  const operationSchema = z.looseObject({
-    op: z.enum([...byName.keys()]),
-    id: z.string().trim().min(1).max(MAX_ID).optional(),
+const HOW_MANY = `must hold 1 to ${MAX_OPERATIONS} operations`
+
+/** The operations of a batch of `tools`: each one's arguments are its tool's to read. */
+function operationsArg(tools: readonly Tool[]) {
+  const operation = z.looseObject({
+    op: z.enum(tools.map(({ name }) => name)),
+    id: optional(z.string().trim().min(1).max(MAX_ID)),
   })
-  const { data, error } = z.array(operationSchema).min(1).max(MAX_OPERATIONS).safeParse(value)
-  if (data === undefined) {
+  return z.array(operation).min(1, HOW_MANY).max(MAX_OPERATIONS, HOW_MANY)
+}
+
+/** Refuse the arguments of an operation that its tool would refuse. */
+function checkOperation({ id, tool, args }: NoteOperation): void {
+  const shared = OF_THE_BATCH.find((name) => name in args)
+  if (shared !== undefined) {
     throw new ToolError(
-      `\`operations\` must be a list of 1 to ${MAX_OPERATIONS} operations. Nothing was written.\n${z.prettifyError(error)}`,
+      `Operation "${id}" has its own \`${shared}\`: pass it once, beside \`operations\`. Nothing was written.`,
     )
   }
-  if (JSON.stringify(data).length > MAX_CHARACTERS) {
+  try {
+    tool.check(args)
+  } catch (cause) {
+    const { message } = reportFailure(tool.name, cause, id)
+    throw new ToolError(`Operation "${id}": ${message}. Nothing was written.`)
+  }
+}
+
+/** The operations of a batch, each a call its tool takes, or a refusal of all of it. */
+function readOperations(
+  asked: z.output<ReturnType<typeof operationsArg>>,
+  tools: readonly Tool[],
+): NoteOperation[] {
+  if (JSON.stringify(asked).length > MAX_CHARACTERS) {
     throw new ToolError(
       `The operations hold more than ${MAX_CHARACTERS} characters. Nothing was written: send them in smaller batches.`,
       'LIMIT',
     )
   }
-  const operations = data.flatMap(({ op, id, ...args }, index) => {
+  const byName = new Map(tools.map((tool) => [tool.name, tool]))
+  const operations = asked.flatMap(({ op, id, ...args }, index) => {
     const tool = byName.get(op)
     return tool === undefined ? [] : [{ id: id ?? String(index + 1), tool, args }]
   })
-  for (const { id, tool, args } of operations) {
-    const takes = Object.keys(tool.inputSchema.properties).filter((name) => !OF_THE_BATCH.has(name))
-    const stray = Object.keys(args).find((name) => !takes.includes(name))
-    if (stray !== undefined) {
-      throw new ToolError(
-        OF_THE_BATCH.has(stray)
-          ? `Operation "${id}" has its own \`${stray}\`: pass it once, beside \`operations\`. Nothing was written.`
-          : `Operation "${id}" has \`${stray}\`, which ${tool.name} does not take: ${takes.join(', ')}. Nothing was written.`,
-      )
-    }
+  for (const operation of operations) {
+    checkOperation(operation)
   }
   const ids = operations.map(({ id }) => id)
   const twice = ids.find((id, index) => ids.indexOf(id) < index)
@@ -122,6 +133,7 @@ async function runInOrder(
   operations: readonly NoteOperation[],
   caller: ToolCaller,
   ownWrites: OwnWrites,
+  { key, isDryRun }: { readonly key: string; readonly isDryRun: boolean },
 ): Promise<object[]> {
   const results: object[] = []
   /** The notes no operation may write to any more, by each of their names, and what stopped them. */
@@ -154,7 +166,9 @@ async function runInOrder(
         results.push({ id, outcome: 'skipped', after })
         continue
       }
-      const answer = await tool.run(store, args, { ...caller, ownWrites, trace })
+      const writer = { ...caller, ownWrites, trace }
+      const terms = { key: { key, part: id }, isDryRun }
+      const answer = await runWrite(store, tool, args, writer, terms)
       trace.end(tool.name, outcomeOf(answer))
       results.push({ id, ...answer })
       if (answer.outcome === 'preview') {
@@ -178,47 +192,24 @@ async function runInOrder(
 }
 
 /** The tool that makes several calls of `tools`, the ones that write notes. */
-export function batchTool(tools: readonly WriteTool[]): Tool {
-  return {
+export function batchTool(tools: readonly Tool[]): Tool {
+  return cloudTool({
     name: 'apply_note_operations',
-    description: `Several note writes in one call, up to ${MAX_OPERATIONS} and ${MAX_CHARACTERS} characters, in order: use it instead of a call per note. Each goes in on its own; after one that fails, the later ones on the same note are skipped. Each has an outcome: applied, unchanged, conflict, invalid, retryable, unknown, failed or skipped; only applied has changed anything, and unknown may have. After an error or a lost answer send the same batch with the same key. A dry run tries only the first operation on each note.`,
-    inputSchema: {
-      type: 'object',
-      properties: {
-        operations: {
-          type: 'array',
-          maxItems: MAX_OPERATIONS,
-          description:
-            '`op`, the arguments of that tool (not idempotency_key or dry_run), and an `id` if you like. expected_revision: as read before the batch',
-          items: {
-            type: 'object',
-            properties: {
-              op: { type: 'string', enum: tools.map(({ name }) => name) },
-              id: { type: 'string' },
-            },
-            required: ['op'],
-          },
-        },
-        idempotency_key: { type: 'string', description: 'A key you make up for this batch' },
-        dry_run: { type: 'boolean', description: 'true: writes nothing' },
-        why: whySchema,
-      },
-      required: ['operations', 'idempotency_key'],
+    description: `Several note writes in one call, in order, instead of a call per note: up to ${MAX_OPERATIONS}, and ${MAX_CHARACTERS} characters. Each goes in on its own; after one that fails, the later ones on the same note are skipped. Of the outcomes only \`applied\` has changed anything, and \`unknown\` may have. After an error or a lost answer send the same batch with the same key. A dry run tries only the first operation on each note.`,
+    input: {
+      operations: operationsArg(tools).describe(
+        '`op`, the arguments of that tool (not idempotency_key or dry_run), and an `id` if you like. expected_revision: as read before the batch',
+      ),
+      idempotency_key: keyArg(MAX_KEY).describe('A key you make up for this batch'),
+      dry_run: optional(z.boolean()),
+      why: whyArg,
     },
-    annotations: WRITES,
+    writes: true,
     run: async (store, args, caller) => {
-      const key = requiredArg(args, 'idempotency_key')
-      if (key.length > MAX_KEY) {
-        throw new ToolError(`\`idempotency_key\` must have at most ${MAX_KEY} characters`)
-      }
+      const { idempotency_key: key, dry_run: isDryRun = false, why } = args
       const operations = readOperations(args.operations, tools).map((operation) => ({
         ...operation,
-        args: {
-          why: args.why,
-          ...operation.args,
-          dry_run: args.dry_run,
-          idempotency_key: batchKey(key, operation.id),
-        },
+        args: { why, ...operation.args },
       }))
       // Sent again, some are in already: an operation before one of those has its writes to know of.
       const written = await store.receipts(receiptOwner(caller)).ofBatch(key)
@@ -230,7 +221,8 @@ export function batchTool(tools: readonly WriteTool[]): Tool {
           ownWrites.add(receipt)
         }
       }
-      return { results: await runInOrder(store, operations, caller, ownWrites) }
+      const terms = { key, isDryRun }
+      return { results: await runInOrder(store, operations, caller, ownWrites, terms) }
     },
-  }
+  })
 }

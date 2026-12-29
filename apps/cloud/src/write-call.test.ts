@@ -104,10 +104,12 @@ function vault(): unknown {
 
 describe('a write over Kore Cloud', () => {
   it('is tried here with every tool that writes', () => {
+    const writers = toolsFor(grok, true).filter(({ writes }) => writes)
+    for (const { name, inputSchema } of writers) {
+      expect(inputSchema.properties, name).toHaveProperty('why')
+    }
     // A batch only calls the others: note-operations.test.ts has it.
-    const tools = toolsFor(grok, true).filter(
-      ({ name, annotations }) => !annotations.readOnlyHint && name !== 'apply_note_operations',
-    )
+    const tools = writers.filter(({ name }) => name !== 'apply_note_operations')
     expect(WRITES.map(([tool]) => tool).toSorted()).toEqual(
       tools.map(({ name }) => name).toSorted(),
     )
@@ -209,6 +211,12 @@ describe('a write over Kore Cloud', () => {
       expect(receipts()).toBe(1)
     })
 
+    it('keeps the reason it was given with what it wrote', async () => {
+      const answer = await call(tool, { ...args, why: 'As agreed' })
+      expect(answer).toEqual(WRITTEN_NOW)
+      expect(await store.history.live(answer.path as string)).toMatchObject({ why: 'As agreed' })
+    })
+
     it('refuses its key for another change', async () => {
       const first = await call(tool, keyed)
       const written = vault()
@@ -282,6 +290,28 @@ describe('a write over Kore Cloud', () => {
     expect(writes).toMatchObject([{ tool: 'move_note' }])
   })
 
+  it('takes along those of a note deleted there before, which may be the same', async () => {
+    const note = { title: 'Untitled', folder: 'inbox' }
+    const { path } = await call('create_note', { ...note, body: 'One.' })
+    await store.write({ path: path as string, source: null, baseVersion: 1 })
+    const again = await call('create_note', { ...note, body: 'Two.' })
+    expect(again.path).toBe(path)
+    const gone = { path: path as string, source: null, purge: true }
+    await store.write({ ...gone, baseVersion: again.revision as number })
+    expect(await call('get_operation_status', {})).toEqual({ writes: [] })
+  })
+
+  it('takes along those from before the note moved there, and only those', async () => {
+    const made = await call('create_note', { title: 'Untitled', folder: 'inbox' })
+    await call('move_note', { from: made.path, to: 'home/secret.md' })
+    const other = await call('create_note', { title: 'Untitled!', folder: 'inbox' })
+    expect(other.path).toBe(made.path)
+    const gone = { path: 'home/secret.md', source: null, purge: true }
+    await store.write({ ...gone, baseVersion: 1 })
+    const { writes } = await call('get_operation_status', {})
+    expect(writes).toMatchObject([{ operation_id: other.operation_id }])
+  })
+
   it('is refused when the note changed since the revision it was meant for', async () => {
     const { revision } = await call('read_note', { note: 'Atlas' })
     const args = { note: 'Atlas', markdown: 'Mine.', expected_revision: revision }
@@ -298,6 +328,27 @@ describe('a write over Kore Cloud', () => {
     }
     expect(vault()).toEqual(written)
   })
+
+  it.each([false, true])(
+    'says nothing was written when it lost a race and then the database, gone for good: %s',
+    async (staysAway) => {
+      const { commit, get } = store
+      vi.spyOn(store, 'commit').mockImplementationOnce(async (written) => {
+        const mine = { path: 'notes/atlas.md', source: '# Atlas\n\nMine.\n', baseVersion: 1 }
+        await store.writeMany([mine])
+        expect(await commit.call(store, written)).toBeNull()
+        vi.spyOn(store, 'get').mockImplementationOnce(async (path) => {
+          isDown = true
+          return await get.call(store, path).finally(() => (isDown = staysAway))
+        })
+        return null
+      })
+      const args = { note: 'notes/atlas.md', markdown: 'Signed.' }
+      expect(await call('append_to_note', args)).toMatchObject({ code: 'TEMPORARY' })
+      isDown = false
+      expect(receipts()).toBe(0)
+    },
+  )
 
   it('is refused by a title that several notes have, with their paths', async () => {
     await store.write({ path: 'old/atlas.md', source: '# Atlas\n', baseVersion: 0 })

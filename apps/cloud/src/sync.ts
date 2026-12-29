@@ -1,3 +1,4 @@
+import { pairRenames } from '@kore/core/cloud/same-note'
 import { isMassDeletion, pairMoves } from '@kore/core/sync/mass-deletion'
 import { z } from 'zod'
 import type { ActivityCursor } from './activity'
@@ -23,7 +24,10 @@ import type { Change, NoteStore, WriteRequest } from './store'
  *   counted over the last hour so a wipe split across pushes is caught too)
  *   come back `rejected` and the response carries `paused`; the client asks
  *   the user and pushes again with `confirmDeletions: true`. A deletion with
- *   `purge: true` (the note became private) also forgets its kept versions.
+ *   `purge: true` (the note became private) also forgets its kept versions,
+ *   and is never held: the note is still on the device.
+ *   A note deleted and created elsewhere in one push is a move when the text
+ *   is the same or nearly (`same-note.ts` in the core).
  *   A write with `why` (a restore) always keeps the text it replaces. `author`
  *   names the agent that made the write on the device; without one it is the
  *   owner's.
@@ -219,6 +223,11 @@ export async function applyPush<
   isDeletion: (write: Write) => boolean
   /** A path new to Kore Cloud: with a deletion of the same name, a move. */
   isCreation: (write: Write) => boolean
+  /**
+   * The moves as their contents tell them, deleted path → created path: only
+   * these are recorded. Absent: a file name is enough.
+   */
+  renames?: (deletions: Write[], creations: Write[]) => Promise<ReadonlyMap<string, string>>
   confirmDeletions: boolean
   pressure: () => Promise<DeletionPressure>
   /** Start or extend the hold (true), or lift it after the user's yes (false). */
@@ -227,30 +236,35 @@ export async function applyPush<
 }): Promise<PushResponse<Outcome>> {
   const reasons = [...options.rejections]
   const accepted = (index: number): boolean => reasons[index] === null
-  // A move (a folder renamed) deletes and creates the same names: it takes
+  // A move (a folder renamed) deletes a path and creates another: it takes
   // nothing away, so it is never held and never counts toward a wipe.
-  const moves = pairMoves(
-    options.writes
-      .filter((write, index) => accepted(index) && options.isDeletion(write))
-      .map((write) => write.path),
-    options.writes
-      .filter((write, index) => accepted(index) && options.isCreation(write))
-      .map((write) => write.path),
+  const deleted = options.writes.filter(
+    (write, index) => accepted(index) && options.isDeletion(write),
   )
+  const created = options.writes.filter(
+    (write, index) => accepted(index) && options.isCreation(write),
+  )
+  const isMixed = deleted.length > 0 && created.length > 0
+  const renames = isMixed ? await options.renames?.(deleted, created) : undefined
+  const moves = pairMoves(
+    deleted.map((write) => write.path),
+    created.map((write) => write.path),
+    renames,
+  )
+  const recorded = renames ?? moves
   const writes = options.writes.map((write) => {
-    const movedTo = options.isDeletion(write) ? moves.get(write.path) : undefined
+    const movedTo = options.isDeletion(write) ? recorded.get(write.path) : undefined
     return movedTo === undefined ? write : { ...write, movedTo }
   })
   const isLoss = (write: Write, index: number): boolean =>
-    accepted(index) && options.isDeletion(write) && write.movedTo === undefined
+    accepted(index) && options.isDeletion(write) && !moves.has(write.path)
   let paused: { deleted: number; tracked: number } | null = null
   const deletions = writes.filter(isLoss).length
   if (!options.confirmDeletions && deletions > 0) {
     const { live, recentlyDeleted, held } = await options.pressure()
-    const deleted = recentlyDeleted + deletions
-    const tracked = live + recentlyDeleted
-    if (held || isMassDeletion(deleted)) {
-      paused = { deleted, tracked }
+    const total = recentlyDeleted + deletions
+    if (held || isMassDeletion(total)) {
+      paused = { deleted: total, tracked: live + recentlyDeleted }
       for (const [index, write] of writes.entries()) {
         if (isLoss(write, index)) {
           reasons[index] = MASS_DELETION_REASON
@@ -306,8 +320,15 @@ async function push(request: Request, store: NoteStore, device: string | null): 
   const answer = await applyPush({
     writes,
     rejections: writes.map(rejectWrite),
-    isDeletion: (write) => write.source === null,
+    isDeletion: (write) => write.source === null && write.purge !== true,
     isCreation: (write) => write.source !== null && write.baseVersion === 0,
+    renames: async (deletions, creations) => {
+      const sources = await store.links.sources(deletions.map(({ path }) => path))
+      return pairRenames(
+        [...sources].map(([path, source]) => ({ path, source })),
+        creations.map(({ path, source }) => ({ path, source: source ?? '' })),
+      )
+    },
     confirmDeletions: parsed.confirmDeletions,
     pressure: () => store.deletionPressure(DELETION_WINDOW_MS),
     hold: (held) => store.holdDeletions(held),
@@ -331,9 +352,12 @@ async function history(url: URL, store: NoteStore): Promise<Response> {
     return badRequest('`path` must be a note path and `limit` at least 1')
   }
   if (url.searchParams.get('source') !== '1') {
-    return json({ versions: await store.history(path, limit) })
+    return json({ versions: await store.history.of(path, limit) })
   }
-  const [live, versions] = await Promise.all([store.live(path), store.history(path, limit, true)])
+  const [live, versions] = await Promise.all([
+    store.history.live(path),
+    store.history.of(path, limit, true),
+  ])
   return json({ live, versions })
 }
 
@@ -342,7 +366,7 @@ async function version(url: URL, store: NoteStore): Promise<Response> {
   if (id === null || id === 0) {
     return badRequest('`id` must be a positive integer')
   }
-  const found = await store.version(id)
+  const found = await store.history.version(id)
   return found === null ? json({ error: 'not found' }, 404) : json(found)
 }
 
@@ -360,7 +384,7 @@ async function activity(url: URL, store: NoteStore): Promise<Response> {
   if ((writer !== 'agents' && writer !== 'owner') || cursor === null || limit === null) {
     return badRequest('`by` is agents or owner, `after` a cursor, `limit` at least 1')
   }
-  const entries = await store.activity(writer, limit, cursor)
+  const entries = await store.activity.page(writer, limit, cursor)
   const last = entries.length === limit ? entries.at(-1) : undefined
   return json({ entries, next: last === undefined ? null : `${last.at} ${last.path}` })
 }
@@ -371,7 +395,7 @@ async function activityTexts(url: URL, store: NoteStore): Promise<Response> {
   if (path === null || !isNotePath(path) || made === null || made === 0) {
     return badRequest('`path` must be a note path and `version` a positive integer')
   }
-  const texts = await store.writeTexts(path, made)
+  const texts = await store.activity.texts(path, made)
   return texts === null ? json({ error: 'not found' }, 404) : json(texts)
 }
 
@@ -380,7 +404,7 @@ async function trash(url: URL, store: NoteStore): Promise<Response> {
   if (limit === null) {
     return badRequest('`limit` must be at least 1')
   }
-  return json({ notes: await store.trash(limit) })
+  return json({ notes: await store.history.trash(limit) })
 }
 
 /**

@@ -5,8 +5,7 @@ import type { TypeDefinitions } from '@kore/core/tags/type-contract'
 import { isNoteFolder } from './note'
 import type { DayRange, SearchRequest } from './note-finder'
 import { searchNotes } from './note-search'
-import { READS, type Tool } from './tool'
-import { ToolError } from './tool-error'
+import { NOT_A_FOLDER, cloudTool, filled, optional, placeArg } from './tool'
 import { requireType } from './vault-types'
 
 /** The tool that finds notes. */
@@ -17,65 +16,49 @@ const MAX_RESULTS = 50
 /** The most folders, tags or types one search names. */
 const MAX_NAMES = 10
 
-const day = z
-  .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/)
-  .refine(isCalendarDate, 'is no day of the calendar')
+const day = optional(
+  z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, 'is not a date (YYYY-MM-DD)')
+    .refine(isCalendarDate, 'is no day of the calendar'),
+)
 const days = z
-  .strictObject({ from: day.nullish(), to: day.nullish() })
-  .refine(({ from, to }) => !from || !to || from <= to, '`from` is after `to`')
-const names = z.array(z.string().trim().min(1)).max(MAX_NAMES)
-const scalar = z.union([z.string(), z.number(), z.boolean()])
-
-/** A folder, or the path of a note, without the slashes around it. */
-const place = z
-  .string()
-  .transform((path) =>
-    path
-      .normalize('NFC')
-      .trim()
-      .replaceAll(/^\/+|\/+$/g, ''),
+  .strictObject({ from: day, to: day })
+  .refine(
+    ({ from, to }) => from === undefined || to === undefined || from <= to,
+    '`from` is after `to`',
   )
-  .refine((path) => isNoteFolder(path.replace(/\.md$/, '')), 'is not a folder of the vault')
-const places = z.array(place).max(MAX_NAMES)
+const scalar = z.union([z.string(), z.number(), z.boolean()])
+const bound = optional(scalar)
+const propertyArg = z.union([
+  scalar,
+  z.array(scalar).min(1).max(MAX_NAMES),
+  z.strictObject({ from: bound, to: bound }),
+])
 
-const searchArgs = z.strictObject({
-  query: z.string().nullish(),
-  in: places.nullish(),
-  not_in: places.nullish(),
-  types: names.nullish(),
-  tags: names.nullish(),
-  any_tag: names.nullish(),
-  properties: z
-    .record(
-      z.string(),
-      z.union([
-        scalar,
-        z.array(scalar).min(1).max(MAX_NAMES),
-        z.strictObject({ from: scalar.nullish(), to: scalar.nullish() }),
-      ]),
-    )
-    .nullish(),
-  updated: days.nullish(),
-  daily: z.union([z.boolean(), days]).nullish(),
-  limit: z.int().min(1).max(MAX_RESULTS).nullish(),
-  cursor: z.string().nullish(),
-})
-
-function range(value: z.infer<typeof days> | null | undefined): DayRange {
-  return { from: value?.from ?? null, to: value?.to ?? null }
+function namesArg(description: string) {
+  return optional(z.array(filled.trim()).max(MAX_NAMES).describe(description))
 }
 
-function dailyOf(value: z.infer<typeof searchArgs>['daily']): SearchRequest['daily'] {
+/** A folder, or the path of a note. */
+const place = placeArg.refine((path) => isNoteFolder(path.replace(/\.md$/, '')), NOT_A_FOLDER)
+
+function placesArg(description: string) {
+  return optional(z.array(place).max(MAX_NAMES).describe(description))
+}
+
+function range(between: z.infer<typeof days> | undefined): DayRange {
+  return { from: between?.from ?? null, to: between?.to ?? null }
+}
+
+function dailyOf(value: z.infer<typeof days> | boolean | undefined): SearchRequest['daily'] {
   if (typeof value === 'object') {
-    return value === null ? 'any' : range(value)
+    return range(value)
   }
-  return value === undefined ? 'any' : value ? range(null) : 'none'
+  return value === undefined ? 'any' : value ? range(undefined) : 'none'
 }
 
-type PropertyArg = NonNullable<z.infer<typeof searchArgs>['properties']>[string]
-
-function propertyTest(value: PropertyArg): PropertyTest {
+function propertyTest(value: z.infer<typeof propertyArg>): PropertyTest {
   if (typeof value !== 'object') {
     return { kind: 'any', values: [value] }
   }
@@ -84,82 +67,61 @@ function propertyTest(value: PropertyArg): PropertyTest {
     : { kind: 'range', from: value.from ?? null, to: value.to ?? null }
 }
 
-/** JSON Schema of a list of names. */
-function listSchema(description: string): Record<string, unknown> {
-  return { type: 'array', items: { type: 'string' }, maxItems: MAX_NAMES, description }
-}
-
-const dayProperties = { from: { type: 'string' }, to: { type: 'string' } }
-
-export const SEARCH_TOOL: Tool = {
+export const SEARCH_TOOL = cloudTool({
   name: 'search',
   description:
-    'Find notes by their words, not by meaning: try other words, or the other language, when nothing fits. A note must hold every word (title counts most, then tags); `"quoted words"` stand in that order and `-word` leaves notes out. When few hold them all, notes with some follow, marked `partial`. The filters narrow it, and alone they list notes, newest first. `section` is where the passage is in a long note: read_note takes it. The run log, the memory inbox and templates are left out unless `in` names them.',
-  inputSchema: {
-    type: 'object',
-    properties: {
-      query: { type: 'string', description: 'A few words, or an exact title or path' },
-      in: listSchema('Only in these folders'),
-      not_in: listSchema('Not in these folders, such as raw sources'),
-      types: listSchema('Only notes of any of these types (list_types)'),
-      tags: listSchema('Only notes with all these tags, or tags under them'),
-      any_tag: listSchema('Only notes with any of these tags'),
-      properties: {
-        type: 'object',
+    'Find notes by their words, not by meaning: when nothing fits, try other words or the other language. A note must hold every word (title counts most, then tags); `"quoted words"` stand in that order, `-word` leaves notes out. When few hold them all, some `partial` ones follow. Filters alone list notes, newest first. `section`: where the passage is in a long note, for read_note. The run log, the memory inbox and templates are left out unless `in` names them.',
+  input: {
+    query: optional(z.string().describe('A few words, or an exact title or path')),
+    in: placesArg('Only in these folders'),
+    not_in: placesArg('Not in these, such as raw sources'),
+    types: namesArg('Of any of these types (list_types)'),
+    tags: namesArg('With all these tags, or tags under them'),
+    any_tag: namesArg('With any of these tags'),
+    properties: optional(
+      z.record(z.string(), propertyArg).meta({
+        // The example says it in fewer characters than the schema of a value.
         additionalProperties: true,
         description:
-          'Only notes whose properties hold a value, one of a list, or a range: {"status": ["open", "paused"], "due": {"from": "2026-01-01"}}',
-      },
-      updated: {
-        type: 'object',
-        properties: dayProperties,
-        description: 'Last change between two days, YYYY-MM-DD',
-      },
-      daily: {
-        type: ['boolean', 'object'],
-        properties: dayProperties,
-        description: 'true: only daily notes; false: none; or those between two days',
-      },
-      limit: {
-        type: 'integer',
-        minimum: 1,
-        maximum: MAX_RESULTS,
-        description: `Default ${DEFAULT_RESULTS}`,
-      },
-      cursor: {
-        type: 'string',
-        description:
-          '`nextCursor` of the page before; a page may hold few notes and still have one',
-      },
-    },
+          'Whose properties hold a value, one of a list, or a range: {"status": ["open", "paused"], "due": {"from": "2026-01-01"}}',
+      }),
+    ),
+    updated: optional(days.describe('Last change between two days, YYYY-MM-DD')),
+    daily: optional(
+      z
+        .union([z.boolean(), days])
+        .describe('true: only daily notes; false: none; or those between two days'),
+    ),
+    limit: optional(z.int().min(1).max(MAX_RESULTS).describe(`Default ${DEFAULT_RESULTS}`)),
+    cursor: optional(
+      z
+        .string()
+        .describe('`nextCursor` of the page before; a page may hold few notes and still have one'),
+    ),
   },
-  annotations: READS,
+  writes: false,
   run: async (store, args) => {
-    const { success, data, error } = searchArgs.safeParse(args)
-    if (!success) {
-      throw new ToolError(`The search is not valid:\n${z.prettifyError(error)}`)
-    }
-    const typeNames = data.types ?? []
+    const typeNames = args.types ?? []
     const types: TypeDefinitions = typeNames.length === 0 ? new Map() : await store.tags.types()
     const request: SearchRequest = {
-      query: data.query?.trim() ?? '',
-      in: data.in ?? [],
-      notIn: data.not_in ?? [],
+      query: args.query?.trim() ?? '',
+      in: args.in ?? [],
+      notIn: args.not_in ?? [],
       types: typeNames.map((name) => requireType(types, name).key),
-      tags: [...(data.tags ?? []).map((tag) => [tag]), data.any_tag ?? []],
-      properties: Object.entries(data.properties ?? {}).map(([key, value]) => ({
+      tags: [...(args.tags ?? []).map((tag) => [tag]), args.any_tag ?? []],
+      properties: Object.entries(args.properties ?? {}).map(([key, value]) => ({
         key,
         test: propertyTest(value),
       })),
-      daily: dailyOf(data.daily),
-      updated: range(data.updated),
+      daily: dailyOf(args.daily),
+      updated: range(args.updated),
     }
     return await searchNotes(
       store,
       types,
       request,
-      data.limit ?? DEFAULT_RESULTS,
-      data.cursor ?? null,
+      args.limit ?? DEFAULT_RESULTS,
+      args.cursor ?? null,
     )
   },
-}
+})

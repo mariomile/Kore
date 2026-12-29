@@ -80,12 +80,12 @@ describe('rows read', () => {
     await store.write({ path: 'Areas/Note 8.md', source: 'Mine\n', baseVersion: 2 })
     const read: number[] = []
     const counting = countingStore(proxy.env.DB, read)
-    expect(await counting.activity('agents', 100)).toMatchObject([
+    expect(await counting.activity.page('agents', 100)).toMatchObject([
       { path: 'Areas/Note 8.md', version: 2, author: 'Ada' },
     ])
     expect(read.length).toBe(1)
     expect(read[0]).toBeLessThan(FEW_ROWS)
-    expect(await counting.writeTexts('Areas/Note 8.md', 2)).toMatchObject({ after: 'By Ada\n' })
+    expect(await counting.activity.texts('Areas/Note 8.md', 2)).toMatchObject({ after: 'By Ada\n' })
   })
 
   it('adds to a log on D1 itself, in the transaction of the note it tells of', async () => {
@@ -110,7 +110,7 @@ describe('rows read', () => {
       seq: (await store.get('a.md'))!.seq + 1,
     })
     expect(await store.logTail(path, 5)).toEqual({ text: '## 2\n', isWhole: false })
-    expect(await store.history(path, 5)).toEqual([])
+    expect(await store.history.of(path, 5)).toEqual([])
   })
 
   it('reads a page of a large vault, stepping over a folder left out, and few rows for types and a topic', async () => {
@@ -137,6 +137,59 @@ describe('rows read', () => {
       expect(read.length).toBeGreaterThan(0)
       expect(read.reduce((sum, rows) => sum + rows, 0)).toBeLessThan(FEW_ROWS)
     }
+  })
+
+  it('finds a name in any alphabet on D1 itself, and few rows of the others', async () => {
+    const database = proxy.env.DB
+    // Each alphabet whole: together they are more letters than one query folds.
+    const names = [
+      'Èlia ÀÈÌÒÙÂÊÎÔÛÄËÏÖÜ',
+      'ΟΔΟΣ ΆΈΉΊΌΎΏΑΒΓΔΖΘΛΞΠΣΦΨΩ',
+      'Ёлка ЙЦУКЕНГШЩЗХЪФЫВАПРОЛДЖЭЯЧСМИТЬБЮ',
+    ]
+    await new NoteStore(database).writeMany([
+      ...names.map((name) => ({ path: `Names/${name}.md`, source: '# Someone\n', baseVersion: 0 })),
+      {
+        path: 'Names/List.md',
+        // As many links as one query takes, most to notes that are not there.
+        source: Array.from({ length: 40 }, (_, index) => {
+          const name = names[index % names.length]!.toLowerCase()
+          return index < names.length ? `[[${name}]]\n` : `[[${name} ${index}]]\n`
+        }).join(''),
+        baseVersion: 0,
+      },
+    ])
+    const read: number[] = []
+    const store = countingStore(database, read)
+    const answer = async (tool: string, args: object): Promise<Record<string, object[]>> =>
+      // A refusal has a sentence before its facts.
+      JSON.parse(
+        (await callTool(store, tool, { ...args })).content[0]!.text.split('\n').at(-1)!,
+      ) as never
+    expect((await answer('note_neighborhood', { note: 'Names/List.md' })).notes).toHaveLength(3)
+    for (const name of names) {
+      const { notes } = await answer('note_neighborhood', { note: `Names/${name}.md` })
+      expect(notes, name).toMatchObject([{ path: 'Names/List.md' }])
+    }
+    expect(Math.max(...read)).toBeLessThan(FEW_ROWS)
+    const made = await answer('create_note', { title: 'Élan' })
+    expect(made).toMatchObject({ outcome: 'applied' })
+    expect(await answer('create_note', { title: 'ÉLAN' })).toMatchObject({ code: 'ALREADY_EXISTS' })
+    const longest = await answer('create_note', { title: names.join(' ') })
+    expect(longest).toMatchObject({ outcome: 'applied' })
+  })
+
+  it('forgets a note that became private on D1 itself, wherever it was', async () => {
+    const store = new NoteStore(proxy.env.DB)
+    await store.write({ path: 'In/New.md', source: '# Secret\n', baseVersion: 0 })
+    await callTool(store, 'move_note', { from: 'In/New.md', to: 'Home/Secret.md' })
+    const purge = { path: 'Home/Secret.md', source: null, baseVersion: 1, purge: true }
+    expect(await store.write(purge)).toMatchObject({ status: 'ok' })
+    expect(await store.history.of('In/New.md', 5)).toEqual([])
+    const { writes } = await callTool(store, 'get_operation_status', {}).then(
+      ({ content }) => JSON.parse(content[0]!.text) as { writes: { path: string }[] },
+    )
+    expect(writes.filter(({ path }) => path === 'Home/Secret.md')).toEqual([])
   })
 
   it('leaves the receipt of a write on D1 itself, and answers its repeat from it', async () => {

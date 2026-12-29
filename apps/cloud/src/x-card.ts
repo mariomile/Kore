@@ -61,9 +61,9 @@ export async function cardOf(
   words: string
   createdAt: string
 }> {
-  const users = new Map((page.includes?.users ?? []).map((user) => [user.id, user]))
-  const media = new Map((page.includes?.media ?? []).map((item) => [item.media_key, item]))
-  const tweets = new Map((page.includes?.tweets ?? []).map((item) => [item.id, item]))
+  const users = new Map(page.includes.users.map((user) => [user.id, user]))
+  const media = new Map(page.includes.media.map((item) => [item.media_key, item]))
+  const tweets = new Map(page.includes.tweets.map((item) => [item.id, item]))
   const author = users.get(tweet.author_id ?? '')
   const handle = author?.username ?? 'i'
   const url = statusUrl(handle, tweet.id)

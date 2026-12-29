@@ -86,14 +86,12 @@ async function answer(
     case 'tools/list': {
       const cyberBrain = (await cyberBrainSystemPath(await opening)) !== null
       result = {
-        tools: toolsFor(caller, cyberBrain).map(
-          ({ name, description, inputSchema, annotations }) => ({
-            name,
-            description,
-            inputSchema,
-            annotations,
-          }),
-        ),
+        tools: toolsFor(caller, cyberBrain).map(({ name, description, inputSchema, writes }) => ({
+          name,
+          description,
+          inputSchema,
+          annotations: { readOnlyHint: !writes, destructiveHint: false, idempotentHint: !writes },
+        })),
       }
       break
     }

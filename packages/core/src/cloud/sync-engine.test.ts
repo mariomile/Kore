@@ -519,6 +519,192 @@ describe('cloud sync', () => {
     expect(onDisk).toContain('my secret')
     expect(onDisk).toContain('from Claude')
   })
+
+  describe('a note made private and renamed before the next sync', () => {
+    const SECRET = '---\nprivate: true\n---\n# Home\n\nplan the move\n\nand more\n'
+
+    beforeEach(async () => {
+      await edit('work/plan.md', '# Plan\n\nplan the move\n')
+      disk.notes.delete('work/plan.md')
+      disk.put('home/new.md', SECRET)
+    })
+
+    it.each([
+      ['in one go', [['work/plan.md', 'home/new.md']]],
+      ['the old name first', [['work/plan.md'], ['home/new.md']]],
+      ['the new name first', [['home/new.md'], ['work/plan.md']]],
+    ])('leaves Kore Cloud with its history: %s', async (_, reports) => {
+      for (const paths of reports) {
+        sync.localChanged(paths)
+        await sync.flush()
+      }
+      expect(cloud.source('work/plan.md')).toBeNull()
+      expect(cloud.pushed.at(-1)).toMatchObject({ path: 'work/plan.md', source: null, purge: true })
+      expect(cloud.pushed.some(({ path }) => path === 'home/new.md')).toBe(false)
+      const sent = cloud.pushed.length
+      await sync.reconcile()
+      expect(cloud.pushed).toHaveLength(sent)
+    })
+
+    it('leaves it when the app was closed meanwhile', async () => {
+      await sync.reconcile()
+      expect(cloud.pushed.at(-1)).toMatchObject({ path: 'work/plan.md', purge: true })
+    })
+
+    it('leaves alone a note that took the old name before the new one was seen', async () => {
+      sync.localChanged(['work/plan.md'])
+      await sync.flush()
+      cloud.write('work/plan.md', '# Plan\n\nanother one\n', 'Grok')
+      sync.localChanged(['home/new.md'])
+      await sync.flush()
+      expect(cloud.source('work/plan.md')).toContain('another one')
+      expect(disk.notes.get('home/new.md')?.source).toBe(SECRET)
+      await sync.pull()
+      expect(disk.notes.get('work/plan.md')?.source).toContain('another one')
+    })
+
+    it('takes what was written there meanwhile along', async () => {
+      cloud.write('work/plan.md', '# Plan\n\nplan the move\n\nfrom Grok\n', 'Grok')
+      sync.localChanged(['work/plan.md', 'home/new.md'])
+      await sync.flush()
+      expect(cloud.source('work/plan.md')).toBeNull()
+      const kept = disk.notes.get('home/new.md')?.source ?? ''
+      expect(kept).toContain('private: true')
+      expect(kept).toContain('and more')
+      expect(kept).toContain('from Grok')
+    })
+  })
+
+  it('takes a note out that is private and too large to share', async () => {
+    await edit('p.md', '# P\n\none\n')
+    await edit('p.md', `---\nprivate: true\n---\n# P\n\n${'one more line\n'.repeat(80_000)}`)
+    expect(cloud.source('p.md')).toBeNull()
+    expect(cloud.pushed.at(-1)).toMatchObject({ path: 'p.md', purge: true })
+  })
+
+  describe('a deleted note and a private one', () => {
+    const LINES = [
+      'The bank wants the papers by the end of May.',
+      '- [ ] Call Vera about the second loan',
+      'We can sell the car if the price goes up.',
+    ]
+
+    async function purges(gone: string, secret: string): Promise<boolean> {
+      await edit('gone.md', gone)
+      disk.notes.delete('gone.md')
+      disk.put('secret.md', `---\nprivate: true\n---\n${secret}`)
+      sync.localChanged(['gone.md', 'secret.md'])
+      await sync.flush()
+      expect(cloud.source('gone.md')).toBeNull()
+      return cloud.pushed.some(({ path, purge }) => path === 'gone.md' && purge === true)
+    }
+
+    it.each([
+      ['a line edited', LINES.join('\n'), `${LINES[0]}\n${LINES[1]}\nThe car stays with us.`],
+      ['a task ticked', LINES.join('\n'), LINES.join('\n').replace('[ ]', '[x]')],
+      [
+        'links to a folder renamed with it',
+        '- [[Old/Budget]]\n- [[Old/People|Us]]\n',
+        '- [[New/Budget]]\n- [[New/People|Us]]\n',
+      ],
+      ['no more than a few words', '# Bank\n\npin 1234', '# Bank\n\npin 1234'],
+    ])('are one, with %s', async (_, gone, secret) => {
+      expect(await purges(gone, secret)).toBe(true)
+    })
+
+    it.each([
+      [
+        'headings of one template',
+        '# A\n\n## Notes\n\n## Actions\n',
+        `# B\n\n## Notes\n\n${LINES[0]}\n\n## Actions\n`,
+      ],
+      [
+        'empty tasks and labels',
+        '## Notes\n- [ ]\n- [ ]\nAttendees:\n---\n',
+        `## Notes\n- [ ]\nAttendees:\n---\n${LINES[0]}\n`,
+      ],
+      [
+        'questions of one template',
+        'What went well today?\nWhat would I do again tomorrow?\nThe garden.\n',
+        'What went well today?\nWhat would I do again tomorrow?\nThe loan.\n',
+      ],
+      ['one line of three', LINES.join('\n'), `${LINES[0]}\n`],
+      ['a short line', '# Monday\n\ncall mum\n', '# Friday\n\ncall mum\n'],
+      [
+        'a quote in a longer note',
+        LINES[0]!,
+        `${LINES.join('\n')}\nAnd a lot more was said about all of this.\n`,
+      ],
+    ])('are two, with %s in common', async (_, gone, secret) => {
+      expect(await purges(gone, secret)).toBe(false)
+    })
+  })
+
+  it('takes many notes made private out without asking', async () => {
+    const paths = Array.from({ length: 30 }, (_, n) => `${n}.md`)
+    for (const path of paths) {
+      disk.put(path, `# ${path}\n`)
+    }
+    await sync.reconcile()
+    for (const path of paths) {
+      disk.put(path, `---\nprivate: true\n---\n# ${path}\n`)
+    }
+    sync.localChanged(paths)
+    await sync.flush()
+    expect(statuses.at(-1)).toMatchObject({ state: 'idle' })
+    expect(paths.map((path) => cloud.source(path))).toEqual(paths.map(() => null))
+  })
+
+  it('sends each note renamed in one push with its old name, and never holds it', async () => {
+    const text = (n: number): string => `# ${n}\n\nThe words that only note number ${n} has.\n`
+    const numbers = Array.from({ length: 30 }, (_, n) => n)
+    for (const n of numbers) {
+      disk.put(`old ${n}.md`, text(n))
+    }
+    await sync.reconcile()
+    cloud.pushes = []
+    for (const n of numbers) {
+      disk.notes.delete(`old ${n}.md`)
+      disk.put(`new ${n}.md`, text(n))
+    }
+    await sync.reconcile()
+    expect(statuses.at(-1)).toMatchObject({ state: 'idle' })
+    for (const push of cloud.pushes) {
+      const paths = push.map(({ path }) => path)
+      expect(paths.filter((path) => path.startsWith('old')).toSorted()).toEqual(
+        paths
+          .flatMap((path) => (path.startsWith('new') ? path.replace('new', 'old') : []))
+          .toSorted(),
+      )
+    }
+  })
+
+  it('keeps a new note at the path of a renamed one that someone changed meanwhile', async () => {
+    const plan = '# Plan\n\nThe house in Turin costs less than we thought.\n'
+    await edit('plan.md', plan)
+    cloud.write('plan.md', `${plan}\nfrom Grok\n`, 'Grok')
+    disk.put('trip.md', plan)
+    disk.put('plan.md', '# Cake\n\nA cup of flour, two eggs and a spoon of sugar.\n')
+    sync.localChanged(['plan.md', 'trip.md'])
+    await sync.flush()
+    for (const source of [disk.notes.get('plan.md')?.source, cloud.source('plan.md')]) {
+      expect(source).toContain('two eggs')
+      expect(source).toContain('from Grok')
+    }
+  })
+
+  it('keeps the history of a deleted note that no private note holds whole', async () => {
+    await edit('a.md', '# A\n\nshared line\n\nonly here\n')
+    await edit('empty.md', '# Empty\n')
+    disk.put('secret.md', '---\nprivate: true\n---\n# S\n\nshared line\n')
+    disk.notes.delete('a.md')
+    disk.notes.delete('empty.md')
+    sync.localChanged(['a.md', 'empty.md', 'secret.md'])
+    await sync.flush()
+    expect(cloud.source('a.md')).toBeNull()
+    expect(cloud.pushed.some(({ purge }) => purge === true)).toBe(false)
+  })
+
   it('keeps both texts in the note when one carries conflict markers it cannot merge', async () => {
     await edit('n.md', '# N\n\nbase\n')
     cloud.write('n.md', '# N\n\n<<<<<<< ours\na\n=======\nb\n>>>>>>> theirs\n', 'Grok')

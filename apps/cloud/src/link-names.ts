@@ -3,12 +3,6 @@ export const RANK_TITLE = 1
 export const RANK_ALIAS = 2
 export const RANK_FILE_NAME = 3
 
-/** A note that answers to a name. */
-export interface NameClaim {
-  path: string
-  rank: number
-}
-
 /** Whether full-text search can find `text` at all: an emoji alone has no token. */
 export function hasWords(text: string): boolean {
   return /[\p{L}\p{N}]/u.test(text)
@@ -19,17 +13,9 @@ export function phraseOf(text: string): string {
   return `"${text.replaceAll('\0', ' ').replaceAll('"', '""')}"`
 }
 
-/** The longest stretch of ASCII in `text`, which SQLite can compare whatever its accents. */
-export function longestAscii(text: string): string {
-  return (text.match(/\p{ASCII}+/gu) ?? []).reduce(
-    (longest, run) => (run.length > longest.length ? run : longest),
-    '',
-  )
-}
-
 /** `target` up to the first character a link may escape or accent, as SQLite's `lower` has it, without spaces. */
 export function linkStart(target: string): string {
-  return /^[a-z0-9 /-]*/.exec(target.toLowerCase())?.[0].replaceAll(' ', '') ?? ''
+  return /^[a-z0-9 /-]*/.exec(target.normalize('NFC').toLowerCase())?.[0].replaceAll(' ', '') ?? ''
 }
 
 /** Whether `source` spells a `[[target]]` link, whole: `[[Plan]]`, never `[[Planning]]`. */

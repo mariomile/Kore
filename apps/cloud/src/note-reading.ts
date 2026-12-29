@@ -6,8 +6,9 @@ import {
   tokensOf,
   wholeNote,
 } from '@kore/core/markdown/note-page'
+import { z } from 'zod'
 import type { StoredNote } from './store'
-import { type Args, positiveArg, stringArg } from './tool'
+import { cappedArg, optional } from './tool'
 import { ToolError } from './tool-error'
 
 /** How much of a note a tool hands over: all of it by pages, or the part asked for. */
@@ -27,44 +28,35 @@ export type NotePart =
   | { readonly kind: 'section'; readonly heading: string }
   | { readonly kind: 'text' }
 
-/** The JSON Schema of the arguments that say what to read, for a tool that gives `maxTokens` per note unless asked. */
-export function readingSchema(maxTokens: number): Record<string, unknown> {
+/** The arguments that say what to read, of a tool that gives `maxTokens` per note unless asked. */
+export function readingArgs(maxTokens: number) {
   return {
-    only: {
-      type: 'string',
-      enum: ONLY,
-      description: 'properties: the frontmatter alone. outline: the headings, each after its line',
-    },
-    section: { type: 'string', description: 'Only the section under this heading' },
-    max_tokens: {
-      type: 'integer',
-      minimum: 1,
-      maximum: MAX_READ_TOKENS,
-      description: `Longest text per note (default ${maxTokens}); a cut one has nextLine`,
-    },
+    only: optional(
+      z
+        .enum(ONLY)
+        .describe('properties: the frontmatter alone. outline: the headings, each after its line'),
+    ),
+    section: optional(z.string().describe('Only the section under this heading')),
+    max_tokens: cappedArg(
+      maxTokens,
+      MAX_READ_TOKENS,
+      `Longest text per note (default ${maxTokens}); a cut one has nextLine`,
+    ),
   }
 }
 
-/** The part of a note `args` ask for. */
-export function partArg(args: Args): NotePart {
-  const only = stringArg(args, 'only')
-  const heading = stringArg(args, 'section')
-  if (only !== undefined && heading !== undefined) {
+/** The part of a note that `only` and `section` ask for. */
+export function partAsked({
+  only,
+  section,
+}: {
+  readonly only?: (typeof ONLY)[number] | undefined
+  readonly section?: string | undefined
+}): NotePart {
+  if (only !== undefined && section !== undefined) {
     throw new ToolError('Pass `only` or `section`, not both')
   }
-  if (heading !== undefined) {
-    return { kind: 'section', heading }
-  }
-  const kind = ONLY.find((name) => name === only)
-  if (only !== undefined && kind === undefined) {
-    throw new ToolError(`\`only\` must be ${ONLY.join(' or ')}`)
-  }
-  return { kind: kind ?? 'text' }
-}
-
-/** The most tokens `args` let a note take, or `fallback`. */
-export function maxTokensArg(args: Args, fallback: number): number {
-  return Math.min(positiveArg(args, 'max_tokens') ?? fallback, MAX_READ_TOKENS)
+  return section === undefined ? { kind: only ?? 'text' } : { kind: 'section', heading: section }
 }
 
 /** What a tool answers with of a part, and how many tokens of it that hands over. */

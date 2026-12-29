@@ -35,7 +35,7 @@ export function isMassDeletion(deleted: number): boolean {
 }
 
 /** A path's file name, its folders dropped: what moving a folder keeps. */
-function fileName(path: string): string {
+export function fileName(path: string): string {
   return path.slice(path.lastIndexOf('/') + 1)
 }
 
@@ -45,13 +45,20 @@ function fileName(path: string): string {
  * a folder does. Each creation pairs with one deletion; deleted path →
  * created path. A move takes nothing away, so the guard leaves moves out of
  * its count (renaming a folder of 100 notes once paused sync, 2026-12-13).
+ * `known` are the moves told by more than a name, which come first.
  */
 export function pairMoves(
   deleted: readonly string[],
   created: readonly string[],
+  known: ReadonlyMap<string, string> = new Map(),
 ): Map<string, string> {
+  const moves = new Map(known)
+  const taken = new Set(known.values())
   const byName = new Map<string, string[]>()
   for (const path of created) {
+    if (taken.has(path)) {
+      continue
+    }
     const name = fileName(path)
     const paths = byName.get(name)
     if (paths === undefined) {
@@ -60,8 +67,10 @@ export function pairMoves(
       paths.push(path)
     }
   }
-  const moves = new Map<string, string>()
   for (const path of deleted) {
+    if (moves.has(path)) {
+      continue
+    }
     const target = byName.get(fileName(path))?.shift()
     if (target !== undefined) {
       moves.set(path, target)

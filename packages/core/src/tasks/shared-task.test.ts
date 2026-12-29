@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { readSharedTasks } from './shared-task'
+import { OPEN_TASK_BOXES, isOpenTask, readSharedTasks } from './shared-task'
 import { newSharedTask, patchSharedTask } from './shared-task-edit'
 
 const NOTE = `---
@@ -38,6 +38,23 @@ describe('shared tasks', () => {
       ],
     })
     expect(ask).toMatchObject({ assignee: null, text: 'Ask @ada about the logo', id: null })
+  })
+
+  it('has a mark every line with an open task holds, however its box ends', () => {
+    const starts = ['-', '*', '+', '1.', '12)']
+    const marks = [' ', '/', '?', '>', 'x', 'X', '-']
+    const ends = ['', ' ', '\t', '\r', ' \t', ' Words', '\tWords', '\tWords\r']
+    for (const start of starts) {
+      for (const mark of marks) {
+        for (const end of ends) {
+          const line = `\t${start}\t[${mark}]${end}`
+          const [task] = readSharedTasks(line)
+          expect(task, line).toBeDefined()
+          const isFound = OPEN_TASK_BOXES.some((box) => line.includes(box))
+          expect(isFound, line).toBe(task !== undefined && isOpenTask(task))
+        }
+      }
+    }
   })
 
   it('changes only the task it is given, and keeps every other byte', () => {

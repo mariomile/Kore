@@ -1,32 +1,23 @@
+import { z } from 'zod'
 import {
   MAX_READ_TOKENS,
   READ_MANY_TOKENS,
   READ_TOKENS,
-  maxTokensArg,
-  partArg,
+  partAsked,
   readPart,
-  readingSchema,
+  readingArgs,
 } from './note-reading'
 import { followFrom, neighborhood, sameTitle } from './note-links'
 import { resolveNote } from './note-writes'
 import { SEARCH_TOOL } from './search-tool'
 import type { StoredNote } from './store'
-import {
-  type Tool,
-  READS,
-  limitArg,
-  limitSchema,
-  noteSchema,
-  positiveArg,
-  requiredArg,
-  stringArg,
-  stringsArg,
-} from './tool'
+import { type Tool, cloudTool, limitArg, noteArg, optional } from './tool'
 import { ToolError } from './tool-error'
 import { vaultContract } from './vault-contract'
 
 /** Most notes one `read_notes` reads. */
 const MAX_NOTES = 20
+const HOW_MANY = `must name 1 to ${MAX_NOTES} notes`
 
 /** What every reading of a note says first. */
 function noteHeader({ path, title, daily, updatedAt, version }: StoredNote): object {
@@ -35,12 +26,12 @@ function noteHeader({ path, title, daily, updatedAt, version }: StoredNote): obj
 
 /** The tools that find and read notes. */
 export const READING_TOOLS: readonly Tool[] = [
-  {
+  cloudTool({
     name: 'vault_guide',
     description:
-      "Start here, once per session, before reading or writing. The vault's agent contract (the user's rules for every agent: where memory, decisions and new notes go, what not to touch) and a map of its folders with note counts. Follow the contract over your own defaults.",
-    inputSchema: { type: 'object', properties: {} },
-    annotations: READS,
+      "Start here, once per session, before reading or writing: the contract (the user's rules for every agent, such as where notes go and what not to touch), to follow over your own defaults, and a map of the folders.",
+    input: {},
+    writes: false,
     run: async (store) => {
       const contract = await vaultContract(store)
       return {
@@ -48,27 +39,23 @@ export const READING_TOOLS: readonly Tool[] = [
         folders: await store.folders(),
       }
     },
-  },
+  }),
   SEARCH_TOOL,
-  {
+  cloudTool({
     name: 'read_note',
     description:
-      "One note's Markdown, with `follow`: up to five linked notes worth reading next, best first, each with why. A long note comes in pages: with `nextLine`, call again with it as `from_line`, or read its outline and then one section. `sameTitle` (other notes with this title) and `alsoAt` (other sections with this heading): check you got the one you meant.",
-    inputSchema: {
-      type: 'object',
-      properties: {
-        note: noteSchema,
-        ...readingSchema(READ_TOKENS),
-        from_line: { type: 'integer', minimum: 1, description: 'The line to start at' },
-      },
-      required: ['note'],
+      "One note's Markdown, with `follow`: up to five linked notes worth reading next, best first, and why. A long note comes in pages: pass `nextLine` as `from_line`, or read its outline, then one section. `sameTitle` (other notes with this title) and `alsoAt` (other sections with this heading): check you got the one you meant.",
+    input: {
+      note: noteArg,
+      ...readingArgs(READ_TOKENS),
+      from_line: optional(z.int().min(1).describe('The line to start at')),
     },
-    annotations: READS,
+    writes: false,
     run: async (store, args) => {
-      const note = await resolveNote(store, requiredArg(args, 'note'))
-      const part = partArg(args)
-      const fromLine = positiveArg(args, 'from_line') ?? 1
-      const { fields } = readPart(note, part, fromLine, maxTokensArg(args, READ_TOKENS))
+      const note = await resolveNote(store, args.note)
+      const part = partAsked(args)
+      const { from_line: fromLine = 1, max_tokens: maxTokens } = args
+      const { fields } = readPart(note, part, fromLine, maxTokens)
       const isStart = part.kind === 'text' && fromLine === 1
       return {
         ...noteHeader(note),
@@ -77,31 +64,22 @@ export const READING_TOOLS: readonly Tool[] = [
         ...(await sameTitle(store, note)),
       }
     },
-  },
-  {
+  }),
+  cloudTool({
     name: 'read_notes',
-    description: `Up to ${MAX_NOTES} notes in one call, ${MAX_READ_TOKENS} tokens in all: a note cut short, or left out for that, has \`nextLine\`; read it on with read_note. One that is not there says so.`,
-    inputSchema: {
-      type: 'object',
-      properties: {
-        notes: {
-          type: 'array',
-          items: { type: 'string' },
-          maxItems: MAX_NOTES,
-          description: 'Dates, paths or titles, as `note` in read_note',
-        },
-        ...readingSchema(READ_MANY_TOKENS),
-      },
-      required: ['notes'],
+    description: `Up to ${MAX_NOTES} notes in one call, ${MAX_READ_TOKENS} tokens in all: one cut short or left out has \`nextLine\`, to read on with read_note.`,
+    input: {
+      notes: z
+        .array(z.string())
+        .min(1, HOW_MANY)
+        .max(MAX_NOTES, HOW_MANY)
+        .describe('Dates, paths or titles, as `note` in read_note'),
+      ...readingArgs(READ_MANY_TOKENS),
     },
-    annotations: READS,
+    writes: false,
     run: async (store, args) => {
-      const names = stringsArg(args, 'notes')
-      if (names.length === 0 || names.length > MAX_NOTES) {
-        throw new ToolError(`\`notes\` must name 1 to ${MAX_NOTES} notes`)
-      }
-      const part = partArg(args)
-      const perNote = maxTokensArg(args, READ_MANY_TOKENS)
+      const { notes: names, max_tokens: perNote } = args
+      const part = partAsked(args)
       const found = await Promise.allSettled(
         names.map(async (name) => {
           const note = await resolveNote(store, name)
@@ -127,41 +105,33 @@ export const READING_TOOLS: readonly Tool[] = [
       })
       return { notes }
     },
-  },
-  {
+  }),
+  cloudTool({
     name: 'note_neighborhood',
     description:
-      'All the notes linked with a note, newest first, when `follow` of read_note is not enough: each with the property that holds the link, such as owner (null: in the text), `out` when this note names it and `in` when it names this note.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        note: noteSchema,
-        relation: { type: 'string', description: 'Only links under this property, e.g. project' },
-        limit: limitSchema(30),
-      },
-      required: ['note'],
+      'All the notes linked with a note, newest first, when `follow` is not enough: each with the property of the link, such as owner (null: in the text), `out` when this note names it, `in` when it names this one.',
+    input: {
+      note: noteArg,
+      relation: optional(z.string().describe('Only links under this property, e.g. project')),
+      limit: limitArg(30, 100),
     },
-    annotations: READS,
-    run: async (store, args) => {
-      const note = await resolveNote(store, requiredArg(args, 'note'))
-      const relation = stringArg(args, 'relation') ?? null
+    writes: false,
+    run: async (store, { note: name, relation = null, limit }) => {
+      const note = await resolveNote(store, name)
       const { notes, isCut } = await neighborhood(store, note, relation)
-      const shown = limitArg(args, 30, 100)
       return {
         path: note.path,
         title: note.title,
-        truncated: isCut || notes.length > shown,
-        notes: notes.slice(0, shown),
+        truncated: isCut || notes.length > limit,
+        notes: notes.slice(0, limit),
       }
     },
-  },
-  {
+  }),
+  cloudTool({
     name: 'recent_notes',
     description: 'The most recently updated notes, newest first.',
-    inputSchema: { type: 'object', properties: { limit: limitSchema(20) } },
-    annotations: READS,
-    run: async (store, args) => {
-      return { notes: await store.recent(limitArg(args, 20, 100)) }
-    },
-  },
+    input: { limit: limitArg(20, 100) },
+    writes: false,
+    run: async (store, { limit }) => ({ notes: await store.recent(limit) }),
+  }),
 ]

@@ -180,7 +180,19 @@ async function freePath(
   return free
 }
 
-/** Write a new note under a free file name for its title. */
+/** Refuse a title that a live note has. */
+async function requireNewTitle(store: NoteStore, title: string): Promise<void> {
+  const taken = await store.byTitle(title)
+  if (taken !== null) {
+    throw new ToolError(
+      `A note titled "${title}" already exists. Use append_to_note or edit_note.`,
+      'ALREADY_EXISTS',
+      { path: taken.path, revision: taken.version },
+    )
+  }
+}
+
+/** Write a new note under a free file name for its title, which no other note has. */
 export async function createNote(
   store: NoteStore,
   note: NewNote,
@@ -188,17 +200,18 @@ export async function createNote(
 ): Promise<CreatedNote> {
   const { title } = note
   for (let attempt = 1; attempt <= CREATE_ATTEMPTS; attempt += 1) {
+    await requireNewTitle(store, title)
     const { source, tags, warnings, basedOn, pathFor } = await draftNote(store, note)
     const path = await freePath(store, title, pathFor)
     const created = { path, title, tags, ...(warnings.length === 0 ? {} : { warnings }) }
     const record = { kind: 'create', path, title } as const
-    const write = { path, source, baseVersion: 0, basedOn }
+    const write = { path, source, baseVersion: 0, basedOn, newTitle: title }
     if (await commitNote(store, write, caller, record, created)) {
       return created
     }
   }
   throw new ToolError(
-    'The types of this vault kept changing while the note was made. Nothing was written: try again.',
+    'The vault kept changing while the note was made. Nothing was written: try again.',
     'CONTENDED',
   )
 }

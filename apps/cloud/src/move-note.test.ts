@@ -73,7 +73,7 @@ describe('move_note', () => {
     expect(changes.find(({ path }) => path === '_inbox/plan.md')?.movedTo).toBe(
       'projects/acme/plan.md',
     )
-    expect(await store.trash(10)).toEqual([])
+    expect(await store.history.trash(10)).toEqual([])
   })
 
   it('takes links by name along when the file gets another name', async () => {

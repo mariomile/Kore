@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   adoptsReadwiseFile,
+  fetchReadwisePage,
   mergeReadwiseBook,
   readwiseConnector,
   readwiseHighlightIds,
@@ -239,6 +240,8 @@ describe('a note the Obsidian plugin wrote', () => {
 
   it('is not confused with an unrelated note of the same title', () => {
     expect(adoptsReadwiseFile('# Meditations\n\nMy own thoughts.\n', book())).toBe(false)
+    const linking = '# Meditations\n\nFrom [Marcus](https://readwise.io/open/1), in my words.\n'
+    expect(adoptsReadwiseFile(linking, book())).toBe(false)
   })
 })
 
@@ -278,5 +281,48 @@ describe('readwiseConnector.fetchNotes', () => {
     expect(notes.map((note) => [note.sourceId, note.fields])).toEqual([
       ['42', { title: 'Meditations', category: 'Books', author: 'Marcus Aurelius' }],
     ])
+  })
+
+  it('gives every document it can read, then says which it could not', async () => {
+    const results = [{ user_book_id: 41, title: 'Garbled', highlights: 'none' }, book()]
+    const notes: string[] = []
+    const read = async (): Promise<void> => {
+      for await (const note of readwiseConnector.fetchNotes({
+        token: 'secret',
+        tags: ['readwise'],
+        options: {},
+        since: null,
+        fetchFn: async () => Response.json({ nextPageCursor: null, results }),
+        isStale: () => false,
+        hasNote: async () => false,
+      })) {
+        notes.push(note.sourceId)
+      }
+    }
+
+    await expect(read()).rejects.toThrow('Garbled')
+    expect(notes).toEqual(['42'])
+  })
+})
+
+describe('fetchReadwisePage', () => {
+  it('asks for the documents named alone, and tells apart the ones it can’t read', async () => {
+    const urls: string[] = []
+    const page = await fetchReadwisePage({
+      token: 'secret',
+      tags: ['readwise'],
+      since: null,
+      cursor: null,
+      ids: ['42', '41'],
+      fetchFn: async (input) => {
+        urls.push(String(input))
+        const results = [book(), { user_book_id: 41, title: 7, highlights: 'none' }]
+        return Response.json({ nextPageCursor: null, results })
+      },
+    })
+
+    expect(urls).toEqual(['https://readwise.io/api/v2/export/?ids=42%2C41'])
+    expect(page.notes.map((note) => note.sourceId)).toEqual(['42'])
+    expect(page.unreadable).toEqual([{ id: '41', title: 'Readwise 41' }])
   })
 })

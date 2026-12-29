@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { DEFAULT_VAULT_LAYOUT, setVaultLayout } from '@kore/core/graph/vault-layout'
 import { fakeD1 } from './d1-fake'
 import { NoteStore } from './store'
-import { callTool } from './tools'
+import { callTool, toolsFor } from './tools'
 
 let store: NoteStore
 
@@ -318,5 +318,58 @@ describe('agent tools', () => {
       (await run('log_episode', { title: 'x', summary: 'token sk-abcdefghijklmnopqrstuvwxyz1' }))
         .error,
     ).toBe(true)
+  })
+})
+
+describe('the arguments of a tool', () => {
+  const agent = { agent: 'Ada', canWrite: true }
+
+  it.each(toolsFor(agent, true).map(({ name }) => name))(
+    'are refused by %s when it takes none by that name',
+    async (name) => {
+      const { error, text } = await call(name, { misspelled: true })
+      expect(error).toBe(true)
+      expect(text).toContain('`misspelled`')
+      expect(text).toContain('"code":"VALIDATION"')
+    },
+  )
+
+  it('never lose a misspelled dry run or guard on the way to a write', async () => {
+    await store.write({ path: 'n.md', source: '# N\n', baseVersion: 0 })
+    const write = { note: 'n.md', markdown: 'x' }
+    for (const slip of [{ dryRun: true }, { expectedRevision: 1 }]) {
+      const [name = ''] = Object.keys(slip)
+      expect((await call('append_to_note', { ...write, ...slip })).text).toContain(`\`${name}\``)
+      const operations = [{ op: 'append_to_note', ...write }]
+      const batch = { operations: [...operations, { ...operations[0], ...slip }] }
+      const refused = await call('apply_note_operations', { ...batch, idempotency_key: 'k' })
+      expect(refused.text).toMatch(new RegExp(`"2"[^]*\`${name}\``))
+    }
+    expect((await store.get('n.md'))?.source).toBe('# N\n')
+  })
+
+  it('are left out when they are null, as some clients send them', async () => {
+    await store.write({ path: 'n.md', source: '# N\n', baseVersion: 0 })
+    const nothing = { expected_revision: null, why: null, idempotency_key: null, dry_run: null }
+    const write = { note: 'n.md', markdown: 'x', ...nothing }
+    expect((await call('append_to_note', write)).value).toMatchObject({ outcome: 'applied' })
+    const search = { query: 'x', in: null, updated: { from: null, to: null }, limit: null }
+    expect((await call('search', search)).value).toMatchObject({ results: [{ path: 'n.md' }] })
+  })
+})
+
+describe('two agents that make a note of one title at once', () => {
+  it.each([
+    ['in one folder', 'work', 'work'],
+    ['in two folders', 'work', 'home'],
+  ])('leave one note, %s', async (_, ...folders) => {
+    const made = await Promise.all(
+      folders.map((folder) => call('create_note', { title: 'Èlia', folder, body: folder })),
+    )
+    expect(made.filter(({ error }) => error)).toHaveLength(1)
+    expect(made.find(({ error }) => error)?.text).toContain('ALREADY_EXISTS')
+    expect(await store.folders()).toMatchObject([{ notes: 1 }])
+    const again = await call('create_note', { title: 'èlia', folder: 'other' })
+    expect(again.text).toContain('ALREADY_EXISTS')
   })
 })

@@ -62,63 +62,67 @@ const PAGE = `${pageOf('notes', 'updated_at', 'deleted, moved_to', `${NOT_A_RUN_
   UNION ALL ${pageOf('note_versions', 'written_at', '0 AS deleted, NULL AS moved_to', NOT_A_RUN_LOG)}
   ORDER BY at DESC, path DESC LIMIT ?4`
 
-/**
- * The writes `writer` made to any note, newest first: those of the notes as
- * they are now, and those of their kept versions. It reads about as many rows
- * as it returns, whatever the vault holds, and leaves out a memory's run logs,
- * which note every session and are nobody's work.
- */
-export async function activityPage(
-  db: D1Database,
-  writer: ActivityWriter,
-  limit: number,
-  after: ActivityCursor = NEWEST,
-): Promise<ActivityEntry[]> {
-  const { results } = await db
-    .prepare(PAGE)
-    .bind(writer === 'owner' ? 1 : 0, after.at, after.path, limit)
-    .all<EntryRow>()
-  return results.map((row) => ({
-    path: row.path,
-    version: row.version,
-    author: row.author,
-    why: row.why,
-    at: row.at,
-    deleted: row.deleted === 1,
-    ...(row.moved_to === null ? {} : { movedTo: row.moved_to }),
-  }))
-}
+/** What was written across the vault, write by write. */
+export class Activity {
+  readonly #db: D1Database
 
-/**
- * The texts around the write that made `version` of the note at `path`, or
- * null when Kore Cloud no longer keeps it. The text before is the one kept
- * last: one writer's edits minutes apart keep a single copy, so what a write
- * replaced can be the text from before all of them.
- */
-export async function writeTexts(
-  db: D1Database,
-  path: string,
-  version: number,
-): Promise<WriteTexts | null> {
-  const made = await db
-    .prepare(
-      `SELECT CASE WHEN deleted = 0 THEN source END AS source FROM notes WHERE path = ?1 AND version = ?2
-       UNION ALL SELECT source FROM note_versions WHERE path = ?1 AND version = ?2 LIMIT 1`,
-    )
-    .bind(path, version)
-    .first<{ source: string | null }>()
-  if (made === null) {
-    return null
+  constructor(db: D1Database) {
+    this.#db = db
   }
-  const kept = await db
-    .prepare(
-      `SELECT source, deleted FROM note_versions WHERE path = ?1 AND version < ?2
-       ORDER BY replaced_at DESC, id DESC LIMIT 1`,
-    )
-    .bind(path, version)
-    .first<{ source: string; deleted: number }>()
-  // A text kept because the note was deleted is what a deletion replaced;
-  // for the write that made the note again there was none.
-  const isGone = kept === null || (kept.deleted === 1 && made.source !== null)
-  return { before: isGone ? null : kept.source, after: made.source }
+
+  /**
+   * The writes `writer` made to any note, newest first: those of the notes as
+   * they are now, and those of their kept versions. It reads about as many rows
+   * as it returns, whatever the vault holds, and leaves out a memory's run logs,
+   * which note every session and are nobody's work.
+   */
+  async page(
+    writer: ActivityWriter,
+    limit: number,
+    after: ActivityCursor = NEWEST,
+  ): Promise<ActivityEntry[]> {
+    const { results } = await this.#db
+      .prepare(PAGE)
+      .bind(writer === 'owner' ? 1 : 0, after.at, after.path, limit)
+      .all<EntryRow>()
+    return results.map((row) => ({
+      path: row.path,
+      version: row.version,
+      author: row.author,
+      why: row.why,
+      at: row.at,
+      deleted: row.deleted === 1,
+      ...(row.moved_to === null ? {} : { movedTo: row.moved_to }),
+    }))
+  }
+
+  /**
+   * The texts around the write that made `version` of the note at `path`, or
+   * null when Kore Cloud no longer keeps it. The text before is the one kept
+   * last: one writer's edits minutes apart keep a single copy, so what a write
+   * replaced can be the text from before all of them.
+   */
+  async texts(path: string, version: number): Promise<WriteTexts | null> {
+    const made = await this.#db
+      .prepare(
+        `SELECT CASE WHEN deleted = 0 THEN source END AS source FROM notes WHERE path = ?1 AND version = ?2
+         UNION ALL SELECT source FROM note_versions WHERE path = ?1 AND version = ?2 LIMIT 1`,
+      )
+      .bind(path, version)
+      .first<{ source: string | null }>()
+    if (made === null) {
+      return null
+    }
+    const kept = await this.#db
+      .prepare(
+        `SELECT source, deleted FROM note_versions WHERE path = ?1 AND version < ?2
+         ORDER BY replaced_at DESC, id DESC LIMIT 1`,
+      )
+      .bind(path, version)
+      .first<{ source: string; deleted: number }>()
+    // A text kept because the note was deleted is what a deletion replaced;
+    // for the write that made the note again there was none.
+    const isGone = kept === null || (kept.deleted === 1 && made.source !== null)
+    return { before: isGone ? null : kept.source, after: made.source }
+  }
 }

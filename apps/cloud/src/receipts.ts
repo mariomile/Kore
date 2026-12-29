@@ -35,11 +35,17 @@ export type NewReceipt = Omit<Receipt, 'revision' | 'at' | 'result'> & {
   readonly result: object
   /** Whom it belongs to; see `receiptOwner`. */
   readonly owner: string
-  readonly key: string | null
+  readonly key: ClientKey | null
+}
+
+/** The key a client gave its call, or a batch whose operation `part` this is. */
+export interface ClientKey {
+  readonly key: string
+  readonly part?: string
 }
 
 /** How a receipt is found again: by the call's id, or by the key its client gave. */
-export type ReceiptName = { readonly id: string } | { readonly key: string }
+export type ReceiptName = { readonly id: string } | ClientKey
 
 const receiptRowSchema = z.object({
   id: z.string(),
@@ -76,9 +82,16 @@ function batchPrefix(key: string): string {
   return `[${JSON.stringify(key)},`
 }
 
-/** The key of operation `id` in the batch called `key`: no two batches make the same one. */
-export function batchKey(key: string, id: string): string {
-  return `${batchPrefix(key)}${JSON.stringify(id)}]`
+/**
+ * The one key a receipt is stored under for what a client called it. The key of
+ * a call that reads like one of a batch's operations is marked, so that no
+ * call can be taken for an operation, nor another key for a marked one.
+ */
+export function receiptKey({ key, part }: ClientKey): string {
+  if (part !== undefined) {
+    return `${batchPrefix(key)}${JSON.stringify(part)}]`
+  }
+  return /^(?:own:)*\[".*"\]$/s.test(key) ? `own:${key}` : key
 }
 
 /** The start of every operation id made at `now`: ids sort by time, so old receipts are one range. */
@@ -102,7 +115,7 @@ export function receiptStatement(
     .bind(
       receipt.id,
       receipt.owner,
-      receipt.key,
+      receipt.key === null ? null : receiptKey(receipt.key),
       receipt.tool,
       receipt.request,
       receipt.path,
@@ -118,25 +131,6 @@ export function expireStatement(database: D1Database, now: string): D1PreparedSt
   return database.prepare('DELETE FROM operations WHERE id < ?1').bind(oldest)
 }
 
-/**
- * Drops the receipts that name one of `paths` whose note is gone: a note that
- * became private takes what was written in it out of Kore Cloud. Reads every
- * receipt, a month of writes at most, and only for that rare change.
- */
-export function purgeStatement(
-  database: D1Database,
-  paths: readonly string[],
-): D1PreparedStatement {
-  return database
-    .prepare(
-      `DELETE FROM operations WHERE EXISTS (
-         SELECT 1 FROM json_each(?1) gone JOIN notes ON notes.path = gone.value AND notes.deleted = 1
-         WHERE operations.path = gone.value OR instr(operations.result, json_quote(gone.value)) > 0
-       )`,
-    )
-    .bind(JSON.stringify(paths))
-}
-
 /** The receipts of one caller's writes. */
 export class Receipts {
   readonly #db: D1Database
@@ -149,7 +143,7 @@ export class Receipts {
 
   /** The receipt a call left, or null when it wrote nothing (or longer than {@link RECEIPT_DAYS} ago). */
   async find(name: ReceiptName): Promise<Receipt | null> {
-    const [column, value] = 'id' in name ? ['id', name.id] : ['key', name.key]
+    const [column, value] = 'id' in name ? ['id', name.id] : ['key', receiptKey(name)]
     const row = await this.#db
       .prepare(`SELECT * FROM operations WHERE ${column} = ?1 AND owner = ?2`)
       .bind(value, this.#owner)

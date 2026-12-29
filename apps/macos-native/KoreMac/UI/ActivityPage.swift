@@ -84,11 +84,12 @@ struct ActivityPage: View {
             GeometryReader { geo in
                 // Narrow (a split pane or a small window): the list, and a
                 // picked session in its place with a way back.
-                let narrow = geo.size.width < 700
+                let pane = geo.size.width, narrow = pane < 700
+                let listWidth = narrow ? pane : min(326, pane * 0.32)
                 HStack(alignment: .top, spacing: MacTokens.space6) {
                     if !narrow || selected == nil {
                         list(days, narrow ? nil : shown.id, model)
-                            .frame(width: narrow ? nil : min(326, max(240, geo.size.width * 0.32)))
+                            .frame(width: listWidth)
                     }
                     if !narrow || selected != nil {
                         ActivitySessionDetail(session: shown, model: model, working: working, said: said.flatMap { $0.session == shown.id ? $0.words : nil },

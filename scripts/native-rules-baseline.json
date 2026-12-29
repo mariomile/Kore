@@ -1,6 +1,5 @@
 {
   "twin-keys": {
-    "apps/ios-native/KoreNative/App/TabPages.swift": 1,
     "apps/ios-native/KoreNative/Connectors/ConnectorFixtures.swift": 1,
     "apps/ios-native/KoreNative/Search/FilteredSearch.swift": 1,
     "apps/ios-native/KoreNative/Sync/ConnectorShape.swift": 1,
@@ -98,5 +97,8 @@
   },
   "unmeasured-column": {
     "apps/macos-native/KoreMac/Editor/BlockZoom.swift": 1
+  },
+  "side-column": {
+    "apps/macos-native/KoreMac/UI/MemoryPage.swift": 2
   }
 }

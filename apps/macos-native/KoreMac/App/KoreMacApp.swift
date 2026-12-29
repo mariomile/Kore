@@ -101,6 +101,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSUpdateDynamicServices()
         statusItem = Self.makeStatusItem()
         QuickEntry.shared.registerHotKey()
+        FullScreenCover.install()
         SwipeNavigation.install()
         CloseKey.install()
         FrameMeter.shared.install()
@@ -139,6 +140,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Into its note first, whose save this then waits for.
         PropertyDraft.open?.write()
         EditorSession.saveAll()
+        ChatDrafts.shared.flush()
         SpeedRecorder.shared.flush()
         MacSession.current?.flushTabs()
         SentFile.clear()

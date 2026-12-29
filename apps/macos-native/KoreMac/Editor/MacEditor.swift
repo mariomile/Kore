@@ -51,16 +51,7 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         let session = context.coordinator
         let text = MacNoteTextView.make()
         session.textView = text
-        text.onFold = { [weak session, weak text] open in
-            guard let session, let text else { return }
-            session.fold(at: text.selectedRange().location, open: open)
-        }
-        text.onToggleBullet = { [weak session, weak text] start in
-            guard let session, let storage = text?.textStorage else { return false }
-            let ns = storage.string as NSString
-            return session.foldBullet(line: ns.paragraphRange(for: NSRange(location: min(start, ns.length), length: 0)), open: nil)
-        }
-        text.onToggleCallout = { [weak session] start in session?.foldCallout(at: start, open: nil) }
+        session.takeFolds(from: text)
         text.onZoom = { [weak session] into in session?.zoom(in: into) }
         text.onBlockKey = { [weak session] key in session?.run(key) ?? false }
         text.onMoveBlock = { [weak session] up in session?.moveBlock(up: up) ?? false }
@@ -195,11 +186,11 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         text.promptAttributes = { [weak session] in session?.styler.baseAttributes ?? [:] }
         text.onLink = { target in session.onLink(target) }
         text.onTag = { [weak session] tag, point in session?.clickTag(tag, at: point) }
-        text.onHover = { [weak text] hover, rect in
+        text.onHover = { [weak text] hover, glyphs in
             guard let text else { return }
             switch hover {
-            case .link(let target): LinkPeek.shared.show(target, at: rect, in: text)
-            case .footnote(let id): LinkPeek.shared.show(footnote: id, at: rect, in: text)
+            case .link(let target): LinkPeek.shared.show(target, at: glyphs, in: text)
+            case .footnote(let id): LinkPeek.shared.show(footnote: id, at: glyphs, in: text)
             }
         }
         text.onForceLink = { [weak text] target, rect in
@@ -384,6 +375,8 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     /// When the oldest edit not on its way to disk was made.
     private var unsavedSince: DispatchTime?
     private var dirty = false
+    /// When the text last changed under someone's hands, not by being read.
+    private(set) var typedAt: Date?
     private var watch: NSObjectProtocol?
     private var modified: Date?
 
@@ -414,8 +407,10 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     }
     /// An edit made while zoomed into a page is not checked yet (`keepInPage`).
     var mayStray = false
-    /// Where the block a grip drags lands, while it drags.
+    /// Where the blocks a grip drags land, while it drags.
     var dropTarget: Int?
+    /// What those blocks cover.
+    var dragged = NSRange()
 
     init(path: String, vault tools: Vault, outside: OutsideFile? = nil) {
         self.path = path
@@ -427,8 +422,8 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         super.init()
         Self.register(self)
         styler.imageURL = { [vault] in vault.attachmentURL($0) }
-        styler.toggledCallouts = FoldMemory.read(path)
-        styler.onCalloutsToggled = { FoldMemory.write($0, for: path) }
+        styler.toggledFolds = FoldMemory.read(path)
+        styler.onFoldsToggled = { FoldMemory.write($0, for: path) }
         styler.embedHeight = { fence in
             MainActor.assumeIsolated {
                 guard let store = MacSession.current?.store else { return MacEmbedBlock.height(rows: 1) }
@@ -594,6 +589,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         history.clear()
         view.placeEmbedsSoon()
         MainActor.assumeIsolated {
+            view.dropHoverCard()
             agentMarks.textReplaced()
             find?.noteChanged()
         }
@@ -606,6 +602,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
 
     func textDidChange(_ notification: Notification) {
         dirty = true
+        typedAt = .now
         if let textView { history.changed(in: textView) }
         agentMarks.typed()
         textView?.settleLines()
@@ -770,12 +767,10 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         let line = text.lineRange(for: NSRange(location: caret, length: 0))
         guard let row = BlockOps.moveRow(at: line, up: up, in: text) else { return nil }
         guard editStaysInZoom(row.range) else { return false }
-        view.undoManager?.beginUndoGrouping()
-        defer { view.undoManager?.endUndoGrouping() }
-        guard replace(row.range, with: row.replacement) else { return false }
-        let moved = (view.string as NSString).lineRange(for: NSRange(location: row.caret, length: 0))
-        view.setSelectedRange(NSRange(location: row.caret + min(caret - line.location, max(0, moved.length - 1)), length: 0))
-        return true
+        return moving(row.range, to: row.replacement) {
+            let moved = (view.string as NSString).lineRange(for: NSRange(location: row.caret, length: 0))
+            view.setSelectedRange(NSRange(location: row.caret + min(caret - line.location, max(0, moved.length - 1)), length: 0))
+        }
     }
 
     /// Swaps the caret's block with its sibling (BlockOps), one undo
@@ -787,23 +782,18 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         // In a table's body row the row moves inside its table; the grip moves the table.
         if let moved = moveTableRow(at: caret, up: up) { return moved }
         guard let move = BlockOps.move(at: caret, up: up, in: storage.string as NSString, fences: styler.fences), editStaysInZoom(move.range) else { return false }
-        view.undoManager?.beginUndoGrouping()
-        defer { view.undoManager?.endUndoGrouping() }
-        guard view.shouldChangeText(in: move.range, replacementString: move.replacement) else { return false }
-        storage.replaceCharacters(in: move.range, with: move.replacement)
-        view.didChangeText()
-        var at = move.caret
-        if move.firstNumber != nil {
-            for edit in BlockOps.renumbered(around: move.range.location, in: storage.string as NSString, start: move.firstNumber).reversed()
-            where view.shouldChangeText(in: edit.range, replacementString: edit.number) {
-                storage.replaceCharacters(in: edit.range, with: edit.number)
-                view.didChangeText()
-                if at > edit.range.location { at += (edit.number as NSString).length - edit.range.length }
+        let isMoved = moving(move.range, to: move.replacement) {
+            var at = move.caret
+            if move.firstNumber != nil {
+                for edit in BlockOps.renumbered(around: move.range.location, in: storage.string as NSString, start: move.firstNumber).reversed()
+                where replace(edit.range, with: edit.number) {
+                    if at > edit.range.location { at += (edit.number as NSString).length - edit.range.length }
+                }
             }
+            rest(at: at)
         }
-        rest(at: min(at, storage.length))
-        view.scrollRangeToVisible(view.selectedRange())
-        return true
+        if isMoved { view.scrollRangeToVisible(view.selectedRange()) }
+        return isMoved
     }
 
     /// A click on a task's box: an open task (to do, in progress, deferred)

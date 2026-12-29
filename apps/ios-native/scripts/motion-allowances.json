@@ -3,10 +3,6 @@
     "count": 1,
     "why": "Stands still: the halo is a mask drawn once, and only the light behind it turns."
   },
-  "blur UI/Motion.swift": {
-    "count": 1,
-    "why": "To fix: streamed words sharpen as they arrive."
-  },
   "size UI/NoteCardPreview.swift": {
     "count": 1,
     "why": "Not motion: the cut is measured once, before the card shows."

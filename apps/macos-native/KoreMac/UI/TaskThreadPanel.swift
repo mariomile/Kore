@@ -87,8 +87,8 @@ struct TaskThreadPanel: View {
         }
         .disabled(busy)
         .focused($onControls)
-        if task.waitsForApproval, reply.kind == .comment, let step = opened.lastStep(of: task) {
-            Text(step)
+        if let note = reply.kind != .comment ? reply.arrival(on: task) : task.waitsForApproval ? opened.lastStep(of: task) : nil {
+            Text(note)
                 .font(MacTokens.secondary)
                 .foregroundStyle(MacTokens.textSecondary)
         }

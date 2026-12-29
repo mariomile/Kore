@@ -9,14 +9,16 @@ struct MacMarkdownText: View {
     var ink = MacTokens.text
     /// Off where a press on the words belongs to what they sit on (a canvas card).
     var selectable = true
-    /// The text is still arriving.
-    var streaming = false
     /// Its pictures and note cards are the vault's; a file from elsewhere
     /// shows their names.
     var embeds = true
     /// The notes named after the words stand in a row under them: an answer's
     /// sources, never the user's own notes.
     var sources = false
+    /// The answer has just come: its blocks fade in from the top.
+    var live = false
+    /// The blocks that were there before the last ones came.
+    @State private var shown = 0
 
     @ViewBuilder var body: some View {
         if selectable { content.textSelection(.enabled) } else { content.textSelection(.disabled) }
@@ -24,9 +26,10 @@ struct MacMarkdownText: View {
 
     private var content: some View {
         VStack(alignment: .leading, spacing: MacTokens.space2) {
-            MacMarkdownRows(blocks: Self.blocks(markdown, streaming: streaming, embeds: embeds),
-                            size: size, ink: ink, streaming: streaming, embeds: embeds, sources: sources)
+            MacMarkdownRows(blocks: Self.blocks(markdown, embeds: embeds),
+                            size: size, ink: ink, embeds: embeds, sources: sources, live: live, shown: shown)
         }
+        .onChange(of: markdown, initial: true) { if live { shown = Self.blocks(markdown, embeds: embeds).count } }
         .tint(MacTokens.accent)
     }
 
@@ -36,7 +39,7 @@ struct MacMarkdownText: View {
         var isParagraph: Bool { if case .paragraph = self { true } else { false } }
     }
 
-    nonisolated static func blocks(_ source: String, streaming: Bool = false, embeds: Bool = true) -> [Block] {
+    nonisolated static func blocks(_ source: String, embeds: Bool = true) -> [Block] {
         var blocks: [Block] = [], paragraph: [String] = [], code: [String]? = nil, language = ""
         func flush() {
             if !paragraph.isEmpty { blocks.append(.paragraph(paragraph.joined(separator: "\n"))); paragraph = [] }
@@ -45,10 +48,9 @@ struct MacMarkdownText: View {
         var index = 0
         while index < lines.count {
             let raw = lines[index]
-            var line = raw.trimmingCharacters(in: .whitespaces)
-            if code == nil, let reading = ReplyTable.read(lines, at: &index, streaming: streaming) {
-                flush()
-                if case .table(let table) = reading { blocks.append(.table(table)) }
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            if code == nil, let table = ReplyTable.read(lines, at: &index) {
+                flush(); blocks.append(.table(table))
                 continue
             }
             index += 1
@@ -65,7 +67,6 @@ struct MacMarkdownText: View {
                 continue
             }
             if code != nil { code?.append(raw); continue }
-            if streaming, index == lines.count { line = ReplyEmbed.settled(line) }
             if line.isEmpty { flush(); continue }
             if embeds, let embed = ReplyEmbed.read(line) { flush(); blocks.append(.embed(embed)); continue }
             if line.wholeMatch(of: /(?:-\s*){3,}|(?:\*\s*){3,}|(?:_\s*){3,}/) != nil { flush(); blocks.append(.rule); continue }
@@ -109,9 +110,11 @@ struct MacMarkdownRows: View {
     let blocks: [MacMarkdownText.Block]
     let size: CGFloat
     var ink = MacTokens.text
-    var streaming = false
     var embeds = true
     var sources = false
+    /// The rows from `shown` on fade in, one after the other.
+    var live = false
+    var shown = 0
     var marks: [String] = []
     @State private var titles = ReplyTitles()
     @State private var read = Reading()
@@ -129,12 +132,13 @@ struct MacMarkdownRows: View {
 
     var body: some View {
         ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
-            view(block, arriving: streaming && index == blocks.count - 1)
+            view(block)
+                .arrives(live, order: index - shown)
                 .padding(.top, index > 0 && block.isParagraph && blocks[index - 1].isBullet ? MacTokens.space2 : 0)
         }
     }
 
-    @ViewBuilder private func view(_ block: MacMarkdownText.Block, arriving: Bool) -> some View {
+    @ViewBuilder private func view(_ block: MacMarkdownText.Block) -> some View {
         switch block {
         case .heading(let text, let level):
             Text(inline(text))
@@ -144,7 +148,7 @@ struct MacMarkdownRows: View {
         case .bullet(let text, let depth, let marker):
             HStack(alignment: .firstTextBaseline, spacing: MacTokens.space2) {
                 Text(marker).font(MacTokens.font(size)).foregroundStyle(MacTokens.textMuted).frame(minWidth: 12, alignment: .leading)
-                words(text, arriving: arriving, lineSpacing: 4)
+                words(text, lineSpacing: 4)
             }
             .padding(.leading, CGFloat(depth) * MacTokens.space4)
         case .quote(let text):
@@ -197,21 +201,20 @@ struct MacMarkdownRows: View {
             // A pause in the answer: a short tone mark, never a full-width line.
             Capsule().fill(MacTokens.surfaceHover).frame(width: 32, height: 4).padding(.vertical, MacTokens.space2)
         case .paragraph(let text):
-            words(text, arriving: arriving, lineSpacing: 5)
+            words(text, lineSpacing: 5)
         }
     }
 
     /// A paragraph's or a point's words, the notes named after them in a row
-    /// below. While it is still `arriving` they wait: the next word may make
-    /// them part of a sentence.
-    private func words(_ text: String, arriving: Bool, lineSpacing: CGFloat) -> some View {
+    /// below.
+    private func words(_ text: String, lineSpacing: CGFloat) -> some View {
         let words = ReplyEmbed.words(text)
         let sources = sources ? ReplySources(words, isDay: { MacMarkdownStyler.isoDay($0) != nil }, path: path) : ReplySources(words: words)
         return VStack(alignment: .leading, spacing: 3) {
             if !sources.text.isEmpty {
                 Text(inline(sources.text)).font(MacTokens.font(size)).foregroundStyle(ink).lineSpacing(lineSpacing)
             }
-            if !sources.notes.isEmpty, !arriving {
+            if !sources.notes.isEmpty {
                 ReplySourcesRow(sources: sources, size: size - 1) { ReplyLinks.name($0, title: title) }
                     // The next point stays further off than its own notes.
                     .padding(.bottom, MacTokens.space1)

@@ -345,3 +345,4 @@ Could not copy the chat | chat/chat-conversation-menu.tsx = the Mac says Couldn�
 Could not save the chat as a note | chat/chat-conversation-menu.tsx = the Mac says Couldn’t save the chat as a note
 No matching tasks | tasks/tasks-screen.tsx = the Mac says No matches, the one title for an empty search
 No notes match this view. | bases/base-view-content.tsx = the Mac says Nothing in <type> fits this view’s filters.
+Notes used for this reply | chat/chat-context-sources.tsx = the Mac says Notes used, over the cards under the answer

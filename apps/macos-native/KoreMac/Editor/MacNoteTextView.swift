@@ -39,11 +39,6 @@ final class MacEditorLayout: NSObject, NSTextLayoutManagerDelegate {
                 rule.host = host
                 return rule
             }
-            var folded = false
-            string.enumerateAttribute(.macFolded, in: NSRange(location: 0, length: string.length)) { value, _, stop in
-                if value != nil { folded = true; stop.pointee = true }
-            }
-            if folded { return MacFoldedFragment(textElement: textElement, range: textElement.elementRange) }
             if let embed = string.attribute(.macImage, at: 0, effectiveRange: nil) as? MacImageEmbed {
                 let image = MacImageFragment(textElement: textElement, range: textElement.elementRange)
                 image.embed = embed
@@ -57,6 +52,7 @@ final class MacEditorLayout: NSObject, NSTextLayoutManagerDelegate {
             let marker = string.attribute(.macMarker, at: 0, effectiveRange: nil) as? MacListMarker
             var chips = string.attribute(.macBlock, at: 0, effectiveRange: nil) != nil
                 || string.attribute(.macTable, at: 0, effectiveRange: nil) != nil
+                || string.attribute(.macFold, at: 0, effectiveRange: nil) != nil
             string.enumerateAttribute(.macChip, in: NSRange(location: 0, length: string.length)) { value, _, stop in
                 if value != nil { chips = true; stop.pointee = true }
             }
@@ -72,6 +68,20 @@ final class MacEditorLayout: NSObject, NSTextLayoutManagerDelegate {
 }
 
 extension NSTextLayoutFragment {
+    /// The asset `name` filled with `ink`.
+    func drawIcon(_ name: String, in rect: CGRect, ink: NSColor, context: CGContext) {
+        guard let mask = NSImage(named: name)?.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return }
+        context.saveGState()
+        // The view is flipped; a CGImage mask draws upright only unflipped.
+        context.translateBy(x: rect.minX, y: rect.maxY)
+        context.scaleBy(x: 1, y: -1)
+        let local = CGRect(origin: .zero, size: rect.size)
+        context.clip(to: local, mask: mask)
+        context.setFillColor(ink.cgColor)
+        context.fill(local)
+        context.restoreGState()
+    }
+
     /// The paragraph's offset in the note.
     var paragraphStart: Int? {
         guard let content = textLayoutManager?.textContentManager else { return nil }
@@ -147,7 +157,7 @@ final class MacMarkerFragment: NSTextLayoutFragment, MacImageWaiter {
     }
 
     /// Whether its words start at the column's right edge (the styler's `setDirection`).
-    private var isRightToLeft: Bool {
+    var isRightToLeft: Bool {
         guard let words = textLineFragments.first?.attributedString, words.length > 0 else { return false }
         return (words.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle)?.baseWritingDirection == .rightToLeft
     }
@@ -156,8 +166,7 @@ final class MacMarkerFragment: NSTextLayoutFragment, MacImageWaiter {
     var markerFrame: CGRect? {
         guard let marker, let line = textLineFragments.first else { return nil }
         let bounds = line.typographicBounds
-        let cap = MacTokens.inter(MacMarkdownStyler.bodySize).capHeight
-        let centerY = bounds.minY + (marker.top ?? line.glyphOrigin.y - cap / 2)
+        let centerY = marker.top.map { bounds.minY + $0 } ?? capMiddle(of: line, in: marker.font)
         let x = -layoutFragmentFrame.minX + (isRightToLeft ? columnWidth - padding - marker.center : padding + marker.center)
         let size: CGFloat = marker.kind == .bullet ? 5 : Self.box
         return CGRect(x: x - size / 2, y: centerY - size / 2, width: size, height: size)
@@ -174,7 +183,7 @@ final class MacMarkerFragment: NSTextLayoutFragment, MacImageWaiter {
         }
         let label = NSAttributedString(string: words, attributes: [.font: MacTokens.inter(MacTokens.textXs - 1), .foregroundColor: ink])
         let size = label.size()
-        let width = size.width + MacTokens.space2 * 2, height = size.height + 2, end = lastWordEnd(of: line)
+        let width = size.width + MacTokens.space2 * 2, height = size.height + 2, end = line.lastWordEnd
         let x = isRightToLeft ? end - MacTokens.space2 - width : end + MacTokens.space2
         guard x >= -layoutFragmentFrame.minX, x + width <= columnWidth - layoutFragmentFrame.minX else { return }
         let box = CGRect(x: point.x + x, y: point.y + capMiddle(of: line) - height / 2, width: width, height: height)
@@ -304,38 +313,14 @@ final class MacMarkerFragment: NSTextLayoutFragment, MacImageWaiter {
     }
 
     /// The middle of `line`'s capitals, where an icon beside it is centred.
-    func capMiddle(of line: NSTextLineFragment) -> CGFloat {
-        line.typographicBounds.minY + line.glyphOrigin.y - MacTokens.inter(MacMarkdownStyler.bodySize).capHeight / 2
-    }
-
-    /// Where the last word on `line` ends: what follows it (a pill, a
-    /// chevron) stands clear of trailing spaces and the paragraph's newline.
-    func lastWordEnd(of line: NSTextLineFragment) -> CGFloat {
-        let text = line.attributedString.string as NSString
-        var end = min(line.characterRange.upperBound, text.length)
-        while end > line.characterRange.location, let scalar = UnicodeScalar(text.character(at: end - 1)),
-              CharacterSet.whitespacesAndNewlines.contains(scalar) { end -= 1 }
-        return line.typographicBounds.minX + line.locationForCharacter(at: end).x
-    }
-
-    /// The asset `name` filled with `ink`.
-    func drawIcon(_ name: String, in rect: CGRect, ink: NSColor, context: CGContext) {
-        guard let mask = NSImage(named: name)?.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return }
-        context.saveGState()
-        // The view is flipped; a CGImage mask draws upright only unflipped.
-        context.translateBy(x: rect.minX, y: rect.maxY)
-        context.scaleBy(x: 1, y: -1)
-        let local = CGRect(origin: .zero, size: rect.size)
-        context.clip(to: local, mask: mask)
-        context.setFillColor(ink.cgColor)
-        context.fill(local)
-        context.restoreGState()
+    func capMiddle(of line: NSTextLineFragment, in font: NSFont = MacTokens.inter(MacMarkdownStyler.bodySize)) -> CGFloat {
+        line.typographicBounds.minY + line.glyphOrigin.y - font.capHeight / 2
     }
 
     override func draw(at point: CGPoint, in context: CGContext) {
         drawBlock(at: point, in: context)
         drawChips(at: point, in: context)
-        drawChevron(at: point, in: context)
+        drawArrow(at: point, in: context, host: host)
         super.draw(at: point, in: context)
         guard let marker, let frame = markerFrame?.offsetBy(dx: point.x, dy: point.y) else { return }
         drawPill(for: marker.kind, at: point, in: context)
@@ -567,12 +552,13 @@ final class MacNoteTextView: NSTextView {
     /// The pieces over the text (header, footer, cards) are its children for
     /// VoiceOver and UI tests too: a text view names only its text otherwise.
     override func accessibilityChildren() -> [Any]? {
-        for kept in [bylineElements, pictureElements, boxElements, pageElements, chevronElements] { kept.startOver() }
-        let drawn: [Any] = postBylines() + drawnPictures() + drawnTaskBoxes() + drawnPages() + drawnCalloutChevrons()
+        for kept in [bylineElements, pictureElements, boxElements, pageElements, arrowElements] { kept.startOver() }
+        let drawn: [Any] = postBylines() + drawnPictures() + drawnTaskBoxes() + drawnFoldArrows() + drawnPages()
         let handle: [Any] = grip.superview === self && !grip.isHidden ? [grip] : []
         return (super.accessibilityChildren() ?? []) + overlays.filter { !$0.isHidden } + handle + drawn
     }
-    let bylineElements = DrawnElements(), pictureElements = DrawnElements(), boxElements = DrawnElements(), pageElements = DrawnElements(), chevronElements = DrawnElements()
+
+    let bylineElements = DrawnElements(), pictureElements = DrawnElements(), boxElements = DrawnElements(), pageElements = DrawnElements(), arrowElements = DrawnElements()
 
     /// Each X post, named for VoiceOver by its byline ("X post by …"), which
     /// is drawn, not text: the text view alone would read its Markdown. Its
@@ -656,8 +642,8 @@ final class MacNoteTextView: NSTextView {
             let point = convert(event.locationInWindow, from: nil)
             pointerInsertion = (point, characterIndexForInsertion(at: point))
             // A saved post opens on a click: the pointing hand, as on a link.
-            // So do a page's card, a tag, a drawn checkbox and a bullet or callout that folds: they act on a click.
-            let acts = post(at: point) != nil || pageCard(at: point) != nil || attribute(.macTag, at: point) != nil || taskBox(at: point) != nil || bulletDot(at: point, foldable: true) != nil || calloutChevron(at: point) != nil
+            // So do a page's card, a tag, a drawn checkbox and a bullet, heading or callout that folds: they act on a click.
+            let acts = post(at: point) != nil || pageCard(at: point) != nil || attribute(.macTag, at: point) != nil || taskBox(at: point) != nil || bulletDot(at: point, foldable: true) != nil || foldArrow(at: point) != nil
             (acts ? .pointingHand : (attribute(.cursor, at: point) as? NSCursor) ?? .iBeam).set()
         } else if pointerOwned {
             NSCursor.arrow.set()
@@ -1160,6 +1146,8 @@ final class MacNoteTextView: NSTextView {
 
     override func didChangeText() {
         undoWatch?.told()
+        // The link under the pointer may not be where it was.
+        endHover()
         super.didChangeText()
     }
 
@@ -1256,20 +1244,15 @@ final class MacNoteTextView: NSTextView {
     /// What shows a card when the pointer rests on it.
     enum Hover: Equatable {
         case link(String), footnote(String)
-
-        var key: NSAttributedString.Key {
-            switch self {
-            case .link: .macLink
-            case .footnote: .macFootnote
-            }
-        }
     }
 
     /// A `[[link]]` or a footnote's number the pointer has rested on for a
-    /// moment, with its glyphs' rect in this view. The card itself watches
-    /// for the pointer leaving (LinkPeek).
-    var onHover: ((Hover, NSRect) -> Void)?
-    private var hovered: Hover?
+    /// moment, with its glyphs in this view. The card itself watches for the
+    /// pointer leaving (LinkPeek).
+    var onHover: ((Hover, LinkGlyphs) -> Void)?
+    /// The characters of the link under the pointer, not its target: the next
+    /// link may name the same note.
+    private var hovered: NSRange?
     private var hoverTimer: Timer?
     private var hoverArea: NSTrackingArea?
 
@@ -1291,15 +1274,14 @@ final class MacNoteTextView: NSTextView {
         placeGrip(at: point)
         hoverLogo(at: point)
         onPointer?(point)
-        let target = (attribute(.macLink, at: point) as? String).map(Hover.link)
-            ?? (attribute(.macFootnote, at: point) as? String).map(Hover.footnote)
-        guard target != hovered else { return }
+        let link = run(of: .macLink, at: point), under = link ?? run(of: .macFootnote, at: point)
+        guard under?.range != hovered else { return }
         endHover()
-        guard let target else { return }
-        hovered = target
-        let rect = linkRect(at: point, target.key)
+        guard let under, let name = under.value as? String else { return }
+        hovered = under.range
+        let target = link == nil ? Hover.footnote(name) : .link(name), glyphs = under.glyphs
         hoverTimer = Timer.scheduledTimer(withTimeInterval: 0.45, repeats: false) { [weak self] _ in
-            MainActor.assumeIsolated { self?.onHover?(target, rect) }
+            MainActor.assumeIsolated { self?.onHover?(target, glyphs) }
         }
     }
 
@@ -1327,30 +1309,30 @@ final class MacNoteTextView: NSTextView {
     func dropHoverCard() { endHover() }
 
     /// The glyphs under `point` of its link (or of `key`'s run), in view coordinates.
-    func linkRect(at point: NSPoint, _ key: NSAttributedString.Key = .macLink) -> NSRect {
-        let index = insertion(at: point)
-        guard let storage = textStorage, storage.length > 0 else { return NSRect(origin: point, size: .zero) }
-        var range = NSRange()
-        let at = min(max(0, index), storage.length - 1)
-        guard storage.attribute(key, at: at, longestEffectiveRange: &range, in: NSRange(location: 0, length: storage.length)) != nil
-              || (at > 0 && storage.attribute(key, at: at - 1, longestEffectiveRange: &range, in: NSRange(location: 0, length: storage.length)) != nil)
-        else { return NSRect(origin: point, size: .zero) }
-        return glyphRect(for: range) ?? NSRect(origin: point, size: .zero)
+    func linkGlyphs(at point: NSPoint, _ key: NSAttributedString.Key = .macLink) -> LinkGlyphs {
+        run(of: key, at: point)?.glyphs ?? LinkGlyphs(pointed: NSRect(origin: point, size: .zero), rows: [])
     }
 
-    /// The first line of `range` in view coordinates. `firstRect(forCharacterRange:)`
-    /// ignores the header-shifted `textContainerOrigin`, so it lands above the text.
-    func glyphRect(for range: NSRange) -> NSRect? {
-        if let inCells = cellRect(for: range) { return inCells }
+    /// The first line of `range` in view coordinates.
+    func glyphRect(for range: NSRange) -> NSRect? { glyphRects(for: range, first: 1).first }
+
+    /// The lines of `range` in view coordinates, or the first few of them.
+    /// `firstRect(forCharacterRange:)` ignores the header-shifted
+    /// `textContainerOrigin`, so it lands above the text.
+    private func glyphRects(for range: NSRange, first limit: Int = .max) -> [NSRect] {
+        let inCells = cellRects(for: range)
+        if !inCells.isEmpty { return inCells }
         guard let tlm = textLayoutManager, let content = tlm.textContentManager,
               let start = content.location(content.documentRange.location, offsetBy: range.location),
               let end = content.location(start, offsetBy: range.length),
-              let textRange = NSTextRange(location: start, end: end) else { return nil }
-        var first: NSRect?
+              let textRange = NSTextRange(location: start, end: end) else { return [] }
+        var lines: [NSRect] = []
+        let origin = textContainerOrigin
         tlm.enumerateTextSegments(in: textRange, type: .standard, options: []) { _, frame, _, _ in
-            first = frame; return false
+            lines.append(frame.offsetBy(dx: origin.x, dy: origin.y))
+            return lines.count < limit
         }
-        return first?.offsetBy(dx: textContainerOrigin.x, dy: textContainerOrigin.y)
+        return lines
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -1365,7 +1347,7 @@ final class MacNoteTextView: NSTextView {
         if let start = taskBox(at: point) { onToggleTask?(start); return }
         // A click on a bullet with lines under it folds them away or back (Tauri).
         if let start = bulletDot(at: point), !event.modifierFlags.contains(.command), onToggleBullet?(start) == true { return }
-        if let start = calloutChevron(at: point) { onToggleCallout?(start); return }
+        if let start = foldArrow(at: point) { onToggleFold?(start); return }
         if pressPost(event) { return }
         // A click selects a picture whole; a double click opens it large.
         if let hit = picture(at: point) {
@@ -1374,7 +1356,7 @@ final class MacNoteTextView: NSTextView {
             return
         }
         // A page's card opens when the press ends on it.
-        if let start = pageCard(at: point)?.lineStart {
+        if let start = pageCard(at: point)?.paragraphStart {
             window?.makeFirstResponder(self)
             pressedPage = start
             return
@@ -1461,24 +1443,40 @@ final class MacNoteTextView: NSTextView {
     private(set) lazy var postRing = PostRing(frame: .zero)
 
     /// The attribute under a point, only when the point is on its glyphs.
-    func attribute(_ key: NSAttributedString.Key, at point: NSPoint) -> Any? {
-        let index = insertion(at: point)
+    func attribute(_ key: NSAttributedString.Key, at point: NSPoint) -> Any? { run(of: key, at: point)?.value }
+
+    /// The characters `key` marks under `point`, all of them. Beside hidden
+    /// marks (`[[`, `[^`) TextKit can answer with a place on their far side,
+    /// so the runs before and after it are both tried.
+    private func run(of key: NSAttributedString.Key, at point: NSPoint) -> (value: Any, range: NSRange, glyphs: LinkGlyphs)? {
         guard let storage = textStorage, storage.length > 0 else { return nil }
-        for i in [index, index - 1] where i >= 0 && i < storage.length {
-            if let value = storage.attribute(key, at: i, effectiveRange: nil) {
-                let local = glyphRect(for: NSRange(location: i, length: 1)) ?? .zero
-                if local.insetBy(dx: -2, dy: -2).contains(point) { return value }
+        let index = min(insertion(at: point), storage.length)
+        var near: [(value: Any, range: NSRange)] = []
+        storage.enumerateAttribute(key, in: storage.mutableString.paragraphRange(for: NSRange(location: index, length: 0))) { value, range, stop in
+            guard let value else { return }
+            if NSMaxRange(range) <= index { near = [(value, range)] } else { near.append((value, range)); stop.pointee = true }
+        }
+        for (value, range) in near {
+            let rows = glyphRects(for: range)
+            if let pointed = rows.first(where: { $0.insetBy(dx: -2, dy: -2).contains(point) }) {
+                return (value, range, LinkGlyphs(pointed: pointed, rows: rows))
             }
         }
         return nil
     }
 
-    /// The line whose fragment draws at `point`, and `point` in that fragment.
-    func markerFragment(at point: NSPoint) -> (line: MacMarkerFragment, local: NSPoint)? {
+    /// The fragment that draws at `point`, and `point` in it.
+    func drawnFragment(at point: NSPoint) -> (NSTextLayoutFragment, local: NSPoint)? {
         let container = NSPoint(x: point.x - textContainerOrigin.x, y: point.y - textContainerOrigin.y)
-        guard let line = textLayoutManager?.textLayoutFragment(for: container) as? MacMarkerFragment else { return nil }
-        let frame = line.layoutFragmentFrame
-        return (line, NSPoint(x: container.x - frame.minX, y: container.y - frame.minY))
+        guard let fragment = fragment(at: container) else { return nil }
+        let frame = fragment.layoutFragmentFrame
+        return (fragment, NSPoint(x: container.x - frame.minX, y: container.y - frame.minY))
+    }
+
+    /// The line with a mark or a block that draws at `point`, and `point` in its fragment.
+    private func markerFragment(at point: NSPoint) -> (line: MacMarkerFragment, local: NSPoint)? {
+        guard let (fragment, local) = drawnFragment(at: point), let line = fragment as? MacMarkerFragment else { return nil }
+        return (line, local)
     }
 
     /// The task line start when `point` is on a drawn checkbox.
@@ -1498,8 +1496,10 @@ final class MacNoteTextView: NSTextView {
 
     /// Folds or opens the bullet starting at a line (true when it had lines under it).
     var onToggleBullet: ((Int) -> Bool)?
-    /// Folds or opens the callout whose first line starts there.
-    var onToggleCallout: ((Int) -> Void)?
+    /// Folds or opens the heading, bullet or callout whose first line starts there.
+    var onToggleFold: ((Int) -> Void)?
+    /// The fold's arrow that swings now, or the last that did.
+    var arrowTurn: MacArrowTurn?
 
     // MARK: Markdown keys
 
@@ -2001,7 +2001,7 @@ final class MacNoteTextView: NSTextView {
     func mark(_ kind: InlineFormat) {
         let selection = selectedRange(), mark = kind.rawValue
         guard selection.length == 0 else {
-            return apply(kind.toggle(in: string as NSString, selection: selection, zoom: styler?.zoom))
+            return apply(kind.toggle(in: string as NSString, selection: selection, open: styler?.openPages ?? .init()))
         }
         if stepOut(of: mark) { return }
         insertText(mark + mark, replacementRange: selection)
@@ -2153,10 +2153,10 @@ final class MacNoteTextView: NSTextView {
         if let start = taskBox(at: point), let states = taskMenu(lineStart: start) { return states }
         // One on a saved post has the post's verbs, the post selected.
         postWords?.finish()
-        if isEditable, let post = post(at: point), let verbs = session?.blockMenu(at: post.range.location)?.menu {
+        if isEditable, let post = post(at: point) {
             placeGrip(at: point)
             selectPost(at: post.range.location)
-            return verbs
+            if let verbs = session?.blockMenu(at: post.range.location)?.menu { return verbs }
         }
         if let looks = linkLookMenu(at: point) { return looks }
         let menu = super.menu(for: event) ?? NSMenu()
@@ -2291,29 +2291,6 @@ final class MacRuleFragment: NSTextLayoutFragment {
         context.setFillColor(ink)
         context.fill(CGRect(x: point.x - layoutFragmentFrame.minX + padding, y: y, width: columnWidth - padding * 2, height: 1))
         context.restoreGState()
-    }
-}
-
-/// A folded heading: the heading, then a "…" pill saying its section is shut.
-final class MacFoldedFragment: NSTextLayoutFragment {
-    override var renderingSurfaceBounds: CGRect {
-        super.renderingSurfaceBounds.union(CGRect(x: 0, y: 0, width: layoutFragmentFrame.width + 60, height: layoutFragmentFrame.height))
-    }
-
-    override func draw(at point: CGPoint, in context: CGContext) {
-        super.draw(at: point, in: context)
-        guard let line = ownLines.last else { return }
-        let bounds = line.typographicBounds
-        let pill = CGRect(x: point.x + bounds.maxX + 8, y: point.y + bounds.midY - 9, width: 30, height: 18)
-        let previous = NSGraphicsContext.current
-        NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
-        defer { NSGraphicsContext.current = previous }
-        MacTokens.ns(.surfaceHover).setFill()
-        NSBezierPath(roundedRect: pill, xRadius: 9, yRadius: 9).fill()
-        let attrs: [NSAttributedString.Key: Any] = [.font: MacTokens.inter(MacTokens.textXs, .medium), .foregroundColor: MacTokens.ns(.textSecondary)]
-        let dots = "…" as NSString
-        let size = dots.size(withAttributes: attrs)
-        dots.draw(at: CGPoint(x: pill.midX - size.width / 2, y: pill.midY - size.height / 2), withAttributes: attrs)
     }
 }
 

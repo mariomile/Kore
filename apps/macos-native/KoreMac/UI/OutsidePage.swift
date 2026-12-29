@@ -72,7 +72,6 @@ private struct OutsideFilePage: View {
         }
         // A board has its own ground: its header stands on the same one.
         .background(file.kind == .canvas ? MacTokens.surfaceApp : .clear)
-        .navigationTitle(file.name)
         .onChange(of: watch.state, initial: true) { if watch.state != .gone { shown = true } }
     }
 

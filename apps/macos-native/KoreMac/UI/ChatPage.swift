@@ -12,6 +12,7 @@ struct ChatPage: View {
     @Environment(\.pageVisibility) private var visibility
     @State private var showsChats = false
     @State private var showsNotes = false
+    @State private var margins = ChatMargins.roomy
     @Environment(\.paneID) private var pane
 
     var body: some View {
@@ -24,7 +25,7 @@ struct ChatPage: View {
                 Spacer(minLength: 0)
                 column { ChatGreetingLine(page: subject) }.padding(.bottom, MacTokens.space4)
             } else {
-                ChatMessages(chat: chat, inset: NotesTable.inset)
+                ChatMessages(chat: chat, inset: NotesTable.inset, lead: margins.bubble)
             }
             // One composer for both, so its draft and focus survive the first send.
             column { ChatComposer(chat: chat) }
@@ -40,12 +41,7 @@ struct ChatPage: View {
                 Spacer(minLength: 0)
             }
         }
-        // The notes beside the chat in its split ride every message
-        // (Mario 2026-12-20); the pills over the field show them.
-        .onChange(of: SplitKey(paths: session.splitNotePaths, version: store.notesVersion), initial: true) { _, key in
-            chat.showSplit(key.paths.compactMap { store.note(at: $0) }, vault: store.vault)
-        }
-        .onDisappear { chat.showSplit([], vault: store.vault) }
+        .onGeometryChange(for: ChatMargins.self) { ChatMargins(pane: $0.size.width) } action: { margins = $0 }
         // A page just made stands beside the chat that made it.
         .onChange(of: chat.freshPage) { _, page in
             if let page, let pane { session.showFreshPage(page, besideChat: pane) }
@@ -55,12 +51,7 @@ struct ChatPage: View {
     private func column(@ViewBuilder _ content: () -> some View) -> some View {
         content()
             .panelWidth(upTo: MacTokens.readingWidth + 32)
-            .padding(.horizontal, MacTokens.space6)
-    }
-
-    private struct SplitKey: Equatable {
-        let paths: [String]
-        let version: Int
+            .padding(.horizontal, margins.composer)
     }
 
     // MARK: Header (☰ title … sliders)
@@ -126,14 +117,19 @@ struct ChatPage: View {
     }
 }
 
-/// The conversation, scrolled to its newest line; `[[links]]` open notes.
+/// The conversation: a chat opened shows its end, a question sent goes to the
+/// top and stays there. `[[links]]` open notes.
 struct ChatMessages: View {
     let chat: ChatController
     var inset: CGFloat
+    /// The room kept before the person's bubble.
+    let lead: CGFloat
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
+    @State private var room = ChatRoom(top: MacTokens.space4, gap: MacTokens.space6, tail: MacTokens.space6 * 2 + 1)
 
     var body: some View {
+        let place = ChatPlace(chat.current)
         let cards = chat.current.pageCards, undo = chat.current.pageUndo?.id
         ScrollViewReader { reader in
             ScrollView {
@@ -141,6 +137,7 @@ struct ChatMessages: View {
                     ForEach(chat.current.messages) { message in
                         ChatMessageView(
                             message: message,
+                            lead: lead,
                             progress: chat.streaming && message.id == chat.current.messages.last?.id ? chat.progress : nil,
                             isMakingPage: chat.isMakingPage && message.id == chat.current.messages.last?.id,
                             pageCards: cards,
@@ -159,18 +156,21 @@ struct ChatMessages: View {
                                 if let problem = chat.undo(line, in: message, vault: store.vault) { session.notify(problem, failed: true) }
                             }
                         )
+                        .chatRoom(room, message.id, in: place)
                         .id(message.id)
                     }
-                    Color.clear.frame(height: 1).id("end")
+                    Color.clear.frame(height: 1).id(ChatFollow<EmptyView>.end)
                 }
+                .scrollTargetLayout()
                 .frame(maxWidth: MacTokens.readingWidth)
                 .padding(.horizontal, inset)
-                .padding(.top, MacTokens.space4)
+                .padding(.top, room.top)
                 .padding(.bottom, MacTokens.space6)
                 .frame(maxWidth: .infinity)
             }
-            .onChange(of: chat.current.messages.last?.text) { reader.scrollTo("end", anchor: .bottom) }
-            .onChange(of: chat.current.messages.count) { withAnimation(MacTokens.smooth) { reader.scrollTo("end", anchor: .bottom) } }
+            // With a mouse a bar takes room: an answer that brought one moved the words.
+            .scrollIndicators(.never)
+            .modifier(MacChatJumps(place: place, answering: chat.streaming, room: room, proxy: reader))
         }
         .environment(\.openURL, OpenURLAction { url in
             session.openReadLink(url)
@@ -180,14 +180,15 @@ struct ChatMessages: View {
 }
 
 /// The composer pill (chat-composer.tsx): "+" adds a note, Return sends,
-/// the round button sends or stops; the model sits under it.
+/// the round button sends or stops, Esc stops too; the model sits under it.
 struct ChatComposer: View {
-    let chat: ChatController
+    @Bindable var chat: ChatController
     @Environment(VaultStore.self) private var store
     @Environment(MacSession.self) private var session
-    @State private var draft = ""
     @State private var picking = false
     @State private var importing = false
+    /// Times words came into the field without being typed there.
+    @State private var arrivals = 0
     @FocusState private var focused: Bool
 
     var body: some View {
@@ -201,19 +202,21 @@ struct ChatComposer: View {
             if hasAttachments {
                 MacComposerAttachments(chat: chat)
             }
-            TextField("", text: $draft, prompt: Text(placeholder).foregroundStyle(MacTokens.textMuted), axis: .vertical)
+            TextField("", text: $chat.draft, prompt: Text(placeholder).foregroundStyle(MacTokens.textMuted), axis: .vertical)
                 .textFieldStyle(.plain)
                 .font(MacTokens.font(MacAppearance.chatSize))
                 .foregroundStyle(MacTokens.text)
                 .lineLimit(1...10)
                 .focused($focused)
+                .typesOn(after: chat.draft, arrivals: arrivals)
                 .accessibilityIdentifier("chat.composer")
                 .padding(.horizontal, MacTokens.space2)
                 .padding(.vertical, 6)
                 .onSubmit(send)
-                .onChange(of: draft) { _, new in
+                .onKeyPress(.escape, action: stop)
+                .onChange(of: chat.draft) { _, new in
                     // "@" opens the note picker, as Tauri's mention menu does.
-                    if new.hasSuffix("@") { draft.removeLast(); picking = true }
+                    if new.hasSuffix("@") { chat.draft.removeLast(); picking = true }
                 }
             HStack(spacing: MacTokens.space2) {
                 // Tauri's chat-context-menu.tsx: upload files, or mention a note.
@@ -243,7 +246,8 @@ struct ChatComposer: View {
                         focused = true
                     }
                 }
-                ChatModelChip(chat: chat)
+                // First in line for the room, before the spacer takes half of it.
+                ChatModelChip(chat: chat).layoutPriority(1)
                 Spacer(minLength: 0)
                 sendButton
             }
@@ -266,10 +270,12 @@ struct ChatComposer: View {
             return true
         }
         .onAppear { focused = true }
+        .onChange(of: chat.current.id) { arrivals += 1 }
         // Words drafted for the person to read and send (Suggest with AI).
         .onChange(of: session.chatDraft, initial: true) { _, words in
             guard let words else { return }
-            draft = words
+            chat.suggest(words)
+            arrivals += 1
             session.chatDraft = nil
             focused = true
         }
@@ -302,7 +308,7 @@ struct ChatComposer: View {
     }
 
     private var sendButton: some View {
-        let empty = draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && chat.context.isEmpty && !hasAttachments
+        let empty = chat.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && chat.attached.isEmpty && !hasAttachments
         let idle = empty && !chat.streaming
         return Button {
             if chat.streaming { chat.stop() } else { send() }
@@ -319,11 +325,15 @@ struct ChatComposer: View {
     }
 
     private func send() {
-        guard !chat.streaming else { return }
-        let words = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !words.isEmpty || !chat.context.isEmpty || hasAttachments else { return }
-        draft = ""
-        chat.send(words, in: store)
+        chat.send(chat.draft, in: store)
+    }
+
+    /// Esc stops the answer on its way; the words in the field stay.
+    private func stop() -> KeyPress.Result {
+        // A word being composed (Japanese, an accent) keeps its keys.
+        guard chat.streaming, (NSApp.keyWindow?.firstResponder as? NSTextView)?.hasMarkedText() != true else { return .ignored }
+        chat.stop()
+        return .handled
     }
 }
 
@@ -337,9 +347,11 @@ extension ChatController {
 // MARK: Messages
 
 /// One turn: the user's words in a quiet bubble on the right; the answer as
-/// text on the page, what it read folded over it and the notes it changed under it.
+/// text on the page, then cards of the notes it used and the notes it changed.
 private struct ChatMessageView: View {
     let message: ChatMessage
+    /// The room kept before the person's bubble.
+    let lead: CGFloat
     /// What the AI does now; nil once the answer has ended.
     let progress: ChatProgress?
     let isMakingPage: Bool
@@ -354,15 +366,25 @@ private struct ChatMessageView: View {
     @Environment(VaultStore.self) private var store
     @State private var copied = false
 
+    /// The answer came while it was on screen: it fades in.
+    @State private var live = false
+
     private var streaming: Bool { progress != nil }
 
     var body: some View {
+        content.onChange(of: progress?.before, initial: true) { before, now in
+            // The words of the try before, back after one that said less, stay put.
+            live = now != nil || (live && before != message.text)
+        }
+    }
+
+    @ViewBuilder private var content: some View {
         if message.role == .user {
             VStack(alignment: .trailing, spacing: MacTokens.space2) {
                 MacSentAttachments(message: message)
                 if !message.text.isEmpty { userBubble }
             }
-            .padding(.leading, 96)
+            .padding(.leading, lead)
             .frame(maxWidth: .infinity, alignment: .trailing)
         } else {
             answer
@@ -382,16 +404,21 @@ private struct ChatMessageView: View {
 
     private var answer: some View {
         VStack(alignment: .leading, spacing: MacTokens.space3) {
-            if let paths = message.sources, !paths.isEmpty { MacChatSources(paths: paths) }
             ChatStatusLine(message: message, progress: progress, style: status) { row($0) }
             ForEach(ActivityRuns.pages(message.activity)) { line in
                 MacPageStep(line: line, undo: line.id == pageUndo ? { undoPage(line) } : nil)
                 if let page = pageCards[line.id] { ChatPageCard(path: page) }
             }
             if isMakingPage { ChatPageCardComing() }
-            if !message.text.isEmpty {
-                MacMarkdownText(markdown: message.text, streaming: streaming, sources: true)
+            if let error = message.error { errorRow(error).arrives(live) }
+            let words = progress?.whole ?? message.text
+            if let before = progress?.before, !before.isEmpty {
+                MacMarkdownText(markdown: before, sources: true).opacity(0.4)
+            } else if !words.isEmpty {
+                MacMarkdownText(markdown: words, sources: true, live: live)
             }
+            AnswerNoteCards(answer: message, streaming: streaming) { session.openPath($0) }
+            if !streaming, !message.text.isEmpty { replyActions.arrives(live, order: 4) }
             // With their Undo, so once the answer has ended.
             let changed = streaming ? [] : ActivityRuns.changed(message.activity)
             if !changed.isEmpty {
@@ -403,24 +430,25 @@ private struct ChatMessageView: View {
                     }
                 }
             }
-            if let error = message.error {
-                HStack(alignment: .firstTextBaseline, spacing: MacTokens.space2) {
-                    KoreIcon(name: "Info", size: 14).onFirstTextLine(MacTokens.textXs)
-                    Text(error).font(MacTokens.font(MacTokens.textXs)).textSelection(.enabled)
-                    Spacer(minLength: 0)
-                    Button("Retry", action: retry)
-                        .buttonStyle(.korePlain)
-                        .font(MacTokens.font(MacTokens.textXs, .semibold))
-                        .foregroundStyle(MacTokens.accent)
-                }
-                .foregroundStyle(MacTokens.textSecondary)
-                .padding(.horizontal, MacTokens.space3)
-                .padding(.vertical, 10)
-                .background(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).fill(MacTokens.surfaceHover))
-            }
-            if !streaming, !message.text.isEmpty { replyActions }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// Over what the answer had written, where it is seen at once.
+    private func errorRow(_ error: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: MacTokens.space2) {
+            KoreIcon(name: "Info", size: 14).onFirstTextLine(MacTokens.textXs)
+            Text(error).font(MacTokens.font(MacTokens.textXs)).textSelection(.enabled)
+            Spacer(minLength: 0)
+            Button("Retry", action: retry)
+                .buttonStyle(.korePlain)
+                .font(MacTokens.font(MacTokens.textXs, .semibold))
+                .foregroundStyle(MacTokens.accent)
+        }
+        .foregroundStyle(MacTokens.textSecondary)
+        .padding(.horizontal, MacTokens.space3)
+        .padding(.vertical, 10)
+        .background(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).fill(MacTokens.surfaceHover))
     }
 
     /// Under a finished answer (chat-copy-button.tsx, chat-save-note-button.tsx):
@@ -454,7 +482,7 @@ private struct ChatMessageView: View {
     }
 
     private var status: ChatStatusStyle {
-        ChatStatusStyle(font: MacTokens.font(MacTokens.textXs), ink: MacTokens.textSecondary, quiet: MacTokens.textMuted,
+        ChatStatusStyle(font: MacTokens.font(MacTokens.textXs), ink: MacTokens.textSecondary, quiet: MacTokens.textMuted, live: MacTokens.text,
                         icon: 16, target: 32)
     }
 

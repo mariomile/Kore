@@ -105,6 +105,16 @@ final class TypeViewsFlowUITests: KoreFlowTestCase {
 
         quickOpen(app, "Every plan")
         XCTAssertTrue(tab(app, "Every plan").waitForExistence(timeout: 10), "⌘K opens a view by its name")
+
+        // The same in dark, for the eye.
+        app.terminate()
+        let dark = launch(["-kore.mac.theme", "midnight"])
+        openType(dark)
+        XCTAssertTrue(tab(dark, "By stage").waitForExistence(timeout: 10))
+        shot(dark, "views-tabs-dark")
+        quickOpen(dark, "Views target flow")
+        XCTAssertTrue(element(dark, "embed.collection").waitForExistence(timeout: 10))
+        shot(dark, "views-block-dark")
     }
 
     func testABlockOfATypeThatIsGoneKeepsItsNotes() {

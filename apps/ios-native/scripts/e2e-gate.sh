@@ -7,6 +7,8 @@
 #
 #   apps/ios-native/scripts/e2e-gate.sh [simulator udid]
 #
+# Stopped or red, it goes on from its green look on the same code
+# (gate-stages.sh). E2E_ONLY tries some flows alone, apart.
 # Ends with a pass or fail table, also in $work/table.md.
 set -eu
 
@@ -16,11 +18,11 @@ here="$(cd "$(dirname "$0")/.." && pwd)"
 repo="$(cd "$here/../.." && pwd)"
 udid="${1:-9C39DD6E-A4E2-4167-AF0B-FF90F3026110}"
 id=app.kore.native.proto
-work="${TMPDIR:-/tmp}/kore-native-e2e"
-rm -rf "$work"
-mkdir -p "$work/shots"
+work="${TMPDIR:-/tmp}/kore-native-e2e${E2E_ONLY:+-try}"
+. "$here/scripts/gate-stages.sh"
 
 cd "$here"
+open_stages
 rm -f build-e2e.stamp
 xcodegen -q
 echo "e2e: Release build"
@@ -31,6 +33,7 @@ echo "e2e: Release build"
 xcrun simctl bootstatus "$udid" -b > /dev/null
 red=0
 for scheme in light dark; do
+  [ -z "${E2E_ONLY:-}" ] && stage_green "$scheme" && continue
   echo "e2e: $scheme"
   xcrun simctl uninstall "$udid" "$id"
   xcrun simctl keychain "$udid" reset
@@ -40,7 +43,8 @@ for scheme in light dark; do
   # shellcheck disable=SC2086
   TEST_RUNNER_KORE_SHOTS="$work/shots" TEST_RUNNER_KORE_SCHEME="$scheme" \
     "$repo/scripts/heavy" xcodebuild test-without-building -project KoreNative.xcodeproj -scheme KoreNative -destination "id=$udid" \
-    -derivedDataPath build-ui -configuration Release ${E2E_ONLY:--only-testing:KoreNativeUITests/EndToEndTests} > "$work/$scheme.log" 2>&1 || red=1
+    -derivedDataPath build-ui -configuration Release ${E2E_ONLY:--only-testing:KoreNativeUITests/EndToEndTests} > "$work/$scheme.log" 2>&1 \
+    && { [ -n "${E2E_ONLY:-}" ] || end_stage "$scheme"; } || red=1
 done
 xcrun simctl ui "$udid" appearance light
 xcrun simctl shutdown "$udid" 2>/dev/null || true
@@ -66,4 +70,5 @@ if [ $red -ne 0 ]; then
   exit 1
 fi
 "$here/scripts/gate-stamp.sh" > "$here/build-e2e.stamp"
+close_stages
 echo "e2e: green. Shots in $work/shots"

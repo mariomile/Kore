@@ -206,6 +206,7 @@ struct KoreNativeApp: App {
                         if !store.loaded { await checked }
                         guard !Task.isCancelled else { return }
                         otherTabsBuilt = true
+                        TouchProbe.note("others built")
                         launchedGeneration = session.generation
                         store.onLocalChange = { [cloud, github] paths in cloud.localChanged(paths); github.localChanged() }
                         store.onFileMove = { PendingSourceNotes.shared?.moved($0, to: $1) }

@@ -520,7 +520,9 @@ struct NoteListScreen: View {
     /// A new note where this page is, opened over it.
     private func create(values: [String: FrontmatterValue] = [:]) {
         Haptics.impact(.light)
+        TouchProbe.note("new note, open \(path.count)")
         path.append(store.newDraft(at: place, values: values))
+        TouchProbe.note("new note asked, open \(path.count)")
     }
 
     /// The folder or the type this page is of.

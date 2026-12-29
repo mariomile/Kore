@@ -4,6 +4,20 @@ The guide for contributors and coding agents. Start with
 [CONTRIBUTING.md](CONTRIBUTING.md); the rules below say where code goes, what
 CI checks and how to run it.
 
+### What we work on
+
+Only **Kore Native**: the SwiftUI apps for Mac and iPhone (`apps/macos-native`
+and `apps/ios-native`, on the branch `claude/project-thread-8mb9ds`), and what
+those apps ship or talk to, which lives on `master`: Kore Cloud (`apps/cloud`),
+the `kore` CLI that comes inside Kore for Mac (`apps/cli` and its crates), and
+the parts of `packages/core` those two use.
+
+**The Tauri versions are frozen.** Kore T (`apps/desktop`, on the desktop and on
+the iPhone) gets no features, fixes, refactors, reviews or new tests. Touch it
+only as far as `master` needs to compile and stay green when shared code
+changes, and read it only to learn how something behaved. When a finding or a
+request is about Kore T alone, say so in one line and leave it.
+
 ### Before you open a PR
 
 - Branch from `master` and target it. PR titles are conventional commits; the
@@ -90,7 +104,7 @@ upgrade loses nothing:
 - **Minimal UI.** Do less, and do it well. Don't add surfaces that compete with the editor.
 - **Secrets in the OS keychain.** API keys and credentials never go in markdown, Git, or `.kore/`.
 - **Portable data.** Full export (JSON, markdown, HTML) must work from day one.
-- **Native first.** The products are the SwiftUI apps; the Tauri shell is kept for its users and as the behaviour spec. No Electron.
+- **Native only.** The products are the SwiftUI apps; the Tauri versions are frozen ([What we work on](#what-we-work-on)). No Electron.
 - **MIT open-source core.** Write as if the code is public and will be critiqued.
 
 ### Layering rules

@@ -34,7 +34,8 @@ final class SelectionBar {
     }
 
     private func showWhenSettled(_ range: NSRange) {
-        guard let view, view.selectedRange() == range else { return }
+        // The page was left meanwhile: off its window the words have no place.
+        guard let view, view.window?.firstResponder === view, view.selectedRange() == range else { return }
         // Still dragging: wait for the mouse to come up.
         if NSEvent.pressedMouseButtons != 0 {
             let work = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.showWhenSettled(range) } }

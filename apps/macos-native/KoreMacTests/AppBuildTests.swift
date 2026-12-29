@@ -76,7 +76,7 @@ final class AppBuildTests: XCTestCase {
             _ = try await KoreCloudSetup.activate(token: "", vault: vault) { _ in }
             XCTFail("it was set up")
         } catch {
-            XCTAssertEqual(error.localizedDescription, "A test build can’t set up Kore Cloud. Use a pairing link.")
+            XCTAssertEqual(error.localizedDescription, "A test build can’t make a Kore Cloud. Use a pairing link.")
         }
     }
 

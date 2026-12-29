@@ -150,7 +150,7 @@ enum KoreCloudSetup {
     /// upload over the one the installed Kore made, and change its key.
     static func checkCanSetUp() throws {
         guard AppBuild.current.isReleased else {
-            throw Failure(message: "A test build can’t set up Kore Cloud. Use a pairing link.")
+            throw Failure(message: "A test build can’t make a Kore Cloud. Use a pairing link.")
         }
     }
 

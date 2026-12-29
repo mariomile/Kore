@@ -152,6 +152,10 @@ for theme in ("light", "dark"):
 (root / "Placeflow plain.md").write_text("---\nstatus: active\nowner: Bruno\n---\nWords under a drawn name.\n")
 (root / "Placeflow long.md").write_text("---\nstatus: active\nowner: Lina\n---\n# Placeflow long\n\n" + "\n\n".join(
     f"Tide line {i} of the harbour log" + ", tide after tide past the old sea wall" * (i % 7) + "." for i in range(1, 161)) + "\n")
+# Items that grow from a few words to half a page, so the height of what is out of sight is guessed wrong.
+(root / "Placeflow growing.md").write_text("---\nstatus: active\nowner: Lina\n---\n# Placeflow growing\n\n" + "\n\n".join(
+    f"## Watch {watch}\n\n" + "\n".join(f"- Swell {watch}.{item}" + ", tide after tide past the old sea wall" * (watch * item % 19) + "." for item in range(1, 9))
+    for watch in range(1, 25)) + "\n")
 # Options wider than their picker (PickerFlowUITests, Mario 2026-12-22).
 (root / "Long option flow.md").write_text("---\nruns:\n  - short\n  - \"2026-12-21T04:09:14Z claude set_properties on every note of the projects folder #1\"\n  - \"2026-12-21T04:09:14Z claude set_properties on every note of the projects folder #2\"\n---\n# Long option flow\n\nLong option body.\n")
 # Block drag (BlockFlowUITests): a note to drop a block into, and one to drag it from.

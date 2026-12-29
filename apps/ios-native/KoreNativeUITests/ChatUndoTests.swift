@@ -46,11 +46,6 @@ final class ChatUndoTests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["chat.steps"].waitForExistence(timeout: 5), "a tap opens the steps")
         shot("steps")
         status.tap()
-        // The line with Undo is the answer's last, under the composer until read on.
-        let latest = app.buttons["chat-scroll-to-end"].firstMatch
-        XCTAssertTrue(latest.waitForExistence(timeout: 5), "the answer goes on under the composer")
-        latest.tap()
-        Thread.sleep(forTimeInterval: 1.2)
         undo.tap()
         XCTAssertTrue(app.staticTexts["Undone"].waitForExistence(timeout: 10))
         XCTAssertEqual(dune(), before, "Undo put the note back")

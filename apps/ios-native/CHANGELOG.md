@@ -33,6 +33,7 @@ words for the person using the app: what they can now do, what works better.
 - Columns set to the center or to the right are drawn there.
 - Columns stay in line beside code, days, links and tags.
 - A block you carry to the foot of the page scrolls it before your finger reaches the bar.
+- A diagram, a formula, an embed or a view shows as its card with the caret on the line under it, also right after you add it.
 
 ## 0.3.57 (2026-12-29)
 

@@ -34,7 +34,7 @@ struct TaskFace: NSViewRepresentable {
     }
 }
 
-final class TaskFaceView: PointerSense.Sensor, NSViewToolTipOwner {
+final class TaskFaceView: DrawnFace, NSViewToolTipOwner {
     var act = TaskFace.Actions()
     var origin = ""
 
@@ -42,8 +42,8 @@ final class TaskFaceView: PointerSense.Sensor, NSViewToolTipOwner {
     private var selected = false
     private var hovering = false
     private(set) var drawing: TaskDrawing?
-    /// The width it was last measured at, and the one it is drawn at.
-    private var measured: CGFloat = 0, drawn: CGFloat = 0
+    /// The width it is drawn at.
+    private var drawn: CGFloat = 0
     /// The tone under a row that is selected or under the pointer.
     private let ground = CALayer()
     private let ink = CardInkLayer(), mark = CardInkLayer(), note = CardInkLayer()
@@ -55,8 +55,6 @@ final class TaskFaceView: PointerSense.Sensor, NSViewToolTipOwner {
 
     override init(frame: NSRect) {
         super.init(frame: frame)
-        wantsLayer = true
-        layerContentsRedrawPolicy = .onSetNeedsDisplay
         ground.cornerCurve = .continuous
         layer?.sublayers = [ground, ink, mark, note]
         change = { [weak self] in self?.hover($0) }
@@ -67,10 +65,9 @@ final class TaskFaceView: PointerSense.Sensor, NSViewToolTipOwner {
 
     // MARK: What it shows
 
-    /// Its height for `width`, laid out at whole points as a card is.
+    /// Its height for `width`.
     func height(of look: TaskLook, at width: CGFloat) -> CGFloat {
-        measured = width.rounded(.down)
-        return look.drawing(width: measured).height
+        look.drawing(width: measure(width)).height
     }
 
     func show(_ look: TaskLook, selected: Bool) {
@@ -104,7 +101,7 @@ final class TaskFaceView: PointerSense.Sensor, NSViewToolTipOwner {
         defer { CATransaction.commit() }
         ground.frame = bounds.insetBy(dx: -MacTokens.space2, dy: 0)
         ground.cornerRadius = MacTokens.radiusMd
-        let width = abs(measured - bounds.width) < 1 ? measured : bounds.width.rounded(.down)
+        let width = layoutWidth
         if drawing == nil || drawn != width {
             let drawing = look.drawing(width: width)
             drawn = width
@@ -121,8 +118,6 @@ final class TaskFaceView: PointerSense.Sensor, NSViewToolTipOwner {
         note.fit(drawing.rect(of: .origin) ?? .zero, on: self)
     }
 
-    override var wantsUpdateLayer: Bool { true }
-
     /// The inks as they are now: AppKit asks again for a new look or accent.
     override func updateLayer() {
         tint()
@@ -136,22 +131,6 @@ final class TaskFaceView: PointerSense.Sensor, NSViewToolTipOwner {
             ground.backgroundColor = selected ? MacTokens.ns(.accentSoft).cgColor : hovering ? MacTokens.ns(.surfaceHover).cgColor : nil
         }
         CATransaction.commit()
-    }
-
-    override func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        needsDisplay = true
-        needsLayout = true
-    }
-
-    override func viewDidChangeBackingProperties() {
-        super.viewDidChangeBackingProperties()
-        needsLayout = true
-    }
-
-    override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-        needsLayout = true
     }
 
     // MARK: Pointer
@@ -179,12 +158,6 @@ final class TaskFaceView: PointerSense.Sensor, NSViewToolTipOwner {
         if drawing?.rect(of: .origin)?.contains(point) == true { return .origin }
         return .row
     }
-
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        !isHidden && bounds.contains(convert(point, from: superview)) ? self : nil
-    }
-
-    override var mouseDownCanMoveWindow: Bool { false }
 
     override func mouseDown(with event: NSEvent) {
         if event.modifierFlags.contains(.control) { return rightMouseDown(with: event) }

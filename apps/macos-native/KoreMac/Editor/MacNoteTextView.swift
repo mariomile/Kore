@@ -1881,6 +1881,8 @@ final class MacNoteTextView: NSTextView {
         if closesPosts, isEditable, let post = selectedPost { writeUnder(post) }
         // Over whole blocks a composed word goes where a typed one does.
         if replacementRange.location == NSNotFound, self.selectedRange().length > 0 { press(.type("")) }
+        else if !hasMarkedText(), let letters = (string as? String) ?? (string as? NSAttributedString)?.string,
+                lineToWriteUnder(self.selectedRange(), typing: letters) != nil { press(.enter) }
         super.setMarkedText(string, selectedRange: selectedRange, replacementRange: replacementRange)
         flushComposition()
     }
@@ -2111,7 +2113,7 @@ final class MacNoteTextView: NSTextView {
         if stepOut(of: mark) { return }
         if let word = InlineFormat.word(in: string as NSString, at: selection.location), word.location < selection.location, selection.location < NSMaxRange(word) {
             let edit = kind.toggle(in: string as NSString, selection: selection, open: styler?.openPages ?? .init())
-            return apply(edit.map { .init(range: $0.range, text: $0.text, selection: NSRange(location: $0.selection.location + selection.location - word.location, length: 0)) })
+            return apply(edit.map { .init(range: $0.range, text: $0.text, selection: NSRange(location: kind.place(of: selection.location, in: string as NSString, after: $0), length: 0)) })
         }
         insertText(mark + mark, replacementRange: selection)
         selectBeforeCaret(0, skipping: mark.count)

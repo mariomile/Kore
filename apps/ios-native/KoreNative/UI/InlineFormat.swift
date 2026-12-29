@@ -104,6 +104,20 @@ enum InlineFormat: String, CaseIterable {
         return changed.flatMap { changes.edit(of: text, selecting: $0) }
     }
 
+    /// Where a caret at `caret`, inside the words `edit` marks, is after it: at the same letter.
+    func place(of caret: Int, in text: NSString, after edit: Edit) -> Int {
+        guard caret > edit.range.location else { return caret }
+        guard caret <= NSMaxRange(edit.range) else { return caret + (edit.text as NSString).length - edit.range.length }
+        let marks = Set(Self.allCases.flatMap { $0.rawValue.utf16 }), written = Array(edit.text.utf16)
+        var letters = text.substring(with: NSRange(location: edit.range.location, length: caret - edit.range.location)).utf16.filter { !marks.contains($0) }.count
+        var place = 0
+        while letters > 0, place < written.count {
+            if !marks.contains(written[place]) { letters -= 1 }
+            place += 1
+        }
+        return edit.range.location + place
+    }
+
     /// The marks around `words`, which take in those of the same kind they meet.
     private func mark(_ words: NSRange, _ pairs: InlinePairs, _ changes: inout Changes) {
         let met = (pairs.marks[self] ?? []).filter { NSMaxRange($0.whole) >= words.location && $0.whole.location <= NSMaxRange(words) }

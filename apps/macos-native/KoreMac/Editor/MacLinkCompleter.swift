@@ -210,10 +210,11 @@ final class MacLinkCompleter {
         return NSRange(location: caret, length: NSMaxRange(close) - caret)
     }
 
-    /// The words a link shows in place of its name (`|words`), which stay.
-    private static func shownAs(_ rest: NSRange, in text: NSString) -> String {
+    /// What a link says after its name, its heading (`#Plan`) and the words it
+    /// shows (`|words`), which stay.
+    static func shownAs(_ rest: NSRange, in text: NSString) -> String {
         let written = text.substring(with: NSRange(location: rest.location, length: rest.length - 2))
-        return written.firstIndex(of: "|").map { String(written[$0...]) } ?? ""
+        return written.firstIndex { "#|".contains($0) }.map { String(written[$0...]) } ?? ""
     }
 
     /// A note's file name, as Kore and Obsidian resolve a link.

@@ -177,8 +177,8 @@ private struct Draft {
     /// Return after the mark that opens a code block closes it too, with an
     /// empty line in it for the caret: left open, all the note under it is code.
     private mutating func closeCode(_ line: NoteLine) -> Bool {
-        guard caret == line.end, BlockModel.opensUnclosed(line.range, in: text) else { return false }
         let written = text.substring(with: NSRange(location: line.range.location, length: line.end - line.range.location))
+        guard caret == line.end, BlockModel.fenceMark(written) != nil, BlockModel.opensUnclosed(line.range, in: text) else { return false }
         let indent = written.prefix { $0 == " " || $0 == "\t" }, mark = written.dropFirst(indent.count).prefix { $0 == written.dropFirst(indent.count).first }
         let start = "\n" + indent
         apply(Edit(range: NSRange(location: caret, length: 0), text: start + start + mark, caret: caret + (start as NSString).length))

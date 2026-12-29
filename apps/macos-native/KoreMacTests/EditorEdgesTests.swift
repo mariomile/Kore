@@ -8,7 +8,7 @@ import XCTest
 @MainActor
 final class EditorEdgesTests: XCTestCase {
     private enum Key {
-        case up, down, left, right, paragraphUp, paragraphDown, back, delete, deleteLine, enter, escape, all, undo, type(String)
+        case up, down, left, right, paragraphUp, paragraphDown, back, delete, deleteLine, enter, lineBreak, escape, all, undo, type(String)
     }
 
     private struct Case {
@@ -46,6 +46,7 @@ final class EditorEdgesTests: XCTestCase {
             Case("letters on it", "above‸\n\n---\n\nbelow", .down, .type("x"), gives: "above\n\n---\n\nx‸\n\nbelow"),
             Case("letters after one just typed", "above\n\n--‸", .type("-"), .type("x"), gives: "above\n\n---\nx‸"),
             Case("Return on it", "above‸\n\n---", .down, .enter, gives: "above\n\n---\n‸"),
+            Case("⇧Return on it", "above‸\n\n---", .down, .lineBreak, gives: "above\n\n---\n‸"),
             Case("Esc on it", "above‸\n\n---\n\nbelow", .down, .escape, gives: "above\n\n---\n\n‸below"),
         ])
         let view = try open(note.replacingOccurrences(of: "below", with: "‸below"))
@@ -75,12 +76,23 @@ final class EditorEdgesTests: XCTestCase {
         ])
     }
 
+    /// An accent or a word of an input method is composed on the line under, too.
+    func testAComposedWordStaysOffTheDividerAndTheCode() throws {
+        for start in ["above\n\n---‸", "above\n\n```\nx\n```‸"] {
+            let view = try open(start), nowhere = NSRange(location: NSNotFound, length: 0)
+            view.setMarkedText("´", selectedRange: NSRange(location: 1, length: 0), replacementRange: nowhere)
+            view.insertText("é", replacementRange: nowhere)
+            RunLoop.main.run(until: Date())
+            XCTAssertEqual(NoteKeyCase.mark(view.string, view.selectedRange()), start.dropLast() + "\né‸")
+        }
+    }
+
     func testAMarkerOrAMarkIsNeverLeftBehind() throws {
         try run([
             Case("⌘⌫ keeps the bullet", "- one two‸", .deleteLine, gives: "- ‸"),
             Case("⌘⌫ keeps the box", "- [ ] one‸ two", .deleteLine, gives: "- [ ] ‸ two"),
         ])
-        for (start, expect) in [("some wo‸rds", "some **wo‸rds**"), ("some words‸", "some words**‸**")] {
+        for (start, expect) in [("some wo‸rds", "some **wo‸rds**"), ("some words‸", "some words**‸**"), ("**foo**ba‸r", "**fooba‸r**")] {
             let view = try open(start)
             view.mark(.bold)
             XCTAssertEqual(NoteKeyCase.mark(view.string, view.selectedRange()), expect, start)
@@ -143,6 +155,9 @@ final class EditorEdgesTests: XCTestCase {
         XCTAssertEqual(rest("see [[Har‸]]"), "]]")
         XCTAssertNil(rest("see [[Har‸ and [[Tide]]"), "the next link is another one")
         XCTAssertNil(rest("see [[Har‸ and\n[[Tide]]"))
+        for (written, kept) in [("bour plan]]", ""), ("bour|the plan]]", "|the plan"), ("bour#Plan]]", "#Plan"), ("bour#Plan|it]]", "#Plan|it")] {
+            XCTAssertEqual(MacLinkCompleter.shownAs(NSRange(location: 0, length: (written as NSString).length), in: written as NSString), kept)
+        }
     }
 
     // MARK: Keys
@@ -192,6 +207,7 @@ final class EditorEdgesTests: XCTestCase {
         case .delete: [#selector(NSResponder.deleteForward(_:))]
         case .deleteLine: [#selector(NSResponder.deleteToBeginningOfLine(_:))]
         case .enter: [#selector(NSResponder.insertNewline(_:))]
+        case .lineBreak: [#selector(NSResponder.insertLineBreak(_:))]
         case .escape: [#selector(NSResponder.cancelOperation(_:))]
         case .all, .undo, .type: []
         }

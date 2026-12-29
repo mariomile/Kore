@@ -183,7 +183,6 @@ extension EditorSession {
         defer { view.undoManager?.endUndoGrouping() }
         var isGone = false
         // Each removal is the app's own, whatever delete key asked for it.
-        view.keepBlocksOnUndo()
         view.asOwnEdit { withoutCaretRules { isGone = remove(blocks, in: view.string as NSString) } }
         guard isGone else { return false }
         keepInPage()
@@ -196,6 +195,7 @@ extension EditorSession {
     @discardableResult func remove(_ blocks: [NSRange], in text: NSString) -> Bool {
         let edits = PostBlock.removals(of: blocks, in: text)
         guard let view = textView, let first = edits.first, edits.allSatisfy({ editStaysInZoom($0.range) }) else { return false }
+        if blockMode { view.keepBlocksOnUndo() }
         for edit in edits.reversed() { replace(edit.range, with: edit.replacement) }
         let now = view.string as NSString
         let caret = first.replacement.isEmpty ? BlockGaps.caret(afterRemovalAt: first.range.location, in: now) : first.range.location

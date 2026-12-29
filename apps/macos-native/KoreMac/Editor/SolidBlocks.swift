@@ -64,7 +64,7 @@ extension MacNoteTextView {
 
     @discardableResult private func leaveSolid(_ solid: NSRange, forward: Bool) -> Bool {
         guard let edge = edge(beside: solid, forward: forward) else { return false }
-        setSelectedRange(NSRange(location: arrow?.column.map { place(at: $0, edge) } ?? edge, length: 0))
+        setSelectedRange(outOfFolds(NSRange(location: arrow?.column.map { place(at: $0, edge) } ?? edge, length: 0)))
         return true
     }
 

@@ -1160,6 +1160,7 @@ final class MacNoteTextView: NSTextView {
         let width = MacAppearance.fullWidth ? room : min(room, MacTokens.readingWidth)
         let side = ((bounds.width - width) / 2).rounded()
         wrap(to: width)
+        if let textStorage { styler?.setColumnWidth(width, in: textStorage) }
         onColumnWidth?(width)
         let textHeight = laidOutTextHeight()
         columnTextHeight = textHeight

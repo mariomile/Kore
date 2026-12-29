@@ -207,9 +207,8 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         session.selectionBar.view = text
         text.onLinkMenu = { session.selectionBar.showLinkPicker() }
 
-        text.onColumnWidth = { [weak session, weak text] width in
-            guard let session, let storage = text?.textStorage else { return }
-            session.styler.setColumnWidth(width, in: storage)
+        text.onColumnWidth = { [weak session] width in
+            guard let session else { return }
             if session.columnWidth.width != width { session.columnWidth.width = width }
         }
         let host = ColumnHost(rootView: ColumnFrame(column: session.columnWidth, content: header))

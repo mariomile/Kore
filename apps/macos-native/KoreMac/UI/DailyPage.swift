@@ -33,13 +33,7 @@ struct DailyPage: View {
             .background(Pinch { opened in if !opened { session.showsMonth = true } })
             .modifier(AsksWhichVersion(path: path, title: DayHeader.label(day), handle: handle))
             .overlay { MonthOverlay(day: day) }
-            .overlay {
-                if session.historyPath == path {
-                    VersionHistoryView(path: path) { text in handle.rewrite { _ in text } }
-                        .transition(.opacity)
-                }
-            }
-            .animation(MacTokens.smooth, value: session.historyPath == path)
+            .modifier(ShowsVersionHistory(path: path, handle: handle))
     }
 }
 

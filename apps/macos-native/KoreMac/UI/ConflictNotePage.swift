@@ -25,6 +25,7 @@ struct AsksWhichVersion: ViewModifier {
         let asks = store.conflicts.contains { $0.path == path }
         ZStack(alignment: .top) {
             content.opacity(host == .stream && source != nil ? 0 : 1)
+                .accessibilityHidden(source != nil)
             if let source {
                 ConflictNotePage(source: source, path: path, title: title, handle: handle, host: host) { settled in
                     if settled { self.source = nil } else { reload() }

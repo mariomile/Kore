@@ -78,15 +78,7 @@ struct NotePage: View {
                 if let week { WeekPill(week: week) }
             }
             .modifier(AsksWhichVersion(path: path, title: summary.displayTitle, handle: handle))
-            // ••• > Version history covers the editor, which stays mounted
-            // under it: nothing typed is lost.
-            .overlay {
-                if session.historyPath == path {
-                    VersionHistoryView(path: path) { text in handle.rewrite { _ in text } }
-                        .transition(.opacity)
-                }
-            }
-            .animation(MacTokens.smooth, value: session.historyPath == path)
+            .modifier(ShowsVersionHistory(path: path, handle: handle))
             .task(id: "\(path)#\(store.revision)") {
                 await links.load(summary, from: store, session: session)
             }

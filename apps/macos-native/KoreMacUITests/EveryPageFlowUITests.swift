@@ -100,6 +100,8 @@ final class EveryPageFlowUITests: KoreFlowTestCase {
         let pill = element(app, "versions.pill"), list = element(app, "versions.popover")
         guard pill.waitForExistence(timeout: 15) else { return XCTFail("\(page): the date opens the versions") }
         look(app, page)
+        let covered = app.textViews.matching(NSPredicate(format: "label == 'Note text' AND value CONTAINS 'Auditflow'")).firstMatch
+        XCTAssertTrue(covered.waitForNonExistence(timeout: 5), "\(page): VoiceOver leaves the note under its versions alone")
         pill.click()
         guard list.waitForExistence(timeout: 10) else { return XCTFail("\(page): the list opens") }
         sleep(1)
@@ -131,6 +133,7 @@ final class EveryPageFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(list.waitForNonExistence(timeout: 5), "\(page): and closes it")
         app.typeKey(.escape, modifierFlags: [])
         XCTAssertTrue(pill.waitForNonExistence(timeout: 5), "\(page): Esc goes back to the note")
+        XCTAssertTrue(covered.waitForExistence(timeout: 5), "\(page): and VoiceOver reads it again")
     }
 
     /// The pages that stop at a width of their own, and that width: each stands

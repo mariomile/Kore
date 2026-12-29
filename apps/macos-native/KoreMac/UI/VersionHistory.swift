@@ -10,9 +10,29 @@ import SwiftUI
 // with no room for both gives the text its whole width: the list opens from
 // the date above it.
 
-/// The history over the note's page; the editor stays mounted under it, so
-/// nothing typed is lost.
-struct VersionHistoryView: View {
+/// Puts the history over a note's page. The editor stays mounted under it, so
+/// nothing typed is lost, and out of VoiceOver's reach, as it is out of sight.
+struct ShowsVersionHistory: ViewModifier {
+    let path: String
+    let handle: EditorHandle
+    @Environment(MacSession.self) private var session
+
+    func body(content: Content) -> some View {
+        let isShown = session.historyPath == path
+        content
+            .accessibilityHidden(isShown)
+            .overlay {
+                if isShown {
+                    VersionHistoryView(path: path) { text in handle.rewrite { _ in text } }
+                        .transition(.opacity)
+                }
+            }
+            .animation(MacTokens.smooth, value: isShown)
+    }
+}
+
+/// The history itself.
+private struct VersionHistoryView: View {
     let path: String
     /// Writes a version as the note's text, as a typed edit.
     let restore: (String) -> Void

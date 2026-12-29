@@ -865,8 +865,7 @@ final class MacNoteTextView: NSTextView {
         if let made = embedViews[place] { return made }
         let actions = EmbedActions(
             edit: { [weak self] in self?.editEmbed(place) },
-            change: { [weak self] next in self?.rewriteEmbed(place, with: next) },
-            remove: { [weak self] in self?.rewriteEmbed(place, with: nil) })
+            write: { [weak self] next in self?.rewriteEmbed(place, with: next) })
         guard let made = makeEmbed?(place.block, actions) else { return nil }
         addSubview(made)
         embedViews[place] = made
@@ -950,13 +949,37 @@ final class MacNoteTextView: NSTextView {
     }
 
     /// The card's change written into its fence as one undoable edit (nil
-    /// takes the fence out of the note: "Remove view from note").
-    private func rewriteEmbed(_ place: EmbedPlace, with next: String?) {
-        guard let range = fenceRange(of: place), let storage = textStorage else { return }
+    /// takes the fence out of the note). Returns the way back, for a notice's
+    /// Undo: it finds the block again whatever was typed around it since.
+    private func rewriteEmbed(_ place: EmbedPlace, with next: String?) -> (() -> Void)? {
+        guard let range = fenceRange(of: place) else { return nil }
         let old = (string as NSString).substring(with: range)
-        let ending = old.hasSuffix("\n") ? "\n" : ""
-        let new = next.map { $0 + ending } ?? ""
-        guard new != old, isEditable else { return }
+        let new = next.map { $0 + (old.hasSuffix("\n") ? "\n" : "") } ?? ""
+        guard new != old, replaceBlock(range, with: new) else { return nil }
+        return { [weak self] in
+            guard let self, let range = Self.find(new, near: range.location, in: string as NSString), replaceBlock(range, with: old) else {
+                MacSession.current?.notify("Couldn’t undo: the note was closed or has changed", failed: true)
+                return
+            }
+        }
+    }
+
+    /// Where the block `written` stands now, the one nearest to `start`; for
+    /// a block that was taken out, the start of the line there.
+    static func find(_ written: String, near start: Int, in text: NSString) -> NSRange? {
+        let start = min(start, text.length)
+        guard !written.isEmpty else {
+            return start == text.length ? NSRange(location: start, length: 0) : NSRange(location: text.paragraphRange(for: NSRange(location: start, length: 0)).location, length: 0)
+        }
+        let reach = min(start + (written as NSString).length, text.length)
+        let before = text.range(of: written, options: .backwards, range: NSRange(location: 0, length: reach))
+        let after = text.range(of: written, range: NSRange(location: start, length: text.length - start))
+        return [before, after].filter { $0.location != NSNotFound }.min { abs($0.location - start) < abs($1.location - start) }
+    }
+
+    /// Writes `new` over whole lines, the caret kept where it was.
+    private func replaceBlock(_ range: NSRange, with new: String) -> Bool {
+        guard isEditable, let storage = textStorage else { return false }
         breakUndoCoalescing()
         undoManager?.beginUndoGrouping()
         defer { undoManager?.endUndoGrouping() }
@@ -966,6 +989,7 @@ final class MacNoteTextView: NSTextView {
             didChangeText()
         }
         placeEmbedsSoon()
+        return true
     }
 
     /// Puts the caret on the fence's first field, which shows it as typed.

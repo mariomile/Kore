@@ -58,6 +58,8 @@ final class VaultStore {
     private(set) var loadFailed = false
     /// The vault's types (`tags/<name>.md` marked `kore: tag`), by name.
     var types: [NoteType] = [] { didSet { typeCounts = nil } }
+    /// Read at least once: until then a tag with no type is only not known yet.
+    var knowsTypes = false
     /// Each note's member tags, folded: its types are the typed ones.
     var noteTags: [String: [String]] = [:] { didSet { typeCounts = nil } }
     /// How many notes carry each type, counted once per change of the list.
@@ -91,6 +93,9 @@ final class VaultStore {
     func reloadDaily() { layout = NoteLayout.load(root: vault.root); revision += 1 }
     /// Bumped on every save, so day dots and rows that read the disk refresh.
     private(set) var revision = 0
+    /// Each type's views drawn small, by its key, and the revision they were
+    /// read at (`glances`).
+    @ObservationIgnored var glancesRead: [String: (revision: Int, glances: Task<[String: ViewGlance], Never>)] = [:]
     /// Called after every change to the vault made in this app, with the paths
     /// it wrote or removed: Kore Cloud pushes just those. Nil when a change
     /// covers more than can be named (a folder moved, an import): sync then

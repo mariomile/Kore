@@ -93,7 +93,7 @@
   },
   "bare-list": {
     "apps/ios-native/KoreNative/UI/PerfSheet.swift": 1,
-    "apps/ios-native/KoreNative/UI/TypeViewSheets.swift": 6
+    "apps/ios-native/KoreNative/UI/TypeViewSheets.swift": 5
   },
   "unmeasured-column": {
     "apps/macos-native/KoreMac/Editor/BlockZoom.swift": 1

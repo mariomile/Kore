@@ -695,9 +695,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         lazy var twin = self.twin(of: fence, in: text)
         if opener == "```collection" || opener == "~~~collection" {
             guard let parsed = CollectionFence.parse(body) else { return nil }
-            let height = embedHeight?(parsed) ?? MacEmbedBlock.height(rows: MacEmbedBlock.preview)
-            // A collection's room follows its rows: a new count is a new card.
-            return .card(card(.collection(parsed), body, twin: twin, keep: { $0.height == height }) { height })
+            return .card(card(.collection(parsed), body, twin: twin) { embedHeight?(parsed) ?? MacEmbedBlock.height(rows: MacEmbedBlock.preview) })
         }
         if EmbedSyntax.isMermaidFence(opener) {
             return .card(card(.diagram, body, twin: twin) { MacWebCard.diagramHeight })
@@ -849,12 +847,11 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         return above.filter { typed($0) == own }.count
     }
 
-    /// The card already made for `kind` and `body` while `keep` holds; else
-    /// a new one, at the height its drawing measured last (`MacEmbedBlock.measured`)
+    /// The card already made for `kind` and `body`; else a new one, at the height its drawing measured last (`MacEmbedBlock.measured`)
     /// or `height`.
-    private func card(_ kind: MacEmbedBlock.Kind, _ body: String, twin: Int = 0, keep: (MacEmbedBlock) -> Bool = { _ in true }, height: () -> CGFloat) -> MacEmbedBlock {
+    private func card(_ kind: MacEmbedBlock.Kind, _ body: String, twin: Int = 0, height: () -> CGFloat) -> MacEmbedBlock {
         let key = MacEmbedBlock.key(kind, body), slot = "\(twin):" + key
-        if let known = embeds[slot], keep(known) { return known }
+        if let known = embeds[slot] { return known }
         let made = MacEmbedBlock(body: body, kind: kind, height: MacEmbedBlock.measured[key] ?? height())
         embeds[slot] = made
         return made

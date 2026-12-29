@@ -19,6 +19,18 @@ struct BoardLane: Identifiable, Equatable {
     }
 }
 
+extension SavedView.Layout {
+    /// Whether a type with these fields can be drawn so: a board needs a
+    /// field to lane by, a calendar and a timeline a date.
+    func fits(_ properties: [SchemaProperty]) -> Bool {
+        switch self {
+        case .board: !TypeBoardLayout.groupable(properties).isEmpty
+        case .calendar, .timeline: TypeLens.dateField(properties) != nil
+        case .table, .list, .grid: true
+        }
+    }
+}
+
 enum TypeBoardLayout {
     /// The fields a board can lane by, in schema order.
     static func groupable(_ properties: [SchemaProperty]) -> [SchemaProperty] {

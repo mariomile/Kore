@@ -100,6 +100,8 @@ struct NoteListScreen: View {
     @AppStorage(SubfolderPages.key) private var withSubfolders = ""
     @State private var typeSearching = false
     @State private var typeQuery = ""
+    /// The view of the type on screen: a new note takes what it asks for.
+    @State private var shownView: SavedView?
     @FocusState private var typeSearchFocused: Bool
     /// The last answer to the search field; nil until the first one.
     @State private var found: FoundNotes?
@@ -171,9 +173,14 @@ struct NoteListScreen: View {
     struct Place: Hashable {
         var folder: String?
         var typeKey: String?
+        /// The type's view to open on; its first with nil.
+        var typeView: String?
         var tags: [String] = []
         var query = ""
         var focusSearch = false
+        /// Sets an opening asked for from elsewhere apart from the same page
+        /// already there, which may stand on another view.
+        var request: UUID?
 
         /// The timer its opening runs under (SpeedAction).
         var timer: String {
@@ -357,6 +364,13 @@ struct NoteListScreen: View {
             IntentInbox.shared.tag = nil
             query = ""
             openTag(tapped)
+        }
+        // A type's page, from a note's block or from search.
+        .task(id: IntentInbox.shared.type) {
+            guard isRoot, let opening = IntentInbox.shared.type else { return }
+            IntentInbox.shared.type = nil
+            path = NavigationPath()
+            go(Place(typeKey: opening.key, typeView: opening.view, request: UUID()))
         }
         .task(id: tags) {
             guard !tags.isEmpty else { tagged = nil; return }
@@ -581,6 +595,10 @@ struct NoteListScreen: View {
                 tagSuggestions(for: pending).padding(.bottom, Tokens.space3)
             }
             LivePageRows(pages: foundPages) { go(FileRoute.page($0)) }
+            if !foundViews.isEmpty {
+                ViewHitCard(hits: foundViews) { go(Place(typeKey: $0.type.key, typeView: $0.view.id)) }
+                    .padding(.bottom, Tokens.space4)
+            }
             items(notes, files)
         case .folders:
             FolderTreeView(expanded: $expanded) { go(folder: $0) }
@@ -707,7 +725,7 @@ struct NoteListScreen: View {
             typeHeader(type)
             typeSearchField(type)
                 .padding(.top, typeSearching ? Tokens.space2 : 0)
-            TypeCollection(type: type, zoom: zoomID, query: typeQuery, open: openRow, openFolder: { go(folder: $0) })
+            TypeCollection(type: type, zoom: zoomID, query: typeQuery, opening: entry?.typeView, open: openRow, openFolder: { go(folder: $0) }) { shownView = $0 }
         } else {
             topBar { EmptyView() }
             EmptyState(title: "No such type", icon: "Sym-widget", message: "Its definition note is gone.")
@@ -762,7 +780,7 @@ struct NoteListScreen: View {
                 Button { go(folder: home) } label: { MenuLabel("Open \((home as NSString).lastPathComponent)", icon: "Folder") }
             }
             Button {
-                if let note = store.newNote(of: type, in: nil) {
+                if let note = store.newNote(of: type, values: shownView.map { TypeLens.starting($0, type.properties) } ?? [:]) {
                     Haptics.impact(.light)
                     path.append(note)
                 }
@@ -1065,9 +1083,12 @@ struct NoteListScreen: View {
     }
 
     /// The live pages named by the words searched in the whole vault.
-    private var foundPages: [LivePageEntry] {
-        folder == nil && filterCount == 0 && searching ? store.pages.named(searchText(query)) : []
-    }
+    private var foundPages: [LivePageEntry] { searchesAll ? store.pages.named(searchText(query)) : [] }
+
+    /// The types' saved views the same words name.
+    private var foundViews: [ViewHit] { searchesAll ? store.types.views(named: searchText(query)) : [] }
+
+    private var searchesAll: Bool { folder == nil && filterCount == 0 && searching }
 
     /// Close in meaning and not already among the matches; they join the
     /// matches, never the rows still waiting for them.
@@ -1316,7 +1337,7 @@ struct NoteListScreen: View {
         guard notes.isEmpty, files.isEmpty else { return nil }
         if answer != nil {
             // No word matches, but notes close in meaning: those show instead.
-            guard relatedShown.isEmpty, foundPages.isEmpty else { return nil }
+            guard relatedShown.isEmpty, foundPages.isEmpty, foundViews.isEmpty else { return nil }
             return EmptyState(title: reading == nil ? "No matches" : "No matches yet", icon: "SearchOff",
                               message: "Nothing in your vault matches “\(typed)”" + (reading == nil ? "." : " yet.")
                                   + (reading.map { keyboard.visible ? "\n" + $0.label : "" } ?? ""))
@@ -1572,7 +1593,7 @@ private struct NotesDestinations: ViewModifier {
                         .navigationTransition(.zoom(sourceID: note.id, in: zoom))
                 }
                 .navigationDestination(for: NoteListScreen.Place.self) { place in
-                    NoteListScreen(path: $path, entry: place, zoom: zoom).pageSurface()
+                    NoteListScreen(path: $path, entry: place, zoom: zoom).id(place).pageSurface()
                 }
         } else {
             content

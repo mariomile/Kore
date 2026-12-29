@@ -3,6 +3,9 @@ import UIKit
 
 /// The note and its file: opening it, saving what is typed, and taking in what changed on disk.
 extension NoteEditor.Coordinator {
+    /// The file the text shown is saved as.
+    func onDisk(_ shown: String) -> String { toDisk(saved(shown)) }
+
     private func toDisk(_ text: String) -> String { crlf ? text.replacingOccurrences(of: "\n", with: "\r\n") : text }
 
     private func fromDisk(_ text: String) -> String { text.replacingOccurrences(of: "\r\n", with: "\n") }

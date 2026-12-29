@@ -120,12 +120,16 @@ final class MacSession {
     var showsShortcuts = false
     /// The type editor sheet (Tauri's TagConfigDialog), nil when closed.
     var editingType: EditingType?
+    /// The view looking for a note to be shown in, nil when that dialog is closed.
+    var showing: ViewToShow?
     /// The tag being renamed across the vault, nil when that dialog is closed.
     var renamingTag: RenamingTag?
     /// Open from GitHub is open, over this vault or on the first page.
     var opensFromGitHub = false
     /// The dialog that names a new canvas is open.
     var namesCanvas = false
+    /// The view just made: the block or the page that shows it asks for its name.
+    var namingView: String?
     /// The note whose reusable collection is being configured.
     var configuringCollection: NoteSummary?
     /// Replace in vault, open with its starting text.

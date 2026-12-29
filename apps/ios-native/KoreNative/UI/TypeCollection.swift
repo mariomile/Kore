@@ -7,8 +7,12 @@ struct TypeCollection: View {
     let type: NoteType
     let zoom: Namespace.ID
     var query = ""
+    /// The view it opens on, when one was asked for.
+    var opening: String?
     let open: (NoteSummary) -> Void
     let openFolder: (String) -> Void
+    /// Told of the view on screen, for what the page makes outside it.
+    let shows: (SavedView) -> Void
     @Environment(VaultStore.self) private var store
     @Environment(\.writeFailed) private var writeFailed
     @State private var state: TypeViewState?
@@ -31,8 +35,9 @@ struct TypeCollection: View {
         .onAppear {
             guard state == nil else { return }
             let store = store, type = type
-            state = TypeViewState(type: type, saved: store.vault.savedViews(of: type)) { try store.changeViews(of: type, $0) }
+            state = TypeViewState(type: type, saved: store.vault.savedViews(of: type), opening: opening) { try store.changeViews(of: type, $0) }
         }
+        .onChange(of: state?.current) { if let view = $1 { shows(view) } }
         .onChange(of: store.revision) {
             state?.reload(store.vault.savedViews(of: type))
         }
@@ -60,23 +65,14 @@ struct TypeCollection: View {
         .animation(.koreSnappy, value: view)
         .sheet(item: $sheet) { which in
             switch which {
-            case .views: TypeViewsSheet(state: state, available: available, failed: writeFailed)
-            case .options(let start): TypeViewOptionsSheet(type: type, state: state, layout: shown, failed: writeFailed, start: start)
+            case .views: TypeViewsSheet(type: type, state: state, available: available, failed: writeFailed)
+            case .options(let start): TypeViewOptionsSheet(type: type, state: state, drawn: shown, failed: writeFailed, start: start)
             }
         }
     }
 
-    /// The layouts the type's fields allow (Tauri's availableTypeViews): a
-    /// board needs a field to lane by, a calendar and a timeline a date.
-    private var available: [SavedView.Layout] {
-        SavedView.Layout.allCases.filter { layout in
-            switch layout {
-            case .board: !TypeBoardLayout.groupable(type.properties).isEmpty
-            case .calendar, .timeline: TypeCalendarLayout.dateProperty(type.properties) != nil
-            default: true
-            }
-        }
-    }
+    /// The layouts the type's fields allow (Tauri's availableTypeViews).
+    private var available: [SavedView.Layout] { SavedView.Layout.allCases.filter { $0.fits(type.properties) } }
 }
 
 /// The row under a type's or a base's header: the view pill (its layout's

@@ -1,21 +1,25 @@
-import UIKit
+import SwiftUI
 
 /// The editor's slash menu: typing `/` at the start of a line or after a
 /// space opens a Liquid Glass card above the caret with the blocks a note can
 /// hold. The card narrows as you type after the slash and a tap picks a row;
-/// deleting the slash or Esc closes it.
+/// deleting the slash or Esc closes it. A type's views are cards with their
+/// first notes drawn small, and scroll sideways.
 final class SlashMenu: UIView {
     typealias Command = SlashCommand
 
-    static let width: CGFloat = 264
     private static let rowHeight: CGFloat = 44
     private static let maxRows: CGFloat = 6
+    private static let inset = Tokens.space1 + 2
 
     private let onPick: (Command) -> Void
     private let glass = UIVisualEffectView(effect: UIGlassEffect())
     private let scroll = UIScrollView()
     private let stack = UIStackView()
     private(set) var commands: [Command] = []
+    private var parts: [SlashPart] = []
+    /// What the cards draw, filled in as it is read.
+    let glances = SlashGlances()
 
     init(onPick: @escaping (Command) -> Void) {
         self.onPick = onPick
@@ -32,7 +36,7 @@ final class SlashMenu: UIView {
         stack.axis = .vertical
         stack.translatesAutoresizingMaskIntoConstraints = false
         scroll.addSubview(stack)
-        let inset = Tokens.space1 + 2
+        let inset = Self.inset
         NSLayoutConstraint.activate([
             stack.leadingAnchor.constraint(equalTo: scroll.contentLayoutGuide.leadingAnchor, constant: inset),
             stack.trailingAnchor.constraint(equalTo: scroll.contentLayoutGuide.trailingAnchor, constant: -inset),
@@ -43,26 +47,54 @@ final class SlashMenu: UIView {
         accessibilityViewIsModal = false
     }
 
-    /// The height for the commands shown now: up to six rows, then it scrolls.
+    private var hasCards: Bool { parts.contains { if case .cards = $0 { true } else { false } } }
+
+    /// The height for the commands shown now: up to six rows' worth, then it scrolls.
     var preferredHeight: CGFloat {
-        CGFloat(min(CGFloat(commands.count), Self.maxRows)) * Self.rowHeight + 2 * (Tokens.space1 + 2)
-            + (CGFloat(commands.count) > Self.maxRows ? Self.rowHeight / 2 : 0)
+        let content = parts.reduce(CGFloat.zero) { height, part in
+            switch part {
+            case .rows(let range): height + CGFloat(range.count) * Self.rowHeight
+            case .cards: height + SlashViewStrip.height
+            }
+        }
+        let limit = hasCards ? SlashViewStrip.height + Self.maxRows / 2 * Self.rowHeight : Self.maxRows * Self.rowHeight
+        return min(content, limit + (content > limit ? Self.rowHeight / 2 : 0)) + 2 * Self.inset
     }
 
-    func show(_ commands: [Command]) {
+    /// Rows alone stay narrow; cards take the page's width.
+    func width(in page: CGFloat) -> CGFloat { hasCards ? min(page - 2 * Tokens.space3, 480) : 264 }
+
+    func show(_ commands: [Command], of types: [NoteType]) {
         guard commands != self.commands else { return }
         self.commands = commands
+        parts = Command.parts(commands)
         stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
-        for command in commands {
-            let row = SlashRow(command: command)
-            row.addAction(UIAction { [weak self] _ in
-                Haptics.selection()
-                self?.onPick(command)
-            }, for: .touchUpInside)
-            row.heightAnchor.constraint(equalToConstant: Self.rowHeight).isActive = true
-            stack.addArrangedSubview(row)
+        for part in parts {
+            switch part {
+            case .rows(let range):
+                for command in commands[range] { stack.addArrangedSubview(row(command)) }
+            case .cards(let slashed, let range):
+                let views = commands[range].compactMap { if case .view(let view) = $0 { view } else { nil } }
+                let strip = SlashViewStrip(name: slashed.name, type: types.first { $0.tag == slashed.tag }, views: views, glances: glances) { [weak self] view in
+                    Haptics.selection()
+                    self?.onPick(.view(view))
+                }
+                let hosted = UIHostingConfiguration { strip }.margins(.all, 0).makeContentView()
+                hosted.heightAnchor.constraint(equalToConstant: SlashViewStrip.height).isActive = true
+                stack.addArrangedSubview(hosted)
+            }
         }
         scroll.contentOffset = .zero
+    }
+
+    private func row(_ command: Command) -> UIView {
+        let row = SlashRow(command: command)
+        row.addAction(UIAction { [weak self] _ in
+            Haptics.selection()
+            self?.onPick(command)
+        }, for: .touchUpInside)
+        row.heightAnchor.constraint(equalToConstant: Self.rowHeight).isActive = true
+        return row
     }
 
     @available(*, unavailable)
@@ -114,7 +146,11 @@ private final class SlashRow: UIControl {
         isAccessibilityElement = true
         accessibilityTraits = .button
         accessibilityLabel = command.title
-        accessibilityIdentifier = "slash.\(command)"
+        accessibilityIdentifier = switch command {
+        case .newView: "slash.newView"
+        case .type: "slash.type"
+        default: "slash.\(command)"
+        }
     }
 
     /// Pressed is a step in the surface ramp, never a colour.

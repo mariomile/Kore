@@ -68,6 +68,14 @@ year, week, _ = datetime.date.today().isocalendar()
 (root / "tags" / "flowtrip.md").write_text("---\nkore: tag\nproperties:\n  - key: stage\n    name: Stage\n    type: select\n    options: [Packed, Away]\nviews:\n  - id: every\n    name: Every trip\n    view: table\n  - id: stages\n    name: By stage\n    view: board\n    group: stage\n---\n")
 (root / "Fjordflow.md").write_text("---\ntags: [flowtrip]\nstage: Packed\n---\n# Fjordflow\n")
 (root / "Duneflow.md").write_text("---\ntags: [flowtrip]\nstage: Away\n---\n# Duneflow\n")
+# A type's views (TypeViewsFlowUITests): the type, its notes, a note per flow, and a block whose type is gone.
+(root / "tags" / "flowplan.md").write_text("---\nkore: tag\nproperties:\n  - key: stage\n    name: Stage\n    type: select\n    options: [Next, Done]\nviews:\n  - id: every\n    name: Every plan\n    view: table\n  - id: board\n    name: By stage\n    view: board\n    group: stage\n---\n")
+for title, stage in (("Boathouse roof", "Next"), ("Lamp oil", "Next"), ("Harbour map", "Done")):
+    (root / f"{title}.md").write_text(f"---\ntags: [flowplan]\nstage: {stage}\n---\n# {title}\n")
+for title in ("Views slash flow", "Views new flow", "Views target flow"):
+    (root / f"{title}.md").write_text(f"# {title}\n\nBefore the view.\n")
+(root / "Views gone flow.md").write_text("# Views gone flow\n\n```collection\ntag: goneflow\n```\n\nThe end.\n")
+(root / "Goneflow note.md").write_text("---\ntags: [goneflow]\n---\n# Goneflow note\n")
 # An HTML fence 60 tall that a click opens to 1,560 (WebEmbedFlowUITests).
 (root / "HTML height flow.md").write_text("# HTML height flow\n\n```embed\n<style>*{margin:0}summary{height:60px;line-height:60px}li{height:50px}ul{padding:0 16px}</style><details><summary>Next days</summary><ul>" + "".join(f"<li>Day {day}</li>" for day in range(1, 31)) + "</ul></details>\n```\n\n" + "".join(f"Line {line} under the widget.\n\n" for line in range(1, 41)))
 # An HTML fence that gets shorter by itself, above another one (WebEmbedFlowUITests).

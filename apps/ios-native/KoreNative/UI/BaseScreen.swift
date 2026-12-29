@@ -68,9 +68,9 @@ struct BaseScreen: View {
         .sheet(item: $sheet) { which in
             switch which {
             case .views:
-                TypeViewsSheet(state: state, available: available(type), failed: writeFailed)
+                TypeViewsSheet(type: type, state: state, available: available(type), failed: writeFailed)
             case .options(let start):
-                TypeViewOptionsSheet(type: type, state: state, layout: shown, failed: writeFailed, members: source.notes, start: start)
+                TypeViewOptionsSheet(type: type, state: state, drawn: shown, failed: writeFailed, members: source.notes, start: start)
             }
         }
     }

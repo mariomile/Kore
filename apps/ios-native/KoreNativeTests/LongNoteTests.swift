@@ -274,6 +274,40 @@ final class LongNoteTests: XCTestCase {
         XCTAssertEqual(top(of: heading, h), landed + 200, accuracy: 12)
     }
 
+    /// The caret put low in a long note, far from the line it was on, leaves
+    /// the text where it is: that line is styled again far above the screen.
+    func testTheCaretLeavesALongNoteWhereItIs() throws {
+        var lines = ["# A growing log"]
+        for section in 1...24 {
+            lines.append("## Watch \(section)")
+            for item in 1...8 {
+                let tides = String(repeating: ", tide after tide past the old sea wall", count: section * item % 19)
+                lines.append("- Item \(section).\(item) of the harbour log\(tides).")
+            }
+        }
+        let text = lines.joined(separator: "\n\n")
+        for isFull in [true, false] {
+            let h = EditorHarness(raw: text, selection: (text as NSString).range(of: "Item 1.2"))
+            defer { h.tearDown() }
+            h.view.selectedRange.length = 0
+            if isFull { h.fill() }
+            for section in [9, 15, 21, 12, 18, 5] {
+                let line = (text as NSString).range(of: "Item \(section).2 ").location
+                h.view.setContentOffset(h.view.contentOffset, animated: false)
+                h.view.contentOffset.y += top(of: line, h) - 250
+                EditorHarness.spin(0.5)
+                h.view.layoutIfNeeded()
+                let before = top(of: line, h)
+                h.view.selectedRange = NSRange(location: line + 3, length: 0)
+                EditorHarness.spin(0.5)
+                h.view.layoutIfNeeded()
+                print("[e2e] full \(isFull), section \(section): the line at \(before), then \(top(of: line, h)), the page at \(h.view.contentOffset.y)")
+                XCTAssertTrue((50..<700).contains(before), "section \(section): the line is in sight, at \(before)")
+                XCTAssertEqual(top(of: line, h), before, accuracy: 2, "full \(isFull), section \(section): the text stays")
+            }
+        }
+    }
+
     func testEveryJumpLandsOnItsMatch() {
         let h = open()
         defer { h.tearDown() }

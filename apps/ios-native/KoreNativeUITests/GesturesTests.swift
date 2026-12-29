@@ -290,8 +290,9 @@ final class GesturesTests: XCTestCase {
         XCTAssertTrue(previous.waitForExistence(timeout: 2), "going up, the Previous message pill shows")
         XCTAssertTrue(latest.exists, "away from the end, ↓ shows")
         shot("g-chat-jumps")
-        // The pill fades a moment after the scroll stops: bring it back.
-        pt(200, 300).press(forDuration: 0.05, thenDragTo: pt(200, 500), withVelocity: .slow, thenHoldForDuration: 0)
+        // The pill fades a moment after the scroll stops: a short drag brings
+        // it back and leaves the start of that reply above the page.
+        pt(200, 300).press(forDuration: 0.05, thenDragTo: pt(200, 360), withVelocity: .slow, thenHoldForDuration: 0)
         XCTAssertTrue(previous.waitForExistence(timeout: 2), "the pill again")
         // The reply on screen began above it: the page comes down to its start.
         let question = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'And then 2?'")).firstMatch

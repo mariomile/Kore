@@ -204,14 +204,18 @@ final class VaultTests: XCTestCase {
 
     // MARK: Open a vault from GitHub
 
-    func testOpenFromGitHub() {
+    /// The first run's "Open from GitHub" sheet, on its repository field.
+    private func openGitHubSheet() -> XCUIElement {
         launch()
         wait(text(containing: "Welcome to Kore"), "onboarding")
         app.buttons["Open from GitHub"].tap()
         let repo = app.textFields["Repository"]
         wait(repo, "the repository field")
+        return repo
+    }
 
-        // A wrong token says so.
+    func testAWrongGitHubTokenSaysSo() {
+        let repo = openGitHubSheet()
         type("kore/atlas", in: repo)
         type("nope", in: app.secureTextFields["Token"])
         p(0.5)
@@ -219,15 +223,14 @@ final class VaultTests: XCTestCase {
         app.buttons["Open"].firstMatch.tap()
         wait(text(containing: "didn’t accept that token"), "the token error")
         shot("github-error")
+    }
+
+    func testOpenFromGitHub() {
+        let repo = openGitHubSheet()
 
         // A public repository asks first.
-        repo.tap()
-        repo.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 10))
-        repo.typeText("open/notes")
-        let token = app.secureTextFields["Token"]
-        token.tap()
-        token.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 4))
-        token.typeText("ghp_mocktoken")
+        type("open/notes", in: repo)
+        type("ghp_mocktoken", in: app.secureTextFields["Token"])
         app.buttons["Open"].firstMatch.tap()
         wait(app.buttons["Open anyway"], "the public repository question")
         shot("github-public")

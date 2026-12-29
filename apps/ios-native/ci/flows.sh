@@ -92,7 +92,7 @@ for scheme in $schemes; do
     python3 "$maker" "$PWD/ci-vault"
     # A GitHub as it starts, too.
     [ -z "$githubPID" ] || { kill $githubPID; wait $githubPID; } 2> /dev/null || true
-    python3 bench/sync/mock-remote.py $github --seed 2> /dev/null &
+    python3 bench/sync/mock-remote.py $github --seed 2> "$build/github.log" &
     githubPID=$!
     xcrun simctl uninstall "$DEVICE" app.kore.native.proto || true
     xcrun simctl keychain "$DEVICE" reset
@@ -111,7 +111,7 @@ for scheme in $schemes; do
       | xcrun swift-demangle --simplified || true
     # A skipped flow checked nothing: red too.
     grep -q "TEST EXECUTE SUCCEEDED" "$log" && grep -qE "Executed [1-9]" "$log" && ! grep -qE "Test Case .* skipped" "$log" \
-      || { echo "::error::flows red in $scheme ($group)"; red=1; }
+      || { echo "::error::flows red in $scheme ($group)"; red=1; echo "What the stand-in GitHub was asked:"; tail -20 "$build/github.log"; }
   done
 done
 exit $red

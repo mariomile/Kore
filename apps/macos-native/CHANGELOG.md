@@ -40,6 +40,8 @@ the app.
 - Columns stay in line beside code, days, links and tags.
 - The arrow beside the notes under an answer goes away at the last card.
 - A link's preview no longer shows a blue ring.
+- A heading's arrow comes as soon as you indent something under it.
+- A diagram, a formula, an embed or a view shows as its card with the caret on the line under it, also right after you add it.
 
 ## 0.2.62 (2026-12-29)
 

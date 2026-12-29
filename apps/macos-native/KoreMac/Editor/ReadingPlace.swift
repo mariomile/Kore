@@ -35,11 +35,6 @@ extension MacNoteTextView {
     /// height of those further up stays a guess.
     static let settledLength = 3_000
 
-    /// PROBE, never to be merged.
-    static var probe = 1
-    static var traces: [String]?
-    static func trace(_ words: @autoclosure () -> String) { traces?.append(words()) }
-
     /// Nil at the page's top, which the header holds in place by itself, and in
     /// a row of a longer page, which scrolls nothing.
     var readingPlace: ReadingPlace? {
@@ -74,19 +69,26 @@ extension MacNoteTextView {
     func settleLines() {
         guard let styler, let textStorage, let moved = styler.movedLines else { return }
         styler.settle(in: textStorage)
-        guard var place = placeBeforeEdit, place.length == textStorage.length, moved.location < place.line,
-              let clip = enclosingScrollView?.contentView, let layout = textLayoutManager,
-              let first = layout.location(layout.documentRange.location, offsetBy: max(moved.location, place.line - Self.settledLength)),
-              let line = layout.location(layout.documentRange.location, offsetBy: place.line),
-              let over = NSTextRange(location: first, end: line) else { return }
+        guard let place = placeBeforeEdit, place.length == textStorage.length, moved.location < place.line,
+              let clip = enclosingScrollView?.contentView else { return }
         let hasScrolled = abs(clip.bounds.minY - place.scroll) > 0.5
-        bring(place, back: over)
-        // The lines further up are guessed again as TextKit learns of others.
-        place.scroll = clip.bounds.minY
-        place.isWhole = false
-        heldPlace = place
+        hold(place, layingOutFrom: max(moved.location, place.line - Self.settledLength))
         // An undo had already gone to its caret.
         if hasScrolled { scrollRangeToVisible(selectedRange()) }
+    }
+
+    /// Brings a place back with the lines over it laid out from `start` on, and
+    /// holds it until the next scroll: TextKit corrects their heights once more
+    /// in its next layout, and guesses those further up again.
+    private func hold(_ place: ReadingPlace, layingOutFrom start: Int) {
+        guard let clip = enclosingScrollView?.contentView, let layout = textLayoutManager,
+              let first = layout.location(layout.documentRange.location, offsetBy: min(start, place.line)),
+              let line = layout.location(layout.documentRange.location, offsetBy: place.line) else { return }
+        bring(place, back: NSTextRange(location: first, end: line))
+        var held = place
+        held.scroll = clip.bounds.minY
+        held.isWhole = false
+        heldPlace = held
     }
 
     /// Where the first paragraph in the window starts, or the first TextKit has
@@ -107,41 +109,13 @@ extension MacNoteTextView {
         // After a jump the lines there are not on screen yet.
         if shownPlace == nil { layout.textViewportLayoutController.layoutViewport() }
         guard let shown = embedRange else { return }
-        // PROBE. 0 as in the join; 1 the place is held afterwards; 2 the screen
-        // laid out once more before that; 3 only lines on screen, the first
-        // line that doesn't change held; 4 held with the whole note laid out.
-        let probe = Self.probe, text = textStorage.string as NSString
-        var near = probe == 3 ? shown : NSRange(max(0, shown.location - Self.settledLength)..<NSMaxRange(shown))
-        if probe != 0 { near = text.paragraphRange(for: near) }
+        // Whole paragraphs: one that is styled is also laid out from its start.
+        let near = (textStorage.string as NSString)
+            .paragraphRange(for: NSRange(max(0, shown.location - Self.settledLength)..<NSMaxRange(shown)))
         guard styler.hasUnseenLines(in: near) else { return }
-        var place = shownPlace
-        if probe == 3, var line = place?.line, let clip = enclosingScrollView?.contentView {
-            while line < text.length, styler.hasUnseenLines(in: text.paragraphRange(for: NSRange(location: line, length: 0))) {
-                line = NSMaxRange(text.paragraphRange(for: NSRange(location: line, length: 0)))
-            }
-            let under = ReadingPlace(line: line, offset: 0, length: text.length, scroll: clip.bounds.minY)
-            place = distance(from: under).map { ReadingPlace(line: line, offset: $0, length: text.length, scroll: clip.bounds.minY) }
-        }
-        Self.trace("settle: shown \(shown), near \(near), line \(place?.line ?? -1), the page at \(enclosingScrollView?.contentView.bounds.minY ?? -1), tall \(frame.height)")
+        let place = shownPlace
         styler.styleUnseenLines(in: near, of: textStorage)
-        if var place, let clip = enclosingScrollView?.contentView,
-           let first = layout.location(layout.documentRange.location, offsetBy: min(near.location, place.line)),
-           let line = layout.location(layout.documentRange.location, offsetBy: place.line) {
-            Self.trace("styled: \(distance(from: place) ?? .nan) away")
-            bring(place, back: NSTextRange(location: first, end: line))
-            Self.trace("brought: \(distance(from: place) ?? .nan) away, the page at \(clip.bounds.minY), tall \(frame.height)")
-            if probe == 2 {
-                layingOut { layout.textViewportLayoutController.layoutViewport() }
-                Self.trace("laid out once more: \(distance(from: place) ?? .nan) away")
-                bring(place, back: nil)
-            }
-            if probe != 0 {
-                place.scroll = clip.bounds.minY
-                place.isWhole = probe == 4
-                heldPlace = place
-                if probe == 4 { keepPlace() }
-            }
-        }
+        if let place { hold(place, layingOutFrom: near.location) }
         // They stay where the caret's line was until they are asked too.
         updateInsertionPointStateAndRestartTimer(true)
         followCaretSoon()
@@ -211,7 +185,6 @@ extension MacNoteTextView {
             for _ in 0..<4 {
                 if let lines { layout.ensureLayout(for: lines) }
                 guard let away = distance(from: place), abs(away) > 0.5 else { break }
-                Self.trace("bring: \(away) away, the page at \(clip.bounds.minY)")
                 clip.setBoundsOrigin(NSPoint(x: clip.bounds.minX, y: max(0, clip.bounds.minY + away)))
                 // First as tall as the text, or the scroll is cut short.
                 sizeToFit()
@@ -269,7 +242,6 @@ extension MacNoteTextView {
         guard !inLiveResize else { return keepPlace() }
         guard let place = heldPlace, !isLayingOut, let clip = enclosingScrollView?.contentView,
               abs(clip.bounds.minY - place.scroll) > 0.5 else { return }
-        Self.trace("let go at \(clip.bounds.minY), held at \(place.scroll)")
         heldPlace = nil
     }
 }

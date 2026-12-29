@@ -30,7 +30,11 @@ import XCTest
     /// Paragraphs of every length, so that a narrower column gives more rows.
     /// The caret is at the note's end, far from what is read.
     private func page(paragraphs: Int) throws -> Page {
-        try page((1...paragraphs).map { "Line \($0) of the harbour log" + String(repeating: ", tide after tide past the old sea wall", count: $0 % 7) + "." })
+        try page(log(paragraphs))
+    }
+
+    private func log(_ paragraphs: Int) -> [String] {
+        (1...paragraphs).map { "Line \($0) of the harbour log" + String(repeating: ", tide after tide past the old sea wall", count: $0 % 7) + "." }
     }
 
     private func page(_ paragraphs: [String]) throws -> Page {
@@ -249,6 +253,30 @@ import XCTest
         let moved = NSRange(location: line.location + (words as NSString).length, length: line.length)
         XCTAssertEqual((page.text.string as NSString).substring(with: moved), "Line 80 ", "the words are in")
         XCTAssertEqual(try place(moved, on: page), start, accuracy: 2, "the line being read is where it was")
+    }
+
+    /// The heading over the first line in sight gets its arrow as that line
+    /// goes in under it, and loses it as it comes out: nothing in sight moves.
+    func testAnArrowOverTheWindowLeavesThePageWhereItIs() throws {
+        var paragraphs = log(160)
+        paragraphs.insert(contentsOf: ["- Pier", "  ## Tides"], at: 79)
+        let page = try page(paragraphs), storage = try XCTUnwrap(page.text.textStorage)
+        let line = try readHalfway(page, paragraphs: 160)
+        page.text.setSelectedRange(NSRange(location: NSMaxRange(line), length: 0))
+        wait(0.4)
+        let start = try place(line, on: page), heading = (page.text.string as NSString).range(of: "## Tides")
+        XCTAssertLessThan(try place(heading, on: page), 0, "the heading is over the window")
+        func hasArrow() -> Bool { storage.attribute(.macFold, at: heading.location, effectiveRange: nil) != nil }
+        XCTAssertFalse(hasArrow(), "it holds nothing yet")
+        for (from, typed, moved) in [(0, "  ", 2), (2, "", 0)] {
+            page.text.insertText(typed, replacementRange: NSRange(location: line.location, length: from))
+            let now = NSRange(location: line.location + moved, length: line.length)
+            XCTAssertEqual((page.text.string as NSString).substring(with: now), "Line 80 ")
+            XCTAssertEqual(hasArrow(), moved > 0)
+            XCTAssertEqual(try place(now, on: page), start, accuracy: 0.5, "\(moved) in: at once")
+            wait(0.4)
+            XCTAssertEqual(try place(now, on: page), start, accuracy: 0.5, "\(moved) in: and once the page has settled")
+        }
     }
 
     /// Some 20 pages of text, the longest that is held.
@@ -503,73 +531,6 @@ import XCTest
         XCTAssertEqual(try frame(of: marks, on: page).height, hidden, accuracy: 1, "its Markdown is hidden")
         XCTAssertEqual(try height(of: index, on: page), down, accuracy: 2, "the words stay")
         XCTAssertEqual(caret, down, accuracy: 8, "the caret is by them")
-    }
-
-    /// PROBE, never to be merged: both ways a line hides its Markdown over the
-    /// window, with each way of keeping the page, step by step.
-    func testProbeOfTheLinesOverTheWindow() throws { try probe(traced: false) }
-
-    /// The same told step by step, which asks TextKit more than the page does.
-    func testProbeOfTheLinesOverTheWindowTraced() throws { try probe(traced: true) }
-
-    private func probe(traced: Bool) throws {
-        defer { MacNoteTextView.probe = 1; MacNoteTextView.traces = nil }
-        func flush(_ label: String) {
-            for line in MacNoteTextView.traces ?? [] { print("[e2e] probe \(MacNoteTextView.probe) traced \(label) | \(line)") }
-            MacNoteTextView.traces = traced ? [] : nil
-        }
-        for probe in 0...4 {
-            MacNoteTextView.probe = probe
-            for over in [CGFloat(6), 200, 900] {
-                MacNoteTextView.traces = nil
-                let (page, marks, hidden) = try pageWithMarks()
-                scroll(page, to: try frame(of: marks, on: page).maxY + over)
-                wait(0.4)
-                let index = try letter(on: page), down = try height(of: index, on: page), scrolled = page.clip.bounds.minY
-                let label = "just over by \(Int(over))"
-                MacNoteTextView.traces = traced ? [] : nil
-                page.text.setSelectedRange(NSRange(location: index, length: 0))
-                for moment in [0, 0.02, 0.05, 0.1, 0.4] {
-                    if moment > 0 { wait(moment) }
-                    let frame = page.clip.bounds.minY
-                    flush(label)
-                    print("[e2e] probe \(probe)\(traced ? " traced" : "") \(label) | after \(moment): the words \(try height(of: index, on: page) - down) off, the page \(frame - scrolled) scrolled, held \(page.text.heldPlace != nil)")
-                }
-                let line = try self.frame(of: marks, on: page).height
-                print("[e2e] probe \(probe)\(traced ? " traced" : "") \(label) | END words \(try height(of: index, on: page) - down) off, line \(line) of \(hidden)")
-                page.window.close()
-            }
-            for still in [0.03, 0.2] {
-                MacNoteTextView.traces = nil
-                let (page, marks, hidden) = try pageWithMarks(), label = "scrolled back, \(still) a step"
-                glide(page, to: 0.9)
-                putCaret(at: try letter(on: page), on: page)
-                page.layout.ensureLayout(for: page.layout.documentRange)
-                wait(0.2)
-                var moved = 0, late = 0, steps = 0
-                MacNoteTextView.traces = traced ? [] : nil
-                while steps < 400, try frame(of: marks, on: page).minY < page.clip.bounds.minY + 100 {
-                    steps += 1
-                    // The last screens in small steps of time, the rest at once.
-                    let isNear = try frame(of: marks, on: page).maxY > page.clip.bounds.minY - 2_400
-                    let index = page.text.characterIndexForInsertion(at: NSPoint(x: page.text.textContainerOrigin.x + 160, y: page.clip.bounds.midY))
-                    let before = try height(of: index, on: page), from = page.clip.bounds.minY
-                    MacNoteTextView.traces = traced ? [] : nil
-                    scroll(page, to: page.clip.bounds.minY - 60)
-                    let atOnce = try height(of: index, on: page) - before
-                    wait(isNear ? still : 0.01)
-                    let step = try height(of: index, on: page) - before, line = try frame(of: marks, on: page)
-                    if !(MacNoteTextView.traces ?? []).filter({ !$0.hasPrefix("let go") }).isEmpty || abs(step - 60) > 2 {
-                        flush(label)
-                        print("[e2e] probe \(probe)\(traced ? " traced" : "") \(label) | step from \(from): the words \(atOnce) at once, \(step) then, the page at \(page.clip.bounds.minY), the line \(line.minY) to \(line.maxY)")
-                    }
-                    if abs(step - 60) > 2 { moved += 1 }
-                    if line.maxY > page.clip.bounds.minY, abs(line.height - hidden) > 1 { late += 1 }
-                }
-                print("[e2e] probe \(probe)\(traced ? " traced" : "") \(label) | END \(moved) steps wrong, \(late) late, \(steps) steps, line \(try frame(of: marks, on: page).height) of \(hidden)")
-                page.window.close()
-            }
-        }
     }
 
     /// What waits over the window follows the edits, and only what comes in

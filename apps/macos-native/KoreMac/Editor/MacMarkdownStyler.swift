@@ -108,8 +108,10 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     /// The table rows being styled, as they were before.
     private var drawnRows = DrawnRows()
     private func tablePage(in storage: NSTextStorage) -> EditorSyntax.TablePage {
-        EditorSyntax.TablePage(width: columnWidth, pad: MacTokens.space3, margin: MacTokens.space2, measure: { [unowned self] in cellWidth($0, header: $1) }, added: letters.width, caret: caret) { [drawnRows] row in
-            drawnRows.tables[row] ?? Self.tableRow(at: row, in: storage).map { .init(scroll: $0.scroll) }
+        EditorSyntax.TablePage(width: columnWidth, pad: MacTokens.space3, margin: MacTokens.space2, measure: { [unowned self] in cellWidth($0, header: $1) }, added: letters.width, caret: caret) { [drawnRows, unseenLines] rows in
+            // A row over the window can still have the look of before.
+            guard let row = (rows.first { !unseenLines.contains($0.location) } ?? rows.first)?.location else { return nil }
+            return drawnRows.tables[row] ?? Self.tableRow(at: row, in: storage).map { .init(scroll: $0.scroll) }
         }
     }
 
@@ -338,7 +340,16 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         }
         // What is in a page starts further in than what is in an item.
         if paged != nil || !columns.stand(after: editedRange, replaced: editedRange.length - delta, in: text) { readLists(around: range, in: textStorage) }
-        style(textStorage, in: range)
+        style(textStorage, in: range, editedOn: lines)
+    }
+
+    /// Styles `range` after an edit on `lines`, with the heading or bullet
+    /// over them: what it holds may begin or end there.
+    private func style(_ storage: NSTextStorage, in range: NSRange, editedOn lines: NSRange) {
+        guard let head = Self.head(over: lines, in: storage.string as NSString) else { return style(storage, in: range) }
+        let drew = Self.drawsFold(head, in: storage)
+        style(storage, in: NSUnionRange(range, head))
+        if Self.drawsFold(head, in: storage) != drew { settleLater(head) }
     }
 
     private func listColumns(_ text: NSString) -> ListColumns {
@@ -438,10 +449,11 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         guard let seen = Range(text.paragraphRange(for: shown)) else { return }
         let due = unseenLines.intersection(IndexSet(integersIn: seen))
         guard !due.isEmpty else { return }
-        unseenLines.subtract(due)
         storage.beginEditing()
         for lines in due.rangeView { style(storage, in: text.paragraphRange(for: NSRange(lines))) }
         storage.endEditing()
+        // Unseen until all are styled: a table's rows take their scroll from one in sight.
+        unseenLines.subtract(due)
         onStyledLate?()
     }
 
@@ -468,13 +480,14 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         if all { restyleAll(storage); return }
         let text = storage.string as NSString
         let low = min(from, at, text.length), high = min(max(from, at), text.length)
-        var range = text.paragraphRange(for: NSRange(location: low, length: high - low))
+        let typed = text.paragraphRange(for: NSRange(location: low, length: high - low))
+        var range = typed
         if range.location > 0 { range = NSUnionRange(range, text.paragraphRange(for: NSRange(location: range.location - 1, length: 0))) }
         if NSMaxRange(range) < text.length { range = NSUnionRange(range, text.paragraphRange(for: NSRange(location: NSMaxRange(range), length: 0))) }
         if columns { tableRows(after: .columns, touching: range, in: storage).forEach { range = NSUnionRange(range, $0) } }
         if let refolded = refoldedLines(in: range, of: text) { range = NSUnionRange(range, refolded) }
         readLists(around: range, in: storage)
-        style(storage, in: range)
+        style(storage, in: range, editedOn: typed)
     }
 
     /// Styles the title line again (its gap changed).
@@ -1410,7 +1423,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         // (editor/collection-embed, mermaid-diagram); the caret inside it
         // shows the fence as typed.
         if let fence = fences.first(where: { NSIntersectionRange($0, line).length > 0 }),
-           !(caret.map { $0 >= fence.location && $0 <= NSMaxRange(fence) } ?? false),
+           !(caret.map { fence.holds(caret: $0, in: text) } ?? false),
            let drawn = face(fence, text) {
             let p = NSMutableParagraphStyle()
             if line.location == fence.location {

@@ -54,7 +54,7 @@ pub(crate) fn check_agent_edit(root: &Path, before: &str, after: &str) -> Result
 
 /// Hand the core one request (`packages/core/src/headless/task-command.ts`)
 /// and return its result, or why it refused.
-fn ask_core(root: &Path, request: &Value) -> Result<Value, CliError> {
+pub(crate) fn ask_core(root: &Path, request: &Value) -> Result<Value, CliError> {
     let mut outcome = None;
     run_core(&["task"], |command, args| match command {
         "task_request" => json!({ "ok": request }),
@@ -227,9 +227,9 @@ mod tests {
                 .map(|note| note["path"].as_str().unwrap().to_string())
                 .collect::<Vec<_>>()
         };
-        assert_eq!(paths("[?] "), ["notes/open.md"]);
-        assert_eq!(paths(" ^abc123"), [""; 0]);
-        assert_eq!(paths(" ^fed654"), ["notes/done.md"]);
+        assert_eq!(paths("[?]"), ["notes/open.md"]);
+        assert_eq!(paths("^abc123"), [""; 0]);
+        assert_eq!(paths("^fed654"), ["notes/done.md"]);
         assert!(note(dir.path(), "notes/secret.md").is_err());
         assert!(write(dir.path(), "notes/secret.md", private, "leak").is_err());
     }

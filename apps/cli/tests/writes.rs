@@ -1,6 +1,6 @@
 //! Integration tests for the CLI's structured writes (Plan 30): `set`,
-//! `tag`/`untag`, `done`, `append`, typed `new`, and `capture --stdin`, run
-//! against the real binary and fixture graphs.
+//! `tag`/`untag`, `append`, typed `new`, and `capture --stdin`, run against
+//! the real binary and fixture graphs. `done` has its own file.
 
 mod common;
 
@@ -146,68 +146,6 @@ fn tag_appends_a_trailing_line_and_stamps_created_and_untag_removes_only_that() 
 }
 
 #[test]
-fn done_toggles_the_marker_by_text_and_refuses_ambiguity_or_drift() {
-    let fixture = graph();
-    fixture.write_note(
-        "notes/project.md",
-        "# Project\n+ [ ] pay bill\n+ [ ] call Ann\n  - [ ] call Ann again\n+ [x] shipped\n",
-    );
-    fixture.write_note("daily/2026-06-11.md", "- [ ] pay bill\n");
-    fixture.build_index();
-    fixture.insert_task("notes/project.md", 12, "pay bill", false, None, None);
-    fixture.insert_task("notes/project.md", 27, "call Ann", false, None, None);
-    fixture.insert_task("notes/project.md", 44, "call Ann again", false, None, None);
-    fixture.insert_task("daily/2026-06-11.md", 2, "pay bill", false, None, None);
-    fixture.index_conn()
-        .execute(
-            "INSERT INTO tasks(note_path, marker_offset, text, raw, checked) VALUES('notes/project.md', 65, 'shipped', '[x] shipped', 1)",
-            [],
-        )
-        .unwrap();
-
-    let ambiguous = kore(&fixture, &["done", "pay bill"]);
-    assert_eq!(ambiguous.status.code(), Some(3));
-    assert!(stderr(&ambiguous).contains("daily/2026-06-11.md\tpay bill"));
-
-    let value = json(&kore(
-        &fixture,
-        &["done", "pay bill", "--in", "Project", "--json"],
-    ));
-    assert_eq!(
-        value,
-        serde_json::json!({"path": "notes/project.md", "text": "pay bill", "checked": true})
-    );
-    // Exact match beats the substring match; only the marker changed.
-    let value = json(&kore(&fixture, &["done", "Call Ann", "--json"]));
-    assert_eq!(value["text"], "call Ann");
-    assert_eq!(
-        read(&fixture, "notes/project.md"),
-        "# Project\n+ [x] pay bill\n+ [x] call Ann\n  - [ ] call Ann again\n+ [x] shipped\n"
-    );
-    let undone = json(&kore(&fixture, &["done", "shipped", "--undo", "--json"]));
-    assert_eq!(undone["checked"], false);
-    assert!(read(&fixture, "notes/project.md").contains("+ [ ] shipped\n"));
-
-    // The line moved: still found when it is the unique match…
-    fixture.write_note(
-        "notes/project.md",
-        "# Project\nIntro line.\n+ [x] pay bill\n+ [x] call Ann\n  - [ ] call Ann again\n+ [ ] shipped\n",
-    );
-    let moved = json(&kore(&fixture, &["done", "again", "--json"]));
-    assert_eq!(moved["text"], "call Ann again");
-    assert!(read(&fixture, "notes/project.md").contains("  - [x] call Ann again\n"));
-    // …and refused when it is gone.
-    fixture.write_note("notes/project.md", "# Project\n+ [ ] something else\n");
-    // (The index still lists `shipped` as done — the CLI never re-indexes.)
-    let drifted = kore(&fixture, &["done", "shipped", "--undo"]);
-    assert_eq!(drifted.status.code(), Some(1));
-    assert!(stderr(&drifted).contains("no longer matches"));
-
-    let nothing = kore(&fixture, &["done", "nope"]);
-    assert_eq!(nothing.status.code(), Some(3));
-}
-
-#[test]
 fn append_adds_a_block_and_creates_dailies_and_capture_reads_stdin() {
     let fixture = graph();
     fixture.write_note("notes/dune.md", "# Dune\n\nBody.\n");
@@ -339,23 +277,6 @@ fn set_handles_zero_indent_block_sequences_and_refuses_conflicting_flags() {
 }
 
 #[test]
-fn done_never_toggles_a_task_sample_inside_a_code_fence() {
-    let fixture = graph();
-    fixture.write_note(
-        "notes/tasks.md",
-        "# Tasks\n+ [ ] something else\n\nExample:\n```md\n+ [ ] pay bill\n```\n",
-    );
-    fixture.build_index();
-    // A drifted index still lists the real task that the user edited away.
-    fixture.insert_task("notes/tasks.md", 10, "pay bill", false, None, None);
-
-    let drifted = kore(&fixture, &["done", "pay bill"]);
-    assert_eq!(drifted.status.code(), Some(1), "{}", stderr(&drifted));
-    assert!(stderr(&drifted).contains("no longer matches"));
-    assert!(read(&fixture, "notes/tasks.md").contains("```md\n+ [ ] pay bill\n```"));
-}
-
-#[test]
 fn values_a_command_cannot_honour_are_usage_errors() {
     let fixture = graph();
     fixture.write_note("notes/a.md", "# A\n");
@@ -369,7 +290,7 @@ fn values_a_command_cannot_honour_are_usage_errors() {
 }
 
 #[test]
-fn a_note_created_after_indexing_resolves_by_title_and_its_task_ticks_by_in() {
+fn a_note_created_after_indexing_resolves_by_title() {
     let fixture = graph();
     fixture.write_note("notes/old.md", "# Old\n");
     fixture.build_index();
@@ -380,35 +301,6 @@ fn a_note_created_after_indexing_resolves_by_title_and_its_task_ticks_by_in() {
     let shown = kore(&fixture, &["show", "Fresh Note"]);
     assert_eq!(shown.status.code(), Some(0), "{}", stderr(&shown));
     assert!(!stderr(&shown).contains("did you mean"));
-
-    let captured = kore(
-        &fixture,
-        &["capture", "--task", "call Ann", "--to", "Fresh Note"],
-    );
-    assert_eq!(captured.status.code(), Some(0));
-    let done = json(&kore(
-        &fixture,
-        &["done", "call ann", "--in", "Fresh Note", "--json"],
-    ));
-    assert_eq!(done["checked"], true);
-    assert!(read(&fixture, "notes/fresh-note.md").ends_with("+ [x] call Ann\n"));
-    let undone = json(&kore(
-        &fixture,
-        &["done", "call Ann", "--in", "Fresh Note", "--undo", "--json"],
-    ));
-    assert_eq!(undone["checked"], false);
-
-    // Graph-wide, the index is still the source and still required.
-    let graph_wide = kore(&fixture, &["done", "call Ann"]);
-    assert_eq!(graph_wide.status.code(), Some(3), "{}", stderr(&graph_wide));
-    fs::remove_file(fixture.root().join(".kore/index.sqlite")).unwrap();
-    assert_eq!(kore(&fixture, &["done", "call Ann"]).status.code(), Some(4));
-    assert_eq!(
-        kore(&fixture, &["done", "call Ann", "--in", "Fresh Note"])
-            .status
-            .code(),
-        Some(0)
-    );
 }
 
 #[test]

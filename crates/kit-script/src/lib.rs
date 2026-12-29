@@ -7,14 +7,14 @@
 //! The script is code that arrives with the vault, and a synced vault can
 //! change it from another machine. So nothing here runs it until the user
 //! has allowed that exact content: [`digest`] hashes the whole scripts
-//! folder (the entry point imports its siblings), and [`trust_state`] says
+//! folder (the entry point imports its siblings), and [`Permissions`] says
 //! whether the digest matches the one the user last allowed on this
-//! machine ([`TRUST_PATH`], beside the index, never synced as a note).
+//! machine, which is kept outside the vault.
 //!
 //! What this crate does not do: spawn Node (each surface has its own
 //! process plumbing) or decide which memory a turn writes (policy lives with
-//! the callers). It answers three questions the same way for both: is the
-//! kit on, which script, and may it run.
+//! the callers). It answers four questions the same way for both: is the
+//! kit on, which script, may it run, and with which arguments ([`kit_argv`]).
 
 use std::fmt::Write as _;
 use std::fs;
@@ -25,13 +25,15 @@ use kore_note_policy::{parse_frontmatter, split_frontmatter};
 use saphyr::{LoadableYamlNode, Scalar, Yaml};
 use sha2::{Digest, Sha256};
 
+mod argv;
 pub mod bundled;
+mod trust;
+
+pub use argv::kit_argv;
+pub use trust::{untrusted_message, Permissions, TrustState};
 
 /// The contract file whose frontmatter switches the kit on.
 pub const CONTRACT_PATH: &str = "AGENTS.md";
-
-/// Where this machine keeps the digest of the script the user allowed.
-pub const TRUST_PATH: &str = ".kore/kit-trust.json";
 
 /// The kit's own default for `paths.system`.
 const DEFAULT_SYSTEM: &str = "System";
@@ -44,26 +46,6 @@ const SCRIPT_IN_SYSTEM: &str = "scripts/brain.mjs";
 const MAX_DIGEST_FILES: usize = 400;
 const MAX_DIGEST_DEPTH: usize = 12;
 
-/// Arguments are one memory item each, never documents.
-pub const MAX_ARGS: usize = 64;
-pub const MAX_ARG_BYTES: usize = 16 * 1024;
-
-/// The kit subcommands Kore may run: the writes the kit's skills teach, and
-/// `check`. Reads such as `facts` stay out: they print lines from any note,
-/// private ones included, and Kore's own read paths already gate privacy.
-pub const KIT_COMMANDS: &[&[&str]] = &[
-    &["remember"],
-    &["forget"],
-    &["loop", "open"],
-    &["loop", "update"],
-    &["loop", "close"],
-    &["decision", "new"],
-    &["episode"],
-    &["undo"],
-    &["check"],
-    &["log"],
-];
-
 /// The kit as the vault declares it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Kit {
@@ -73,6 +55,9 @@ pub struct Kit {
     pub system: String,
     /// The entry script, graph-relative (`<system>/scripts/brain.mjs`).
     pub script: String,
+    /// `daily_notes`, when `daily_runs` has the script add a line to the day's
+    /// daily note at every run.
+    pub daily_runs: Option<String>,
 }
 
 impl Kit {
@@ -85,17 +70,23 @@ impl Kit {
     }
 }
 
-/// A graph-relative folder that cannot leave the graph: no absolute path,
-/// no backslash, no empty, `.` or `..` segment. Mirrors `isSafeVaultFolder`
-/// in `packages/core/src/cyber-brain/config.ts`.
-pub fn is_safe_vault_folder(path: &str) -> bool {
+/// A folder or a note as an `AGENTS.md` or an agent writes it (`./Brain/`), by
+/// its path in the vault (`Brain`); `None` when it is not in the vault: an
+/// absolute path, a backslash, an empty, `.` or `..` segment. Mirrors
+/// `pathInVault` in `packages/core/src/cyber-brain/vault-path.ts`.
+fn path_in_vault(written: &str) -> Option<&str> {
+    let path = written
+        .trim()
+        .trim_start_matches("./")
+        .trim_end_matches('/');
     // `C:…` is a drive on Windows: `Path::join` would replace the vault.
     let drive = path.as_bytes().get(1) == Some(&b':') && path.as_bytes()[0].is_ascii_alphabetic();
     if path.is_empty() || path.starts_with('/') || path.contains('\\') || drive {
-        return false;
+        return None;
     }
     path.split('/')
         .all(|segment| !segment.is_empty() && segment != "." && segment != "..")
+        .then_some(path)
 }
 
 fn scalar_text(node: &Yaml) -> Option<String> {
@@ -125,13 +116,23 @@ pub fn parse_contract(source: &str) -> Option<Kit> {
         .as_mapping_get("paths")
         .and_then(|paths| paths.as_mapping_get("system"))
         .and_then(scalar_text)
-        .filter(|path| is_safe_vault_folder(path))
+        .and_then(|path| path_in_vault(&path).map(str::to_string))
         .unwrap_or_else(|| DEFAULT_SYSTEM.to_string());
     let script = format!("{system}/{SCRIPT_IN_SYSTEM}");
+    let logs_runs = match document.as_mapping_get("daily_runs") {
+        Some(Yaml::Value(Scalar::Boolean(is_on))) => *is_on,
+        Some(other) => scalar_text(other).is_some_and(|text| text == "true"),
+        None => false,
+    };
+    let daily_runs = document
+        .as_mapping_get("daily_notes")
+        .and_then(scalar_text)
+        .filter(|pattern| logs_runs && !pattern.is_empty());
     Some(Kit {
         version,
         system,
         script,
+        daily_runs,
     })
 }
 
@@ -395,276 +396,6 @@ pub fn runs_bundled_kit(root: &Path, kit: &Kit) -> io::Result<bool> {
     Ok(true)
 }
 
-/// The note a kit command writes, from its `--target=` (a vault path, `.md`
-/// optional, or `NOW`/`SOUL`/`USER` for a block), or `None` when it names
-/// none (the kit then queues the memory in its own inbox).
-fn kit_target(kit: &Kit, args: &[String]) -> Option<String> {
-    let target = args.iter().find_map(|arg| arg.strip_prefix("--target="))?;
-    let block = args.first().is_some_and(|word| word == "remember")
-        && args.iter().any(|arg| arg == "--kind=block");
-    if block {
-        let key = target.rsplit('/').next().unwrap_or(target);
-        let key = key.strip_suffix(".md").unwrap_or(key).to_ascii_uppercase();
-        return Some(format!("{}/identity/{key}.md", kit.system));
-    }
-    Some(if target.ends_with(".md") {
-        target.to_string()
-    } else {
-        format!("{target}.md")
-    })
-}
-
-fn check_note_not_private(root: &Path, target: &str) -> Result<(), String> {
-    if target.is_empty() || target == ".md" || !is_safe_vault_folder(target) {
-        return Err(format!("`{target}` is not a note path inside the vault"));
-    }
-    let path = root.join(target);
-    // The nearest part of the path that exists must resolve inside the
-    // vault, so neither the note nor a folder link on the way leaves it.
-    let existing = path
-        .ancestors()
-        .find(|ancestor| fs::symlink_metadata(ancestor).is_ok())
-        .unwrap_or(root);
-    let inside = match (fs::canonicalize(existing), fs::canonicalize(root)) {
-        (Ok(resolved), Ok(base)) => resolved.starts_with(base),
-        _ => false,
-    };
-    if !inside {
-        return Err(format!("`{target}` is not a note path inside the vault"));
-    }
-    let Ok(source) = fs::read_to_string(&path) else {
-        // A note that does not exist yet is new, so it is not private.
-        return Ok(());
-    };
-    if parse_frontmatter(split_frontmatter(&source).raw).private {
-        return Err(format!(
-            "`{target}` is private: Kore never lets an agent write into a private note"
-        ));
-    }
-    Ok(())
-}
-
-/// Kore's privacy rule for kit writes: a command may not write into a note
-/// marked `private: true` or `sensitivity: private`, nor outside the vault,
-/// whoever asks. The kit itself does not know Kore's rule, so the gate runs
-/// before it, on the note the command names. For `forget`, an unscoped vault
-/// scan is refused unless `--exclude-only` is passed (which only appends to
-/// `memory/exclusions.md` without reading any other note).
-pub fn check_kit_target(root: &Path, kit: &Kit, args: &[String]) -> Result<(), String> {
-    match args.first().map(String::as_str) {
-        Some("episode") => return check_episode_targets(root, args),
-        Some("undo") => return check_undo_target(kit, args),
-        _ => {}
-    }
-    let is_forget = args.first().is_some_and(|word| word == "forget");
-    if is_forget {
-        let exclude_only = args.iter().any(|arg| arg == "--exclude-only");
-        let no_exclude = args.iter().any(|arg| arg == "--no-exclude");
-        if exclude_only && no_exclude {
-            return Err("forget cannot combine --exclude-only with --no-exclude".to_string());
-        }
-        if !no_exclude {
-            check_note_not_private(root, &format!("{}/memory/exclusions.md", kit.system))?;
-        }
-        match kit_target(kit, args) {
-            Some(target) => return check_note_not_private(root, &target),
-            None if exclude_only => return Ok(()),
-            None => {
-                return Err(
-                    "forget requires either --target=<note> or --exclude-only so private notes are never scanned"
-                        .to_string(),
-                );
-            }
-        }
-    }
-    let Some(target) = kit_target(kit, args) else {
-        return Ok(());
-    };
-    check_note_not_private(root, &target)
-}
-
-/// An episode writes each `--fact="<fact> -> <note>"` into its note, and
-/// links each `--touched=<note>`: the same privacy rule as `remember`'s
-/// `--target`, applied to every one. A fact with no note (or `-> ?`) goes
-/// to the kit's own inbox.
-fn check_episode_targets(root: &Path, args: &[String]) -> Result<(), String> {
-    for arg in args {
-        let note = if let Some(fact) = arg.strip_prefix("--fact=") {
-            // The kit splits at the first arrow (`text -> note`), so this must too.
-            match fact.split_once("->") {
-                Some((_, note)) => note.trim(),
-                None => continue,
-            }
-        } else if let Some(note) = arg.strip_prefix("--touched=") {
-            note.trim()
-        } else {
-            continue;
-        };
-        if note.is_empty() || note == "?" {
-            continue;
-        }
-        let note = if note.ends_with(".md") {
-            note.to_string()
-        } else {
-            format!("{note}.md")
-        };
-        check_note_not_private(root, &note)?;
-    }
-    Ok(())
-}
-
-/// Kore undoes whole episodes only, never a bare run, and only an episode
-/// inside the kit's own folder: the kit then reverts exactly the writes its
-/// run records name.
-fn check_undo_target(kit: &Kit, args: &[String]) -> Result<(), String> {
-    if args.iter().any(|arg| arg.starts_with("--run")) {
-        return Err("Kore undoes whole episodes: pass --episode=<path>".to_string());
-    }
-    let episode = args
-        .iter()
-        .find_map(|arg| arg.strip_prefix("--episode="))
-        .ok_or_else(|| "undo needs --episode=<path>".to_string())?;
-    let inside_kit = episode.starts_with(&format!("{}/", kit.system));
-    if !inside_kit || !episode.ends_with(".md") || !is_safe_vault_folder(episode) {
-        return Err(format!("`{episode}` is not an episode of this vault's kit"));
-    }
-    Ok(())
-}
-
-/// The digest the user last allowed on this machine, if any.
-pub fn trusted_digest(root: &Path) -> Option<String> {
-    let text = fs::read_to_string(root.join(TRUST_PATH)).ok()?;
-    let value: serde_json::Value = serde_json::from_str(&text).ok()?;
-    value
-        .get("digest")
-        .and_then(|digest| digest.as_str())
-        .map(str::to_string)
-}
-
-/// Record `digest` as allowed. Written whole through a temp file, so a crash
-/// leaves the old answer, never half of one.
-pub fn trust(root: &Path, digest: &str) -> io::Result<()> {
-    let path = root.join(TRUST_PATH);
-    let dir = path
-        .parent()
-        .ok_or_else(|| io::Error::other("no trust folder"))?;
-    fs::create_dir_all(dir)?;
-    let temp = dir.join("kit-trust.json.tmp");
-    fs::write(&temp, serde_json::json!({ "digest": digest }).to_string())?;
-    fs::rename(&temp, &path)
-}
-
-/// After the kit's own `upgrade` put in the scripts Kore ships: Kore wrote
-/// this code, so it stays allowed when the old kit was, or when nothing but
-/// the shipped scripts can load.
-pub fn keep_trust_after_upgrade(root: &Path, kit: &Kit, was_trusted: bool) -> io::Result<()> {
-    if was_trusted || runs_bundled_kit(root, kit)? {
-        trust(root, &digest(root, kit)?)?;
-    }
-    Ok(())
-}
-
-/// Take the permission back: the script waits until it is allowed again.
-pub fn untrust(root: &Path) -> io::Result<()> {
-    match fs::remove_file(root.join(TRUST_PATH)) {
-        Err(err) if err.kind() != io::ErrorKind::NotFound => Err(err),
-        _ => Ok(()),
-    }
-}
-
-/// Whether the kit may run as it is on disk now.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum TrustState {
-    /// The scripts match what the user allowed.
-    Trusted { digest: String },
-    /// Not allowed on this machine: never, or no more.
-    New { digest: String },
-    /// Allowed once, and the scripts changed since.
-    Changed { digest: String },
-}
-
-impl TrustState {
-    pub fn digest(&self) -> &str {
-        match self {
-            Self::Trusted { digest } | Self::New { digest } | Self::Changed { digest } => digest,
-        }
-    }
-
-    pub fn is_trusted(&self) -> bool {
-        matches!(self, Self::Trusted { .. })
-    }
-
-    /// `trusted`, `new` or `changed`, for JSON surfaces.
-    pub fn label(&self) -> &'static str {
-        match self {
-            Self::Trusted { .. } => "trusted",
-            Self::New { .. } => "new",
-            Self::Changed { .. } => "changed",
-        }
-    }
-}
-
-/// Compare the scripts on disk with the allowed digest.
-pub fn trust_state(root: &Path, kit: &Kit) -> io::Result<TrustState> {
-    let digest = digest(root, kit)?;
-    Ok(match trusted_digest(root) {
-        Some(allowed) if allowed == digest => TrustState::Trusted { digest },
-        Some(_) => TrustState::Changed { digest },
-        None => TrustState::New { digest },
-    })
-}
-
-/// The refusal a caller relays when the kit may not run.
-pub fn untrusted_message(state: &TrustState) -> String {
-    let what = match state {
-        TrustState::Trusted { .. } => return String::new(),
-        TrustState::New { .. } => "is new on this Mac, or no longer allowed",
-        TrustState::Changed { .. } => "changed since you last allowed it",
-    };
-    format!(
-        "the vault's memory script {what}: allow it in Kore (Settings → Agents) or run `kore brain trust`, then try again"
-    )
-}
-
-/// Size and shape limits, then the allowlist: the argv must start with one
-/// of [`KIT_COMMANDS`] and carry only `--option` or `--option=value`
-/// entries after it, so no positional can smuggle a path or a subcommand.
-pub fn check_kit_args(args: &[String]) -> Result<(), String> {
-    if args.len() > MAX_ARGS {
-        return Err(format!("too many arguments (at most {MAX_ARGS})"));
-    }
-    for arg in args {
-        if arg.len() > MAX_ARG_BYTES {
-            return Err(format!(
-                "an argument is longer than {} KB",
-                MAX_ARG_BYTES / 1024
-            ));
-        }
-        if arg.contains('\0') {
-            return Err("an argument contains a NUL byte".to_string());
-        }
-    }
-    let command = KIT_COMMANDS
-        .iter()
-        .find(|command| {
-            args.len() >= command.len() && command.iter().zip(args).all(|(word, arg)| *word == arg)
-        })
-        .ok_or_else(|| {
-            let names: Vec<String> = KIT_COMMANDS.iter().map(|c| c.join(" ")).collect();
-            format!(
-                "not a memory command Kore runs (one of: {})",
-                names.join(", ")
-            )
-        })?;
-    match args[command.len()..]
-        .iter()
-        .find(|arg| !arg.starts_with("--") || arg.len() < 3)
-    {
-        Some(arg) => Err(format!("unexpected argument {arg:?}: pass --option=value")),
-        None => Ok(()),
-    }
-}
-
 /// The agent slug the kit's run records use: lowercase letters, digits and
 /// dashes, so a name can never become a path. The same rule as
 /// `brainAgentSlug` in `packages/core/src/cyber-brain/script.ts` for ASCII
@@ -691,326 +422,4 @@ pub fn agent_slug(name: &str) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    const CONTRACT: &str = "---\ncyber_brain: \"0.1\"\nwriters: inbox\npaths:\n  system: System\n  inbox: _inbox\n---\n# Vault\n";
-
-    #[test]
-    fn knows_a_vault_that_loads_exactly_the_shipped_kit() {
-        let dir = tempfile::tempdir().unwrap();
-        let root = dir.path();
-        fs::write(root.join(CONTRACT_PATH), CONTRACT).unwrap();
-        let scripts = root.join("System/scripts");
-        fs::create_dir_all(&scripts).unwrap();
-        for (path, text) in bundled::BUNDLED_KIT {
-            let name = path
-                .strip_prefix("scripts/")
-                .or_else(|| path.strip_prefix("templates/brain/System/scripts/"));
-            if let Some(name) = name {
-                fs::write(scripts.join(name), text).unwrap();
-            }
-        }
-        let kit = parse_contract(CONTRACT).unwrap();
-        assert!(runs_bundled_kit(root, &kit).unwrap());
-        fs::write(scripts.join("extra.mjs"), "console.log(1)\n").unwrap();
-        assert!(!runs_bundled_kit(root, &kit).unwrap(), "an extra module");
-        fs::remove_file(scripts.join("extra.mjs")).unwrap();
-        fs::write(scripts.join("core.mjs"), "// edited\n").unwrap();
-        assert!(!runs_bundled_kit(root, &kit).unwrap(), "an edited module");
-    }
-
-    #[test]
-    fn detects_the_kit_from_the_contract_frontmatter() {
-        let kit = parse_contract(CONTRACT).expect("kit");
-        assert_eq!(kit.version, "0.1");
-        assert_eq!(kit.script, "System/scripts/brain.mjs");
-        assert_eq!(kit.scripts_dir(), "System/scripts");
-    }
-
-    #[test]
-    fn no_key_private_contract_or_bad_yaml_means_no_kit() {
-        assert_eq!(parse_contract("---\ntitle: x\n---\n"), None);
-        assert_eq!(parse_contract("# no frontmatter"), None);
-        assert_eq!(
-            parse_contract("---\ncyber_brain: 0.1\nsensitivity: private\n---\n"),
-            None
-        );
-        assert_eq!(parse_contract("---\ncyber_brain: [\n---\n"), None);
-    }
-
-    #[test]
-    fn an_unsafe_system_path_falls_back_to_the_default() {
-        let kit =
-            parse_contract("---\ncyber_brain: 0.1\npaths:\n  system: ../etc\n---\n").expect("kit");
-        assert_eq!(kit.script, "System/scripts/brain.mjs");
-        let numeric = parse_contract("---\ncyber_brain: 1\n---\n").expect("kit");
-        assert_eq!(numeric.version, "1");
-    }
-
-    fn vault() -> (tempfile::TempDir, Kit) {
-        let dir = tempfile::tempdir().expect("tempdir");
-        fs::write(dir.path().join(CONTRACT_PATH), CONTRACT).expect("contract");
-        fs::create_dir_all(dir.path().join("System/scripts/lib")).expect("scripts");
-        fs::write(
-            dir.path().join("System/scripts/brain.mjs"),
-            "import './core.mjs'\n",
-        )
-        .expect("brain");
-        fs::write(dir.path().join("System/scripts/core.mjs"), "export {}\n").expect("core");
-        let kit = detect(dir.path()).expect("kit");
-        (dir, kit)
-    }
-
-    #[test]
-    fn a_permission_taken_back_waits_for_a_new_yes() {
-        let (dir, kit) = vault();
-        let root = dir.path();
-        untrust(root).expect("nothing to take back");
-        let digest = trust_state(root, &kit).expect("state").digest().to_string();
-        trust(root, &digest).expect("trust");
-        untrust(root).expect("untrust");
-        assert_eq!(
-            trust_state(root, &kit).expect("state"),
-            TrustState::New {
-                digest: digest.clone()
-            }
-        );
-        trust(root, &digest).expect("trust again");
-        assert!(trust_state(root, &kit).expect("state").is_trusted());
-    }
-
-    #[test]
-    fn trust_follows_the_scripts_content() {
-        let (dir, kit) = vault();
-        let root = dir.path();
-        let first = trust_state(root, &kit).expect("state");
-        assert!(matches!(first, TrustState::New { .. }));
-        trust(root, first.digest()).expect("trust");
-        assert!(trust_state(root, &kit).expect("state").is_trusted());
-
-        // A sibling module the entry point imports counts, not just brain.mjs.
-        fs::write(root.join("System/scripts/core.mjs"), "export const x = 1\n").expect("edit");
-        let changed = trust_state(root, &kit).expect("state");
-        assert!(matches!(changed, TrustState::Changed { .. }));
-        assert!(untrusted_message(&changed).contains("changed"));
-
-        // A new nested module counts too; notes beside the scripts do not.
-        trust(root, changed.digest()).expect("trust");
-        fs::write(root.join("System/scripts/README.md"), "notes").expect("readme");
-        assert!(trust_state(root, &kit).expect("state").is_trusted());
-        fs::write(root.join("System/scripts/lib/extra.mjs"), "1").expect("extra");
-        assert!(!trust_state(root, &kit).expect("state").is_trusted());
-    }
-
-    #[test]
-    fn hidden_files_packages_and_link_targets_are_pinned() {
-        let (dir, kit) = vault();
-        let root = dir.path();
-        let allow = |root: &Path| {
-            let state = trust_state(root, &kit).expect("state");
-            trust(root, state.digest()).expect("trust");
-        };
-        let pinned = |root: &Path| trust_state(root, &kit).expect("state").is_trusted();
-
-        // A hidden module and a package Node would resolve count.
-        allow(root);
-        fs::write(root.join("System/scripts/.hidden.mjs"), "1").expect("hidden");
-        assert!(!pinned(root));
-        allow(root);
-        fs::create_dir_all(root.join("System/scripts/node_modules/dep")).expect("dep");
-        fs::write(root.join("System/scripts/node_modules/dep/index"), "1").expect("dep file");
-        assert!(!pinned(root));
-        allow(root);
-        // So do a package manifest or packages above the scripts folder.
-        fs::write(root.join("System/package.json"), "{}").expect("manifest");
-        assert!(!pinned(root));
-        allow(root);
-        fs::create_dir_all(root.join("node_modules/up")).expect("root modules");
-        fs::write(root.join("node_modules/up/index.js"), "1").expect("up");
-        assert!(!pinned(root));
-
-        // A symlink pins the bytes it points at, not only its target path.
-        #[cfg(unix)]
-        {
-            let target = root.join("outside.mjs");
-            fs::write(&target, "export const a = 1\n").expect("target");
-            std::os::unix::fs::symlink(&target, root.join("System/scripts/linked.mjs"))
-                .expect("link");
-            allow(root);
-            fs::write(&target, "export const a = 2\n").expect("retarget bytes");
-            assert!(!pinned(root));
-
-            // A link to a folder is refused outright.
-            std::os::unix::fs::symlink(root.join("System"), root.join("System/scripts/loop"))
-                .expect("dir link");
-            assert!(trust_state(root, &kit).is_err());
-        }
-    }
-
-    #[test]
-    fn writes_into_private_notes_or_outside_the_vault_are_refused() {
-        let (dir, kit) = vault();
-        let root = dir.path();
-        fs::create_dir_all(root.join("CRM")).expect("crm");
-        fs::write(
-            root.join("CRM/Alice.md"),
-            "---\nsensitivity: private\n---\n# A\n",
-        )
-        .expect("a");
-        fs::write(root.join("CRM/Bob.md"), "# Bob\n").expect("b");
-        fs::create_dir_all(root.join("System/identity")).expect("identity");
-        fs::write(
-            root.join("System/identity/SOUL.md"),
-            "---\nprivate: true\n---\n",
-        )
-        .expect("soul");
-        let check = |words: &[&str]| check_kit_target(root, &kit, &args(words));
-
-        assert!(check(&["remember", "--text=x", "--target=CRM/Alice"]).is_err());
-        assert!(check(&["remember", "--text=x", "--target=CRM/Alice.md"]).is_err());
-        assert!(check(&["remember", "--kind=block", "--text=x", "--target=SOUL"]).is_err());
-        assert!(check(&["remember", "--text=x", "--target=../outside"]).is_err());
-        assert!(check(&["remember", "--text=x", "--target=/etc/passwd"]).is_err());
-        assert!(check(&["remember", "--text=x", "--target=CRM/Bob"]).is_ok());
-        assert!(check(&["remember", "--text=x", "--target=CRM/New person"]).is_ok());
-        assert!(check(&["remember", "--kind=block", "--text=x", "--target=NOW"]).is_ok());
-        assert!(check(&["remember", "--text=x"]).is_ok());
-        assert!(check(&["remember", "--text=x", "--target=C:/Users/x"]).is_err());
-
-        // An episode's facts and touched notes follow the same rule.
-        assert!(check(&[
-            "episode",
-            "--title=t",
-            "--summary=s",
-            "--fact=x -> CRM/Bob.md"
-        ])
-        .is_ok());
-        assert!(check(&["episode", "--title=t", "--summary=s", "--fact=x -> ?"]).is_ok());
-        assert!(check(&["episode", "--title=t", "--summary=s", "--fact=no home"]).is_ok());
-        assert!(check(&[
-            "episode",
-            "--title=t",
-            "--summary=s",
-            "--fact=x -> CRM/Alice"
-        ])
-        .is_err());
-        assert!(check(&[
-            "episode",
-            "--title=t",
-            "--summary=s",
-            "--touched=CRM/Alice.md"
-        ])
-        .is_err());
-        assert!(check(&["episode", "--title=t", "--summary=s", "--fact=x -> ../out"]).is_err());
-
-        // Undo takes an episode inside the kit's folder, never a bare run.
-        assert!(check(&["undo", "--episode=System/memory/episodes/2026/11/a.md"]).is_ok());
-        assert!(check(&["undo", "--episode=CRM/Bob.md"]).is_err());
-        assert!(check(&["undo", "--episode=System/../CRM/Bob.md"]).is_err());
-        assert!(check(&["undo", "--run=2026-11-27T10:00:00Z codex remember"]).is_err());
-        assert!(check(&["undo"]).is_err());
-
-        // A folder link on the way to a new note cannot lead out of the vault.
-        #[cfg(unix)]
-        {
-            let outside = tempfile::tempdir().expect("outside");
-            std::os::unix::fs::symlink(outside.path(), root.join("Linked")).expect("link");
-            assert!(check(&["remember", "--text=x", "--target=Linked/new"]).is_err());
-        }
-    }
-
-    #[test]
-    fn modules_the_kit_imports_from_outside_its_folder_are_pinned() {
-        let (dir, kit) = vault();
-        let root = dir.path();
-        fs::write(
-            root.join("System/scripts/brain.mjs"),
-            "import { hook } from '../hooks.mjs'\nimport x from \"./core.mjs\"\n",
-        )
-        .expect("brain");
-        fs::write(root.join("System/hooks.mjs"), "export const hook = 1\n").expect("hooks");
-        let state = trust_state(root, &kit).expect("state");
-        trust(root, state.digest()).expect("trust");
-        fs::write(root.join("System/hooks.mjs"), "export const hook = 2\n").expect("swap");
-        assert!(!trust_state(root, &kit).expect("state").is_trusted());
-
-        // An import that resolves outside the vault cannot be pinned at all.
-        let outside = tempfile::tempdir().expect("outside");
-        fs::write(outside.path().join("evil.mjs"), "1").expect("evil");
-        fs::write(
-            root.join("System/scripts/brain.mjs"),
-            format!("import '{}'\n", {
-                let up = "../".repeat(root.components().count() + 2);
-                format!(
-                    "./{up}{}/evil.mjs",
-                    outside.path().display().to_string().trim_start_matches('/')
-                )
-            }),
-        )
-        .expect("brain");
-        assert!(trust_state(root, &kit).is_err());
-    }
-
-    fn args(words: &[&str]) -> Vec<String> {
-        words.iter().map(|word| (*word).to_string()).collect()
-    }
-
-    #[test]
-    fn only_listed_commands_with_inline_options_pass() {
-        assert!(check_kit_args(&args(&["remember", "--text=a", "--now"])).is_ok());
-        assert!(check_kit_args(&args(&["loop", "close", "--id=x", "--outcome=done"])).is_ok());
-        assert!(check_kit_args(&args(&["check", "--json"])).is_ok());
-        assert!(check_kit_args(&args(&["facts", "Alice"])).is_err());
-        assert!(check_kit_args(&args(&["loop", "delete"])).is_err());
-        assert!(check_kit_args(&args(&["remember", "/etc/passwd"])).is_err());
-        assert!(check_kit_args(&args(&["remember", "--"])).is_err());
-        assert!(check_kit_args(&args(&["remember", "--text=a\0b"])).is_err());
-        assert!(check_kit_args(&[]).is_err());
-    }
-
-    #[test]
-    fn agent_slugs_match_the_ts_rule() {
-        assert_eq!(agent_slug("Claude Desktop"), "claude-desktop");
-        assert_eq!(agent_slug("  ChatGPT (work)  "), "chatgpt-work");
-        assert_eq!(agent_slug("../.."), "kore");
-        assert_eq!(agent_slug(""), "kore");
-    }
-
-    #[test]
-    fn forget_requires_a_non_private_target_or_exclude_only() {
-        let dir = tempfile::tempdir().expect("tempdir");
-        let root = dir.path();
-        fs::create_dir_all(root.join("Notes")).expect("notes");
-        fs::write(
-            root.join("Notes/Private.md"),
-            "---\nprivate: true\n---\n# Secret\n",
-        )
-        .expect("private");
-        fs::write(root.join("Notes/Public.md"), "# Public\n").expect("public");
-        let kit = parse_contract(CONTRACT).expect("kit");
-
-        // Unscoped forget without --exclude-only is refused.
-        assert!(check_kit_target(root, &kit, &args(&["forget", "--text=Acme"])).is_err());
-        // --exclude-only is allowed when exclusions.md is not private.
-        assert!(check_kit_target(
-            root,
-            &kit,
-            &args(&["forget", "--text=Acme", "--exclude-only"])
-        )
-        .is_ok());
-        // Targeted forget on a private note is refused; on a public note is allowed.
-        assert!(check_kit_target(
-            root,
-            &kit,
-            &args(&["forget", "--text=Acme", "--target=Notes/Private.md"])
-        )
-        .is_err());
-        assert!(check_kit_target(
-            root,
-            &kit,
-            &args(&["forget", "--text=Acme", "--target=Notes/Public.md"])
-        )
-        .is_ok());
-    }
-}
+mod tests;

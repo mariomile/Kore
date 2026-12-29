@@ -12,12 +12,14 @@ pub fn bundled_version() -> &'static str {
     BUNDLED_KIT
         .iter()
         .find(|(path, _)| *path == "scripts/brain.mjs")
-        .and_then(|(_, text)| {
-            let start = text.find("KIT_VERSION = \"")? + "KIT_VERSION = \"".len();
-            let len = text[start..].find('"')?;
-            Some(&text[start..start + len])
-        })
+        .and_then(|(_, text)| script_version(text))
         .unwrap_or("0")
+}
+
+/// The version a kit's script says it is.
+pub(crate) fn script_version(script: &str) -> Option<&str> {
+    let (_, version) = script.split_once("KIT_VERSION = \"")?;
+    Some(version.split_once('"')?.0)
 }
 
 /// Write the shipped kit under `dir`, ready for `node <dir>/scripts/brain.mjs upgrade`.

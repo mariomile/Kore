@@ -35,6 +35,8 @@ const RUST = new RegExp(
       'design-system/tokens/',
       String.raw`packages/core/src/tags/tag-type\.ts`,
       'packages/core/src/actions/capture-envelope',
+      // What `kore done` runs (apps/cli/tests/done.rs).
+      String.raw`packages/core/(?:src/(?:headless|tasks)/|vite\.indexer\.config\.ts)`,
       String.raw`\.github/workflows/ci\.yml`,
       String.raw`scripts/ci-plan\.mjs`,
     ].join('|') +

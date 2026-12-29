@@ -7,15 +7,16 @@ use std::sync::LazyLock;
 use serde::Deserialize;
 use serde_json::{Map, Value};
 
-use super::tools::{Effect, Invocation, Tool};
+use super::tools::{BuildInvocation, Effect, Invocation, Tool};
 
 /// Written by the core's `task-command.test.ts`, which fails when it is stale.
 const CATALOG: &str = include_str!("task-tools.gen.json");
 
+/// A tool as the core defines it, in a catalog one of its tests writes.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct Definition {
-    name: String,
+pub(super) struct Definition {
+    pub(super) name: String,
     description: String,
     input_schema: InputSchema,
     writes: bool,
@@ -31,24 +32,29 @@ struct InputSchema {
 static DEFINITIONS: LazyLock<Vec<Definition>> =
     LazyLock::new(|| serde_json::from_str(CATALOG).expect("the task tool catalog is valid"));
 
+impl Definition {
+    /// The tool to serve, which runs what `build` makes of a call.
+    pub(super) fn tool(&'static self, build: BuildInvocation) -> Tool {
+        let required = self.input_schema.required.iter();
+        Tool {
+            name: &self.name,
+            description: &self.description,
+            effect: if self.writes {
+                Effect::Add
+            } else {
+                Effect::Read
+            },
+            properties: self.input_schema.properties.clone(),
+            required: required.map(String::as_str).collect(),
+            build,
+        }
+    }
+}
+
 pub(super) fn task_tools() -> impl Iterator<Item = Tool> {
-    DEFINITIONS.iter().map(|definition| Tool {
-        name: &definition.name,
-        description: &definition.description,
-        effect: if definition.writes {
-            Effect::Add
-        } else {
-            Effect::Read
-        },
-        properties: definition.input_schema.properties.clone(),
-        required: definition
-            .input_schema
-            .required
-            .iter()
-            .map(String::as_str)
-            .collect(),
-        build: invocation,
-    })
+    DEFINITIONS
+        .iter()
+        .map(|definition| definition.tool(invocation))
 }
 
 /// Whether `name` is a task tool that only reads.

@@ -228,7 +228,7 @@ b6583ac08	apps/desktop/src/components/sidebar/sidebar-collapsed-rail.test.tsx#le
 f0cd18be4	apps/desktop/src/lib/sortable-translate.test.ts#omits scale so mixed-height shelves do not enlarge	fix: keep sidebar shelves from enlarging while reordering
 b812c23f9	none	fix: stretch All notes cards so body-less notes fill the grid
 b758f0b65	apps/desktop/src/components/all-notes/all-notes-screen.test.tsx#aligns the first card in each masonry column to the same top edge	fix: keep collection tools on every tag layout (#179)
-b91df8daa	apps/cli/tests/writes.rs#a_note_created_after_indexing_resolves_by_title_and_its_task_ticks_by_in	fix(cli): resolve just-created notes by title and tick just-captured tasks before the app re-indexes (#177)
+b91df8daa	apps/cli/tests/writes.rs#fn a_note_created_after_indexing_resolves_by_title	fix(cli): resolve just-created notes by title and tick just-captured tasks before the app re-indexes (#177)
 b7a58db9f	apps/desktop/src/styles/theme-tokens.test.ts#gives dark inverse calendar surfaces a light square and dark number	fix: select calendar days with a quiet wash, not a filled square
 a8e48f5f3	apps/desktop/src/components/tags/tag-config-drafts.test.ts#keeps the notes' preferred casing for a selected target	fix: offer every tag as a relation target
 b7b6745e8	apps/desktop/src/components/all-notes/all-notes-grid.test.tsx#keeps the clamped preview above the footer and inside the card	fix: keep All notes card text inside the card

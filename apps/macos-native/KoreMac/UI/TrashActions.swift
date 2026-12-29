@@ -43,20 +43,25 @@ extension FileActions {
         let before = session.openTabs
         session.leave(gone.map(\.path))
         let after = session.openTabs
-        var told: MacSession.Notice.ID?
-        let undo = UndoOnce(named: "Move to Trash") {
-            if let told { session.forgetNotice(told) }
-            Task {
-                var stuck = 0
-                for item in gone where await !putBack(item) { stuck += 1 }
-                if stuck > 0 {
-                    session.notify("Couldn’t put back \(gone.count == 1 ? name : "\(stuck) of \(name)"). Look in the vault’s .trash folder.", failed: true)
-                } else if !session.comeBack(to: before, from: after) || before == after {
-                    session.notify("Put back \(name)")
-                }
+        offerBack("Moved \(name) to Trash", named: "Move to Trash", in: session) {
+            var stuck = 0
+            for item in gone where await !putBack(item) { stuck += 1 }
+            if stuck > 0 {
+                session.notify("Couldn’t put back \(gone.count == 1 ? name : "\(stuck) of \(name)"). Look in the vault’s .trash folder.", failed: true)
+            } else if !session.comeBack(to: before, from: after) || before == after {
+                session.notify("Put back \(name)")
             }
         }
-        told = session.notify("Moved \(name) to Trash") { undo.run() }
+    }
+
+    /// Says what was done, with an Undo that ⌘Z runs too: `putBack` runs once.
+    static func offerBack(_ done: String, named name: String, in session: MacSession, putBack: @escaping @MainActor () async -> Void) {
+        var told: MacSession.Notice.ID?
+        let undo = UndoOnce(named: name) {
+            if let told { session.forgetNotice(told) }
+            Task { await putBack() }
+        }
+        told = session.notify(done) { undo.run() }
         Task {
             // Once the page it went back to is up: its note takes the keys, and
             // loading empties its Undo.

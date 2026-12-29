@@ -614,6 +614,9 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNativeTests/TypesThatBuildOnOthersTests.swift
         group: Shared
+      # Removing a type, and putting it back.
+      - path: ../ios-native/KoreNativeTests/TypeRemovalTests.swift
+        group: Shared
       # The tasks people and their agents share.
       - path: ../ios-native/KoreNativeTests/SharedTaskTests.swift
         group: Shared

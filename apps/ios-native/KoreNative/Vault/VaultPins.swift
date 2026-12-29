@@ -176,12 +176,12 @@ extension VaultStore {
 
     func isPinned(page path: String) -> Bool { pins.contains { $0.kind == .page && $0.target == path } }
 
-    /// The pins drawn on the home: a pin whose folder or page is gone
-    /// (renamed or deleted on another device) is left out, its entry kept
+    /// The pins drawn on the home: a pin whose folder, page or type is
+    /// gone (renamed, removed, deleted on another device) is left out, its entry kept
     /// in the file so it comes back with it.
     var shownPins: [VaultPin] {
         pins.filter { pin in
-            guard pin.kind != .type else { return true }
+            if pin.kind == .type { return type(pin.target) != nil }
             var directory: ObjCBool = false
             return FileManager.default.fileExists(atPath: vault.root.appendingPathComponent(pin.target).path, isDirectory: &directory) && directory.boolValue == (pin.kind == .folder)
         }

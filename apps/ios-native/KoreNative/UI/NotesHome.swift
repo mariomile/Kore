@@ -171,6 +171,7 @@ struct NotesHomeList: View, Equatable {
     let memory: () -> Void
     let recentlyDeleted: () -> Void
     let openNote: (NoteSummary) -> Void
+    let removeType: (NoteType) -> Void
     @Environment(VaultStore.self) private var store
     @Environment(KoreCloudSync.self) private var cloud
     @State private var editing = false
@@ -246,6 +247,7 @@ struct NotesHomeList: View, Equatable {
                         }
                         .contextMenu {
                             PinMenuButton(pinned: store.isPinned(type: type.key)) { store.togglePin(VaultPin(kind: .type, target: type.key)) }
+                            RemoveTypeButton { removeType(type) }
                         }
                     }
                 }
@@ -294,7 +296,10 @@ struct NotesHomeList: View, Equatable {
             let type = store.type(pin.target)
             PlaceRow(icon: type?.symbol ?? "Sym-widget", glyph: type?.glyph, title: label(pin), count: store.noteCount(ofType: pin.target),
                      editing: editing, unpin: unpin, handle: handle) { open(pin) }
-                .contextMenu { PinMenuButton(pinned: true) { store.unpin(pin.id) } }
+                .contextMenu {
+                    PinMenuButton(pinned: true) { store.unpin(pin.id) }
+                    if let type { RemoveTypeButton { removeType(type) } }
+                }
         }
     }
 
@@ -650,6 +655,7 @@ struct TypesListView: View {
     @Binding var expandedTags: Set<String>
     let open: (String) -> Void
     let openTag: (String) -> Void
+    let remove: (NoteType) -> Void
     @Environment(VaultStore.self) private var store
     /// Nil until first read, so a vault with tags never says it has nothing.
     @State private var tags: [TagNode]?
@@ -711,6 +717,7 @@ struct TypesListView: View {
                     .buttonStyle(KorePressStyle())
                     .contextMenu {
                         PinMenuButton(pinned: store.isPinned(type: type.key)) { store.togglePin(VaultPin(kind: .type, target: type.key)) }
+                        RemoveTypeButton { remove(type) }
                     }
                 }
             }

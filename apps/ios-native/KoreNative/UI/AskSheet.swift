@@ -50,7 +50,7 @@ extension View {
 
 /// Shows `form` while something is asked. The answer runs once the sheet is
 /// down, so it can close the page or open another.
-private struct AskSheet<Ask: Identifiable, Form: View>: ViewModifier {
+struct AskSheet<Ask: Identifiable, Form: View>: ViewModifier {
     @Binding var ask: Ask?
     @ViewBuilder let form: (Ask, @escaping (@escaping () -> Void) -> Void) -> Form
     @State private var answer: (() -> Void)?
@@ -122,15 +122,40 @@ private struct TrashSheet: View {
     let ask: TrashAsk
     let answer: (@escaping () -> Void) -> Void
     @Environment(KoreCloudSync.self) private var cloud: KoreCloudSync?
+
+    var body: some View {
+        ConfirmForm(title: "Move to Trash?", words: words, ok: "Move to Trash") { answer(ask.confirm) }
+    }
+
+    /// Recently deleted is Kore Cloud's page: without it, the files wait in the vault.
+    private var words: String {
+        let synced = cloud?.connected == true || VersionsDemo.on
+        let folder = "the vault’s trash folder"
+        guard ask.isFolder else {
+            return "“\(ask.name)” goes to \(synced && !ask.onlyHere ? "Recently deleted" : folder). You can bring it back from there."
+        }
+        return synced ? "“\(ask.name)” and its notes go to Recently deleted, private ones to \(folder). You can bring them back from there."
+            : "“\(ask.name)” and its notes go to \(folder). You can bring them back from there."
+    }
+}
+
+/// A question before something goes: what happens in a few words, the red
+/// button, and Cancel under it, in a sheet as tall as they are.
+struct ConfirmForm: View {
+    let title: String
+    let words: String
+    let ok: String
+    let confirm: () -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var height: CGFloat = 260
 
     var body: some View {
         PageScroll {
             VStack(spacing: Tokens.space3) {
-                Text("Move to Trash?")
+                Text(title)
                     .font(.kore(.headline))
                     .foregroundStyle(Color(token: Tokens.text))
+                    .multilineTextAlignment(.center)
                     .accessibilityAddTraits(.isHeader)
                 Text(words)
                     .font(.kore(.control))
@@ -138,8 +163,8 @@ private struct TrashSheet: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.bottom, Tokens.space2)
-                choice("Move to Trash", ink: Tokens.destructive, fill: Tokens.destructiveSoft) {
-                    answer(ask.confirm)
+                choice(ok, ink: Tokens.destructive, fill: Tokens.destructiveSoft) {
+                    confirm()
                     dismiss()
                 }
                 choice("Cancel", ink: Tokens.text, fill: Tokens.surfaceHover) { dismiss() }
@@ -152,17 +177,6 @@ private struct TrashSheet: View {
         .scrollBounceBehavior(.basedOnSize)
         .presentationDragIndicator(.visible)
         .koreFittedDetent(height)
-    }
-
-    /// Recently deleted is Kore Cloud's page: without it, the files wait in the vault.
-    private var words: String {
-        let synced = cloud?.connected == true || VersionsDemo.on
-        let folder = "the vault’s trash folder"
-        guard ask.isFolder else {
-            return "“\(ask.name)” goes to \(synced && !ask.onlyHere ? "Recently deleted" : folder). You can bring it back from there."
-        }
-        return synced ? "“\(ask.name)” and its notes go to Recently deleted, private ones to \(folder). You can bring them back from there."
-            : "“\(ask.name)” and its notes go to \(folder). You can bring them back from there."
     }
 
     private func choice(_ title: String, ink: UIColor, fill: UIColor, action: @escaping () -> Void) -> some View {

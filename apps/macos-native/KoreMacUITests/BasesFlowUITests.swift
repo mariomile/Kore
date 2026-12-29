@@ -9,9 +9,9 @@ final class BasesFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 30), "the app is ready")
         menu(app, "Bases")
 
-        XCTAssertTrue(element(app, "bases.convert").waitForExistence(timeout: 15), "the Bases page opens")
         let row = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Project base'")).firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 10), "the seeded base is listed")
+        XCTAssertTrue(row.waitForExistence(timeout: 15), "the seeded base is listed")
+        XCTAssertFalse(element(app, "bases.convert").exists, "a base is never turned into a type")
         shot(app, "bases-index")
         row.click()
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Every project' OR value == 'Every project'")).firstMatch.waitForExistence(timeout: 15), "the base page opens on its view")

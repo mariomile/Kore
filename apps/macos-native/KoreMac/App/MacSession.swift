@@ -1062,7 +1062,7 @@ final class MacSession {
         case .note(let path): store?.note(at: path)?.displayTitle
             ?? ((path as NSString).lastPathComponent as NSString).deletingPathExtension
         case .folder(let folder): (folder as NSString).lastPathComponent
-        case .type(let key): store?.type(key)?.name ?? key
+        case .type(let key): store?.type(key)?.name ?? "#\(key)"
         case .tag(let tag): "#\(tag)"
         case .canvases: "Canvases"
         case .canvas(let path): CanvasDocument.displayName(path)

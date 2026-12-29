@@ -18,9 +18,11 @@ words for the person using the app: what they can now do, what works better.
 - Put a type's view in a note: type `/` and the type's name, or pick Show in a note from the type page. Change the view in one place and it changes wherever it shows, with Undo; Change only here keeps it apart. Update Kore on your Mac and iPhone before you put views in notes.
 - Make a new type on the iPhone, from a name and a ready scheme. Its views have an order, the first one opens with the type, and search finds them.
 - Remove a type from its menu, with Undo. Its notes, tags and values stay as they are.
-- Activity shows what each agent did to your notes, session by session and line by line, with Undo and Put back.
-- Live pages have a list of their own, where you rename, pin and delete them.
-- Move canvases, photos and PDFs to another folder or to the Trash, and rename canvases. Links in your notes follow.
+- Activity, in Notes and in search, shows what each agent did to your notes, session by session and line by line. Undo one session and what you wrote stays; Put back returns it.
+- Live pages have a list of their own, in Notes and in search. Hold one to rename it, pin it or move it to the Trash, with Undo.
+- Hold a canvas, a photo or a PDF to move it to another folder or to the Trash, and a canvas to rename it. Links in your notes follow.
+- A personality says which model it uses on your Mac, and goes to the Trash with its memory, with Undo.
+- Settings no longer offer automations, which never ran on the iPhone: make them in Kore for Mac.
 - A table with more columns than fit scrolls sideways under your finger, with its words whole. It follows the caret.
 - With a block selected, slide your finger along the circles and every block it passes is selected. Slide back and it lets them go; near the edge the page scrolls by itself.
 - Settings say how many Granola meetings are in your vault.

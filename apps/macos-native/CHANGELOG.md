@@ -18,7 +18,6 @@ the app.
 
 ### Fixed
 - Back in a chat you left halfway, typing goes on after your words instead of replacing them.
-- What an agent writes in the open note right after you stop typing always shows.
 
 ## 0.2.61 (2026-12-29)
 

@@ -378,10 +378,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     /// When the text last changed under someone's hands, not by being read.
     private(set) var typedAt: Date?
     private var watch: NSObjectProtocol?
-    /// The note is a file, or was one when last looked at.
-    private(set) var hasFile = false
-    /// The disk was heard of while a save was under way, and not read yet.
-    private var heardWhileSaving = false
+    private var modified: Date?
 
     private var revealWatch: NSObjectProtocol?
     private var previewWatch: NSObjectProtocol?
@@ -555,7 +552,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         MainActor.assumeIsolated { if !embedded { ActionSignpost.openedBytes = text.utf8.count } }
         base = text
         settledTitle = TitleRename.title(of: text)
-        hasFile = isOnDisk
+        modified = mtime()
         // An empty note opens on one bullet, ready to type (Settings > Writing);
         // the bullet alone is never written.
         let bullet = text.isEmpty && MacAppearance.defaultBullet && !embedded && outside == nil
@@ -909,13 +906,13 @@ final class EditorSession: NSObject, NSTextViewDelegate {
                 switch result {
                 case .success(.saved):
                     self.toldSaveFailed = false
-                    self.hasFile = true
+                    self.modified = self.mtime()
                     saved(text)
                     self.refreshInkSoon()
                 case .success(.merged(let merged)):
                     // Their lines landed beside ours. Typed since? The next
                     // save merges again from this base; else the page takes them.
-                    self.hasFile = true
+                    self.modified = self.mtime()
                     self.closePostWords()
                     if self.textView?.string == text, !self.dirty {
                         self.base = merged
@@ -923,7 +920,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
                     }
                     saved(merged)
                 case .success(.clash(let theirs)):
-                    self.hasFile = true
+                    self.modified = self.mtime()
                     saved(text)
                     self.clash = (base: self.clash?.base ?? was, theirs: theirs)
                     MainActor.assumeIsolated { NoteClashes.shared.raise(path) }
@@ -933,7 +930,6 @@ final class EditorSession: NSObject, NSTextViewDelegate {
                     self.dirty = true
                     MainActor.assumeIsolated { self.tellSaveFailed() }
                 }
-                self.readWhatWasHeard()
             }
         }
     }
@@ -982,10 +978,9 @@ final class EditorSession: NSObject, NSTextViewDelegate {
                     MainActor.assumeIsolated { NoteWrites.shared.ended(file, landed: written) }
                     guard let self else { return }
                     self.saving -= 1
-                    defer { self.readWhatWasHeard() }
                     guard written else { return }
                     self.base = theirs
-                    self.hasFile = true
+                    self.modified = self.mtime()
                     self.set(theirs)
                     saved(theirs)
                 }
@@ -1053,7 +1048,9 @@ final class EditorSession: NSObject, NSTextViewDelegate {
 
     // MARK: Writes from elsewhere
 
-    private var isOnDisk: Bool { FileManager.default.fileExists(atPath: vault.url(for: path).path) }
+    private func mtime() -> Date? {
+        (try? FileManager.default.attributesOfItem(atPath: vault.url(for: path).path))?[.modificationDate] as? Date
+    }
 
     /// The vault's one watcher (App/VaultWatcher.swift) and Kore Cloud say
     /// which note changed on disk; no timer per open note.
@@ -1112,6 +1109,9 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     /// A save found the note gone from `place` and made its file again (NoteSaveChain).
     var hasRemade: Bool { chain.hasRemade }
 
+    /// The note is a file, or was one when last looked at.
+    var hasFile: Bool { modified != nil }
+
     /// The note left its path: for `new`, with the words typed here meanwhile,
     /// or for good. The page of a `day` stays, empty again.
     func noteLeft(for new: String?, day: Bool) {
@@ -1132,32 +1132,23 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         load()
     }
 
-    /// Takes the file's text when it is not the one this page last read or
-    /// wrote. The texts tell, never the file's date: a write that lands right
-    /// after a save would pass for that save. Words typed since are saved
-    /// first, and their save merges.
     func checkDisk() {
-        guard movedTo == nil, !dirty, pending == nil else { return }
-        guard saving == 0 else { heardWhileSaving = true; return }
-        guard let disk = try? vault.read(path) else { return }
-        hasFile = true
-        guard disk != base else { return }
+        guard movedTo == nil, !dirty, pending == nil, saving == 0, let now = mtime(), now != modified else { return }
         // Words of a post open for editing go into the note first: its save merges them.
         closePostWords()
         guard !dirty else { return }
+        reloadFromDisk()
+    }
+
+    private func reloadFromDisk() {
+        modified = mtime()
+        guard let disk = try? vault.read(path), disk != base else { return }
         // A title written elsewhere took its links along there. One typed
         // here has not yet, whatever else changed in the note.
         let title = TitleRename.title(of: disk)
         if title != TitleRename.title(of: base) { settledTitle = title }
         base = disk
         if disk != textView?.string { set(disk) }
-    }
-
-    /// Once the last save under way has ended.
-    private func readWhatWasHeard() {
-        guard heardWhileSaving, saving == 0 else { return }
-        heardWhileSaving = false
-        checkDisk()
     }
 }
 

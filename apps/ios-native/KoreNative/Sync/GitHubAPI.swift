@@ -44,11 +44,13 @@ enum GitHubError: LocalizedError, Equatable {
     case rateLimited(until: Date?)
     /// GitHub refused the write for a reason retrying will not change.
     case rejected(String)
+    /// GitHub does not have the file asked for.
+    case missing(String)
     case other(String)
 
     var errorDescription: String? {
         switch self {
-        case .auth(let message), .rejected(let message), .other(let message): message
+        case .auth(let message), .rejected(let message), .missing(let message), .other(let message): message
         case .network: "Offline. Changes are saved on this iPhone and will back up when you reconnect."
         case .rateLimited(let until):
             "GitHub asked Kore to wait" + (until.map { " until \(DatePrefs.time($0))" } ?? "") + ". Nothing is lost; sync picks up again by itself."
@@ -504,7 +506,7 @@ struct GitHubAPI: GitHubGitData {
         switch response.statusCode {
         case 401: .auth("GitHub rejected the token (401). Connect GitHub again.")
         case 403: .rejected("\(what): GitHub refused (403). The token needs access to this repository, with Contents read and write.")
-        case 404: .rejected("\(what): GitHub could not find the repository. Check its name, and that the token can access it.")
+        case 404: .missing("\(what): GitHub could not find the repository. Check its name, and that the token can access it.")
         case 409: .rejected("\(what): GitHub says the repository is empty.")
         case 500...599: .network
         default: .rejected("\(what) failed (\(response.statusCode)). \(String(decoding: data.prefix(200), as: UTF8.self))")

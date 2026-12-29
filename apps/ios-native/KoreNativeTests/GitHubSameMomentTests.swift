@@ -51,6 +51,47 @@ final class GitHubSameMomentTests: XCTestCase {
         try await check(["start", "mine", "theirs", "typed"], vault, repository)
     }
 
+    /// Merged from no text at all, a line one side took out or rewrote came back beside the new one.
+    func testAMergeWaitsForTheTextBothSidesStartedFrom() async throws {
+        let (vault, repository, engine) = try await synced()
+        try vault.change("Day.md") { _ in "Alpha\nBeta\nGamma\n" }
+        _ = try await engine.sync(confirmDeletions: false, step: { _ in })
+        try vault.change("Day.md") { _ in "Alpha\nBeta mine\nGamma\n" }
+        try vault.append("mine", to: "Other.md")
+        await repository.commit("Day.md", "Alpha\nBeta\nGamma\nDelta theirs\n")
+        await repository.refuse(Data("Alpha\nBeta\nGamma\n".utf8), with: .network)
+        for _ in 0..<2 {
+            let outcome = try await engine.sync(confirmDeletions: false, step: { _ in })
+            XCTAssertEqual(GitHubSync.Status(outcome), .offline(GitHubError.network.localizedDescription), "said, with files to send or none")
+            let there = await repository.text("Day.md"), other = await repository.text("Other.md")
+            XCTAssertEqual(try vault.read("Day.md"), "Alpha\nBeta mine\nGamma\n", "nothing is written here")
+            XCTAssertEqual(there, "Alpha\nBeta\nGamma\nDelta theirs\n", "nor there")
+            XCTAssertEqual(other, "mine\n", "the other files sync")
+        }
+        await repository.refuse(Data("Alpha\nBeta\nGamma\n".utf8), with: nil)
+        // As after a relaunch: what is known is what was saved.
+        let next = GitHubSyncEngine(link: link, vault: vault, connect: { repository })
+        let outcome = try await next.sync(confirmDeletions: false, step: { _ in })
+        XCTAssertEqual(GitHubSync.Status(outcome), .idle)
+        let there = await repository.text("Day.md")
+        XCTAssertEqual(try vault.read("Day.md"), "Alpha\nBeta mine\nGamma\nDelta theirs\n")
+        XCTAssertEqual(there, "Alpha\nBeta mine\nGamma\nDelta theirs\n")
+    }
+
+    func testAMergeWithNoTextInCommonKeepsEveryLineOnce() async throws {
+        let (vault, repository, engine) = try await synced()
+        try vault.append("mine", to: "Day.md")
+        await repository.commit("Day.md", "start\nboth\ntheirs\n")
+        await repository.refuse(Data("start\n".utf8), with: .missing("gone"))
+        _ = try await engine.sync(confirmDeletions: false, step: { _ in })
+        XCTAssertEqual(try vault.read("Day.md").components(separatedBy: "\n").filter { !$0.isEmpty }.sorted(), ["both", "mine", "start", "theirs"])
+        // The same note made on two devices: there never was a text in common.
+        try vault.append("shared\nhere", to: "New.md")
+        await repository.commit("New.md", "shared\nthere\n")
+        _ = try await engine.sync(confirmDeletions: false, step: { _ in })
+        XCTAssertEqual(try vault.read("New.md").components(separatedBy: "\n").filter { !$0.isEmpty }.sorted(), ["here", "shared", "there"])
+    }
+
     func testAWriteWithTheDateAndSizeOfTheOneBeforeGoesUp() async throws {
         let (vault, repository, engine) = try await synced()
         _ = try await engine.sync(confirmDeletions: false, step: { _ in })
@@ -93,9 +134,13 @@ private actor MemoryRepository: GitHubGitData {
     private var commits: [String: String] = ["first": "empty"]
     private var branch = "first"
     private var meanwhile: (@Sendable () -> Void)?
+    private var refused: [String: GitHubError] = [:]
 
     /// Runs `body` once, while the next file is on its way.
     func onBlob(_ body: @escaping @Sendable () -> Void) { meanwhile = body }
+
+    /// Asked for `bytes`, answers `error`; nil gives them again.
+    func refuse(_ bytes: Data, with error: GitHubError?) { refused[GitHubAPI.blobSha(bytes)] = error }
 
     func text(_ path: String) -> String {
         trees[commits[branch]!]![path].flatMap { blobs[$0] }.map { String(decoding: $0, as: UTF8.self) } ?? ""
@@ -122,7 +167,8 @@ private actor MemoryRepository: GitHubGitData {
         .init(sha: sha, tree: trees[sha]!.map { .init(path: $0, mode: "100644", type: "blob", sha: $1, size: blobs[$1]?.count) }, truncated: false)
     }
 
-    func blob(_ link: GitHubLink, sha: String) -> Data {
+    func blob(_ link: GitHubLink, sha: String) throws -> Data {
+        if let error = refused[sha] { throw error }
         meanwhile?()
         meanwhile = nil
         return blobs[sha]!

@@ -57,7 +57,7 @@ struct SegmentedPicker<Option: Identifiable & RawRepresentable>: View where Opti
             Button(action: action) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     if let icon {
-                        KoreIcon(name: icon, size: 14).iconHelp(title)
+                        KoreIcon(name: icon, size: 14).help(title)
                     } else {
                         Text(title).font(face ?? MacTokens.secondary)
                     }
@@ -81,6 +81,8 @@ struct SegmentedPicker<Option: Identifiable & RawRepresentable>: View where Opti
             }
             .buttonStyle(.korePlain)
             .onPointer { hovering = $0 }
+            // An icon says nothing to VoiceOver, so the button carries its word.
+            .accessibilityLabel(Text(title), isEnabled: icon != nil)
             .accessibilityAddTraits(lit ? .isSelected : [])
         }
     }

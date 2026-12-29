@@ -29,12 +29,20 @@ struct ChatFollow<Down: View>: ViewModifier {
                 if phase == .tracking || phase == .interacting { goal = nil }
             }
             .onScrollTargetVisibilityChange(idType: UUID.self, threshold: 0.01) { room.visible = $0 }
-            .onScrollGeometryChange(for: ChatRoom.Sight.self) { geometry in
-                ChatRoom.Sight(container: geometry.containerSize, page: geometry.visibleRect.height, content: geometry.contentSize.height,
-                               below: geometry.contentSize.height - geometry.visibleRect.maxY)
+            .onScrollGeometryChange(for: ChatRoom.Scroll.self) { geometry in
+                ChatRoom.Scroll(content: geometry.contentSize.height, above: geometry.contentOffset.y + geometry.contentInsets.top)
             } action: { before, now in
+                room.scroll = now
+                if before.content != now.content { aim() }
+            }
+            // The scroll view's own `visibleRect` goes on under the composer
+            // and the keyboard; the room it was given ends over them.
+            .onGeometryChange(for: ChatRoom.Page.self) { proxy in
+                let insets = proxy.safeAreaInsets
+                return ChatRoom.Page(container: CGSize(width: proxy.size.width, height: insets.top + proxy.size.height + insets.bottom), height: proxy.size.height)
+            } action: { now in
                 room.see(now)
-                if before.page != now.page || before.content != now.content { aim() }
+                aim()
             }
             .defaultScrollAnchor(.bottom)
             // A chat only opened keeps to its end while its rows find their height.
@@ -79,7 +87,12 @@ struct ChatFollow<Down: View>: ViewModifier {
         withAnimation(.koreSmooth.reduced(reduceMotion)) {
             switch goal {
             case .message(let id): proxy.scrollTo(id, anchor: id == room.question ? UnitPoint(x: 0.5, y: room.questionAnchor) : .top)
-            case .end: proxy.scrollTo(Self.end, anchor: .bottom)
+            case .end:
+                if let answer = place.answer, let end = room.endAnchor {
+                    proxy.scrollTo(answer, anchor: UnitPoint(x: 0.5, y: end))
+                } else {
+                    proxy.scrollTo(Self.end, anchor: .bottom)
+                }
             case nil: break
             }
         }

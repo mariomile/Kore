@@ -14,6 +14,8 @@ final class NetworkReturnTests: XCTestCase {
         var up = false
         var asked = 0
         private var waiting: [CheckedContinuation<Bool, Never>] = []
+        /// It was asked, failed, and its return is waited for.
+        var isAwaited: Bool { !waiting.isEmpty }
 
         func read() throws -> SourceNote.Content? {
             asked += 1
@@ -131,6 +133,7 @@ final class NetworkReturnTests: XCTestCase {
         let page = "https://example.com/page", untitled = "https://example.com/untitled"
         XCTAssertNil(previews.preview(page))
         XCTAssertNil(previews.preview(untitled))
+        for _ in 0..<100 where !net.isAwaited { try await Task.sleep(for: .milliseconds(100)) }
         try await Task.sleep(for: .milliseconds(200))
         XCTAssertNil(previews.preview(page))
         try await Task.sleep(for: .milliseconds(200))

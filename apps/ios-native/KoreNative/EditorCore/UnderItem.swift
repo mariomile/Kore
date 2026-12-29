@@ -44,6 +44,8 @@ struct UnderItem {
             while at < min(NSMaxRange(range), text.length) {
                 let line = text.lineRange(for: NSRange(location: at, length: 0))
                 at = NSMaxRange(line)
+                // Asked before its block, which goes on to the paragraph's end.
+                if line.location < held, !BlockOps.isItem(line, in: text) { continue }
                 guard let (block, isWhole) = under.block(at: line) else { continue }
                 // Any line of a table, a quote or a card is its first one's.
                 let head = block.location < line.location ? text.lineRange(for: NSRange(location: block.location, length: 0)) : line

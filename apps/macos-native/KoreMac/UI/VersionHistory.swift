@@ -62,7 +62,6 @@ struct VersionHistoryView: View {
         .task(id: picked) { await readPicked() }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Version history")
-        .popover(isPresented: trialOpen([6]), attachmentAnchor: .rect(.rect(listAnchor)), arrowEdge: .bottom) { trialList }
     }
 
     private func list(pick: @escaping (HistoryItem.ID) -> Void) -> VersionList {
@@ -100,44 +99,18 @@ struct VersionHistoryView: View {
     /// In line with the page's corner, the moment opens the list. Its writer
     /// goes first where room is short, then the actions take a row of their own.
     private var narrowBar: some View {
-        Group {
-            if VersionsTrial.kind == 3 {
-                narrowRow(hidesWriter: true)
-            } else {
-                ViewThatFits(in: .horizontal) {
-                    narrowRow(hidesWriter: false)
-                    narrowRow(hidesWriter: true)
-                    if !onNow { narrowRows }
-                }
-            }
+        ViewThatFits(in: .horizontal) {
+            narrowRow(hidesWriter: false)
+            narrowRow(hidesWriter: true)
+            if !onNow { narrowRows }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .coordinateSpace(.named(Self.bar))
-        .popover(isPresented: trialOpen([0, 3, 4, 5]), attachmentAnchor: .rect(.rect(listAnchor)), arrowEdge: .bottom) { trialList }
-        .overlay(alignment: .topLeading) {
-            if VersionsTrial.kind == 1 {
-                Color.clear.frame(width: listAnchor.width, height: listAnchor.height)
-                    .allowsHitTesting(false)
-                    .popover(isPresented: trialOpen([1]), arrowEdge: .bottom) { trialList }
-                    .offset(x: listAnchor.minX, y: listAnchor.minY)
-            }
-            if VersionsTrial.kind == 2 {
-                Color.clear.frame(width: listAnchor.width, height: listAnchor.height)
-                    .allowsHitTesting(false)
-                    .accessibilityElement()
-                    .accessibilityLabel("Trial anchor")
-                    .popover(isPresented: trialOpen([2]), arrowEdge: .bottom) { trialList }
-                    .offset(x: listAnchor.minX, y: listAnchor.minY)
-            }
+        // On the bar, not on the moment: each step changes how the bar fits,
+        // which makes the moment a new view and would close its popover.
+        .popover(isPresented: $listOpen, attachmentAnchor: .rect(.rect(listAnchor)), arrowEdge: .bottom) {
+            VersionListPopover(list: list { picked = $0; listOpen = false }, show: { picked = $0 }, close: { listOpen = false })
         }
-    }
-
-    private var trialList: some View {
-        VersionListPopover(list: list { picked = $0; listOpen = false }, show: { picked = $0 }, close: { listOpen = false })
-    }
-
-    private func trialOpen(_ kinds: [Int]) -> Binding<Bool> {
-        Binding { listOpen && kinds.contains(VersionsTrial.kind) } set: { listOpen = $0 }
     }
 
     private func narrowRow(hidesWriter: Bool) -> some View {
@@ -327,6 +300,3 @@ private struct VersionsPill: View {
         .accessibilityIdentifier("versions.pill")
     }
 }
-
-/// TRIAL ONLY, never merged: which way the list is opened, `-KoreVersionsTrial <n>`.
-enum VersionsTrial { static let kind = UserDefaults.standard.integer(forKey: "KoreVersionsTrial") }

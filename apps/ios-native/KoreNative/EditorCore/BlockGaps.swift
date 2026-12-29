@@ -463,7 +463,8 @@ enum BlockGaps {
         var next = NSMaxRange(text.lineRange(for: line))
         guard next < text.length else { return nil }
         let under = text.lineRange(for: NSRange(location: next, length: 0))
-        if isBreak(under, in: text) { next = NSMaxRange(under) } else { return under }
+        guard isBlank(text, under), isBreak(under, in: text) else { return under }
+        next = NSMaxRange(under)
         return next < text.length ? text.lineRange(for: NSRange(location: next, length: 0)) : nil
     }
 
@@ -473,7 +474,7 @@ enum BlockGaps {
         let start = text.lineRange(for: line).location
         guard start > 0 else { return nil }
         let above = text.lineRange(for: NSRange(location: start - 1, length: 0))
-        guard isBreak(above, in: text) else { return above }
+        guard isBlank(text, above), isBreak(above, in: text) else { return above }
         return above.location > 0 ? text.lineRange(for: NSRange(location: above.location - 1, length: 0)) : nil
     }
 

@@ -440,7 +440,7 @@ struct NoteKeyCase {
     ]
 
     static let typing = [
-        NoteKeyCase("TYP-08", "‸\nafter", .type("`"), .type("`"), .type("`"), .enter, gives: "```\n‸\n```\n\nafter"),
+        NoteKeyCase("TYP-08", "‸\nafter", .type("`"), .type("`"), .type("`"), .enter, gives: "```\n‸\n```\nafter"),
         NoteKeyCase("TYP-09 two dashes stay two", "a --‸", .type(" "), gives: "a -- ‸"),
         NoteKeyCase("TYP-09 Return", "a --‸", .enter, gives: "a --\n‸"),
         NoteKeyCase("TYP-08 words still", "‸\nafter", .type("`"), .type("`"), gives: "``‸\n\nafter"),

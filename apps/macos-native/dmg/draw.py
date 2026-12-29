@@ -7,8 +7,6 @@ The background is the night sky of getkore.xyz, still: the same stars drawn by
 the same rules, with the site's title font and a shooting star for the arrow.
 
 One background serves both appearances, because a disk image can hold only one.
-Finder writes the names under the icons itself, black on a light Mac and white
-on a dark one, so each name gets a plate of the mid grey on which both read.
 """
 
 from pathlib import Path
@@ -32,7 +30,6 @@ FONT = HERE / 'InstrumentSerif-Regular.ttf'
 
 SAMPLES = 8  # drawn at 8 samples a point, shipped at 1 and 2
 TITLE = 'Drag Kore into Applications'
-PLATE = 117 / 255
 SKY = (WIDTH, 460)  # the part around the icons, whose seed was picked by eye
 
 # Left, top, right, bottom of what no star may touch.
@@ -129,13 +126,6 @@ def shooting_star(picture, start, end, down):
     star(picture, end, down, 2.8, 1)
 
 
-def name_plate(picture, across, width=112, height=22):
-    """Wide enough for the longest name Finder can write there."""
-    place, from_across, from_down = around(across, NAME_Y, width / 2 + 1, height / 2 + 1)
-    beyond = np.clip(abs(from_across) - (width - height) / 2, 0, None)
-    lay(picture, place, PLATE, (height / 2 - np.hypot(beyond, from_down)) * SAMPLES + 0.5)
-
-
 def title(picture, baseline, points):
     rows, columns = slice(0, (baseline + points) * SAMPLES), slice(0, WIDTH * SAMPLES)
     layer = Image.new('L', (columns.stop, rows.stop))
@@ -158,8 +148,6 @@ def background():
         if found[0] > SKY[0] + 12 or found[1] > SKY[1] + 12:
             star(picture, *found)
     shooting_star(picture, 246, 390, ICON_Y)
-    for across in (KORE_X, APPLICATIONS_X):
-        name_plate(picture, across)
     title(picture, baseline=70, points=33)
 
     for scale, name in ((1, 'background.png'), (2, 'background@2x.png')):

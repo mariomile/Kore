@@ -23,7 +23,14 @@ class KoreFlowTestCase: XCTestCase {
         super.record(issue)
     }
 
+    /// Every flow starts in the same window, its sidebar open: macOS and Kore
+    /// keep both as the flow before left them, and one that stopped half way
+    /// in a small window took forty others down with it.
+    static let knownSize = CGSize(width: 1280, height: 696)
+    static let knownWindow = ["-KoreWindowSize", "\(Int(knownSize.width))x\(Int(knownSize.height))", "-kore.mac.sidebar", "YES"]
+
     /// `extra`: more launch arguments (`-KoreDemoEvents`: three meetings a day).
+    /// A size among them stands in place of the known one.
     /// `vault`: the variable that names the vault (ci/seed-flows.py sets them).
     func launch(_ extra: [String] = [], vault name: String = "KORE_UITEST_VAULT", environment: [String: String] = [:]) -> XCUIApplication {
         let app = XCUIApplication()
@@ -36,9 +43,13 @@ class KoreFlowTestCase: XCTestCase {
         // is not news on every flow's daily.
         app.launchArguments = ["-KoreVaultPath", vault, "-ApplePersistenceIgnoreState", "YES",
                                "-kore.agentInk.ownerLast.\(vault)", "\(Int(Date().timeIntervalSince1970 * 1000))",
-                               "-NSAutomaticSpellingCorrectionEnabled", "NO", "-NSAutomaticCapitalizationEnabled", "NO"] + extra
+                               "-NSAutomaticSpellingCorrectionEnabled", "NO", "-NSAutomaticCapitalizationEnabled", "NO"]
+        let sized = extra.contains("-KoreWindowSize")
+        app.launchArguments += (sized ? Array(Self.knownWindow.suffix(2)) : Self.knownWindow) + extra
         app.launch()
-        XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 30), "the window opens")
+        let window = app.windows.firstMatch
+        XCTAssertTrue(window.waitForExistence(timeout: 30), "the window opens")
+        for _ in 0..<20 where !sized && abs(window.frame.width - Self.knownSize.width) > 8 { usleep(250_000) }
         answerSystemQuestion(app)
         return app
     }
@@ -106,7 +117,7 @@ class KoreFlowTestCase: XCTestCase {
     /// How many sampled pixels of `element` stand out from its corner on screen: a
     /// web view can hold its words for accessibility and still paint nothing.
     func inks(in element: XCUIElement) -> Int {
-        element.screenshot().image.tiffRepresentation.flatMap(NSBitmapImageRep.init(data:)).map(inks) ?? 0
+        element.screenshot().image.tiffRepresentation.flatMap { NSBitmapImageRep(data: $0) }.map { inks(in: $0) } ?? 0
     }
 
     /// The same in a part of the window, measured in parts of its size: the

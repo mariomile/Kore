@@ -99,44 +99,23 @@ struct VersionHistoryView: View {
     /// In line with the page's corner, the moment opens the list. Its writer
     /// goes first where room is short, then the actions take a row of their own.
     private var narrowBar: some View {
-        ViewThatFits(in: .horizontal) {
-            narrowRow(hidesWriter: false)
-            narrowRow(hidesWriter: true)
-            if !onNow { narrowRows }
+        VersionsBar {
+            moment
+            HStack(spacing: MacTokens.space2) {
+                closeButton
+                if !onNow { restoreButton("Restore") }
+            }
+            if !onNow { VersionsPill(title: momentTitle).hidden() }
         }
+        .padding(.leading, MacTokens.space5)
+        .padding(.trailing, cornerRoom)
         .frame(maxWidth: .infinity, alignment: .leading)
         .coordinateSpace(.named(Self.bar))
-        // On the bar, not on the moment: each step changes how the bar fits,
-        // which makes the moment a new view and would close its popover.
+        // Where the moment was as it opened: each step changes its width, and
+        // the list would move with it.
         .popover(isPresented: $listOpen, attachmentAnchor: .rect(.rect(listAnchor)), arrowEdge: .bottom) {
             VersionListPopover(list: list { picked = $0; listOpen = false }, show: { picked = $0 }, close: { listOpen = false })
         }
-    }
-
-    private func narrowRow(hidesWriter: Bool) -> some View {
-        HStack(spacing: MacTokens.space2) {
-            moment(hidesWriter: hidesWriter, shortens: onNow)
-            Spacer(minLength: MacTokens.space2)
-            closeButton
-            if !onNow { restoreButton("Restore") }
-        }
-        .padding(.leading, MacTokens.space5)
-        .padding(.trailing, cornerRoom)
-        .frame(height: MacTokens.titleBar)
-    }
-
-    private var narrowRows: some View {
-        VStack(alignment: .leading, spacing: MacTokens.space2) {
-            moment(hidesWriter: true, shortens: true)
-            HStack(spacing: MacTokens.space2) {
-                closeButton
-                restoreButton("Restore")
-            }
-            .padding(.leading, MacTokens.space3)
-        }
-        .padding(.leading, MacTokens.space5)
-        .padding(.trailing, cornerRoom)
-        .padding(.vertical, MacTokens.space2)
     }
 
     /// A lone page has its split and ••• buttons at the end of this line.
@@ -144,10 +123,11 @@ struct VersionHistoryView: View {
         visibility.split ? MacTokens.space4 : PaneCorner.room(for: .note(path))
     }
 
-    @ViewBuilder private func moment(hidesWriter: Bool, shortens: Bool) -> some View {
-        let title = onNow ? noteTitle : pickedItem?.moment ?? noteTitle
+    private var momentTitle: String { onNow ? noteTitle : pickedItem?.moment ?? noteTitle }
+
+    @ViewBuilder private var moment: some View {
         if let history, !history.isEmpty {
-            VersionsPill(title: title, phrase: pickedItem?.phrase, hidesWriter: hidesWriter, shortens: shortens, open: listOpen) {
+            VersionsPill(title: momentTitle, phrase: pickedItem?.phrase, open: listOpen) {
                 listAnchor = pillFrame
                 listOpen.toggle()
             }
@@ -157,7 +137,7 @@ struct VersionHistoryView: View {
                 if history == nil {
                     Text("Loading versions…").font(MacTokens.meta).foregroundStyle(MacTokens.textSecondary).lineLimit(1)
                 } else {
-                    PageTitle(title, shortens: true)
+                    PageTitle(momentTitle, shortens: true)
                 }
             }
             .padding(.horizontal, MacTokens.space3)
@@ -272,20 +252,62 @@ struct VersionHistoryView: View {
     }
 }
 
-/// The picked version's moment, which opens the list of the others.
+/// The moment and the actions on one line, or the actions under the moment
+/// where its title has no room beside them; third, only of a moment that may
+/// not shorten there, one with its title whole to measure by. One layout, not
+/// one view for each fit: the open list belongs to the moment for VoiceOver,
+/// which would lose it with every new one.
+private struct VersionsBar: Layout {
+    private let gap = MacTokens.space2
+
+    /// What the moment is offered in `width`, and whether the actions go under it.
+    private func fit(_ subviews: Subviews, in width: CGFloat) -> (moment: ProposedViewSize, isStacked: Bool) {
+        let room = width - subviews[1].sizeThatFits(.unspecified).width - 3 * gap
+        guard subviews.count > 2, case let whole = subviews[2].sizeThatFits(.unspecified).width, whole > room else {
+            return (ProposedViewSize(width: max(0, room), height: nil), false)
+        }
+        // No more than its title: on a row of its own it has no writer.
+        return (ProposedViewSize(width: min(width, whole.rounded(.up)), height: nil), true)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let actions = subviews[1].sizeThatFits(.unspecified)
+        let width = proposal.width ?? subviews[0].sizeThatFits(.unspecified).width + 3 * gap + actions.width
+        let (moment, isStacked) = fit(subviews, in: width)
+        guard isStacked else { return CGSize(width: width, height: MacTokens.titleBar) }
+        return CGSize(width: width, height: subviews[0].sizeThatFits(moment).height + actions.height + 3 * gap)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let (moment, isStacked) = fit(subviews, in: bounds.width)
+        if isStacked {
+            let under = bounds.minY + gap + subviews[0].sizeThatFits(moment).height + gap
+            subviews[0].place(at: CGPoint(x: bounds.minX, y: bounds.minY + gap), proposal: moment)
+            subviews[1].place(at: CGPoint(x: bounds.minX + MacTokens.space3, y: under), proposal: .unspecified)
+        } else {
+            subviews[0].place(at: CGPoint(x: bounds.minX, y: bounds.midY), anchor: .leading, proposal: moment)
+            subviews[1].place(at: CGPoint(x: bounds.maxX, y: bounds.midY), anchor: .trailing, proposal: .unspecified)
+        }
+        if subviews.count > 2 { subviews[2].place(at: bounds.origin, proposal: moment) }
+    }
+}
+
+/// The picked version's moment, which opens the list of the others. Its writer
+/// shows where both fit whole, then the title shortens.
 private struct VersionsPill: View {
     let title: String
-    let phrase: String?
-    let hidesWriter: Bool
-    let shortens: Bool
-    let open: Bool
-    let action: () -> Void
+    var phrase: String? = nil
+    var open = false
+    var action: () -> Void = {}
     @State private var hovering = false
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 6) {
-                PageTitle(title, count: hidesWriter ? nil : phrase, shortens: shortens)
+                ViewThatFits(in: .horizontal) {
+                    if let phrase { PageTitle(title, count: phrase, shortens: true) }
+                    PageTitle(title, shortens: true)
+                }
                 KoreIcon(name: "ChevronDown", size: 12).foregroundStyle(MacTokens.textMuted)
             }
             .padding(.horizontal, MacTokens.space3)

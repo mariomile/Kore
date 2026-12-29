@@ -54,11 +54,6 @@ final class ChatFlowUITests: KoreFlowTestCase {
         shot(app, "chat-split-answered")
         XCTAssertEqual(question.frame.minY, asked.minY, accuracy: 2, "the page stayed where it was")
         XCTAssertEqual(question.frame.maxX, asked.maxX, accuracy: 1, "nor did it move sideways")
-        // One more pane: the question still reads as a line, not a word on each.
-        menu(app, "Split Right")
-        sleep(1)
-        shot(app, "chat-narrowest")
-        XCTAssertGreaterThan(question.frame.width, 60, "the bubble keeps room for its words")
 
         // Taking the note off empties the context.
         let close = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Leave Project Atlas out'")).firstMatch
@@ -66,6 +61,12 @@ final class ChatFlowUITests: KoreFlowTestCase {
             close.click()
             XCTAssertFalse(element(app, "chat.context.note").waitForExistence(timeout: 2), "the pill went")
         }
+
+        // One more pane: the question still reads as a line, not a word on each.
+        menu(app, "Split Right")
+        sleep(1)
+        shot(app, "chat-narrowest")
+        XCTAssertGreaterThan(question.frame.width, 60, "the bubble keeps room for its words")
     }
 
     /// Chat opened on a note is about it, with no split.
@@ -179,6 +180,10 @@ final class ChatFlowUITests: KoreFlowTestCase {
         menu(app, "Chat")
         XCTAssertTrue(field.waitForExistence(timeout: 10), "back in the chat")
         XCTAssertEqual(words(), "And after lunch")
+        sleep(1)
+        // No click: the chat opens with the keyboard in its field.
+        app.typeText(" too")
+        XCTAssertEqual(words(), "And after lunch too", "typing goes on after the kept words")
         menu(app, "New Chat")
         sleep(1)
         XCTAssertEqual(words(), "", "a new chat doesn't take another's words")

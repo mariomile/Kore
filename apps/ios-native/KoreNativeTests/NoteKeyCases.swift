@@ -375,7 +375,7 @@ struct NoteKeyCase {
         NoteKeyCase("NUM-08 pressed again", "⟦1. **One**\n\n   text\n\n2. **Two**⟧", .numbers, gives: "⟦**One**\n\n   text\n\n**Two**⟧"),
         NoteKeyCase("NUM-10 words selected in a line", "a ⟦b⟧ c", .numbers, gives: "1. a ⟦b⟧ c"),
         NoteKeyCase("NUM-10 the rest of a selection with code in it", "⟦a\n```\nx\n```\nb⟧", .numbers, gives: "⟦1. a\n```\nx\n```\n2. b⟧"),
-        NoteKeyCase("NUM-10 a page keeps its kind", "- a ^page-abc123‸", .numbers, gives: "- a ^page-abc123‸"),
+        NoteKeyCase("NUM-10 a page keeps its kind", "- a‸ ^page-abc123", .numbers, gives: "- a‸ ^page-abc123"),
         NoteKeyCase("NUM-09 a typed number takes its text along", "- 1.‸a\n\n  b\n  - c", .type(" "), gives: "1. ‸a\n\n   b\n   - c"),
     ]
 

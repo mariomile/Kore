@@ -375,6 +375,8 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     /// When the oldest edit not on its way to disk was made.
     private var unsavedSince: DispatchTime?
     private var dirty = false
+    /// When the text last changed under someone's hands, not by being read.
+    private(set) var typedAt: Date?
     private var watch: NSObjectProtocol?
     private var modified: Date?
 
@@ -448,17 +450,12 @@ final class EditorSession: NSObject, NSTextViewDelegate {
                 self.retiredBy = taken
             }
         }
-        // The note's outline: a click brings that heading to the top.
+        // A link to a note this editor already has open.
         revealWatch = NotificationCenter.default.addObserver(forName: .koreRevealOffset, object: path, queue: .main) { [weak self] note in
             MainActor.assumeIsolated {
-                guard let self else { return }
-                if let spot = note.userInfo?["spot"] as? NoteSpot {
-                    // This editor has the note open already: the link lands here.
-                    _ = MacSession.current?.takeLanding(for: self.path)
-                    self.land(on: spot)
-                } else if let offset = note.userInfo?["offset"] as? Int {
-                    self.reveal(offset)
-                }
+                guard let self, let spot = note.userInfo?["spot"] as? NoteSpot else { return }
+                _ = MacSession.current?.takeLanding(for: self.path)
+                self.land(on: spot)
             }
         }
         focusWatch = NotificationCenter.default.addObserver(forName: .koreFocusMode, object: nil, queue: .main) { [weak self] _ in
@@ -605,6 +602,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
 
     func textDidChange(_ notification: Notification) {
         dirty = true
+        typedAt = .now
         if let textView { history.changed(in: textView) }
         agentMarks.typed()
         textView?.settleLines()
@@ -1157,8 +1155,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
 extension Notification.Name {
     /// An editor put its note's text in its view (the object is the path).
     static let koreEditorLoaded = Notification.Name("kore.mac.editorLoaded")
-    /// Scroll a note's editor (object: its path) to `userInfo["offset"]`, or
-    /// land it on `userInfo["spot"]`, a `NoteSpot`.
+    /// Land an open note (object: its path) on the link's `NoteSpot`.
     static let koreRevealOffset = Notification.Name("kore.mac.revealOffset")
     /// Focus mode was turned on or off (View > Focus Mode).
     static let koreFocusMode = Notification.Name("kore.mac.focusMode")
@@ -1166,7 +1163,22 @@ extension Notification.Name {
 
 /// The page's way into its editor: set by the editor when it is made.
 final class EditorHandle {
-    weak var session: EditorSession?
+    weak var session: EditorSession? {
+        didSet {
+            guard let onReadingOffset else { return }
+            oldValue?.textView?.onReadingOffset = nil
+            session?.textView?.onReadingOffset = onReadingOffset
+        }
+    }
+
+    /// The outline can appear before its editor or outlive a replacement.
+    var onReadingOffset: ((Int) -> Void)? {
+        didSet { session?.textView?.onReadingOffset = onReadingOffset }
+    }
+
+    /// A heading click belongs to this pane even if another shows the same path.
+    func reveal(_ offset: Int) { session?.reveal(offset) }
+
     /// The note as typed, nil once its editor is gone.
     var text: String? { session?.textView?.string }
     func rewrite(_ change: (String) -> String) { session?.rewrite(change) }

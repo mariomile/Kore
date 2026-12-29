@@ -9,17 +9,37 @@ made by `scripts/whats-new.py stage` gets a page of its own, up to four per
 version; every other line is on the last page. Plain words for the person using
 the app.
 
-## 0.2.61 (2026-12-28)
+## 0.2.63 (2026-12-30)
+
+> Tables that show whole, however wide
+
+### New
+- A table with more columns than fit scrolls sideways, with its words whole: two fingers on the trackpad, or its bar. It follows the caret and Find.
+
+### Fixed
+- Tables written without outer pipes, with a named link or with a line break in a cell show as tables in a note too.
+- Columns set to the center or to the right are drawn there.
+- Columns stay in line beside code, days, links and tags.
+
+## 0.2.62 (2026-12-29)
+
+> Tasks you share with your agents, and smooth scrolling in full screen
+
+### Faster
+- Scrolling in full screen is smooth on a 120 Hz screen.
+
+### Fixed
+- Back in a chat you left halfway, typing goes on after your words instead of replacing them.
+
+## 0.2.61 (2026-12-29)
 
 > Tasks you share with your agents, and headings that indent under a bullet
 
 ### New
-- Tasks you share with your agents: every row says who has it, and a filter shows yours or an agent's. Open one to read what was said, then approve it, send it back or hand it over.
+- **[Checklist] Tasks you share with your agents:** every row says who has it, and a filter shows yours or an agent's. Open one to approve it, send it back or hand it over.
 - Tasks lists what has a person, a date or a priority, and what you write in a day. Old checkboxes stay in their notes, one filter away.
-- A table with more columns than fit scrolls sideways, with its words whole: two fingers on the trackpad, or its bar. It follows the caret and Find.
-- Headings, words, quotes, tables and pictures indent under a bullet, a number or a task, and come out again. A bullet with a heading opens and closes with all it holds.
-- A page opens where it is, in its note. Pick several blocks and Page puts them all into one.
-- Headings have an arrow that opens and closes them.
+- **[Heading] Headings that open and close:** an arrow beside each one. With words, quotes, tables and pictures, they also indent under a bullet, a number or a task.
+- **[Note] Pages open in their note:** the arrow shows a page where it is. Pick several blocks and Page puts them all into one.
 - The chat's answer appears whole, with cards of the notes it read under it, and the page stays still while you read.
 - A chat opened on a note is about that note. Take it off with one click.
 - Write while the chat answers: Return sends, Esc stops the answer.
@@ -36,9 +56,6 @@ the app.
 - Search and notes you go back to open with a shorter pause.
 
 ### Fixed
-- Tables written without outer pipes, with a named link or with a line break in a cell show as tables in a note too.
-- Columns set to the center or to the right are drawn there.
-- Columns stay in line beside code, days, links and tags.
 - A link's preview now shows every time you rest the pointer on it, and a link's first letters answer the pointer and a click too.
 - Activity, Insights, Bases and Tasks stand in the middle of a wide window, like your notes.
 - Version history fits a narrow window or split: its versions open from the date over the note.
@@ -55,6 +72,8 @@ the app.
 - The ChatGPT chat answers also when all your attachments are in private notes.
 - Steps in the chat read in plain words, and a failed one says why when you point at it.
 - Kore Cloud updates by itself while Kore stays open, not only when you open it.
+- Kore's menu bar icon no longer redraws over and over with a second display connected, which could make the app stop for moments.
+- Kore no longer risks closing by itself after you open another vault while the first one is still loading.
 
 ## 0.2.60 (2026-12-27)
 

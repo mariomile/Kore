@@ -100,7 +100,7 @@ private struct CanvasTile: View {
                         .font(MacTokens.font(MacTokens.textXs, .medium))
                         .foregroundStyle(MacTokens.text)
                     HStack(spacing: 6) {
-                        Text(CanvasLibrary.folderName(entry.path))
+                        Text(Vault.folderName(of: entry.path))
                         Spacer(minLength: MacTokens.space2)
                         Text(RelativeDay.recency(entry.modified)).monospacedDigit().fixedSize()
                     }
@@ -121,7 +121,7 @@ private struct CanvasTile: View {
         .onPointer { hovering = $0 }
         .contextMenu { MenuItems(items: MenuAction.canvas(entry.path, store: store, session: session)) }
         .accessibilityLabel(CanvasDocument.displayName(entry.path))
-        .accessibilityValue(CanvasLibrary.folderName(entry.path))
+        .accessibilityValue(Vault.folderName(of: entry.path))
         .accessibilityIdentifier("canvases.canvas")
         .task(id: entry.modified) {
             let url = store.vault.url(for: entry.path)

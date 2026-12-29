@@ -10,7 +10,7 @@ such title, or the first change.
 `scripts/testflight.sh` refuses to upload a version without that shape. Plain
 words for the person using the app: what they can now do, what works better.
 
-## 0.3.57 (2026-12-28)
+## 0.3.57 (2026-12-29)
 
 > Tasks you share with your agents, and headings that indent under a bullet
 

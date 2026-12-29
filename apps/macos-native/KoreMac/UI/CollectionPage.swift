@@ -136,7 +136,6 @@ struct CollectionPage: View {
     private func tools(_ state: TypeViewState, compact: Bool = false) -> some View {
         CollectionTools(state: state, type: type, isBase: base != nil, choices: choices, query: $query, searching: $searching, renaming: $renaming,
                         csv: base == nil ? CSVActions(export: { exportCSV(state) }, importFile: { CollectionCSV.importFile(type: type, store: store, session: session) }) : nil,
-                        isBase: base != nil,
                         compact: compact) {
             create(state, values: [:])
         }.fixedSize()

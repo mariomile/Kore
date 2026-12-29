@@ -10,6 +10,14 @@ such title, or the first change.
 `scripts/testflight.sh` refuses to upload a version without that shape. Plain
 words for the person using the app: what they can now do, what works better.
 
+## 0.3.58 (2026-12-29)
+
+### New
+- With a block selected, slide your finger along the circles and every block it passes is selected. Slide back and it lets them go; near the edge the page scrolls by itself.
+
+### Fixed
+- A block you carry to the foot of the page scrolls it before your finger reaches the bar.
+
 ## 0.3.57 (2026-12-29)
 
 > Tasks you share with your agents, and headings that indent under a bullet

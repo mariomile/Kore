@@ -251,6 +251,35 @@ final class BlockTests: XCTestCase {
         XCTAssertTrue(app.buttons["Daily"].firstMatch.waitForExistence(timeout: 3), "a swipe on the last selected block deselects it")
     }
 
+    /// Craft's quick select: a finger slides along the rings and takes every
+    /// block it passes, whether it moves at once or rests first; the page's
+    /// top doesn't pull down to search, and a drag beside the rings scrolls.
+    func testSlidingAlongTheRingsSelects() {
+        let ring = app.frame.width - 24
+        func slide(from: Int, to: Int, resting: Double = 0.02) {
+            pt(ring, row(from)).press(forDuration: resting, thenDragTo: pt(ring, row(to)), withVelocity: .slow, thenHoldForDuration: 0.1)
+            p(0.8)
+        }
+        let before = file
+        swipe(row: 1, left: true)
+        XCTAssertTrue(app.buttons["Done, 1 block selected"].firstMatch.waitForExistence(timeout: 4), "the swipe selected the block")
+        slide(from: 1, to: 4)
+        shot("ring-slide-down")
+        XCTAssertTrue(app.buttons["Done, 3 blocks selected"].exists, "down from the selected block: every one passed, a child with its block")
+        slide(from: 5, to: 4)
+        XCTAssertTrue(app.buttons["Done, 4 blocks selected"].exists, "up from one that was not")
+        slide(from: 4, to: 5)
+        shot("ring-slide-unselects")
+        XCTAssertTrue(app.buttons["Done, 2 blocks selected"].exists, "over selected ones it unselects")
+        slide(from: 2, to: 5, resting: 0.8)
+        XCTAssertTrue(app.buttons["Turn into"].firstMatch.exists, "a finger that rests first slides too")
+        XCTAssertTrue(app.buttons["Done, 4 blocks selected"].exists, "and selects")
+        pt(200, row(5)).press(forDuration: 0.02, thenDragTo: pt(200, row(2)), withVelocity: .slow, thenHoldForDuration: 0.1)
+        p(0.8)
+        XCTAssertTrue(app.buttons["Done, 4 blocks selected"].exists, "beside the rings a drag selects nothing")
+        XCTAssertEqual(file, before, "nothing moved")
+    }
+
     /// A tap off the blocks clears the whole selection.
     func testTapOutsideClears() {
         swipe(row: 1, left: true)

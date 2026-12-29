@@ -240,7 +240,7 @@ c0caed372	apps/macos-native/KoreMacTests/CalloutTests.swift#testTheLastLineKeeps
 b1fcbd45c	apps/ios-native/KoreNativeTests/ReadwiseCloudTests.swift#testACallDuringAnotherWaitsForItsTurn	fix(native): keep a connector change made during Sync now, and drop an older status answer
 f3a058768	apps/macos-native/KoreMacTests/ActivityUndoTests.swift#testOneNoteChangedSinceNoLongerHoldsBackTheOthersAndKeepsItsLines	fix(macos-native): Activity's undo keeps what you wrote since, note by note
 b5731f0f3	apps/ios-native/KoreNativeTests/AgentUndoTests.swift#testWhatTheOwnerWroteBetweenTwoWritesOfOneRunStays	fix(ios-native): undoing an agent never takes what you wrote
-732fc2b56	apps/macos-native/KoreMacTests/BlockReachTests.swift#testUpGrowsPastEmptyLinesAndDownGivesTheBlockBack	fix(macos-native): ⇧↑ on a picked block takes the block above, not the empty line
+732fc2b56	apps/ios-native/KoreNativeTests/BlockReachTests.swift#testUpGrowsPastEmptyLinesAndDownGivesTheBlockBack	fix(macos-native): ⇧↑ on a picked block takes the block above, not the empty line
 e5410ec19	scripts/check-native-targets.test.mjs#a member declared twice in one type is found	fix(macos-native): the text's focus hook also moves the smooth caret
 753f2aec8	apps/ios-native/KoreNativeTests/EditorContentTests.swift#testSYN36_showOnOneOfTwoEqualFencesLeavesTheOther	fix(ios-native): private notes' earlier versions ask nothing of the web, equal embeds show one by one, a link row opens
 f3e9864cc	apps/ios-native/KoreNativeTests/EditorContentTests.swift#testSYN33_aNoteMadePrivateWhileOpenLocksItsEmbeds	fix(ios-native): a note made private while open locks its embeds, and two equal cards both draw
@@ -881,3 +881,5 @@ d7c1f5b26	none	fix(pages): the People page keeps every part of a row when its pa
 272065e1e	apps/ios-native/KoreNativeTests/LongNoteTests.swift#testANoteOpenedOnItsLastLineShowsIt	fix(ios): a note opened on a line is there at once, a page with no style of its own fits the phone
 4870b5d53	apps/macos-native/KoreMacTests/NotePageStackTests.swift#testEveryLineUnderThePropertiesTravelsWithThem	fix(native-mac): the line under the title travels while the properties fold
 d8a6c3274	apps/macos-native/KoreMacTests/NotePageStackTests.swift#testEveryLineUnderThePropertiesTravelsWithThem	fix(native-mac): the line under the title starts with the others
+b58e75fe1	apps/macos-native/KoreMacTests/LinkPeekTests.swift#testALinksCardComesBackEachTimeThePointerDoes	fix(macos-native): a link's preview shows each time the pointer rests on it
+37d202f1f	apps/macos-native/KoreMacTests/FullScreenCoverTests.swift#testAWindowInFullScreenIsNeverAlone	fix(macos): scrolling stays smooth in full screen on a 120 Hz screen

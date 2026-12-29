@@ -104,6 +104,8 @@ final class MacSession {
     private(set) var tabs: [MacTab] = [MacTab(route: .today)] { didSet { saveTabs() } }
     private(set) var active = 0 { didSet { saveTabs() } }
     var route: MacRoute { tabs[active].route }
+    /// The day the Daily notes page shows.
+    let clock = DayClock()
 
     /// The chat (shared with the iPhone's model), kept across pages.
     let chat: ChatController
@@ -190,12 +192,22 @@ final class MacSession {
     /// The open note's editor, so property edits and restores go through it.
     @ObservationIgnored weak var liveHandle: EditorHandle?
 
-    /// A keystroke in `path`: only the text changes. The path is set when it
-    /// differs, so views that read it alone do not redraw on every key.
+    /// The text of the page in front, as it opens and as it is typed. The path
+    /// is set when it differs, so views that read it alone do not redraw on
+    /// every key.
     func setLive(_ path: String, _ text: String, _ handle: EditorHandle) {
         if livePath != path { livePath = path }
         liveText = text
         liveHandle = handle
+    }
+
+    /// Midnight passed. The Daily notes page moves to the new day, but never
+    /// from under someone writing: a day typed in a moment ago stays on
+    /// screen as that day (daily-page.tsx), and ⌘D opens the new one.
+    func dayEnded(_ day: Date, now: Date = .now) {
+        guard route == .today, let path = store?.daily.path(for: day),
+              let typed = liveEditor(of: path)?.session?.typedAt, now.timeIntervalSince(typed) < 10 * 60 else { return }
+        tabs[active].replace(.day(day), in: tabs[active].focus)
     }
     /// The open editor of the note at `path`, when it is the live one: a
     /// change made through any other would land in another note.
@@ -281,6 +293,7 @@ final class MacSession {
         // (Mario 2026-12-15, "allineala a Tauri").
         chat = ChatController()
         defer { watchKoreApp(); MacSession.current = self }
+        clock.onTurn = { [weak self] in self?.dayEnded($0) }
         // A new version's first launch shows its card at the sidebar's foot
         // (UpdateCard) until What's new is opened on it.
         if let update = WhatsNew.announce() { UnreadUpdate.shared.mark(since: update.since) }
@@ -394,9 +407,13 @@ final class MacSession {
             await store.showStored()
             let checked = Task { await store.load() }
             if !store.loaded { await checked.value }
+            // Another vault opened meanwhile: this one is neither watched,
+            // synced nor backed up any more.
+            guard self.store === store else { return }
             resumeCloud()
             await checked.value
-            if self.store === store { linkLookup.prepare(store) }
+            guard self.store === store else { return }
+            linkLookup.prepare(store)
             watcher.start()
             // Granola, the shared runner (Readwise runs on Kore Cloud); the
             // Kore app writes it itself while it is open.
@@ -613,7 +630,7 @@ final class MacSession {
     func notePath(of route: MacRoute) -> String? {
         switch route {
         case .note(let path): path
-        case .today: store?.daily.path(for: Date())
+        case .today: store?.daily.path(for: clock.today)
         case .day(let day): store?.daily.path(for: day)
         default: nil
         }
@@ -1188,7 +1205,7 @@ final class MacSession {
     func stepDay(_ days: Int) {
         let current: Date
         switch route {
-        case .today: current = Date()
+        case .today: current = clock.today
         case .day(let d): current = d
         default: return
         }

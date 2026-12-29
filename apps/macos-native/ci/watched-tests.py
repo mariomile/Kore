@@ -43,6 +43,8 @@ MINUTES = float(os.environ.get("KORE_TEST_MINUTES", "inf"))
 # In the order they are ended: the app first, so its test can still fail by itself.
 # By path: pgrep cuts a bare name at 16 letters.
 SUSPECTS = ["MacOS/Kore Native", "MacOS/KoreMacUITests-Runner"]
+# The kore CLI while it fetches the agents' model: AgentModelFlowUITests waits for it.
+DOWNLOAD = "MacOS/kore model"
 CASE = re.compile(r"Test Case '(.*)' (started|passed|failed|skipped)")
 NO_ANSWER = "Timed out while evaluating UI query"
 
@@ -115,6 +117,10 @@ class Watch:
             if now - self.noted > NOTE:
                 self.noted = now
                 print(f"[watch] {time.strftime('%H:%M:%SZ', time.gmtime())} {self.done} done, {int(now - self.since)} s in {self.test}; {the_mac()}", flush=True)
+                # Twice a download stayed at 100% for 8 minutes, both on a Mac that froze later.
+                if now - self.since > NOTE:
+                    for pid in pids(DOWNLOAD):
+                        show_stack(DOWNLOAD, pid)
             if now - self.began > MINUTES * 60:
                 print(f"::error::out of time: {self.done} tests done, {self.test} under way", flush=True)
                 self.hung.append(self.test)

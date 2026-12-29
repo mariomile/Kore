@@ -18,33 +18,25 @@ struct InsightsPage: View {
     @State private var heatWidth: CGFloat = 0
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack { PageTitle("Insights"); Spacer(minLength: 0) }
-                .padding(.leading, NotesTable.inset)
-                .padding(.trailing, MacTokens.space6)
-                .frame(height: MacTokens.pageBar)
-            PageScroll {
-                VStack(alignment: .leading, spacing: 0) {
-                    totals
-                    section("Your year", note: "Each note counts on the day it was last edited") {
-                        heatmap
-                        legend
-                    }
-                    ViewThatFits(in: .horizontal) {
-                        HStack(alignment: .top, spacing: MacTokens.space12) {
-                            mostLinked.frame(minWidth: 280, idealWidth: 280, maxWidth: .infinity, alignment: .leading)
-                            mostUsed.frame(minWidth: 280, idealWidth: 280, maxWidth: .infinity, alignment: .leading)
-                        }
-                        VStack(alignment: .leading, spacing: 0) { mostLinked; mostUsed }
-                    }
+        ColumnPage(width: 720) {
+            PageTitle("Insights")
+        } content: {
+            VStack(alignment: .leading, spacing: 0) {
+                totals
+                section("Your year", note: "Each note counts on the day it was last edited") {
+                    heatmap
+                    legend
                 }
-                .frame(maxWidth: 720, alignment: .leading)
-                .padding(.top, MacTokens.space2)
-                .padding(.bottom, MacTokens.space10)
-                .padding(.leading, NotesTable.inset)
-                .padding(.trailing, MacTokens.space6)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .top, spacing: MacTokens.space12) {
+                        mostLinked.frame(minWidth: 280, idealWidth: 280, maxWidth: .infinity, alignment: .leading)
+                        mostUsed.frame(minWidth: 280, idealWidth: 280, maxWidth: .infinity, alignment: .leading)
+                    }
+                    VStack(alignment: .leading, spacing: 0) { mostLinked; mostUsed }
+                }
             }
+            .padding(.top, MacTokens.space2)
+            .padding(.bottom, MacTokens.space10)
         }
         .task(id: store.revision) {
             if store.tasks == nil { await store.loadTasks() }

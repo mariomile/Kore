@@ -162,7 +162,11 @@ extension MacNoteTextView {
     var closesPosts: Bool { postWords == nil && !hasMarkedText() && session?.caretRulesOff != true }
 
     /// The post the selection is.
-    var selectedPost: PostBlock.Post? { PostBlock.selected(selectedRange(), in: string as NSString) }
+    var selectedPost: PostBlock.Post? {
+        let selection = selectedRange()
+        guard selection.length > 0, let text = textStorage?.mutableString else { return nil }
+        return PostBlock.selected(selection, in: text)
+    }
 
     /// Selects the post at `location` whole; false when there is none.
     @discardableResult

@@ -18,7 +18,7 @@ struct OpenPage {
     private(set) var text: NSString
     private var zoom: NSRange
     private var lines: [Line]
-    private var item: ZoomedItem?
+    fileprivate var item: ZoomedItem?
     private var hang: String { item?.hang ?? "" }
 
     init?(_ zoom: NSRange, in note: NSString) {
@@ -29,16 +29,18 @@ struct OpenPage {
         (text, lines) = Self.read(note, zoom, item)
     }
 
-    /// What `key` does in the page; nil when it is the text view's own.
-    func press(_ key: NoteKeys.Key, selection: NSRange, isBulletAfterHeading: Bool = true, substitution: NoteKeys.Substitution? = nil) -> NoteKeys.Outcome? {
+    /// What `key` does in the open page of `whole`, the note; nil when it is
+    /// the text view's own.
+    func press(_ key: NoteKeys.Key, on whole: NoteKeys.Page) -> NoteKeys.Outcome? {
+        let selection = whole.selection
         // What follows the page is out of sight: nothing joins it.
         if case .delete(let range) = key, selection.length == 0, shown(range.location) == text.length, range.location >= selection.location {
             return .init(edits: [], selection: selection)
         }
-        if let done = pressOverPage(key, selection, isBulletAfterHeading) ?? pressInTitle(key, selection) { return done }
-        let page = NoteKeys.Page(text: text, selection: shown(selection), isBulletAfterHeading: isBulletAfterHeading,
-                                 substitution: substitution.map { .init(range: shown($0.range), original: $0.original) },
-                                 indentUnit: hang.hasSuffix("\t") ? "\t" : nil)
+        if let done = pressOverPage(key, on: whole) ?? pressInTitle(key, on: whole) { return done }
+        let page = NoteKeys.Page(text: text, selection: shown(selection), isBulletAfterHeading: whole.isBulletAfterHeading,
+                                 substitution: whole.substitution.map { .init(range: shown($0.range), original: $0.original) },
+                                 indentUnit: hang.hasSuffix("\t") ? "\t" : nil, shut: whole.shut.filter { NSIntersectionRange($0, zoom) == $0 }.map(shown))
         guard let (outcome, numbers, _) = NoteKeys.act(onPage(key), on: page) else { return joinPlainly(key, selection) }
         var after = self, edits: [NoteKeys.Edit] = []
         for edit in outcome.edits { edits.append(after.make(edit)) }
@@ -51,28 +53,29 @@ struct OpenPage {
 
     /// A key over the whole page, its hidden marker included: the page stays,
     /// with its `^id` (`ZoomedItem.replaced`), and the key acts on it empty.
-    private func pressOverPage(_ key: NoteKeys.Key, _ selection: NSRange, _ isBulletAfterHeading: Bool) -> NoteKeys.Outcome? {
+    private func pressOverPage(_ key: NoteKeys.Key, on whole: NoteKeys.Page) -> NoteKeys.Outcome? {
         let range: NSRange, typed: String
         switch key {
         case .delete(let deleted): (range, typed) = (deleted, "")
-        case .enter, .lineBreak: (range, typed) = (selection, "")
-        case .type(let words): (range, typed) = (selection, words)
+        case .enter, .lineBreak: (range, typed) = (whole.selection, "")
+        case .type(let words): (range, typed) = (whole.selection, words)
         case .tab, .backtab, .numbered, .pick: return nil
         }
         guard let over = item?.replaced(range, with: typed, in: note) else { return nil }
         let edit = NoteKeys.Edit(range: over.range, text: over.replacement, caret: over.caret)
-        var after = self
+        var after = self, left = whole
         after.replace(edit.range, with: edit.text)
-        let caret = NSRange(location: edit.caret, length: 0)
-        guard key == .enter || key == .lineBreak, let next = after.press(key, selection: caret, isBulletAfterHeading: isBulletAfterHeading) else {
-            return .init(edits: [edit], selection: caret)
+        (left.text, left.selection) = (after.note, NSRange(location: edit.caret, length: 0))
+        guard key == .enter || key == .lineBreak, let next = after.press(key, on: left) else {
+            return .init(edits: [edit], selection: left.selection)
         }
         return .init(edits: [edit] + next.edits, selection: next.selection)
     }
 
     /// Return in the title starts the page's first line, its id staying where
     /// it is (`ZoomedItem.split`); nothing goes before its first letter.
-    private func pressInTitle(_ key: NoteKeys.Key, _ selection: NSRange) -> NoteKeys.Outcome? {
+    private func pressInTitle(_ key: NoteKeys.Key, on whole: NoteKeys.Page) -> NoteKeys.Outcome? {
+        let selection = whole.selection
         guard let item else {
             // A section's own heading is the page's first line.
             let isAtStart = selection.length == 0 && NoteLine(at: 0, in: text).heading.map { shown(selection.location) <= NSMaxRange($0) } == true
@@ -92,7 +95,9 @@ struct OpenPage {
         case .numbered where line(at: shown(selection.location)).shown == 0:
             let under = lines.dropFirst().first { $0.words < NSMaxRange(selection) }
             guard let under else { return .init(edits: [], selection: selection) }
-            return press(key, selection: NSRange(location: under.words, length: NSMaxRange(selection) - under.words))
+            var rest = whole
+            rest.selection = NSRange(location: under.words, length: NSMaxRange(selection) - under.words)
+            return press(key, on: rest)
         default: return nil
         }
     }
@@ -221,5 +226,44 @@ struct OpenPage {
         let range = NSRange(location: line.whole, length: 0)
         replace(range, with: hang)
         return NoteKeys.Edit(range: range, text: hang, caret: line.whole + (hang as NSString).length)
+    }
+}
+
+extension NoteKeys {
+    /// What `key` does where the caret is: in the title of a page among other
+    /// lines, in the page open full size, or in the note.
+    static func pressPlainly(_ key: Key, on page: Page, open: PageBlocks.Open) -> Outcome? {
+        if let titled = pressInPageTitle(key, on: page, open: open) { return titled }
+        guard let zoom = open.zoom else { return press(key, on: page) }
+        return OpenPage(zoom, in: page.text)?.press(key, on: page)
+    }
+
+    /// In the title of a page that is one block of what is shown, a Return at
+    /// its end starts the first line in it, or the line after it when it is
+    /// closed; no delete takes what makes it a page. Any other key acts on it
+    /// as on any item.
+    private static func pressInPageTitle(_ key: Key, on page: Page, open: PageBlocks.Open) -> Outcome? {
+        let text = page.text, selection = page.selection, at: Int
+        switch key {
+        case .enter, .lineBreak: at = selection.location
+        case .delete(let range): at = min(selection.location, range.location)
+        case .type, .tab, .backtab, .numbered, .pick: return nil
+        }
+        let line = BlockModel.line(at: at, in: text)
+        guard line.location != open.zoom?.location, PageBlocks.isTitle(line, in: text),
+              let shown = PageBlocks.all(in: text).first(where: { $0.line == line }), NSMaxRange(selection) <= NSMaxRange(shown.block),
+              let inside = OpenPage(shown.block, in: text), let title = inside.item?.title(in: text) else { return nil }
+        // Over all of it, or before its first word, it is an item among others.
+        if selection.length > 0 ? selection.location < title.location : key == .enter && at <= title.location && title.length > 0 { return nil }
+        if selection.length == 0, selection.location >= NSMaxRange(title), NSLocationInRange(selection.location, line), !open.contains(shown) {
+            guard case .delete(let range) = key else {
+                var page = page
+                page.shut.append(shown.block)
+                return press(.enter, on: page)
+            }
+            // What follows its words is out of sight: nothing joins them.
+            if range.location >= selection.location { return .init(edits: [], selection: selection) }
+        }
+        return inside.press(key, on: page)
     }
 }

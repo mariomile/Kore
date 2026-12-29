@@ -79,7 +79,6 @@
     "apps/macos-native/KoreMac/UI/InsightsPage.swift": 1,
     "apps/macos-native/KoreMac/UI/NotePage.swift": 1,
     "apps/macos-native/KoreMac/UI/OnThisDayCard.swift": 1,
-    "apps/macos-native/KoreMac/UI/QuickOpen.swift": 1,
     "apps/macos-native/KoreMac/UI/SettingsAgents.swift": 1,
     "apps/macos-native/KoreMac/UI/Sidebar.swift": 1,
     "apps/macos-native/KoreMac/UI/SidebarNav.swift": 1,
@@ -98,5 +97,8 @@
   },
   "unmeasured-column": {
     "apps/macos-native/KoreMac/Editor/BlockZoom.swift": 1
+  },
+  "side-column": {
+    "apps/macos-native/KoreMac/UI/MemoryPage.swift": 2
   }
 }

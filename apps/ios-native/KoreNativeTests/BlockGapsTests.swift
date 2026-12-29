@@ -68,6 +68,10 @@ final class BlockGapsTests: XCTestCase {
         for (start, line) in zip(move.starts, lines) {
             XCTAssertTrue(result.substring(from: start).hasPrefix(line), "\(line) starts at \(start) of \(result.debugDescription)")
         }
+        let last = blocks.max { $0.location < $1.location }.map(ns.substring(with:))?.trimmingCharacters(in: .newlines) ?? ""
+        let landed = result.substring(with: move.landed)
+        XCTAssertEqual(move.landed.location, move.starts.first)
+        XCTAssertTrue(landed.hasSuffix(last) || landed.hasSuffix(last + "\n"), "\(landed.debugDescription) ends with \(last)")
         return result as String
     }
 

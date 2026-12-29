@@ -519,8 +519,8 @@ import XCTest
         try expectWhole(page, "after the jump")
     }
 
-    /// The line the caret leaves is just over the window's top, still among
-    /// those TextKit has drawn: it takes fewer rows, and what is read stays.
+    /// The line the caret leaves is just over the window's top: it takes
+    /// fewer rows before it can be seen, and what is read stays.
     func testALineJustOverTheWindowLeavesThePageWhereItIs() throws {
         let (page, marks, hidden) = try pageWithMarks()
         scroll(page, to: try frame(of: marks, on: page).maxY + 6)
@@ -538,7 +538,7 @@ import XCTest
     func testALineOverTheWindowWaitsForItsLook() {
         let styler = MacMarkdownStyler(), storage = NSTextStorage()
         storage.delegate = styler
-        storage.replaceCharacters(in: NSRange(location: 0, length: 0), with: "# C\n\nOne %%secret%% tide.\n\nTwo.\n\nThree.\n\nFour.\n")
+        storage.replaceCharacters(in: NSRange(location: 0, length: 0), with: "# C\n\nZero.\n\nOne %%secret%% tide.\n\nMore.\n\nTwo.\n\nThree.\n\nFour.\n")
         wait(0.3)
         func at(_ words: String) -> Int { (storage.string as NSString).range(of: words).location }
         func isHidden() -> Bool { storage.attribute(.foregroundColor, at: at("secret"), effectiveRange: nil) as? NSColor == .clear }
@@ -549,7 +549,9 @@ import XCTest
         styler.moveCaret(to: at("Four"), in: storage)
         XCTAssertFalse(isHidden(), "over the window it waits")
         storage.replaceCharacters(in: NSRange(location: at("# C") + 3, length: 0), with: "lean tides")
+        XCTAssertFalse(isHidden(), "an edit over it")
         storage.replaceCharacters(in: NSRange(location: at("Two."), length: 0), with: "And ")
+        XCTAssertFalse(isHidden(), "an edit under it")
         styler.styleUnseenLines(in: NSRange(location: at("And Two."), length: 8), of: storage)
         XCTAssertFalse(isHidden(), "another line in sight")
         XCTAssertTrue(styler.hasUnseenLines(in: NSRange(location: at("tide."), length: 5)), "it moved with the edits")

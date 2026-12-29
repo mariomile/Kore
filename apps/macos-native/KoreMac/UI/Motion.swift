@@ -101,3 +101,34 @@ extension View {
         animation(MacTokens.fade, value: value)
     }
 }
+
+extension CALayer {
+    /// `KorePress` and `KorePlain` for a layer: it sinks to `scale` and dims
+    /// to `opacity` while held, and comes back on the snappy spring.
+    func press(_ held: Bool, scale: CGFloat = 1, opacity: Float = 0.85) {
+        let scale = held ? scale : 1, opacity = held ? opacity : 1
+        guard self.opacity != opacity else { return }
+        move(to: scale, opacity: opacity, on: KoreTokensGen.Motion.snappy)
+    }
+
+    /// Moves from where the layer shows now, or from `start`, to `scale` and
+    /// `opacity` on `spring`; a plain fade under Reduce Motion.
+    func move(from start: (scale: CGFloat, opacity: Float)? = nil, to scale: CGFloat, opacity: Float, on spring: KoreTokensGen.Motion.Spring) {
+        let now = presentation() ?? self, still = MacTokens.reduceMotion
+        let moves: [(key: String, from: Any?, to: Any)] = [("transform.scale", start?.scale ?? now.value(forKeyPath: "transform.scale"), scale),
+                                                          ("opacity", start?.opacity ?? now.opacity, opacity)]
+        for move in moves where !still || move.key == "opacity" {
+            let motion: CABasicAnimation = still ? CABasicAnimation() : CASpringAnimation(perceptualDuration: spring.duration, bounce: 1 - spring.damping)
+            motion.keyPath = move.key
+            motion.fromValue = move.from
+            motion.toValue = move.to
+            motion.duration = (motion as? CASpringAnimation)?.settlingDuration ?? KoreTokensGen.Motion.fade
+            add(motion, forKey: move.key)
+        }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        transform = CATransform3DMakeScale(scale, scale, 1)
+        self.opacity = opacity
+        CATransaction.commit()
+    }
+}

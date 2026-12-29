@@ -462,7 +462,7 @@ final class TourTests: XCTestCase {
             p(1.2)
         }
         mark("Apri sulle cartelle")
-        app.switches["Open on folders"].switches.firstMatch.tap()
+        app.switches["Open on folders"].flipSwitch()
         p(1.8)
         mark("Kore Cloud: abbina il Mac")
         let sync = app.navigationBars["Sync"]

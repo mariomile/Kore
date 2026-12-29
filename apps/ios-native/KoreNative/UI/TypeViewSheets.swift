@@ -27,6 +27,7 @@ struct SheetPageRow: View {
         .buttonStyle(KorePressStyle())
         .disabled(disabled)
         .sheetRow()
+        .accessibilityLabel(label)
         .accessibilityValue(detail)
     }
 }
@@ -112,9 +113,12 @@ struct TypeViewOptionsSheet: View {
                     let children = store.types.tagsBuilding(on: type.key)
                     if block == nil, !children.isEmpty {
                         Toggle(isOn: Binding(get: { state.ownOnly }, set: { state.ownOnly = $0 })) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Only #\(type.tag)").font(.kore(.row)).foregroundStyle(Color(token: Tokens.text))
-                                Text("Leaves out \(children)").font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.textMuted)).lineLimit(2)
+                            HStack(spacing: KoreLayout.glyphGap) {
+                                KoreGlyph(name: "Hash").accessibilityHidden(true)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Only #\(type.tag)").font(.kore(.row)).foregroundStyle(Color(token: Tokens.text))
+                                    Text("Leaves out \(children)").font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.textMuted)).lineLimit(2)
+                                }
                             }
                         }
                         .tint(Color(token: Tokens.accent))
@@ -122,9 +126,9 @@ struct TypeViewOptionsSheet: View {
                         .padding(.horizontal, Tokens.rowPadding)
                         .sheetRow()
                     }
-                    SheetPageRow(label: "Sort", detail: TypeLens.sortSummary(view.sorts, properties: properties)) { path.append(.sort) }
+                    SheetPageRow(label: "Sort", icon: "SortVertical", detail: TypeLens.sortSummary(view.sorts, properties: properties)) { path.append(.sort) }
                     if !groupChoices.isEmpty {
-                        SheetPageRow(label: "Group", detail: groupName) { path.append(.group) }
+                        SheetPageRow(label: "Group", icon: "Layers", detail: groupName) { path.append(.group) }
                     }
                 } footer: {
                     if block != nil {
@@ -135,9 +139,9 @@ struct TypeViewOptionsSheet: View {
                 }
                 if layout != .board && !properties.isEmpty {
                     Section {
-                        SheetPageRow(label: "Fields", detail: visible.count == properties.count ? "All" : "\(visible.count) of \(properties.count)") { path.append(.fields) }
+                        SheetPageRow(label: "Fields", icon: "TableView", detail: visible.count == properties.count ? "All" : "\(visible.count) of \(properties.count)") { path.append(.fields) }
                         if layout == .table && block == nil {
-                            SheetPageRow(label: "Freeze columns", detail: frozenName) { path.append(.freeze) }
+                            SheetPageRow(label: "Freeze columns", icon: "Pin", detail: frozenName) { path.append(.freeze) }
                         }
                     } footer: { if block == nil, layout == .table { SheetFooter("Column layout is kept on this iPhone.") } }
                 }

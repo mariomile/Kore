@@ -2134,7 +2134,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     /// every line folded away until the caret goes in. False when the lines
     /// read as ordinary text.
     private func styleWidget(_ s: NSTextStorage, _ text: NSString, _ line: NSRange, _ widget: Widget) -> Bool {
-        let caretInside = caret.map { NSLocationInRange($0, widget.range) || $0 == NSMaxRange(widget.range) } ?? false
+        let caretInside = caret.map { widget.range.holds(caret: $0, in: text) } ?? false
         let first = line.location == widget.range.location
         lazy var twin = twinSuffix(widget, in: text)
         var block: EmbedBlock?

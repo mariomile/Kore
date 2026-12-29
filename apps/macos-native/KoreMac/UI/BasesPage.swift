@@ -34,13 +34,13 @@ struct BasesPage: View {
             }
             .padding(.bottom, MacTokens.space12)
         }
-        .task(id: store.revision) {
+        .readingFiles {
             let vault = store.vault
             let found = await Task.detached(priority: .userInitiated) {
                 vault.files().filter { $0.kind == .base }.map(\.path)
                     .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
             }.value
-            if found != paths { paths = found }
+            if !Task.isCancelled, found != paths { paths = found }
         }
     }
 

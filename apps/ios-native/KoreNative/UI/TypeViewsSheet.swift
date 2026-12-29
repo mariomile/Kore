@@ -45,6 +45,8 @@ struct TypeViewsSheet: View {
             }
         }
         .modifier(NoticeToast(notice: $notice, covered: false))
+        // A sheet has no tab bar for the notice to stand over.
+        .environment(\.tabBarClearance, 0)
         .presentationDetents([.medium, .large])
     }
 

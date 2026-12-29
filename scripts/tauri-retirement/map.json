@@ -422,7 +422,10 @@
       "ios": {
         "status": "covered",
         "code": ["apps/ios-native/KoreNative/Sync/GitHubSyncEngine.swift#actor GitHubSyncEngine"],
-        "tests": ["apps/ios-native/KoreNativeUITests/VaultTests.swift#testOpenFromGitHub"]
+        "tests": [
+          "apps/ios-native/KoreNativeUITests/VaultTests.swift#testOpenFromGitHub",
+          "apps/ios-native/KoreNativeUITests/VaultTests.swift#testAWrongGitHubTokenSaysSo"
+        ]
       },
       "items": [
         "command:git_clone",

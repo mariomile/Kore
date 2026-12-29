@@ -69,7 +69,7 @@
     "apps/ios-native/KoreNative/UI/TypeTable.swift": 1,
     "apps/ios-native/KoreNative/UI/TypeViewSheets.swift": 1,
     "apps/macos-native/KoreMac/UI/CanvasCard.swift": 1,
-    "apps/macos-native/KoreMac/UI/CanvasPages.swift": 2,
+    "apps/macos-native/KoreMac/UI/CanvasPages.swift": 1,
     "apps/macos-native/KoreMac/UI/ChatAttachmentViews.swift": 1,
     "apps/macos-native/KoreMac/UI/ChatMenu.swift": 1,
     "apps/macos-native/KoreMac/UI/CollectionEmbedCard.swift": 1,

@@ -107,7 +107,7 @@ struct ConnectorsGroup: View {
 /// Whether today's meetings show on the daily note, a device setting.
 enum CalendarPrefs {
     static let key = "kore.calendar.enabled"
-    static var enabled: Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? true }
+    static var enabled: Bool { UserDefaults.standard.object(forKey: key) == nil || UserDefaults.standard.bool(forKey: key) }
 }
 
 // MARK: - One source

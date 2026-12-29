@@ -30,7 +30,8 @@ final class SelectionTests: XCTestCase {
         tag = daily ? "daily" : "note"
         try? FileManager.default.createDirectory(atPath: vault + "/Research", withIntermediateDirectories: true)
         try? Self.body.dropFirst(daily ? "# Party\n\n".count : 0).description.write(toFile: file, atomically: true, encoding: .utf8)
-        app.launchArguments = ["-KoreVaultPath", vault, "-list.openOnFolders", "NO", "-editor.textSize", "17", "-appearance.theme", scheme, "-editor.smoothCaret", "YES"]
+        // No calendar: a meeting of today stands between the title and the first line, where these tests tap.
+        app.launchArguments = ["-KoreVaultPath", vault, "-list.openOnFolders", "NO", "-editor.textSize", "17", "-appearance.theme", scheme, "-editor.smoothCaret", "YES", "-kore.calendar.enabled", "NO"]
         app.launch()
         _ = app.buttons["Daily"].firstMatch.waitForExistence(timeout: 10)
         if !daily {

@@ -13,6 +13,15 @@ extension XCUIApplication {
         }
     }
 
+    /// Names the view that was just made and closes its sheet, which keeps
+    /// the name. The bar's button is asked for by its place: the keyboard's
+    /// return key is a "Done" too, and that one leaves the sheet open.
+    func nameNewView(_ name: String, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(textFields["view-name"].firstMatch.waitForExistence(timeout: 4), "a new view asks for its name", file: file, line: line)
+        typeText(name)
+        navigationBars.buttons["Done"].firstMatch.tap()
+    }
+
     /// Closes the open sheet with its round Close button.
     func closeSheet() {
         buttons.matching(identifier: "Close").allElementsBoundByIndex.last?.tap()

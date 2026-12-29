@@ -286,7 +286,7 @@ struct CollectionEmbedView: View {
                     .buttonStyle(KorePressStyle())
                 }
             }
-            if !notes.isEmpty { BlockAction(title: "Show all \(notes.count)") { IntentInbox.shared.tag = tag } }
+            if !notes.isEmpty { BlockAction(title: notes.count > Self.preview ? "Show all \(notes.count)" : "Open #\(tag)") { IntentInbox.shared.tag = tag } }
         }
     }
 

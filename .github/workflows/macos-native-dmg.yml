@@ -76,6 +76,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: The disk image maker
+        run: |
+          python3 -m venv "$RUNNER_TEMP/dmgbuild"
+          "$RUNNER_TEMP/dmgbuild/bin/pip" install -q --require-hashes --only-binary :all: \
+            -r apps/macos-native/dmg/requirements.txt
+          # Missing, they would stop the release only after the build.
+          for tool in SetFile GetFileInfo tiffutil; do command -v "$tool"; done
       - name: Install pnpm
         uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
       - name: Install Node
@@ -193,12 +200,9 @@ jobs:
           API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
         run: |
           set -euo pipefail
-          stage="$RUNNER_TEMP/dmg"; mkdir -p "$stage"
-          cp -R "$APP" "$stage/"
-          ln -s /Applications "$stage/Applications"
           # getkore.xyz finds the newest DMG by this exact file name.
           dmg="$RUNNER_TEMP/Kore-$VERSION.dmg"
-          hdiutil create -volname "Kore" -srcfolder "$stage" -ov -format UDZO "$dmg"
+          "$RUNNER_TEMP/dmgbuild/bin/python" apps/macos-native/dmg/build.py "$APP" "$dmg"
           codesign --force --timestamp --keychain "$KC" --sign "$IDENTITY" "$dmg"
           xcrun notarytool submit "$dmg" --key "$RUNNER_TEMP/api-key.p8" \
             --key-id "$(printf '%s' "$API_KEY" | tr -d '\n\r ')" --issuer "$(printf '%s' "$API_ISSUER" | tr -d '\n\r ')" \

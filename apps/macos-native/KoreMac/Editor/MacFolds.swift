@@ -83,10 +83,11 @@ extension MacMarkdownStyler {
     static func head(over lines: NSRange, in text: NSString) -> NSRange? {
         var from = lines.location
         while from > 0 {
-            let line = text.paragraphRange(for: NSRange(location: from - 1, length: 0)), raw = text.substring(with: trimmingNewline(line, text))
+            let line = text.paragraphRange(for: NSRange(location: from - 1, length: 0))
             from = line.location
-            if BlockModel.isBlank(raw) { continue }
-            return BlockModel.headingLevel(raw) != nil || ListItem.parse(raw)?.kind == .bullet ? line : nil
+            if BlockModel.isBlank(text.substring(with: line)) { continue }
+            let head = NoteLine(line, in: text)
+            return head.heading != nil || head.listItem?.kind == .bullet ? line : nil
         }
         return nil
     }

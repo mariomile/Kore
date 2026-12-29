@@ -27,6 +27,8 @@ final class TaskDesk {
     private(set) var editing: TaskItem?
     var draft = ""
     var panel: Panel?
+    /// The task in the editor dialog (Edit…).
+    var edited: TaskItem?
     /// Ticked a moment ago: drawn ticked until the list drops them.
     private(set) var ticking: Set<TaskItem.ID> = []
     /// Ticks whose rows have not left yet. Kept apart from `ticking`, which

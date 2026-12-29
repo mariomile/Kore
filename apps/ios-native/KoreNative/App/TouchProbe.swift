@@ -23,7 +23,7 @@ import UIKit
         }
     }
 
-    private static func state() -> String {
+    static func state() -> String {
         guard let window = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first, let root = window.rootViewController else { return "no window" }
         var stacks: [String] = [], editors: [String] = []
         func controllers(_ controller: UIViewController) {
@@ -40,6 +40,27 @@ import UIKit
         controllers(root)
         texts(window)
         return "stacks \(stacks) editors \(editors) key \(window.isKeyWindow)"
+    }
+
+    static let ask = Notification.Name("koreProbeNewNote")
+
+    /// Opens Notes, then a new note, at every distance from the change of tab, with no finger and no test looking.
+    static func sweep(_ tabs: OpenTabs) async {
+        guard UserDefaults.standard.bool(forKey: "KoreTouchProbeSweep") else { return }
+        try? await Task.sleep(for: .seconds(2))
+        for round in 0..<76 {
+            let delay = (round % 19) * 50
+            withAnimation(.koreSnappy) { tabs.tab = .all }
+            try? await Task.sleep(for: .milliseconds(delay))
+            NotificationCenter.default.post(name: ask, object: nil)
+            try? await Task.sleep(for: .seconds(2.2))
+            note("sweep \(round) delay \(delay) open \(tabs.all.count): \(state())")
+            tabs.all = NavigationPath()
+            try? await Task.sleep(for: .seconds(0.9))
+            withAnimation(.koreSnappy) { tabs.tab = .daily }
+            try? await Task.sleep(for: .seconds(0.9))
+        }
+        note("sweep over")
     }
 
     static func start() {

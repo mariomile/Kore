@@ -354,6 +354,7 @@ struct NoteListScreen: View {
             guard isRoot else { return }
             withAnimation(.koreSnappy) { goHome() }
         }
+        .onReceive(NotificationCenter.default.publisher(for: TouchProbe.ask)) { _ in if isRoot { create() } }
         // A #tag tapped in a note: every note carrying it.
         .task(id: IntentInbox.shared.tag) {
             guard isRoot, let tapped = IntentInbox.shared.tag else { return }

@@ -676,6 +676,18 @@ final class VaultIndexTests: XCTestCase {
         XCTAssertEqual(vault.listNotes().map(\.path), ["a.md"])
     }
 
+    /// The tables can still be in the part that went: some systems then find
+    /// the file in its place, sound, with none of them in it.
+    func testAFileThatLostItsTablesIsMadeAgain() throws {
+        try put("a.md", "All about zebras\n")
+        XCTAssertEqual(vault.listNotes().map(\.path), ["a.md"])
+        for (name, ask) in [("search", { self.vault.search("zebras") }), ("list", { self.vault.listNotes() })] {
+            try SQLite(VaultIndex.file(for: root), readOnly: false)
+                .script("DROP VIEW backlinks; DROP VIEW note_keys; DROP TABLE search_fts; DROP TABLE notes; PRAGMA user_version = 0")
+            XCTAssertEqual(ask().map(\.path), ["a.md"], name)
+        }
+    }
+
     /// Another build of the app, open on the same vault, keeps other tables:
     /// its index is a file of its own, deleted once nobody has used it for long.
     func testTheIndexOfAnotherBuildIsLeftToItWhileItIsUsed() throws {

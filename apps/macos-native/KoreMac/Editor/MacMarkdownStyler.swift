@@ -615,13 +615,13 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         let lines = [was, now].compactMap { $0 }
         // A fence's card turns to its code (and back) as a whole.
         let turned = lines.compactMap { line in fences.first { NSIntersectionRange($0, line).length > 0 && NSMaxRange($0) <= text.length } }
+        var changed: [NSRange] = turned + folds(turnedByCaretFrom: old, to: offset, in: text).map(\.whole)
         // The caret leaving a table lets it scroll sideways, or fit the page again.
-        var table: NSRange?
         if let was, marks != .show, Self.tableRow(at: was.location, in: storage) != nil,
-           let rows = tables.settle(text, was, on: tablePage(in: storage)) {
-            table = untilScreenEnd(rows, in: storage)
+           let rows = tables.settle(text, was, on: tablePage(in: storage)), let shown = untilScreenEnd(rows, in: storage) {
+            changed.append(shown)
         }
-        let changed = turned + folds(turnedByCaretFrom: old, to: offset, in: text).map(\.whole) + [table].compactMap { $0 } + lines
+        changed += lines
         let top = text.paragraphRange(for: NSRange(location: min(windowStart?() ?? 0, text.length), length: 0)).location
         storage.beginEditing()
         for range in changed {

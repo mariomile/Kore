@@ -411,6 +411,10 @@ final class BlockSelectionTests: XCTestCase {
         XCTAssertEqual(h.text, "above\n" + code + "middle\nbelow\n" + table.dropLast(), "and drops it whole")
     }
 
+    private func forgetNotice() {
+        if let notice = IntentInbox.shared.notice { IntentInbox.shared.forget(notice.id) }
+    }
+
     func testCommandsThatWouldBreakATableOrACodeBlockLeaveItAlone() {
         let h = opened(Self.pieces)
         defer { h.tearDown() }
@@ -420,16 +424,16 @@ final class BlockSelectionTests: XCTestCase {
         selector.select(at(h, "let a"))
         selector.setKind(.bullet)
         XCTAssertEqual(h.text, Self.pieces.replacingOccurrences(of: "middle", with: "- middle"), "only the paragraph turns into a bullet")
-        XCTAssertEqual(IntentInbox.shared.notice, "Tables and code blocks stay as they are.")
+        XCTAssertEqual(IntentInbox.shared.notice?.text, "Tables and code blocks stay as they are.")
         selector.clear()
         let before = h.text
         for block in ["one", "let a"] {
-            IntentInbox.shared.notice = nil
+            forgetNotice()
             selector.quickAction(at: at(h, block))
             XCTAssertEqual(h.text, before, "a swipe right leaves it alone")
-            XCTAssertEqual(IntentInbox.shared.notice, "Tables and code blocks stay as they are.")
+            XCTAssertEqual(IntentInbox.shared.notice?.text, "Tables and code blocks stay as they are.")
         }
-        IntentInbox.shared.notice = nil
+        forgetNotice()
         selector.select(at(h, "one"))
         selector.duplicate()
         XCTAssertTrue(h.text.contains("| one | two |\n\n| A | B |"), "the copy is a table of its own")

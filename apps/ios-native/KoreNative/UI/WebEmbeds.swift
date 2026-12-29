@@ -80,6 +80,7 @@ final class WebEmbeds: NSObject {
             }
             live.insert(spec.key)
             let card = cards[spec.key] ?? makeCard(spec)
+            (card as? CollectionCard)?.location = location
             if card.superview == nil { host.addSubview(card) }
             if card.frame != frame { card.frame = frame }
             if card.isHidden { card.isHidden = false }

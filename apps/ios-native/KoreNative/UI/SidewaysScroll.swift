@@ -63,11 +63,14 @@ private extension UIGestureRecognizer {
     }
 }
 
-private extension UIView {
+extension UIView {
     /// Whether what lies at `point` is inside something that scrolls sideways.
     func scrollsSideways(at point: CGPoint) -> Bool {
         var node = hitTest(point, with: nil)
-        while let current = node, current !== self {
+        while let current = node {
+            // A wide table is drawn by its note, not in a scroller of its own.
+            if let note = current as? NoteTextView, note.wideTable(at: convert(point, to: note)) != nil { return true }
+            guard current !== self else { return false }
             if let scroll = current as? UIScrollView, scroll.scrollsSideways { return true }
             if (current as? WKWebView)?.navigationDelegate is LivePageHost { return true }
             node = current.superview

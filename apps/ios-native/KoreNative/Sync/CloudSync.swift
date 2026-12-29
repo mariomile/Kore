@@ -11,12 +11,18 @@ protocol CloudSyncStatus: Decodable, Equatable, Sendable {
     var lastError: String? { get }
     /// The first import still runs: its counts move without anyone asking.
     var isImporting: Bool { get }
+    /// What that first import is called while it runs.
+    static var firstPass: String { get }
+    /// What Kore Cloud does every 15 minutes, in the line under Sync now.
+    var scheduleVerb: String { get }
     /// What the Worker says when nothing is connected.
     static var off: Self { get }
 }
 
 extension CloudSyncStatus {
     var isImporting: Bool { false }
+    static var firstPass: String { "Importing" }
+    var scheduleVerb: String { "checks" }
 
     var lastRun: Date? {
         guard let lastRunAt else { return nil }
@@ -27,8 +33,9 @@ extension CloudSyncStatus {
 
     /// "Kore Cloud checks every 15 minutes. Last run 21 Dec 12:04.", the line under Sync now.
     var runLine: String {
-        guard let last = lastRun else { return "Kore Cloud checks every 15 minutes." }
-        return "Kore Cloud checks every 15 minutes. Last run \(DatePrefs.dateTime(last))."
+        let schedule = "Kore Cloud \(scheduleVerb) every 15 minutes."
+        guard let last = lastRun else { return schedule }
+        return "\(schedule) Last run \(DatePrefs.dateTime(last))."
     }
 }
 

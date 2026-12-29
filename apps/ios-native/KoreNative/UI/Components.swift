@@ -282,11 +282,7 @@ struct NoteRowButton<Content: View>: View {
             if !isDay { Button { moving = note } label: { MenuLabel("Move to…", icon: "FolderMove") } }
             Button { NoteShare.copyLink(note) } label: { MenuLabel("Copy link", icon: "Link") }
             SendCopyLink(note: note, vault: store.vault)
-            if !isDay {
-                Section {
-                    Button(role: .destructive) { trashing = .note(note, in: store) } label: { MenuLabel("Move to Trash", icon: "Trash", destructive: true) }
-                }
-            }
+            if !isDay { TrashMenuButton { trashing = .note(note, in: store) } }
         } preview: {
             // The preview is hosted outside this view's environment: without
             // passing the store in, a long press crashed the app.
@@ -410,9 +406,9 @@ struct NoteLines: View {
     /// written: headings keep their weight, the rest draw their task
     /// metadata as chips.
     private static func lines(_ markdown: String, title: String) -> [(text: String, heading: Bool)] {
-        markdown.split(separator: "\n", omittingEmptySubsequences: false)
-            .compactMap { line -> (text: String, heading: Bool)? in
-                let s = String(line)
+        // A table reads row by row, its cells apart.
+        EditorSyntax.tablesAsWords(markdown.components(separatedBy: "\n"))
+            .compactMap { s -> (text: String, heading: Bool)? in
                 let bare = s.trimmingCharacters(in: .whitespaces)
                 for prefix in ["### ", "## ", "# "] where s.hasPrefix(prefix) {
                     return (String(s.dropFirst(prefix.count)), true)
@@ -423,12 +419,6 @@ struct NoteLines: View {
                     return (title.isEmpty ? (s as NSString).substring(with: m.range(at: 1)).capitalized : title, true)
                 }
                 if bare.hasPrefix("![") && (bare.hasSuffix("]]") || bare.hasSuffix(")")) { return nil }
-                // A table reads row by row, its cells apart; the rule under the head goes.
-                if bare.hasPrefix("|") {
-                    let cells = bare.split(separator: "|").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-                    if cells.allSatisfy({ $0.allSatisfy { "-: ".contains($0) } }) { return nil }
-                    return (cells.joined(separator: "  ·  "), false)
-                }
                 return (s, false)
             }
             .drop(while: { $0.text.trimmingCharacters(in: .whitespaces).isEmpty || $0.text == title })

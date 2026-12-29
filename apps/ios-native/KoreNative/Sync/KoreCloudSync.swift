@@ -145,14 +145,18 @@ final class KoreCloudSync {
 
     /// Kore Cloud is paired with one vault: another vault on this iPhone must
     /// not push its notes into the same space. A pairing made before vaults
-    /// could be switched belongs to the first vault that opens.
-    private static let pairedKey = "cloud.vault"
+    /// could be switched belongs to the first vault that opens, except in a
+    /// test build: that one syncs only a vault paired in it by hand.
+    private static let pairedKey = AppBuild.current.own("cloud.vault")
 
     private static func pairedAccess(for vaultID: String) -> (access: CloudAccess, adopted: Bool)? {
         guard !vaultID.isEmpty, let saved = CloudAccess.saved else { return nil }
-        let paired = pairedVaultID
-        if paired == nil { pair(vaultID: vaultID) }
-        return paired == nil || paired == vaultID ? (saved, paired == nil) : nil
+        if let paired = pairedVaultID { return paired == vaultID ? (saved, false) : nil }
+        // A test build can find a key another one was paired with: the names are
+        // apart from the installed Kore's, not from each other's.
+        guard AppBuild.current.isReleased else { return nil }
+        pair(vaultID: vaultID)
+        return (saved, true)
     }
 
     /// The vault Kore Cloud syncs on this device.

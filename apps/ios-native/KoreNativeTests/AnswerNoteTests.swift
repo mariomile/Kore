@@ -30,14 +30,17 @@ final class AnswerNoteTests: XCTestCase {
     }
 
     func testARowKnowsItsFirstCardAndWhereItGoesOn() {
-        // Five cards of 164 with 12 between them, on a page 370 wide.
-        let start = CardRowPlace(offset: 0, room: 370, content: 868, step: 176)
+        let row = ["a", "b", "c", "d", "e"]
+        let start = CardRowPlace(row, visible: ["b", "a"])
         XCTAssertEqual([start.first, start.fitting], [0, 2])
         XCTAssertEqual([start.before, start.after], [false, true])
-        let end = CardRowPlace(offset: 498, room: 370, content: 868, step: 176)
-        XCTAssertEqual(end.first, 3)
-        XCTAssertEqual([end.before, end.after], [true, false])
-        let short = CardRowPlace(offset: 0, room: 370, content: 340, step: 176)
-        XCTAssertEqual([short.before, short.after], [false, false])
+        let end = CardRowPlace(row, visible: ["c", "d", "e"])
+        XCTAssertEqual([end.first, end.fitting], [2, 3])
+        XCTAssertEqual([end.before, end.after], [true, false], "nothing after the last card")
+        let whole = CardRowPlace(row, visible: row)
+        XCTAssertEqual([whole.before, whole.after], [false, false])
+        let unknown = CardRowPlace(row, visible: [])
+        XCTAssertEqual([unknown.first, unknown.fitting], [0, 1])
+        XCTAssertEqual([unknown.before, unknown.after], [false, false])
     }
 }

@@ -12,19 +12,23 @@ final class TypedCard {
 
     nonisolated init() {}
 
+    /// The card with `rows` rows.
+    func show(rows: Int, width: CGFloat, from offset: Int, in view: NSTextView, content: () -> some View) {
+        show(height: Self.height(min(rows, Self.maxRows)), width: width, from: offset, in: view, content: content)
+    }
+
     /// Opens the card, or moves and resizes the open one, for the words typed
     /// in `view` from `offset` on: under them, or over them with no room below,
     /// and no taller than the room there.
-    func show(rows: Int, width: CGFloat, from offset: Int, in view: NSTextView, content: () -> some View) {
+    func show(height: CGFloat, width: CGFloat, from offset: Int, in view: NSTextView, content: () -> some View) {
         guard let window = view.window else { return }
         let words = Self.words(at: offset, in: view, of: window), screen = window.screen?.visibleFrame ?? window.frame
-        let rows = min(rows, Self.maxRows)
         let below = words.minY - MacTokens.space1 - max(screen.minY, window.frame.minY) - MacTokens.space2
         let above = screen.maxY - MacTokens.space2 - words.maxY - MacTokens.space1
-        let isUnder = below >= Self.height(rows) || below >= above
+        let isUnder = below >= height || below >= above
         // Taller than its side has room for, AppKit would push it back over the words.
         let fitting = Int((max(below, above) - 2 * Self.inset) / Self.rowHeight)
-        let size = CGSize(width: width, height: Self.height(min(rows, max(1, fitting))))
+        let size = CGSize(width: width, height: min(height, Self.height(max(1, fitting))))
         let origin = CGPoint(x: min(words.minX - MacTokens.space3, screen.maxX - size.width - MacTokens.space2),
                              y: isUnder ? words.minY - MacTokens.space1 - size.height : words.maxY + MacTokens.space1)
         let frame = CGRect(origin: origin, size: size)

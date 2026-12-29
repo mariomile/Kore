@@ -74,7 +74,7 @@ final class LivePageFlowUITests: KoreFlowTestCase {
         sleep(1)
         shot(app, "live-page-pinned")
         named(app, "More").click()
-        let unpin = named(app, "Un-pin")
+        let unpin = named(app, "Unpin")
         XCTAssertTrue(unpin.waitForExistence(timeout: 10), "it is pinned")
         unpin.click()
     }

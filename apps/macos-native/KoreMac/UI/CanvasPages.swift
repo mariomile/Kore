@@ -119,6 +119,10 @@ private struct CanvasTile: View {
         }
         .buttonStyle(.korePlain)
         .onPointer { hovering = $0 }
+        .contextMenu { MenuItems(items: MenuAction.canvas(entry.path, store: store, session: session)) }
+        .accessibilityLabel(CanvasDocument.displayName(entry.path))
+        .accessibilityValue(CanvasLibrary.folderName(entry.path))
+        .accessibilityIdentifier("canvases.canvas")
         .task(id: entry.modified) {
             let url = store.vault.url(for: entry.path)
             thumbnail = await Task.detached { CanvasLibrary.thumbnail(at: url) }.value

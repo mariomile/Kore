@@ -8,6 +8,13 @@ extension KoreFlowTestCase {
         URL(fileURLWithPath: ProcessInfo.processInfo.environment[name] ?? "/nowhere", isDirectory: true)
     }
 
+    /// The launch arguments that pair the vault of `variable` with the test Kore
+    /// Cloud at `url` (ci/flow-cloud.py), as the Mac that set it up; `key` names it.
+    func cloudArguments(_ url: String, key: String, vault variable: String = "KORE_UITEST_VAULT") -> [String] {
+        ["-KoreDemoKoreCloudURL", url, "-KoreDemoKoreCloudKey", key, "-KoreDemoKoreCloudOwner", "YES",
+         "-cloud.vault.test-build", flowRoot(variable).standardizedFileURL.path]
+    }
+
     /// `daily/2026-12-25.md`, by this Mac's clock.
     var todayPath: String {
         "daily/\(ISO8601DateFormatter.string(from: Date(), timeZone: .current, formatOptions: [.withFullDate])).md"

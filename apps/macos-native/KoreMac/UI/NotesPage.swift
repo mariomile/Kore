@@ -1,14 +1,13 @@
 import AppKit
 import SwiftUI
 
-/// All notes, a folder, a type or a tag. A toolbar, then one line a note,
+/// All notes, a folder or a tag. A toolbar, then one line a note,
 /// newest first in groups of days; a click on a row opens it. Cards are the
 /// other layout.
 struct NotesPage: View {
     enum Scope: Hashable {
         case all
         case folder(String)
-        case type(String)
         case tag(String)
     }
 
@@ -174,7 +173,7 @@ struct NotesPage: View {
     private func loadFiles() async {
         switch scope {
         case .all, .folder: break
-        case .type, .tag: return filesRead = true
+        case .tag: return filesRead = true
         }
         let vault = store.vault
         let found = await Task.detached(priority: .userInitiated) { vault.files() }.value
@@ -232,7 +231,6 @@ struct NotesPage: View {
         switch scope {
         case .all: "All notes"
         case .folder(let f): (f as NSString).lastPathComponent
-        case .type(let key): store.type(key)?.name ?? key
         case .tag(let tag): "#" + tag
         }
     }
@@ -243,7 +241,6 @@ struct NotesPage: View {
         case .all: shown
         case .folder(let folder):
             includes(folder) ? store.filed.filter { $0.folder == folder || $0.folder.hasPrefix(folder + "/") } : store.filed.filter { $0.folder == folder }
-        case .type(let key): store.notes(ofType: key)
         case .tag: tagged
         }
     }
@@ -315,7 +312,7 @@ struct NotesPage: View {
             found = files.filter { $0.folder == folder && (text.isEmpty || $0.name.localizedStandardContains(text)) }
         case .all where show == ShowMenu.everything || show == ShowMenu.files: found = files
         case .all: found = shownKind.map { kind in files.filter { $0.kind == kind } } ?? []
-        case .type, .tag: found = []
+        case .tag: found = []
         }
         // `files` comes newest first.
         return sort == "title" ? found.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending } : found

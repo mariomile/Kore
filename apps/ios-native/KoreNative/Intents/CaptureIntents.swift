@@ -72,6 +72,8 @@ final class IntentInbox {
     var search: String?
     /// A tag (without `#`) tapped in a note: All notes filtered by it.
     var tag: String?
+    /// A type to open, on one of its views: from a note's block, or search.
+    var type: TypeOpening?
     /// A day a note's date link or chip points at: that day in Daily.
     var day: Date?
     /// Tasks opens its new-task sheet for today (the capture sheet's Task
@@ -80,13 +82,34 @@ final class IntentInbox {
     /// A task Tasks opens: one just captured with text, in its edit sheet,
     /// focused (Tauri's capture drawer), or one that waits for an ok.
     var editTask: TaskItem?
-    /// A short notice at the bottom of the screen (a link that can't open yet).
-    var notice: String?
+    /// The view a block was just put in a note to show: its card opens the
+    /// options on its name.
+    @ObservationIgnored var namingView: String?
+    /// A short notice at the bottom of the screen: a link that can't open yet,
+    /// a file moved from a screen that is gone.
+    private(set) var notice: PropertyNotice?
+
+    @discardableResult
+    func tell(_ text: String, icon: String = "Info", undo: (() -> Void)? = nil, button: String = "Undo") -> PropertyNotice.ID {
+        let line = PropertyNotice(text: text, icon: icon, undo: undo, button: button)
+        notice = line
+        return line.id
+    }
+
+    /// Takes the notice down, unless another came since.
+    func forget(_ id: PropertyNotice.ID) { if notice?.id == id { notice = nil } }
+
     /// Where a `[[Note#Heading]]` or `[[Note#^block]]` link lands: the
     /// note's editor scrolls there once it has laid the note out.
     var anchor: NoteAnchor?
     /// What an agent asked to show (`open_note`): the editor of that note lights it once.
     var show: AgentShowRequest?
+}
+
+/// A type's page to open; on its first view with no `view`.
+struct TypeOpening: Equatable {
+    let key: String
+    var view: String?
 }
 
 /// Where a note opened from somewhere else lands.

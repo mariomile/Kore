@@ -51,15 +51,6 @@ enum ChromeSheet: Identifiable, Equatable {
     }
 }
 
-/// What the page says after a change that went further than the value in
-/// front of the person, with a way back when there is one.
-struct PropertyNotice: Identifiable {
-    let id = UUID()
-    let text: String
-    var icon = "Check"
-    var undo: (() -> Void)?
-}
-
 /// The conflict prompt's answers (Tauri's keepMine, loadTheirs, keepBoth).
 enum ClashChoice { case mine, theirs, both }
 

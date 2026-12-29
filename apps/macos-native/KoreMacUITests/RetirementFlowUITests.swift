@@ -174,8 +174,7 @@ final class RetirementFlowUITests: RetirementFlowTestCase {
     }
 
     /// Pastes a pairing link in Settings > Sync, and disconnects when the flow
-    /// ends: the key kept in the keychain would stop the next build of Kore on
-    /// this Mac at a password prompt.
+    /// ends, so the next flow starts with sync off and no key stays behind.
     private func connect(_ app: XCUIApplication, to cloud: OwnerCloud) throws {
         openSync(app)
         let pair = app.buttons["Use a pairing link"].firstMatch

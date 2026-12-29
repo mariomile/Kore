@@ -6,7 +6,7 @@ import XCTest
 final class SidebarLayoutTests: XCTestCase {
     func testAFreshInstallStacksAsTauriWithTheLibraryHidden() {
         let layout = SidebarLayout()
-        XCTAssertEqual(layout.pages.map(\.rawValue), ["daily", "allNotes", "tasks", "chat", "graph", "canvases", "memory", "bases", "insights", "activity", "browser"])
+        XCTAssertEqual(layout.pages.map(\.rawValue), ["daily", "allNotes", "tasks", "chat", "graph", "canvases", "memory", "livePages", "bases", "insights", "activity", "browser"])
         XCTAssertEqual(layout.shownPages.map(\.rawValue), ["daily", "allNotes", "tasks", "chat", "graph", "canvases", "memory"], "the others wait in the •••")
         XCTAssertEqual(layout.sections.map(\.rawValue), ["pinned", "folders", "types", "tags", "library"])
         XCTAssertEqual(layout.hidden, [.section(.library)])
@@ -16,7 +16,7 @@ final class SidebarLayoutTests: XCTestCase {
     /// button for, lands before the page that follows it by default.
     func testAStoredOrderKeepsItsPlacesAndTakesInWhatItDoesNotName() {
         let layout = SidebarLayout(pages: ["chat", "memory", "daily", "chat", "newNote"], sections: ["tags", "pinned"], hidden: ["graph", "types", "gone", "graph"])
-        XCTAssertEqual(layout.pages, [.allNotes, .tasks, .chat, .graph, .canvases, .memory, .daily, .bases, .insights, .activity, .browser])
+        XCTAssertEqual(layout.pages, [.allNotes, .tasks, .chat, .graph, .canvases, .memory, .daily, .livePages, .bases, .insights, .activity, .browser])
         XCTAssertEqual(layout.shownPages, [.allNotes, .tasks, .chat, .canvases, .memory, .daily], "a row arranged before stays as it was")
         XCTAssertEqual(layout.sections, [.folders, .types, .tags, .pinned, .library])
         XCTAssertEqual(layout.hidden, [.page(.graph), .section(.types)])

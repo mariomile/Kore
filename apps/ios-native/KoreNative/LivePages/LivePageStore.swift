@@ -29,15 +29,7 @@ extension VaultStore {
     func bringBackLivePage(_ document: LivePageDocument) throws {
         try vault.bringBack(document)
         // Nothing else tells the open page: a watcher skips what Kore writes itself.
-        Vault.filesChanged([document.path])
-    }
-
-    /// Moves the page to the vault's `.trash/`, with what this device kept of it.
-    func trashLivePage(_ path: String) throws {
-        _ = try vault.trash(path)
-        LivePageMemory(page: path, vault: vaultID).forget()
-        unpin(VaultPin(kind: .page, target: path).id)
-        Vault.filesChanged([path])
+        filesChangedHere([document.path])
     }
 }
 

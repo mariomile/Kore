@@ -57,6 +57,9 @@ final class TypeTableTests: XCTestCase {
             let layout = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", view)).firstMatch
             XCTAssertTrue(layout.waitForExistence(timeout: 3), "no \(view) among the layouts")
             layout.tap()
+            XCTAssertTrue(app.textFields["view-name"].firstMatch.waitForExistence(timeout: 4), "a new view asks for its name")
+            app.typeText(view)
+            app.buttons["Done"].firstMatch.tap()
         }
         p(1)
     }

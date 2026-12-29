@@ -10,9 +10,14 @@ enum FileRoute: Hashable {
     case page(String)
     /// Every canvas in the vault as a card (Tauri's Canvases page).
     case canvases
+    /// Every live page, by name.
+    case livePages
     /// What the agents remember, in a vault with a memory kit.
     case memory
     case memorySession(MemoryEpisodeEntry)
+    /// What agents and the owner did to the vault, session by session.
+    case activity
+    case activitySession(ActivitySession.ID)
     /// Notes Kore Cloud keeps after they were deleted anywhere.
     case recentlyDeleted
     /// The Graph around a note.
@@ -47,8 +52,11 @@ enum FileRoute: Hashable {
         case .base(let path, let view): BaseScreen(path: path, view: view)
         case .page(let path): LivePageScreen(path: path)
         case .canvases: CanvasesScreen()
+        case .livePages: LivePagesScreen()
         case .memory: MemoryScreen(withBack: true)
         case .memorySession(let entry): SessionDetail(entry: entry, withBack: true)
+        case .activity: ActivityScreen()
+        case .activitySession(let id): ActivitySessionScreen(id: id)
         case .recentlyDeleted: RecentlyDeletedScreen()
         case .graph(let path): NearGraphScreen(path: path)
         case .outside(let grant): OutsideScreen(grant: grant)

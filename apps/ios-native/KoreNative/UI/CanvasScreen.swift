@@ -1,13 +1,22 @@
 import SwiftUI
 import UIKit
 
-/// A `.canvas` file pushed on a tab's stack.
-
 /// A JSON Canvas board (Obsidian's `.canvas`): its cards, groups and arrows
 /// on a board you pan and pinch. On the iPhone it is a view, as Tauri's is;
 /// a note card opens its note, a link card its page, a canvas card its board.
 struct CanvasScreen: View {
-    let path: String
+    private let opened: String
+    /// Where the board is now, once it was renamed or moved while this is open.
+    @State private var followed: String?
+    /// How many moves the store had made when this opened.
+    @State private var since: Int?
+    @State private var change: FileChange?
+    @Environment(VaultStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+
+    init(path: String) { opened = path }
+
+    private var path: String { followed ?? opened }
 
     var body: some View {
         CanvasContent(path: path)
@@ -24,7 +33,31 @@ struct CanvasScreen: View {
                         .foregroundStyle(Color(token: Tokens.text))
                         .lineLimit(1)
                 }
+                ToolbarItem(placement: .topBarTrailing) { menu }
             }
+            .changesFiles($change) { dismiss() }
+            .onAppear {
+                if since == nil { since = store.fileMoves.count }
+                // Trashed from another page meanwhile.
+                if follow().hasPrefix(".trash/") { dismiss() }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .koreFilesChangedOnDisk)) { _ in follow() }
+    }
+
+    private var menu: some View {
+        Menu {
+            CanvasMenuButtons(path: path) { change = $0 }
+            TrashMenuButton { change = .trash(path) }
+        } label: {
+            KoreIcon(name: "MoreHorizontal").foregroundStyle(Color(token: Tokens.text))
+        }
+        .accessibilityLabel("Canvas actions")
+    }
+
+    @discardableResult private func follow() -> String {
+        let now = store.place(of: opened, since: since ?? store.fileMoves.count)
+        if now != path, !now.hasPrefix(".trash/") { followed = now }
+        return now
     }
 }
 

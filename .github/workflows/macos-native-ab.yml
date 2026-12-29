@@ -123,12 +123,12 @@ jobs:
       # The same run says where head's slow actions spend their time, so one
       # Mac run both judges a fix and points at the next.
       - name: Where the slow actions spend their time
-        if: always()
+        if: always() && inputs.focus != 'startup'
         working-directory: apps/macos-native
         env:
           FOCUS: ${{ inputs.focus }}
         run: |
-          focus=(); case "$FOCUS" in startup|reading|quick|outside|lists) focus=(-KoreBenchFocus "$FOCUS") ;; esac
+          focus=(); case "$FOCUS" in reading|quick|outside|lists) focus=(-KoreBenchFocus "$FOCUS") ;; esac
           app=$(find build/Build/Products -name "Kore Native.app" -maxdepth 3 | head -1)
           ( "$app/Contents/MacOS/Kore Native" -KoreVaultPath "$PWD/bench-vault" -KoreBench "$PWD/ab/profile.json" -KoreBenchProfile YES ${focus[@]+"${focus[@]}"} \
               -KoreFullMotion YES -ApplePersistenceIgnoreState YES > ab/profile.log 2>&1 & echo $! > app.pid )

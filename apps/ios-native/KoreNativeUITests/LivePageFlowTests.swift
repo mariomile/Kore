@@ -122,6 +122,8 @@ final class LivePageFlowTests: XCTestCase {
 
         app.buttons["back-history"].firstMatch.tap()
         XCTAssertTrue(words("Nadia Flow asked for plan 1").waitForExistence(timeout: 10), "back finds the page as it was left")
+        // Its words are there while the note still slides off, and a page on its way takes no swipe.
+        p(1)
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.005, dy: 0.6)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.6)))
         p(1.5)
         XCTAssertFalse(app.webViews.firstMatch.isHittable, "a swipe from the edge goes back")

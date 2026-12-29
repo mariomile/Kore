@@ -128,7 +128,7 @@ jobs:
         env:
           FOCUS: ${{ inputs.focus }}
         run: |
-          focus=(); case "$FOCUS" in reading|quick|outside|lists) focus=(-KoreBenchFocus "$FOCUS") ;; esac
+          focus=(); case "$FOCUS" in startup|reading|quick|outside|lists) focus=(-KoreBenchFocus "$FOCUS") ;; esac
           app=$(find build/Build/Products -name "Kore Native.app" -maxdepth 3 | head -1)
           ( "$app/Contents/MacOS/Kore Native" -KoreVaultPath "$PWD/bench-vault" -KoreBench "$PWD/ab/profile.json" -KoreBenchProfile YES ${focus[@]+"${focus[@]}"} \
               -KoreFullMotion YES -ApplePersistenceIgnoreState YES > ab/profile.log 2>&1 & echo $! > app.pid )

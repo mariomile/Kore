@@ -102,9 +102,12 @@ struct Bench {
         // `-KoreBenchFocus lists`: only All notes as cards and Tasks scrolled
         // at a hand's speed, over rows never shown and back (ci/seed-tasks.py
         // makes the tasks), and All notes as a list to compare with.
+        // `-KoreBenchFocus startup`: only the launch, short enough for the many
+        // runs its spread needs (one build reads 700 to 1,800 ms).
         // `-KoreBenchFocus ink`: only a week of agents' writes to one long note.
         let focus = UserDefaults.standard.string(forKey: "KoreBenchFocus")
         switch focus {
+        case "startup": return
         case "store": return await storeWork(profiled: true)
         case "ink": return await ink()
         case "map": return await map()

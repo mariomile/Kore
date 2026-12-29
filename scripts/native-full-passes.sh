@@ -1,9 +1,10 @@
 #!/bin/bash
 # Saves the verdicts of the latest full passes under HEAD, green, red or cut
 # short, one <sha>.log each: what native-lane.mjs counts a change from. HEAD's
-# own counts too, so a red pass started again goes on from what it proved.
+# own counts too, so a red pass started again goes on from what it proved. The
+# Macs that shared a pass, one job each, are one log.
 #
-#   GITHUB_REPOSITORY=<owner/repo> scripts/native-full-passes.sh <workflow file> <job name> <folder> [how many]
+#   GITHUB_REPOSITORY=<owner/repo> scripts/native-full-passes.sh <workflow file> <job name pattern> <folder> [how many]
 set -euo pipefail
 : "${GITHUB_REPOSITORY:?}"
 workflow="${1:?}" job="${2:?}" folder="${3:?}" most="${4:-4}"
@@ -17,7 +18,7 @@ for page in 1 2 3; do
     [ "$saved" -lt "$most" ] || break 2
     [ -n "$run" ] && git merge-base --is-ancestor "$sha" HEAD 2>/dev/null || continue
     ids=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?filter=all&per_page=100" \
-      --jq ".jobs[] | select(.name == \"$job\" and .conclusion != \"skipped\") | .id" | sort -rn)
+      --jq ".jobs[] | select((.name | test(\"$job\")) and .conclusion != \"skipped\") | .id" | sort -rn)
     for id in $ids; do
       # A job cut at its own limit has no log: nothing it did is known.
       log=$(gh api "repos/$GITHUB_REPOSITORY/actions/jobs/$id/logs" | grep "Test Case '" || true)

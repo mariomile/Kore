@@ -3,9 +3,11 @@
 //
 //   node scripts/native-ci-plan.mjs --name flows --app "<folders>" \
 //     --tests <test folder> --owner <branch> --smoke "<classes>" \
-//     [--full true] [--ask "<classes or Class/testName>"] [--since "<shas>"]
+//     [--full true] [--ask "<classes or Class/testName>"] [--since "<shas>"] \
+//     [--machines <how many share a full pass's flows>]
 //
-// Prints `owed=`, `full=`, `scope=` and `<name>=` lines for $GITHUB_OUTPUT. The change
+// Prints `owed=`, `full=`, `scope=` and `<name>=` lines for $GITHUB_OUTPUT, and
+// with --machines a `parts=` line, the job matrix (planParts). The change
 // is HEAD against the first --since commit under it; without one, or when a
 // force push dropped them, HEAD against the nearest version it was cut from:
 // the owner branch, or `<owner>-next`, the coming one, whose own changes its
@@ -49,6 +51,39 @@ export function planTests({ full, message, changed, asked, smoke, files }) {
     full: false,
     tests: [...new Set([...named, ...touched])].sort(),
   }
+}
+
+/**
+ * One matrix entry per Mac: `units` says it runs what is not a flow, `flows` is
+ * the tests xcodebuild runs there, none when empty. A scoped or fast run is one Mac. A
+ * full pass is one for the units and `machines` that share the flows, so a Mac
+ * that freezes costs its own part. Classes go to the machine with the fewest
+ * test methods; the first one is told to run everything but the others' lists,
+ * so a class this script cannot see still runs, and none runs twice.
+ */
+export function planParts({ scope, tests }, { target, files, machines }) {
+  const run = (names) => names.map((name) => `-only-testing:${target}/${name}`)
+  if (scope !== 'full') return [{ name: scope, units: true, flows: run(tests).join(' ') }]
+  const shares = Array.from({ length: machines }, () => ({ methods: 0, classes: [] }))
+  const classes = Object.values(files)
+    .flatMap((named) => Object.entries(named))
+    .sort(([one, mine], [other, theirs]) => theirs.length - mine.length || (one < other ? -1 : 1))
+  for (const [name, methods] of classes) {
+    const share = shares.reduce((least, next) => (next.methods < least.methods ? next : least))
+    share.methods += methods.length
+    share.classes.push(name)
+  }
+  const [, ...others] = shares.map((share) => share.classes)
+  const rest = others.flat().map((name) => `-skip-testing:${target}/${name}`)
+  const flows = [[`-only-testing:${target}`, ...rest], ...others.map(run)]
+  return [
+    { name: 'full, units', units: true, flows: '' },
+    ...flows.map((list, index) => ({
+      name: `full, flows ${index + 1}`,
+      units: false,
+      flows: list.join(' '),
+    })),
+  ]
 }
 
 /** A list as the workflows pass it: names split by spaces, commas or lines. */
@@ -142,22 +177,32 @@ function main() {
       full: { type: 'string', default: '' },
       ask: { type: 'string', default: '' },
       since: { type: 'string', default: '' },
+      machines: { type: 'string', default: '' },
     },
   })
   const base = changeBase(words(values.since), values.owner)
   const folders = [...words(values.app), values.tests]
+  const files = testFiles(values.tests)
   const plan = planTests({
     full: values.full === 'true',
     message: git('log', '-1', '--format=%B'),
     changed: base && git('diff', '--name-only', base, 'HEAD', '--', ...folders).split('\n'),
     asked: words(values.ask),
     smoke: words(values.smoke),
-    files: testFiles(values.tests),
+    files,
   })
   console.log(`owed=${plan.owed}`)
   console.log(`full=${plan.full}`)
-  console.log(`scope=${plan.full ? 'full' : 'scoped'}`)
+  const scope = plan.full ? 'full' : 'scoped'
+  console.log(`scope=${scope}`)
   console.log(`${values.name}=${plan.tests.join(' ')}`)
+  if (!values.machines) return
+  const target = basename(values.tests)
+  const parts = planParts(
+    { scope, tests: plan.tests },
+    { target, files, machines: Number(values.machines) },
+  )
+  console.log(`parts=${JSON.stringify(parts)}`)
 }
 
 if (process.argv[1] === import.meta.filename) main()

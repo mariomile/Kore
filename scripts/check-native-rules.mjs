@@ -360,6 +360,15 @@ export const RULES = {
     instead:
       'Lines that wrap are measured as one long line: give the view its width with `ColumnFrame(column: session.columnWidth, content: …)`.',
   },
+  'side-column': {
+    find: matches(
+      /\.frame\((?:minWidth: [^,\n]+, )?maxWidth: (?!\.infinity)[^\n]*(?:\n\s*(?:\.[^\n]*)?)*?\n\s*\.frame\((?:minWidth: 0, )?maxWidth: \.infinity, (?:maxHeight: \.infinity, )?alignment: \.(?:leading|topLeading)\)/g,
+    ),
+    // A PDF's card stands where its line starts, as every block of a note.
+    homes: ['MacPDFCard.swift'],
+    instead:
+      'A page that stops at a width stands in the middle, not on the left with the rest empty: `.pageColumn(width)`, or `ColumnPage` when its title stays put (Containers.swift on the Mac).',
+  },
   'nameless-icon': {
     find: namelessIcons,
     homes: [],

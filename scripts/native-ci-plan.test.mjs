@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { changeBase, nearestBase, planTests, testClasses } from './native-ci-plan.mjs'
+import { changeBase, nearestBase, planParts, planTests, testClasses } from './native-ci-plan.mjs'
 
 function plan(overrides) {
   return planTests({
@@ -95,6 +95,41 @@ test('a Swift source gives each class its own test methods, and no shared base c
     PickerFlowUITests: ['testPick'],
     AwayCardFlowUITests: ['testAway'],
   })
+})
+
+test('a full pass gives every class to one Mac, and a class it cannot see to the first', () => {
+  const files = {
+    'One.swift': { AUITests: ['testA', 'testB', 'testC'], BUITests: ['testA'] },
+    'Two.swift': { CUITests: ['testA', 'testB'], DUITests: ['testA'] },
+  }
+  const parts = planParts({ scope: 'full', tests: [] }, { target: 'App', files, machines: 2 })
+  assert.deepEqual(parts, [
+    { name: 'full, units', units: true, flows: '' },
+    {
+      name: 'full, flows 1',
+      units: false,
+      flows: '-only-testing:App -skip-testing:App/CUITests -skip-testing:App/BUITests',
+    },
+    {
+      name: 'full, flows 2',
+      units: false,
+      flows: '-only-testing:App/CUITests -only-testing:App/BUITests',
+    },
+  ])
+})
+
+test('a scoped run is one Mac with the units and the tests it owes', () => {
+  const tests = ['AUITests', 'BUITests/testA']
+  assert.deepEqual(
+    planParts({ scope: 'scoped', tests }, { target: 'App', files: {}, machines: 3 }),
+    [
+      {
+        name: 'scoped',
+        units: true,
+        flows: '-only-testing:App/AUITests -only-testing:App/BUITests/testA',
+      },
+    ],
+  )
 })
 
 /** Git as `nearestBase` asks it: each branch's merge base with HEAD, and how far under HEAD it is. */

@@ -3,20 +3,29 @@
 // pass that goes on from what it already proved.
 //
 //   node scripts/native-lane.mjs (--logs <folder> | --green <sha>) --name flows --app "<folders>" \
-//     --tests <test folder> --smoke "<classes>" [--apart "<classes>"]
+//     --tests <test folder> --smoke "<classes>" [--apart "<classes>"] \
+//     [--machines <how many share a full pass's flows>]
 //
 // <folder> holds the log of each earlier full pass under HEAD as <sha>.log
 // (scripts/native-full-passes.sh); --green names a commit whose gate was
 // green, so nothing is left to prove. A change always counts from a full pass,
 // never from a fast one, so small changes add up until they need the next.
-// Prints `scope=fast` with the flows it owes, or `scope=full`.
+// Prints `scope=fast` with the flows it owes, or `scope=full`, and with
+// --machines the job matrix (planParts).
 
 import { execFileSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { parseArgs } from 'node:util'
 
-import { checkNames, classBodies, testFiles, testNames, words } from './native-ci-plan.mjs'
+import {
+  checkNames,
+  classBodies,
+  planParts,
+  testFiles,
+  testNames,
+  words,
+} from './native-ci-plan.mjs'
 import { flowsShowing } from './native-flows-showing.mjs'
 
 /** Beyond these a change is a big one, whatever it touches. */
@@ -229,6 +238,7 @@ function main() {
       tests: { type: 'string' },
       smoke: { type: 'string' },
       apart: { type: 'string', default: '' },
+      machines: { type: 'string', default: '' },
     },
   })
   const folders = words(values.app)
@@ -259,10 +269,16 @@ function main() {
   const best = lanes
     .filter((lane) => !lane.full)
     .sort((one, other) => one.tests.length - other.tests.length)[0]
+  const scope = best ? 'fast' : 'full'
+  const tests = best?.tests ?? []
   console.log('owed=true')
   console.log(`full=${!best}`)
-  console.log(`scope=${best ? 'fast' : 'full'}`)
-  console.log(`${values.name}=${best ? best.tests.join(' ') : ''}`)
+  console.log(`scope=${scope}`)
+  console.log(`${values.name}=${tests.join(' ')}`)
+  if (!values.machines) return
+  const target = basename(values.tests)
+  const machines = Number(values.machines)
+  console.log(`parts=${JSON.stringify(planParts({ scope, tests }, { target, files, machines }))}`)
 }
 
 if (process.argv[1] === import.meta.filename) main()

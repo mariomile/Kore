@@ -26,9 +26,9 @@ final class SelectionDisplay {
     /// and new lines) moves the words after UIKit asked where they are.
     private var changed = false
     /// The interaction that draws the selection, found once for as long as
-    /// it stays on its view.
+    /// UIKit draws with it.
     private weak var interaction: UITextSelectionDisplayInteraction?
-    private var display: UITextSelectionDisplayInteraction? { interaction?.view != nil ? interaction : find() }
+    private var display: UITextSelectionDisplayInteraction? { interaction?.view != nil && interaction?.isActivated == true ? interaction : find() }
 
     /// UI tests read what UIKit draws against where the words are.
     static let isTested = ProcessInfo.processInfo.arguments.contains("-KoreVaultPath")
@@ -50,18 +50,6 @@ final class SelectionDisplay {
         if masked != (layer.mask != nil) { layer.mask = masked ? CALayer() : nil }
         return true
     }
-
-    /// Masks UIKit's tint and handles out while a ring stands for the
-    /// selection (a post selected whole), or shows them again.
-    func maskSelection(_ masked: Bool) {
-        guard masked || selectionMasked, let display else { return }
-        selectionMasked = masked
-        for part in [display.highlightView as UIView] + display.handleViews.map({ $0 as UIView }) where masked != (part.layer.mask != nil) {
-            part.layer.mask = masked ? CALayer() : nil
-        }
-    }
-
-    private var selectionMasked = false
 
     /// After a layout pass: a selection or caret whose words moved since
     /// UIKit drew it is drawn again where they are.
@@ -129,31 +117,6 @@ final class SelectionDisplay {
         view?.setNeedsLayout()
     }
 
-    /// The note has the keys back: UIKit may draw its selection with another
-    /// interaction than before, so it is looked for again. What is selected
-    /// is then brought to its place, or masked again under a ring.
-    func cameBack() {
-        interaction = nil
-        guard let view, view.selectedRange.length > 0 else { return }
-        DispatchQueue.main.async { [weak self] in
-            self?.interaction = nil
-            self?.selectionChanged()
-        }
-    }
-
-    /// Every selection display under the note and what it draws, for a test
-    /// that fails to say which one was left out.
-    var state: String {
-        guard let view else { return "no view" }
-        func all(_ node: UIView) -> [UITextSelectionDisplayInteraction] {
-            node.interactions.compactMap { $0 as? UITextSelectionDisplayInteraction } + node.subviews.flatMap(all)
-        }
-        let shown = all(view).map { one in
-            "\(one === interaction ? "ours" : "other") on \(one.view.map { "\(type(of: $0))" } ?? "none") active \(one.isActivated) masked \(([one.highlightView as UIView] + one.handleViews.map { $0 as UIView }).map { $0.layer.mask != nil })"
-        }
-        return "cached on \(interaction?.view.map { "\(type(of: $0))" } ?? "none"), masked \(selectionMasked), focused \(view.isFirstResponder), ring \(view.wearsPostRing); \(shown.joined(separator: "; "))"
-    }
-
     private func redraw() {
         guard let display else { return }
         display.setNeedsSelectionUpdate()
@@ -162,16 +125,17 @@ final class SelectionDisplay {
     }
 
     /// UITextView keeps its selection display among its own interactions
-    /// or those of the view that lays out its text.
+    /// or those of the view that lays out its text. A note that takes the keys
+    /// back from a field inside it (Edit text on a post) has two: UIKit leaves
+    /// the old one on it, no longer active, and draws with a new one.
     private func find() -> UITextSelectionDisplayInteraction? {
         guard let view else { return nil }
-        func search(_ node: UIView, depth: Int) -> UITextSelectionDisplayInteraction? {
-            if let found = node.interactions.lazy.compactMap({ $0 as? UITextSelectionDisplayInteraction }).first { return found }
-            guard depth < 3 else { return nil }
-            for sub in node.subviews { if let found = search(sub, depth: depth + 1) { return found } }
-            return nil
+        func displays(_ node: UIView, depth: Int) -> [UITextSelectionDisplayInteraction] {
+            let own = node.interactions.compactMap { $0 as? UITextSelectionDisplayInteraction }
+            return own.isEmpty && depth < 3 ? node.subviews.flatMap { displays($0, depth: depth + 1) } : own
         }
-        interaction = search(view, depth: 0)
+        let found = displays(view, depth: 0)
+        interaction = found.first(where: \.isActivated) ?? found.first
         return interaction
     }
 

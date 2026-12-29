@@ -1,10 +1,11 @@
 #!/bin/bash
 # Waits until a commit has passed the end-to-end flows its release owes: a green
-# "mac (full)" job of macos-native-proto.yml on that exact sha, or "mac (fast)"
-# for a small change since a full pass (scripts/native-lane.mjs). A scoped run
-# (a feature branch's smoke flows) never opens it. Each run answers with its latest
-# attempt; once this gate is red, rerun the tests first and then the gate. Exits 1 when no such run passed,
-# when GitHub started none within ten minutes, or when none answered in time.
+# "mac (full)" job of macos-native-proto.yml on that exact sha, which sums the
+# Macs that share the pass, or "mac (fast)" for a small change since a full pass
+# (scripts/native-lane.mjs). A scoped run (a feature branch's smoke flows) never
+# opens it. Each run answers with its latest attempt; once this gate is red,
+# rerun the tests first and then the gate. Exits 1 when no such run passed, when
+# GitHub started none within ten minutes, or when none answered in time.
 #
 #   ci/e2e-gate.sh <owner/repo> <sha> [minutes]
 set -euo pipefail

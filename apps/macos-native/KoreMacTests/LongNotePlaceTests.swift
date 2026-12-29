@@ -505,6 +505,73 @@ import XCTest
         XCTAssertEqual(caret, down, accuracy: 8, "the caret is by them")
     }
 
+    /// PROBE, never to be merged: both ways a line hides its Markdown over the
+    /// window, with each way of keeping the page, step by step.
+    func testProbeOfTheLinesOverTheWindow() throws { try probe(traced: false) }
+
+    /// The same told step by step, which asks TextKit more than the page does.
+    func testProbeOfTheLinesOverTheWindowTraced() throws { try probe(traced: true) }
+
+    private func probe(traced: Bool) throws {
+        defer { MacNoteTextView.probe = 1; MacNoteTextView.traces = nil }
+        func flush(_ label: String) {
+            for line in MacNoteTextView.traces ?? [] { print("[e2e] probe \(MacNoteTextView.probe) traced \(label) | \(line)") }
+            MacNoteTextView.traces = traced ? [] : nil
+        }
+        for probe in 0...4 {
+            MacNoteTextView.probe = probe
+            for over in [CGFloat(6), 200, 900] {
+                MacNoteTextView.traces = nil
+                let (page, marks, hidden) = try pageWithMarks()
+                scroll(page, to: try frame(of: marks, on: page).maxY + over)
+                wait(0.4)
+                let index = try letter(on: page), down = try height(of: index, on: page), scrolled = page.clip.bounds.minY
+                let label = "just over by \(Int(over))"
+                MacNoteTextView.traces = traced ? [] : nil
+                page.text.setSelectedRange(NSRange(location: index, length: 0))
+                for moment in [0, 0.02, 0.05, 0.1, 0.4] {
+                    if moment > 0 { wait(moment) }
+                    let frame = page.clip.bounds.minY
+                    flush(label)
+                    print("[e2e] probe \(probe)\(traced ? " traced" : "") \(label) | after \(moment): the words \(try height(of: index, on: page) - down) off, the page \(frame - scrolled) scrolled, held \(page.text.heldPlace != nil)")
+                }
+                let line = try self.frame(of: marks, on: page).height
+                print("[e2e] probe \(probe)\(traced ? " traced" : "") \(label) | END words \(try height(of: index, on: page) - down) off, line \(line) of \(hidden)")
+                page.window.close()
+            }
+            for still in [0.03, 0.2] {
+                MacNoteTextView.traces = nil
+                let (page, marks, hidden) = try pageWithMarks(), label = "scrolled back, \(still) a step"
+                glide(page, to: 0.9)
+                putCaret(at: try letter(on: page), on: page)
+                page.layout.ensureLayout(for: page.layout.documentRange)
+                wait(0.2)
+                var moved = 0, late = 0, steps = 0
+                MacNoteTextView.traces = traced ? [] : nil
+                while steps < 400, try frame(of: marks, on: page).minY < page.clip.bounds.minY + 100 {
+                    steps += 1
+                    // The last screens in small steps of time, the rest at once.
+                    let isNear = try frame(of: marks, on: page).maxY > page.clip.bounds.minY - 2_400
+                    let index = page.text.characterIndexForInsertion(at: NSPoint(x: page.text.textContainerOrigin.x + 160, y: page.clip.bounds.midY))
+                    let before = try height(of: index, on: page), from = page.clip.bounds.minY
+                    MacNoteTextView.traces = traced ? [] : nil
+                    scroll(page, to: page.clip.bounds.minY - 60)
+                    let atOnce = try height(of: index, on: page) - before
+                    wait(isNear ? still : 0.01)
+                    let step = try height(of: index, on: page) - before, line = try frame(of: marks, on: page)
+                    if !(MacNoteTextView.traces ?? []).filter({ !$0.hasPrefix("let go") }).isEmpty || abs(step - 60) > 2 {
+                        flush(label)
+                        print("[e2e] probe \(probe)\(traced ? " traced" : "") \(label) | step from \(from): the words \(atOnce) at once, \(step) then, the page at \(page.clip.bounds.minY), the line \(line.minY) to \(line.maxY)")
+                    }
+                    if abs(step - 60) > 2 { moved += 1 }
+                    if line.maxY > page.clip.bounds.minY, abs(line.height - hidden) > 1 { late += 1 }
+                }
+                print("[e2e] probe \(probe)\(traced ? " traced" : "") \(label) | END \(moved) steps wrong, \(late) late, \(steps) steps, line \(try frame(of: marks, on: page).height) of \(hidden)")
+                page.window.close()
+            }
+        }
+    }
+
     /// What waits over the window follows the edits, and only what comes in
     /// sight takes its look.
     func testALineOverTheWindowWaitsForItsLook() {

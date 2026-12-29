@@ -28,6 +28,8 @@ final class WebEmbeds: NSObject {
 
     /// Does what a tap on the drawn card of the paragraph at the offset does.
     var press: ((EmbedBlock.Tap, Int) -> Void)?
+    /// Opens or closes the fold with this key.
+    var turn: ((String) -> Void)?
     /// True while blocks are being selected: their marks speak for the cards.
     var isSelecting: () -> Bool = { false }
 
@@ -36,7 +38,7 @@ final class WebEmbeds: NSObject {
     private var buttons: [Int: DrawnCardButton] = [:]
     /// The live and pressable cards of the text on screen and around it (`searched`),
     /// found again when the text changes or the page scrolls past them.
-    private var specs: [(location: Int, block: EmbedBlock)] = []
+    private var specs: [(location: Int, card: any DrawnCard)] = []
     private var searched: NSRange?
 
     func textChanged() { searched = nil }
@@ -54,27 +56,26 @@ final class WebEmbeds: NSObject {
         if near != searched {
             searched = near
             specs = []
-            host.textStorage.enumerateAttribute(.koreBlock, in: near) { value, range, _ in
-                if let block = value as? EmbedBlock, block.web != nil || block.tap != nil { self.specs.append((range.location, block)) }
+            for key in [NSAttributedString.Key.koreBlock, .korePage] {
+                host.textStorage.enumerateAttribute(key, in: near) { value, range, _ in
+                    if let card = value as? any DrawnCard, (card as? EmbedBlock)?.web != nil || card.spoken != nil { self.specs.append((range.location, card)) }
+                }
             }
         }
         var live: Set<String> = []
         var pressable: Set<Int> = []
         let selecting = isSelecting()
         let visible = CGRect(x: 0, y: host.contentOffset.y - host.bounds.height, width: host.bounds.width, height: host.bounds.height * 3)
-        for (location, block) in specs {
+        for (location, drawn) in specs {
             guard let start = content.location(content.documentRange.location, offsetBy: location),
-                  let fragment = layout.textLayoutFragment(for: start) else { continue }
+                  let fragment = layout.textLayoutFragment(for: start) as? MarkerFragment, let place = fragment.blockFrame else { continue }
             let origin = fragment.layoutFragmentFrame.origin
-            let frame = CGRect(
-                x: host.textContainerInset.left + host.textContainer.lineFragmentPadding,
-                y: host.textContainerInset.top + origin.y + Tokens.space1,
-                width: block.size.width, height: block.size.height)
+            let frame = place.offsetBy(dx: host.textContainerInset.left + origin.x, dy: host.textContainerInset.top + origin.y)
             guard frame.intersects(visible) else { continue }
-            guard let spec = block.web else {
+            guard let spec = (drawn as? EmbedBlock)?.web else {
                 guard !selecting else { continue }
                 pressable.insert(location)
-                cover(block, at: location, frame: frame, in: host)
+                cover(drawn, fold: fragment.fold, at: location, frame: frame, in: host)
                 continue
             }
             live.insert(spec.key)
@@ -97,18 +98,24 @@ final class WebEmbeds: NSObject {
     }
 
     /// Puts the drawn card's button over it.
-    private func cover(_ block: EmbedBlock, at location: Int, frame: CGRect, in host: NoteTextView) {
+    private func cover(_ card: any DrawnCard, fold: FoldMark?, at location: Int, frame: CGRect, in host: NoteTextView) {
         let button = buttons[location] ?? DrawnCardButton()
         if button.superview == nil {
             buttons[location] = button
             host.addSubview(button)
         }
         if button.frame != frame { button.frame = frame }
-        guard button.block !== block else { return }
-        button.block = block
+        guard button.card !== card else { return }
+        button.card = card
         button.onPress = { [weak self] in
-            guard let tap = block.tap else { return }
+            guard let tap = card.tap else { return }
             self?.press?(tap, location)
+        }
+        button.accessibilityCustomActions = fold.map { fold in
+            [UIAccessibilityCustomAction(name: fold.folded ? "Expand page" : "Collapse page") { [weak self] _ in
+                self?.turn?(fold.key)
+                return true
+            }]
         }
     }
 
@@ -171,10 +178,10 @@ final class WebEmbeds: NSObject {
 /// only drawn. A finger's tap goes through it to the page, as with `BlockMark`.
 final class DrawnCardButton: UIView {
     var onPress: (() -> Void)?
-    var block: EmbedBlock? {
+    var card: (any DrawnCard)? {
         didSet {
-            accessibilityLabel = block?.spoken?.label
-            accessibilityValue = block?.spoken?.value
+            accessibilityLabel = card?.spoken?.label
+            accessibilityValue = card?.spoken?.value
         }
     }
 

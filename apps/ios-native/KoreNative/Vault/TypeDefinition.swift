@@ -683,7 +683,7 @@ struct TypeChoice: Identifiable, Equatable {
 
     static func targets(_ types: [NoteType], current: String, anyNote: Bool) -> [TypeChoice] {
         var out = anyNote ? [TypeChoice(key: "", name: "Any note", icon: nil)] : []
-        out += types.map { TypeChoice(key: $0.key, name: $0.name, icon: $0.icon) }
+        out += types.map { TypeChoice(key: $0.key, name: $0.name, icon: $0.shownIcon) }
         let folded = NoteType.fold(current)
         if !folded.isEmpty, !out.contains(where: { $0.key == folded }) {
             let last = folded.split(separator: "/").last.map(String.init) ?? folded

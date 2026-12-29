@@ -72,7 +72,6 @@ private struct OutsideFilePage: View {
         }
         // A board has its own ground: its header stands on the same one.
         .background(file.kind == .canvas ? MacTokens.surfaceApp : .clear)
-        .navigationTitle(file.name)
         .onChange(of: watch.state, initial: true) { if watch.state != .gone { shown = true } }
     }
 
@@ -218,7 +217,7 @@ private struct OutsideNote: View {
             }
             .animation(MacTokens.snappy, value: NoteClashes.shared.open.contains(file.path))
             .overlay(alignment: .trailing) {
-                OutlineFromText(note: note, path: file.path, title: nil).padding(.trailing, MacTokens.space1)
+                OutlineFromText(note: note, path: file.path, title: nil, handle: handle).padding(.trailing, MacTokens.space1)
             }
     }
 

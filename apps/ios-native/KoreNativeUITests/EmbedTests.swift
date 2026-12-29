@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 
 /// Embedded content on the note page (bench/screenshots/v21-embeds-*): embedded
@@ -174,6 +175,49 @@ final class EmbedTests: XCTestCase {
         back.tap()
         p(1.0)
         shot("pages-back")
+    }
+
+    /// The arrow after a page's title opens the page where it is, and the
+    /// rest of its row full size; the note's file stays as it was, and the
+    /// page is still open when the app comes back.
+    func testAPageOpensWhereItIs() {
+        let note = "# Pages\n\n- Plain idea\n- Launch plan ^page-abc123\n  - Write the copy\n  - Ship it\n    - On a Friday\n- Another idea\n\nAfter the list.\n"
+        start(with: "Pages.md", note)
+        let page = app.buttons.matching(identifier: "embed-card").matching(NSPredicate(format: "label == 'Launch plan'")).firstMatch
+        XCTAssertTrue(page.waitForExistence(timeout: 5), "the page is a card")
+        XCTAssertTrue((page.value as? String ?? "").contains("Write the copy"), "it says what is in it")
+        let closed = page.frame
+        shot("page-shut")
+        /// Just after the title's last word.
+        func arrow() -> XCUICoordinate {
+            let title = ("Launch plan" as NSString).size(withAttributes: [.font: UIFont.systemFont(ofSize: 16, weight: .semibold)]).width
+            return pt(page.frame.minX + 8 + 26 + title + 20, page.frame.minY + 22)
+        }
+        arrow().tap()
+        p(1)
+        shot("page-in-place")
+        XCTAssertEqual(page.value as? String ?? "", "", "open, its lines say it")
+        XCTAssertEqual(page.frame.minY, closed.minY, accuracy: 1, "its title stays where it was")
+        XCTAssertFalse(app.buttons["Back to Pages"].firstMatch.exists, "the note is still all there")
+
+        app.terminate()
+        app.launch()
+        _ = app.buttons["Daily"].firstMatch.waitForExistence(timeout: 10)
+        open("Pages.md")
+        XCTAssertTrue(page.waitForExistence(timeout: 5))
+        XCTAssertEqual(page.value as? String ?? "", "", "still open")
+
+        pt(page.frame.maxX - 30, page.frame.minY + 22).tap()
+        let back = app.buttons["Back to Pages"].firstMatch
+        XCTAssertTrue(back.waitForExistence(timeout: 4), "the rest of the row opens it full size")
+        p(1)
+        shot("page-full")
+        back.tap()
+        p(1)
+        arrow().tap()
+        p(1)
+        XCTAssertTrue((page.value as? String ?? "").contains("Write the copy"), "the arrow closes it")
+        XCTAssertEqual(try? String(contentsOfFile: vault + "/Pages.md", encoding: .utf8), note, "never an edit")
     }
 
     func testSlashEmbeds() {

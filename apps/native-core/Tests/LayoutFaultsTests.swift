@@ -47,6 +47,12 @@ final class LayoutFaultsTests: XCTestCase {
         XCTAssertEqual(faults(LayoutNode(kind: .scroller, frame: strip, children: [control("All", 120, 58), control("Projects", 820, 58)])), [])
     }
 
+    func testAHalfShownPillIsClearOfWhatStandsBesideItsRow() {
+        let row = LayoutNode(kind: .scroller, frame: CGRect(x: 100, y: 50, width: 400, height: 44), children: [control("Projects", 460, 58, width: 90)])
+        XCTAssertEqual(faults(LayoutNode(children: [row, control("Everyone", 508, 58)])), [])
+        XCTAssertEqual(faults(LayoutNode(children: [row, control("Everyone", 480, 58)])), ["two controls in one place | Everyone + Projects"])
+    }
+
     func testABoardWiderThanItsPageMayEndInAHalfShownLane() {
         let page = CGRect(x: 100, y: 50, width: 760, height: 400)
         let half = LayoutNode(kind: .scroller, frame: CGRect(x: 780, y: 60, width: 200, height: 380), children: [control("Card", 790, 70, width: 180)])

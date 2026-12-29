@@ -38,7 +38,12 @@ struct TaskThreadSheet: View {
                         if let step = reply.step { run(step) }
                     }
                     .id(reply.kind)
-                    if reply.kind == .comment { steps(opened) } else { KorePill(title: "Cancel") { write(.comment) } }
+                    if reply.kind == .comment { steps(opened) } else {
+                        VStack(alignment: .leading, spacing: Tokens.space2) {
+                            KorePill(title: "Cancel") { write(.comment) }
+                            if let arrival = reply.arrival(on: task) { note(arrival) }
+                        }
+                    }
                 }
             }
             .padding(.top, Tokens.space2)
@@ -90,13 +95,16 @@ struct TaskThreadSheet: View {
                     KorePill(title: "Approve", kind: .primary) { run(.approve) }
                 }
                 .disabled(busy)
-                if let step = opened.lastStep(of: task) {
-                    Text(step)
-                        .font(.kore(.secondary))
-                        .foregroundStyle(Color(token: Tokens.textMuted))
-                }
+                if let step = opened.lastStep(of: task) { note(step) }
             }
         }
+    }
+
+    /// What follows from the step above it.
+    private func note(_ words: String) -> some View {
+        Text(words)
+            .font(.kore(.secondary))
+            .foregroundStyle(Color(token: Tokens.textMuted))
     }
 
     private func write(_ kind: TaskReply.Kind) {

@@ -1,8 +1,16 @@
 // The parts of the iPhone's release gate that run in the cloud
-// (apps/ios-native/scripts/gate-stages.sh and cloud-gate.sh).
+// (apps/ios-native/scripts/gate-stages.sh and cloud-gate.py).
 import assert from 'node:assert/strict'
-import { execFile, execFileSync } from 'node:child_process'
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { execFile, execFileSync, spawnSync } from 'node:child_process'
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -21,7 +29,7 @@ function stages(code, env = {}) {
   })
 }
 
-/** What cloud-gate.sh takes as passed on a commit whose jobs are `jobs`, one run each list. */
+/** What cloud-gate.py takes as passed on a commit whose jobs are `jobs`, one run each list. */
 async function passed(jobs, { changed = false, otherCommit = false } = {}) {
   const repo = mkdtempSync(join(tmpdir(), 'cloud-gate-'))
   const git = (...args) =>
@@ -52,7 +60,7 @@ async function passed(jobs, { changed = false, otherCommit = false } = {}) {
   })
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
   try {
-    const { stdout } = await run(join(repo, 'app/scripts/cloud-gate.sh'), {
+    const { stdout } = await run(join(repo, 'app/scripts/cloud-gate.py'), {
       env: { ...process.env, GATE_API: `http://127.0.0.1:${server.address().port}` },
     })
     return stdout.split('\n').filter(Boolean)
@@ -66,8 +74,13 @@ const job = (name, conclusion = 'success') => ({ name, conclusion })
 
 test('takes the green parts of every run on the commit, and nothing else', async () => {
   const found = await passed([
-    [job('plan'), job('gate (units)'), job('gate (light)', 'failure'), job('gate (dark)', null)],
-    [job('gate (dark)'), job('iphone (full, light)'), job('gate (speed)')],
+    [
+      job('plan'),
+      job('gate (units)'),
+      job('gate (light)', 'failure'),
+      job('gate (dark)', 'cancelled'),
+    ],
+    [job('gate (dark)'), job('iphone (full, light)')],
   ])
   assert.deepEqual(found.toSorted(), ['dark', 'units'])
 })
@@ -76,6 +89,70 @@ test('takes nothing when the code here is not the commit that passed', async () 
   const green = [[job('gate (units)')]]
   assert.deepEqual(await passed(green, { changed: true }), [])
   assert.deepEqual(await passed(green, { otherCommit: true }), [])
+})
+
+test('refuses to go on while a part is still on its way', async () => {
+  await assert.rejects(
+    passed([[job('gate (units)'), job('gate (light)', null)]]),
+    /still on its way: light/,
+  )
+})
+
+test('a look with a skipped flow stays red however often the gate is started', () => {
+  const repo = mkdtempSync(join(tmpdir(), 'e2e-gate-'))
+  const app = join(repo, 'apps/ios-native')
+  const bin = join(repo, 'bin')
+  cpSync(SCRIPTS, join(app, 'scripts'), { recursive: true })
+  for (const folder of [bin, join(app, 'KoreNativeUITests'), join(repo, 'scripts')])
+    mkdirSync(folder)
+  writeFileSync(
+    join(app, 'KoreNativeUITests/EndToEndTests.swift'),
+    '    func test01Writes() {\n    func test02Shares() {\n',
+  )
+  const tool = (path, body) => writeFileSync(path, `#!/bin/sh\n${body}\n`, { mode: 0o755 })
+  tool(join(repo, 'scripts/heavy'), 'exec "$@"')
+  tool(join(bin, 'xcodegen'), ':')
+  tool(join(bin, 'xcrun'), ':')
+  const passes = (name) =>
+    `echo "Test Case '-[KoreNativeUITests.EndToEndTests ${name}]' passed (1 seconds)."`
+  tool(
+    join(bin, 'xcodebuild'),
+    `case "$1" in -version) echo "Xcode 27.3"; exit ;; build-for-testing) exit ;; esac
+     ${passes('test01Writes')}
+     if [ "$TEST_RUNNER_KORE_SCHEME" = "$SKIPS" ]; then
+       echo "Executed 2 tests, with 1 test skipped and 0 failures"
+     else
+       ${passes('test02Shares')}
+       echo "Executed 2 tests, with 0 failures"
+     fi`,
+  )
+  const git = (...args) => execFileSync('git', args, { cwd: repo })
+  git('init', '--quiet')
+  git('add', '.')
+  git('-c', 'user.name=Kore', '-c', 'user.email=kore@example.com', 'commit', '-qm', 'Code')
+  const gate = (env = {}) =>
+    spawnSync('sh', [join(app, 'scripts/e2e-gate.sh')], {
+      env: {
+        ...process.env,
+        PATH: `${bin}:${process.env.PATH}`,
+        DEVELOPER_DIR: bin,
+        TMPDIR: join(repo, 'tmp'),
+        GATE_CLOUD: 'no',
+        ...env,
+      },
+    }).status
+  const stamped = () => existsSync(join(app, 'build-e2e.stamp'))
+  writeFileSync(join(repo, '.git/info/exclude'), 'tmp/\nbuild-*\n')
+  try {
+    assert.equal(gate({ SKIPS: 'dark' }), 1)
+    assert.equal(gate({ SKIPS: 'dark' }), 1)
+    assert.equal(gate({ GATE_PART: 'dark' }), 0)
+    assert.equal(stamped(), false)
+    assert.equal(gate(), 0)
+    assert.equal(stamped(), true)
+  } finally {
+    rmSync(repo, { recursive: true })
+  }
 })
 
 test('the cloud has a job for every part but speed, and no part names a stage no gate runs', () => {
@@ -103,7 +180,7 @@ test('a part has nothing to do for the stages of the others', () => {
   const work = mkdtempSync(join(tmpdir(), 'gate-part-'))
   writeFileSync(join(work, 'stages'), 'the code\n')
   const owed = stages(
-    `work="${work}"; mine="$(part_stages light)"
+    `work="${work}"
      for stage in unit 'screens light' 'screens dark' editor perf; do stage_green "$stage" || echo "$stage"; done`,
     { GATE_PART: 'light' },
   )

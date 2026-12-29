@@ -80,6 +80,5 @@ DEVICE="$udid" BUILD=build-flows "$heavy" ci/flows.sh light $shown > "$work/show
   || { grep -E "error:|failed" "$work/shown.log" | head -30; echo "quick gate: flows FAILED ($work/shown.log)" >&2; exit 1; }
 xcrun simctl shutdown "$udid" 2>/dev/null || true
 
-"$here/scripts/gate-stamp.sh" > "$here/build-quick.stamp"
-close_stages
+close_stages "$here/build-quick.stamp"
 echo "quick gate: green. Shots in $work/shots"

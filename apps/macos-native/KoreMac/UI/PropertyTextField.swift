@@ -135,9 +135,7 @@ final class PropertyTextView: NSTextView {
         let style = NSMutableParagraphStyle()
         style.minimumLineHeight = PropertyRowMetrics.textLine
         style.maximumLineHeight = PropertyRowMetrics.textLine
-        let digits: [NSFontDescriptor.FeatureKey: Int] = [.typeIdentifier: kNumberSpacingType, .selectorIdentifier: kMonospacedNumbersSelector]
-        let cut = NSFont(descriptor: font.fontDescriptor.addingAttributes([.featureSettings: [digits]]), size: font.pointSize) ?? font
-        face = [.font: cut, .foregroundColor: MacTokens.ns(quiet ? .textSecondary : .text), .paragraphStyle: style]
+        face = [.font: MacTokens.tabular(font), .foregroundColor: MacTokens.ns(quiet ? .textSecondary : .text), .paragraphStyle: style]
         typingAttributes = face
         defaultParagraphStyle = style
         insertionPointColor = MacTokens.ns(.accent)

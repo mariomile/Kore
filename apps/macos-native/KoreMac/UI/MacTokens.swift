@@ -208,6 +208,12 @@ enum MacTokens {
             ?? NSFontManager.shared.convert(.systemFont(ofSize: size), toHaveTrait: .italicFontMask)
     }
 
+    /// `font` with figures of one width.
+    static func tabular(_ font: NSFont) -> NSFont {
+        let digits: [NSFontDescriptor.FeatureKey: Int] = [.typeIdentifier: kNumberSpacingType, .selectorIdentifier: kMonospacedNumbersSelector]
+        return NSFont(descriptor: font.fontDescriptor.addingAttributes([.featureSettings: [digits]]), size: font.pointSize) ?? font
+    }
+
     static func mono(_ size: CGFloat) -> NSFont { .monospacedSystemFont(ofSize: size, weight: .regular) }
 
     /// Settings > Appearance > Text size > Interface steps every cut.
@@ -270,17 +276,17 @@ enum MacTokens {
     ]
 
     /// An option badge's wash: the 500 hue at 15% (20% for brown).
-    static func optionWash(_ color: OptionColor) -> Color {
-        Color(nsColor: c(optionHues[color]!.dot, color == .brown ? 0.2 : 0.15))
-    }
+    static func optionWash(_ color: OptionColor) -> Color { Color(nsColor: optionWashNS(color)) }
+    static func optionWashNS(_ color: OptionColor) -> NSColor { c(optionHues[color]!.dot, color == .brown ? 0.2 : 0.15) }
 
     /// An option's dot: the 500 hue (a graph node, a select dot).
     static func optionDot(_ color: OptionColor) -> Color { Color(nsColor: c(optionHues[color]!.dot)) }
 
     /// An option badge's text: the 700 hue, 300 in dark.
-    static func optionInk(_ color: OptionColor) -> Color {
+    static func optionInk(_ color: OptionColor) -> Color { Color(nsColor: optionInkNS(color)) }
+    static func optionInkNS(_ color: OptionColor) -> NSColor {
         let hue = optionHues[color]!
-        return Color(nsColor: dynamic(c(hue.light), c(hue.dark)))
+        return dynamic(c(hue.light), c(hue.dark))
     }
 
     // MARK: Space and shape (4px grid, house radius 8)

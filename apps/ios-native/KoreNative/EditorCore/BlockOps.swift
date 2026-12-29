@@ -345,8 +345,10 @@ enum BlockOps {
     }
 
     /// Whether `steps` moves something. Asked on every change of the selection:
-    /// it stops at the first block. `lead` as in `steps`.
+    /// it stops at the first block, and walks none in a note with no list, where
+    /// nothing goes under an item or comes out of one. `lead` as in `steps`.
     static func canStep(_ ranges: [NSRange], by step: Int, in text: NSString, fences: [NSRange], lead: (_ line: NSRange) -> Int = { _ in 0 }) -> Bool {
+        guard text.range(of: #"(?m)^[^\S\n]*([-*+]|\d+\.) "#, options: .regularExpression).length > 0 else { return false }
         var isFound = false
         UnderItem(text, fences: fences).eachStep(of: ranges, by: step, lead: lead) { _ in
             isFound = true

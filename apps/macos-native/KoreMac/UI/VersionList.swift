@@ -92,15 +92,14 @@ struct VersionListPopover: View {
                 // The popover's arrow is a safe area, which a list scrolls under.
                 .clipped()
                 .onChange(of: list.picked, initial: true) { _, id in
-                    guard let id else { return }
+                    guard let id, VersionsTrial.kind != 4 else { return }
                     // The day comes into view with its first version.
                     if let day = list.days.first(where: { $0.items.first?.id == id }) { reader.scrollTo(day.label) }
                     reader.scrollTo(id)
                 }
         }
         .cardKeys(press: press, close: close)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("versions.popover")
+        .modifier(TrialName())
     }
 
     /// ↑ and ↓ walk the versions; Return stays on the one shown.
@@ -192,5 +191,14 @@ struct HistoryAvatar: View {
         }
         .frame(width: size, height: size)
         .accessibilityHidden(true)
+    }
+}
+
+/// TRIAL ONLY, never merged.
+private struct TrialName: ViewModifier {
+    @ViewBuilder func body(content: Content) -> some View {
+        if VersionsTrial.kind == 5 { content } else {
+            content.accessibilityElement(children: .contain).accessibilityIdentifier("versions.popover")
+        }
     }
 }

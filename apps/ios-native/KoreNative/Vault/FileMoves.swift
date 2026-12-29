@@ -93,7 +93,7 @@ extension VaultStore {
         onLocalChange?(paths)
     }
 
-    /// How many notes show the file, as a picture, a cover or a card.
+    /// How many notes show the file, or link to it.
     func notesShowing(file path: String) async -> Int {
         let vault = vault
         return await Task.detached(priority: .userInitiated) { vault.notesShowing(file: path).count }.value
@@ -101,9 +101,21 @@ extension VaultStore {
 }
 
 extension Vault {
-    /// The notes that name the file by its path, or by its bare name alone.
-    func notesShowing(file path: String) -> [String] {
-        let name = isFoundByName(path) ? (path as NSString).lastPathComponent : path
-        return index?.rows("SELECT DISTINCT note_path FROM attachments WHERE path = ?1 OR lower(path) = lower(?2)", [.path(path), .path(name)]) { $0.text(0) } ?? []
+    /// The notes that name the file by its path, or by its bare name alone:
+    /// as a picture, a card or a cover, or in a link.
+    func notesShowing(file path: String) -> Set<String> {
+        guard let index else { return [] }
+        let bare = isFoundByName(path) ? (path as NSString).lastPathComponent : nil, name = bare ?? path
+        var notes = Set(index.rows("SELECT note_path FROM attachments WHERE path = ?1 OR lower(path) = lower(?2)", [.path(path), .path(name)]) { $0.text(0) })
+        let layout = NoteLayout.load(root: root)
+        for source in (try? index.notesThatMayLinkFile(named: bare)) ?? [] where !notes.contains(source) {
+            guard let text = try? read(source) else { continue }
+            let isLinked = IndexedNote(path: source, source: text, layout: layout).links.contains { link in
+                guard link.isWiki, let file = NoteReference.embeddedAttachment(LinkRespelling.Wiki(link.target).name) else { return false }
+                return file == path || file.caseInsensitiveCompare(name) == .orderedSame
+            }
+            if isLinked { notes.insert(source) }
+        }
+        return notes
     }
 }

@@ -46,3 +46,10 @@ check (`-KoreVaultPath`).
 and quits (CI uses it). `korenativemac://today`, `//all`, `//tasks` and
 `//open?path=<path>` navigate. Kore Cloud's sign-in page opens
 `korenative://approve?url=&id=`, the scheme both apps answer.
+
+## The install window
+
+`dmg/` holds the window people see when they open the downloaded disk image:
+`window.py` its measures, `draw.py` the background (the site's night sky) and
+the disk's icon,
+`build.py` the image itself (called by `macos-native-dmg.yml`).

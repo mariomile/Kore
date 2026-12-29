@@ -30,8 +30,9 @@ extension MacNoteTextView {
     /// but for the way out of a zoom, which lays out only the line it goes to.
     static let heldLength = 60_000
 
-    /// How far over the line being read, in characters, a key lays out again
-    /// the lines it moved. The height of those further up stays a guess.
+    /// How far over the line being read, in characters, lines that moved or
+    /// changed are laid out again at once: as far as a key has time for. The
+    /// height of those further up stays a guess.
     static let settledLength = 3_000
 
     /// Nil at the page's top, which the header holds in place by itself, and in
@@ -92,17 +93,20 @@ extension MacNoteTextView {
     }
 
     /// Styles the lines the caret left or entered over the window's top, as
-    /// they come on screen. The paragraph at the window's top stays: a line
-    /// that hides its Markdown again may take a row less.
+    /// they come near it. The paragraph at the window's top stays: a line that
+    /// hides its Markdown again may take a row less, and pulls the words under
+    /// it up when it waits to be that paragraph itself.
     func settleUnseenLines() {
         // Styled now, words an input method is composing lose their underline.
         guard let styler, let textStorage, styler.hasUnseenLines, !hasMarkedText(), let layout = textLayoutManager else { return }
         // After a jump the lines there are not on screen yet.
         if shownPlace == nil { layout.textViewportLayoutController.layoutViewport() }
-        guard let shown = embedRange, styler.hasUnseenLines(in: shown) else { return }
+        guard let shown = embedRange else { return }
+        let near = NSRange(max(0, shown.location - Self.settledLength)..<NSMaxRange(shown))
+        guard styler.hasUnseenLines(in: near) else { return }
         let place = shownPlace
-        styler.styleUnseenLines(in: shown, of: textStorage)
-        if let place, let first = layout.location(layout.documentRange.location, offsetBy: min(shown.location, place.line)),
+        styler.styleUnseenLines(in: near, of: textStorage)
+        if let place, let first = layout.location(layout.documentRange.location, offsetBy: min(near.location, place.line)),
            let line = layout.location(layout.documentRange.location, offsetBy: place.line) {
             bring(place, back: NSTextRange(location: first, end: line))
         }

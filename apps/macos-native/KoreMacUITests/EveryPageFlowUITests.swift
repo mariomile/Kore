@@ -43,7 +43,7 @@ final class EveryPageFlowUITests: KoreFlowTestCase {
                 let tab = element(app, "type.view.\(view)")
                 guard tab.waitForExistence(timeout: 20) else { XCTFail("the type has \(view)"); continue }
                 tab.click()
-                look(app, "Type \(view), \(name)", board: true)
+                look(app, "Type \(view), \(name)", reach: view == "timeline" ? .both : .right)
             }
             element(app, "type.view.all").click()
             pick(app, "Edit the type", from: named(app, "More"))
@@ -183,9 +183,9 @@ final class EveryPageFlowUITests: KoreFlowTestCase {
 
     private func all(_ node: LayoutNode) -> [LayoutNode] { [node] + node.children.flatMap(all) }
 
-    @MainActor private func look(_ app: XCUIApplication, _ page: String, board: Bool = false) {
+    @MainActor private func look(_ app: XCUIApplication, _ page: String, reach: LayoutReach = .none) {
         sleep(2)
-        expectWholeLayout(of: app.windows.firstMatch, page: page, board: board, known: Self.known)
+        expectWholeLayout(of: app.windows.firstMatch, page: page, reach: reach, known: Self.known)
     }
 
     /// The app in a window of `size`.

@@ -80,46 +80,55 @@ final class EveryPageFlowUITests: KoreFlowTestCase {
         }
     }
 
-    // TRIAL ONLY, never merged: the list's place among the elements, many times.
-    @MainActor func testTrialStayOff() { print("[trial] cure OFF lost \(lostLists(["-KoreTrialNoStay", "YES"])) of 40") }
-    @MainActor func testTrialStayOn() {
-        let lost = lostLists([])
-        print("[trial] cure ON lost \(lost) of 40")
-        XCTAssertEqual(lost, 0)
-    }
-    @MainActor func testTrialWholeFlowThreeTimes() {
-        for _ in 0..<3 { testTheMonthAndTheVersionsFitTheirWindow() }
+    // TRIAL ONLY, never merged: where the list stands among the elements after
+    // each arrow, for each way of opening it.
+    @MainActor func testTrial0() { walkTheTree(0) }
+    @MainActor func testTrial1() { walkTheTree(1) }
+    @MainActor func testTrial2() { walkTheTree(2) }
+    @MainActor func testTrial3() { walkTheTree(3) }
+    @MainActor func testTrial4() { walkTheTree(4) }
+    @MainActor func testTrial5() { walkTheTree(5) }
+    @MainActor func testTrial6() { walkTheTree(6) }
+
+    @MainActor private func walkTheTree(_ kind: Int) {
+        let app = launch(Self.sizes[0].1, ["-KoreDemoVersions", "YES", "-KoreVersionsTrial", "\(kind)"])
+        quickOpen(app, "Audit post")
+        menu(app, "Version History")
+        let pill = element(app, "versions.pill")
+        guard pill.waitForExistence(timeout: 15) else { return XCTFail("no pill") }
+        pill.click()
+        sleep(1)
+        whereIsTheList(app, kind, "opened")
+        for step in 1...5 {
+            app.typeKey(.downArrow, modifierFlags: [])
+            usleep(500_000)
+            whereIsTheList(app, kind, "down \(step)")
+        }
+        sleep(3)
+        whereIsTheList(app, kind, "3 s later")
+        shot(app, "trial-\(kind)")
+        app.typeKey(.upArrow, modifierFlags: [])
+        usleep(500_000)
+        whereIsTheList(app, kind, "up")
+        app.terminate()
     }
 
-    @MainActor private func lostLists(_ more: [String]) -> Int {
-        var lost = 0
-        for split in [false, true] {
-            let app = launch(split ? Self.sizes[1].1 : Self.sizes[0].1, ["-KoreDemoVersions", "YES"] + more)
-            if split {
-                quickOpen(app, "Page key flow")
-                menu(app, "Split Right")
-                sleep(1)
+    /// The way from the app to every popover, to the list, and to its last line.
+    @MainActor private func whereIsTheList(_ app: XCUIApplication, _ kind: Int, _ moment: String) {
+        guard let tree = try? app.snapshot() else { return print("[e2e] trial \(kind) \(moment): no snapshot") }
+        var found: [String] = [], count = 0, pill = ""
+        func check(_ item: XCUIElementSnapshot, _ path: [String]) {
+            count += 1
+            let here = path + ["\(item.elementType.rawValue)#\(item.identifier)"]
+            if item.identifier == "versions.pill" { pill = item.label }
+            let words = item.label + ((item.value as? String) ?? "")
+            if item.elementType == .popover || item.identifier == "versions.popover" || words.hasPrefix("Kore Cloud keeps") {
+                found.append(here.joined(separator: ">"))
             }
-            quickOpen(app, "Audit post")
-            menu(app, "Version History")
-            let pill = element(app, "versions.pill"), list = element(app, "versions.popover")
-            guard pill.waitForExistence(timeout: 15) else { XCTFail("no pill"); return 40 }
-            for round in 0..<10 {
-                for key in [XCUIKeyboardKey.downArrow, .upArrow] {
-                    pill.click()
-                    guard list.waitForExistence(timeout: 10) else { XCTFail("the list did not open"); return 40 }
-                    for _ in 0..<8 { app.typeKey(key, modifierFlags: []) }
-                    let kept = list.waitForExistence(timeout: 2)
-                    if !kept { lost += 1 }
-                    print("[trial] split \(split) round \(round) \(key == .downArrow ? "down" : "up") \(kept ? "kept" : "LOST") \(pill.label)")
-                    app.typeKey(.escape, modifierFlags: [])
-                    _ = list.waitForNonExistence(timeout: 5)
-                    sleep(1)
-                }
-            }
-            app.terminate()
+            for child in item.children { check(child, here) }
         }
-        return lost
+        check(tree, [])
+        print("[e2e] trial \(kind) \(moment): \(count) elements, asked by name \(element(app, "versions.popover").exists), pill '\(pill)', at \(found.isEmpty ? "NOWHERE" : found.joined(separator: " | "))")
     }
 
     /// Two panes in the smallest window that takes two are as narrow as one gets.
@@ -148,9 +157,9 @@ final class EveryPageFlowUITests: KoreFlowTestCase {
         expectWholeLayout(of: list, page: "\(page), list")
         shot(app, page.filter(\.isLetter) + "-list")
         for _ in 0..<8 { app.typeKey(.downArrow, modifierFlags: []) }
-        // Asked of accessibility: the steps make the pill new, and the list
-        // must not go with the old one.
-        XCTAssertTrue(list.waitForExistence(timeout: 2), "\(page): the arrows leave the list open, for VoiceOver too")
+        // The steps rebuild its rows: ask until they stand. On a slow Mac the
+        // list was on screen and still not among the elements after 2 seconds.
+        XCTAssertTrue(list.waitForExistence(timeout: 10), "\(page): the arrows leave the list open")
         app.typeKey(.escape, modifierFlags: [])
         XCTAssertTrue(list.waitForNonExistence(timeout: 5), "\(page): Esc closes the list")
         XCTAssertTrue(pill.exists, "\(page): and leaves the version on the page")

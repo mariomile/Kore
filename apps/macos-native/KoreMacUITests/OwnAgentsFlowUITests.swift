@@ -8,9 +8,9 @@ final class OwnAgentsFlowUITests: KoreFlowTestCase {
     private var env: [String: String] { ProcessInfo.processInfo.environment }
 
     /// The app with `name`'s stand-in as the one its login shell finds.
-    private func launchBeside(_ name: String) throws -> XCUIApplication {
+    private func launchBeside(_ name: String, vault: String = "KORE_UITEST_VAULT") throws -> XCUIApplication {
         guard let folder = env[name] else { throw XCTSkip("only on CI: \(name) names a stand-in") }
-        return launch(environment: ["ZDOTDIR": folder])
+        return launch(vault: vault, environment: ["ZDOTDIR": folder])
     }
 
     private func click(_ app: XCUIApplication, _ button: String) {
@@ -141,31 +141,27 @@ final class OwnAgentsFlowUITests: KoreFlowTestCase {
 
     /// Its model changes on its row, and the trash takes its whole folder, with Undo over Settings.
     func testAPersonalityChangesItsModelAndComesBackFromTheTrash() throws {
-        let folder = flowRoot().appending(path: "agents/quillflow")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        try "---\nprovider: google\nmodel: gemini-3-pro\n---\n\n# Quillflow\n\nYou write.\n".write(to: folder.appending(path: "soul.md"), atomically: true, encoding: .utf8)
-        try "# Quillflow\n".write(to: folder.appending(path: "memory.md"), atomically: true, encoding: .utf8)
-        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
-        let app = try launchBeside("KORE_UITEST_CLAUDE")
+        let vault = "KORE_UITEST_PERSONALITY_VAULT", root = flowRoot(vault)
+        let app = try launchBeside("KORE_UITEST_CLAUDE", vault: vault)
         openSettings(app, page: "AI in Kore")
         let model = element(app, "personality.model.quillflow")
         XCTAssertTrue(model.waitForExistence(timeout: 10), "the row has its model")
         reveal(app, model)
         XCTAssertTrue((model.label + model.title).contains("gemini-3-pro"), "one written by hand is named: \(model.label) \(model.title)")
         pick(app, "Claude Code", from: model)
-        XCTAssertTrue(comesTrue { self.noteText("agents/quillflow/soul.md").contains("provider: claude-cli") }, "its soul keeps the pick")
-        XCTAssertFalse(noteText("agents/quillflow/soul.md").contains("gemini"), "without the other one's model")
+        XCTAssertTrue(comesTrue { self.noteText("agents/quillflow/soul.md", in: root).contains("provider: claude-cli") }, "its soul keeps the pick")
+        XCTAssertFalse(noteText("agents/quillflow/soul.md", in: root).contains("gemini"), "without the other one's model")
         shot(app, "personality-row")
 
         element(app, "personality.trash.quillflow").click()
         XCTAssertTrue(model.waitForNonExistence(timeout: 10), "it left the list")
-        XCTAssertFalse(FileManager.default.fileExists(atPath: folder.path), "with its whole folder")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: root.appending(path: "agents/quillflow").path), "with its whole folder")
         let undo = element(app, "notice.undo")
         XCTAssertTrue(undo.waitForExistence(timeout: 5), "Settings itself offers Undo")
         shot(app, "personality-undo")
         undo.click()
         XCTAssertTrue(model.waitForExistence(timeout: 10), "and it is back")
-        XCTAssertFalse(noteText("agents/quillflow/memory.md").isEmpty, "memory included")
+        XCTAssertFalse(noteText("agents/quillflow/memory.md", in: root).isEmpty, "memory included")
     }
 
     /// Two automations: one whose gate script finds nothing to do, one that

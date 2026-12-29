@@ -135,7 +135,8 @@ struct LivePageMemory: Sendable {
     /// page goes by now.
     func version(before html: String) -> String? {
         guard let before = ["last.html", "before.html"].lazy.compactMap(kept).first(where: { !LivePageFile.isSame($0, html) }) else { return nil }
-        guard case .live(let now) = LivePageFile(html: html) else { return before }
+        // Written again only when the name is another: the rest of the mark stays as it was typed.
+        guard case .live(let now) = LivePageFile(html: html), case .live(let then) = LivePageFile(html: before), then.name != now.name else { return before }
         return LivePageFile.renamed(before, to: now.name) ?? before
     }
 

@@ -429,6 +429,16 @@ shutil.copy(pathlib.Path(__file__).resolve().parents[3] / "skills/kore-pages/peo
 # A page that ticks a task and changes a status, and the project it does it to.
 shutil.copy(pathlib.Path(__file__).resolve().parents[2] / "ios-native/ci/live-page-acting.html", root / "Pages" / "Project desk.html")
 (root / "Knowledge" / "Booking flow.md").write_text("---\ntags: [project]\nstatus: Active\n---\n# Booking flow\n\nSold to gyms.\n\n- [ ] Tell Leo the yearly price\n")
+# What a person renames and trashes by hand (FileChangesFlowUITests): a live page, a canvas and the note that links to it.
+(root / "Pages" / "Quietflow.html").write_text("""<!doctype html><meta name="kore:page" content='{"name":"Quietflow","reads":{"types":["project"]}}'><h1>Quietflow</h1>""")
+(root / "Knowledge" / "Quayflow.canvas").write_text(json.dumps({"nodes": [{"id": "1", "type": "text", "text": "Moor here", "x": 0, "y": 0, "width": 240, "height": 80}], "edges": []}))
+(root / "Knowledge" / "Quayflow plan.md").write_text("# Quayflow plan\n\nSee [[Knowledge/Quayflow.canvas]].\n")
+# A personality whose model was written by hand (OwnAgentsFlowUITests), in a vault of its own: its folder would move the sidebar's others.
+quill = root.parent / "personality-vault" / "agents" / "quillflow"
+quill.mkdir(parents=True, exist_ok=True)
+(quill / "soul.md").write_text("---\nprovider: google\nmodel: gemini-3-pro\n---\n\n# Quillflow\n\nYou write.\n")
+(quill / "memory.md").write_text("# Quillflow\n")
+flow_env("KORE_UITEST_PERSONALITY_VAULT", root.parent / "personality-vault")
 # A type with a field of every kind (PropertyRowsFlowUITests), and a note of it per test and theme with only its text filled in.
 (root / "tags").mkdir(exist_ok=True)
 fields = [("quay", "Quay", "text"), ("holder", "Holder", "text"), ("depth", "Depth", "number"), ("until", "Until", "date"),

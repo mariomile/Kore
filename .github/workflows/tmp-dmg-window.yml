@@ -1,0 +1,34 @@
+# Temporary: looks at the install window on a real Mac. Leaves before the merge.
+name: Install window check
+on:
+  push:
+    branches: [claude/project-thread-2pwlr3]
+    paths: ['.github/workflows/tmp-dmg-window.yml', 'apps/macos-native/dmg/**', 'scripts/tmp-dmg-window-check.sh']
+concurrency:
+  group: tmp-dmg-window
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  window:
+    runs-on: xcode-27
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build it and take the pictures
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=60" --jq '[.[]|select(.tag_name|startswith("native-mac-v0.2.62-"))][0].tag_name')
+          gh release download "$tag" -p '*.dmg' -O "$RUNNER_TEMP/Kore.dmg"
+          clang -fobjc-arc -framework Foundation -framework CoreGraphics scripts/tmp-display.m -o "$RUNNER_TEMP/display"
+          "$RUNNER_TEMP/display" & sleep 6
+          bash scripts/tmp-dmg-window-check.sh "$PWD" "$RUNNER_TEMP/Kore.dmg"
+      - name: Pictures into the log
+        if: always()
+        run: |
+          for shot in ~/Desktop/dmg-window/*.png; do
+            echo "SHOT-BEGIN $(basename "$shot")"; base64 -b 100000 -i "$shot"; echo SHOT-END
+          done

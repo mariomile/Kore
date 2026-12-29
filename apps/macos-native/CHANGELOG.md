@@ -11,15 +11,27 @@ the app.
 
 ## 0.2.63 (2026-12-30)
 
-> Tables that show whole, however wide
+> A type's views inside your notes, and what each agent did, session by session
 
 ### New
+- Put a type's view in a note: type `/` and the type's name, or pick Show in a note from the type page's menu. Change the view in one place and it changes wherever it shows, with Undo; Change only here keeps it apart. Update Kore on your Mac and iPhone before you put views in notes.
+- Views have an order: drag the tabs, and the first one opens with the type. Double click a tab to rename it, and find any view with ⌘K.
+- Remove a type from its menu, with Undo. Its notes, tags and values stay as they are.
+- Activity shows what each agent did to your notes, session by session and line by line, with Undo and Put back.
+- Live pages have a list of their own, where you rename, pin and delete them.
+- Move canvases, photos and PDFs to another folder or to the Trash, and rename canvases. Links in your notes follow.
+- A personality can change its model after you made it, and goes to the Trash with its memory.
 - A table with more columns than fit scrolls sideways, with its words whole: two fingers on the trackpad, or its bar. It follows the caret and Find.
+- Settings say how many Granola meetings are in your vault.
 
 ### Fixed
+- What an agent writes in the open note right after you stop typing always shows.
+- Backlinks and the Graph no longer go empty when Kore's own index is deleted while the app is open: Kore builds it again.
 - Tables written without outer pipes, with a named link or with a line break in a cell show as tables in a note too.
 - Columns set to the center or to the right are drawn there.
 - Columns stay in line beside code, days, links and tags.
+- The arrow beside the notes under an answer goes away at the last card.
+- A link's preview no longer shows a blue ring.
 
 ## 0.2.62 (2026-12-29)
 

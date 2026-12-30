@@ -4,6 +4,8 @@ import { fakeD1 } from './d1-fake'
 import { DEFAULT_VAULT_LAYOUT, type VaultLayout } from '@kore/core/graph/vault-layout'
 import { fakeKV } from './kv-fake'
 import { MAX_CONSENT_PAGES_PER_DAY, MAX_REGISTRATIONS_PER_DAY, WORKER_VERSION } from './limits'
+import { VaultLive } from './live'
+import type { ActivityPush } from './agent-activity'
 import worker, { type Env } from './worker'
 
 const ORIGIN = 'https://kore-cloud.example.workers.dev'
@@ -12,8 +14,11 @@ const REDIRECT = 'https://claude.ai/api/mcp/auth_callback'
 
 // One database for the file: the Worker ensures its schema once per isolate.
 const env = { DB: fakeD1().binding, OAUTH_KV: fakeKV(), KORE_OWNER_KEY: KEY } as unknown as Env
+const waits: Promise<unknown>[] = []
 const ctx = {
-  waitUntil: () => {},
+  waitUntil: (work: Promise<unknown>) => {
+    waits.push(work)
+  },
   passThroughOnException: () => {},
   props: {},
 } as unknown as ExecutionContext
@@ -510,6 +515,174 @@ describe('Kore Cloud Worker', () => {
   })
 })
 
+describe('an agent at work on the phone', () => {
+  const owner = { authorization: `Bearer ${KEY}`, 'content-type': 'application/json' }
+
+  const NOTE_TITLE = 'Secret merger plan'
+  const NOTE_BODY = 'Confidential: the acquisition of Acme Corp closes Friday.'
+  const LIVE_ENV = ['LIVE', 'APNS_KEY', 'APNS_KEY_ID', 'ACTIVITY_SEND', 'APNS_SEND'] as const
+
+  async function pushingEnv(): Promise<{ sent: ActivityPush[]; scheduled: () => number }> {
+    const pair = (await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, [
+      'sign',
+    ])) as CryptoKeyPair
+    const der = new Uint8Array(
+      (await crypto.subtle.exportKey('pkcs8', pair.privateKey)) as ArrayBuffer,
+    )
+    const sent: ActivityPush[] = []
+    let scheduled = 0
+    Object.assign(env, {
+      LIVE: {
+        idFromName: () => 'id',
+        get: () => ({
+          fetch: async () => new Response(null),
+          notify: async () => {},
+          schedulePush: async () => void (scheduled += 1),
+        }),
+      },
+      APNS_KEY: `-----BEGIN PRIVATE KEY-----\n${btoa(String.fromCharCode(...der))}\n-----END PRIVATE KEY-----`,
+      APNS_KEY_ID: 'KEY123',
+      APNS_SEND: async () => ({ status: 200, reason: null }),
+      ACTIVITY_SEND: async (push: ActivityPush) => {
+        sent.push(push)
+        return { status: 200, reason: null }
+      },
+    })
+    return { sent, scheduled: () => scheduled }
+  }
+
+  function release(): void {
+    for (const name of LIVE_ENV) {
+      Reflect.deleteProperty(env, name)
+    }
+  }
+
+  async function ring(): Promise<void> {
+    await Promise.all(waits.splice(0))
+    await new VaultLive(
+      { storage: { getAlarm: async () => null, setAlarm: async () => {} } } as never,
+      env,
+    ).alarm()
+  }
+
+  async function pairedPhone(): Promise<{ key: string; id: string }> {
+    const key = await pairPhone()
+    const asPhone = { authorization: `Bearer ${key}`, 'content-type': 'application/json' }
+    for (const [kind, token] of [
+      ['start', 'a'.repeat(100)],
+      ['update', 'b'.repeat(100)],
+    ]) {
+      await fetchWorker('/devices/activity-token', {
+        method: 'POST',
+        headers: asPhone,
+        body: JSON.stringify({ kind, token, env: 'production', topic: 'app.kore.native.proto' }),
+      })
+    }
+    const { devices } = (await (await fetchWorker('/devices', { headers: owner })).json()) as {
+      devices: { id: string }[]
+    }
+    return { key, id: devices.at(-1)?.id ?? '' }
+  }
+
+  async function write(key: string, title: string): Promise<void> {
+    const response = await rpc(
+      {
+        jsonrpc: '2.0',
+        id: 9,
+        method: 'tools/call',
+        params: { name: 'create_note', arguments: { title, body: NOTE_BODY } },
+      },
+      key,
+    )
+    expect(response.status).toBe(200)
+  }
+
+  it('starts on the phone when a connected agent writes, and carries nothing from the vault', async () => {
+    const { sent, scheduled } = await pushingEnv()
+    const phone = await pairedPhone()
+    try {
+      const agent = await connectAgent({ name: 'Claude phone', access: 'write' })
+      await write(agent, NOTE_TITLE)
+      await ring()
+      expect(scheduled()).toBeGreaterThan(0)
+      expect(sent).toHaveLength(1)
+      const payload = JSON.stringify(sent[0]?.body)
+      expect(sent[0]?.body.aps).toMatchObject({
+        event: 'start',
+        'content-state': { agent: 'Claude phone' },
+        alert: { title: 'Claude phone', body: 'Writing in your notes' },
+      })
+      // The agent's name is the only thing about the work that is sent.
+      expect(Object.keys(sent[0]?.body.aps ?? {}).toSorted()).toEqual([
+        'alert',
+        'attributes',
+        'attributes-type',
+        'content-state',
+        'event',
+        'input-push-token',
+        'stale-date',
+        'timestamp',
+      ])
+      for (const secret of [
+        'Secret',
+        'merger',
+        'Acme',
+        'Friday',
+        'Confidential',
+        '.md',
+        'notes/',
+      ]) {
+        expect(payload).not.toContain(secret)
+      }
+      await fetchWorker(`/devices/${phone.id}`, { method: 'DELETE', headers: owner })
+    } finally {
+      release()
+    }
+  })
+
+  it('starts nothing for the owner’s own devices, the owner key or a read-only agent', async () => {
+    const { sent } = await pushingEnv()
+    const phone = await pairedPhone()
+    try {
+      // The phone itself, and the owner's app, write through sync.
+      for (const key of [phone.key, KEY]) {
+        await fetchWorker('/sync/push', {
+          method: 'POST',
+          headers: { authorization: `Bearer ${key}` },
+          body: JSON.stringify({
+            writes: [{ path: `notes/own-${key.length}.md`, source: '# Own\n', baseVersion: 0 }],
+          }),
+        })
+      }
+      // The owner's own tools, over the owner key.
+      await write(KEY, 'Owner tools note')
+      // An agent that may only read cannot write, so it starts nothing either.
+      const reader = await connectAgent({ name: 'Reader', access: 'read' })
+      await write(reader, 'Reader note')
+      await ring()
+      expect(sent).toEqual([])
+      await fetchWorker(`/devices/${phone.id}`, { method: 'DELETE', headers: owner })
+    } finally {
+      release()
+    }
+  })
+
+  it('is off without an APNs key: the write goes through and nothing is sent', async () => {
+    const { sent } = await pushingEnv()
+    Reflect.deleteProperty(env, 'APNS_KEY')
+    const phone = await pairedPhone()
+    try {
+      const agent = await connectAgent({ name: 'Claude phone', access: 'write' })
+      await write(agent, 'Quiet note')
+      await ring()
+      expect(sent).toEqual([])
+      await fetchWorker(`/devices/${phone.id}`, { method: 'DELETE', headers: owner })
+    } finally {
+      release()
+    }
+  })
+})
+
 describe('client registration', () => {
   const register = async (redirect: string) =>
     await fetchWorker('/oauth/register', {
@@ -613,6 +786,43 @@ describe('devices', () => {
     expect(back.status).toBe(204)
     const info = (await (await fetchWorker('/info')).json()) as { push: boolean }
     expect(info.push).toBe(false)
+  })
+
+  it('takes a paired phone’s Live Activity tokens, checks them, and gives them back', async () => {
+    const key = await pairPhone()
+    const asPhone = { authorization: `Bearer ${key}`, 'content-type': 'application/json' }
+    const give = (headers: Record<string, string>, body: unknown) =>
+      fetchWorker('/devices/activity-token', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(body),
+      })
+    const target = {
+      kind: 'start',
+      token: 'e'.repeat(300),
+      env: 'sandbox',
+      topic: 'app.kore.native.proto',
+    }
+    expect((await give(asPhone, target)).status).toBe(204)
+    expect((await give(asPhone, { ...target, kind: 'update', token: 'f'.repeat(64) })).status).toBe(
+      204,
+    )
+    expect((await give(asPhone, { ...target, kind: 'end' })).status).toBe(400)
+    expect((await give(asPhone, { ...target, kind: undefined })).status).toBe(400)
+    expect((await give(asPhone, { ...target, env: 'beta' })).status).toBe(400)
+    expect((await give(asPhone, { ...target, token: 'e'.repeat(63) })).status).toBe(400)
+    expect((await give(asPhone, { ...target, token: 'e'.repeat(401) })).status).toBe(400)
+    expect((await give(asPhone, { ...target, topic: 'nodots' })).status).toBe(400)
+    expect((await give(owner, target)).status).toBe(401)
+    expect((await give({ 'content-type': 'application/json' }, target)).status).toBe(401)
+    const back = await fetchWorker('/devices/activity-token', {
+      method: 'DELETE',
+      headers: asPhone,
+    })
+    expect(back.status).toBe(204)
+    expect(
+      (await fetchWorker('/devices/activity-token', { method: 'DELETE', headers: owner })).status,
+    ).toBe(401)
   })
 
   it('gives every device the layout a Mac published, and lets no phone change it', async () => {

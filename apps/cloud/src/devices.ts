@@ -10,6 +10,7 @@
  */
 
 import { FileStore, filesUsage } from './files'
+import { AgentActivity, cleanActivityToken, isActivityTokenKind } from './agent-activity'
 import { PushRegistry, cleanPushToken, cleanPushTopic, isPushEnv } from './push'
 import { hashSecret, randomSecret } from './secrets'
 import { readStorage } from './storage'
@@ -186,7 +187,9 @@ export function isDeviceKind(value: unknown): value is DeviceKind {
  * registers the owner's own Mac; `GET /devices` lists them with the
  * database's size, split and cap (`storage.ts`); `DELETE /devices/<id>` revokes one (the owner any, a device itself);
  * `POST /devices/push-token` (a device) hands over its APNs token and `DELETE`
- * takes it back (`push.ts`).
+ * takes it back (`push.ts`); `POST /devices/activity-token` hands over a Live
+ * Activity token (`start` or `update`) and `DELETE` takes both back
+ * (`agent-activity.ts`).
  */
 export async function handleDevices(
   request: Request,
@@ -245,6 +248,36 @@ export async function handleDevices(
       )
     }
     await registry.setTarget(self.id, { token, env, topic })
+    return new Response(null, { status: 204 })
+  }
+  if (url.pathname === '/devices/activity-token') {
+    const self = await devices.authenticate(key)
+    if (self === null) {
+      return unauthorized()
+    }
+    const activity = new AgentActivity(db)
+    if (request.method === 'DELETE') {
+      await activity.forget(self.id)
+      return new Response(null, { status: 204 })
+    }
+    if (request.method !== 'POST') {
+      return Response.json({ error: 'not found' }, { status: 404 })
+    }
+    const body = (await request.json().catch(() => null)) as Record<string, unknown> | null
+    const kind = body?.['kind']
+    const token = cleanActivityToken(body?.['token'])
+    const topic = cleanPushTopic(body?.['topic'])
+    const env = body?.['env']
+    if (!isActivityTokenKind(kind) || token === null || topic === null || !isPushEnv(env)) {
+      return Response.json(
+        {
+          error:
+            'expected {kind: "start" | "update", token: hex ActivityKit token, env: "sandbox" | "production", topic: bundle id}',
+        },
+        { status: 400 },
+      )
+    }
+    await activity.setToken(self.id, kind, { token, env, topic })
     return new Response(null, { status: 204 })
   }
   if (url.pathname === '/devices/pair' && request.method === 'POST') {

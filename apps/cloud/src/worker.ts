@@ -17,6 +17,7 @@ import { LIVE_INSTANCE, liveKey } from './live'
 import { iconResponse } from './icon'
 import { handleMcp } from './mcp'
 import { htmlPage } from './page'
+import { AgentActivity, type ActivitySend } from './agent-activity'
 import { PushRegistry, apnsConfig, type ApnsSend } from './push'
 import { retireCopies } from './spelling'
 import { NoteStore } from './store'
@@ -67,6 +68,8 @@ export interface Env {
   APNS_HOST?: string
   /** Tests only: a fake APNs in place of Apple's. */
   APNS_SEND?: ApnsSend
+  /** Tests only: a fake APNs for Live Activity pushes (`agent-activity.ts`). */
+  ACTIVITY_SEND?: ActivitySend
   /** Tests only: a fake X in place of api.x.com (`x-bookmarks.ts`). */
   X_FETCH?: typeof fetch
   /** Tests only: a fake Readwise in place of readwise.io (`readwise-sync.ts`). */
@@ -84,14 +87,16 @@ function live(env: Env): DurableObjectStub<import('./live').VaultLive> | null {
 /**
  * Wakes every open window after each batch of writes, marks every phone but the writer
  * (`device:<id>`) as behind and asks the live object to push them
- * (`push.ts`), without holding up the response. Marking runs for every batch,
- * not once per request: a push sent between two batches of one request (an
+ * (`push.ts`), without holding up the response. When `agent` (a connector over
+ * MCP, never a device or an import) made the write, the phones hear it is at
+ * work (`agent-activity.ts`). Marking runs for every batch, not once per request: a push sent between two batches of one request (an
  * MCP tool, a run log) clears the mark, and the later batch must set it again.
  */
 function notifyLive(
   env: Env,
   ctx: ExecutionContext,
   writer: string | null = null,
+  agent: string | null = null,
 ): (seq: number) => void {
   const channel = live(env)
   const pushing = channel !== null && apnsConfig(env) !== null
@@ -104,6 +109,7 @@ function notifyLive(
       ctx.waitUntil(
         new PushRegistry(env.DB)
           .markPending(writer)
+          .then(async () => agent !== null && (await new AgentActivity(env.DB).record(agent)))
           .then(() => channel.schedulePush())
           .catch((cause: unknown) => console.warn('Kore Cloud push failed:', cause)),
       )
@@ -171,13 +177,15 @@ function providerFor(origin: string, env: Env): OAuthProvider<Env> {
     provider = new OAuthProvider<Env>({
       apiRoute: '/mcp',
       apiHandler: {
-        fetch: async (request, env, ctx) =>
-          await handleMcp(
+        fetch: async (request, env, ctx) => {
+          const caller = callerFromProps(ctx.props, connectionOf(request))
+          return await handleMcp(
             request,
-            async () => await storeFor(env, notifyLive(env, ctx)),
+            async () => await storeFor(env, notifyLive(env, ctx, null, caller.agent)),
             (work) => ctx.waitUntil(work),
-            callerFromProps(ctx.props, connectionOf(request)),
-          ),
+            caller,
+          )
+        },
       },
       defaultHandler: {
         fetch: async (request, env) => {

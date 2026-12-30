@@ -17,6 +17,7 @@ the app.
 - The chat says what the AI does in plain words, with the logo of the app it uses: "Read Project Atlas", "Using Linear".
 - The notes the AI reads come in as cards while it reads them.
 - Tick a task and its check draws itself. In Tasks the line goes through its words, the row leaves after you have seen it and the count rolls to the new one.
+- Pull a selected picture by its right edge to resize it. It rests at a third, half and all of the page; `⌥⌘+` and `⌥⌘-` do it from the keyboard.
 
 ### Fixed
 - The arrows select a picture, a diagram, a formula, a view or a note in the page whole, instead of opening what is written under it. Return opens it, Esc lets it go, and letters go under it.

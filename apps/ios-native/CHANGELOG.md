@@ -28,6 +28,7 @@ words for the person using the app: what they can now do, what works better.
 - Settings say how many Granola meetings are in your vault.
 - The notes the AI reads come in as cards while it reads them.
 - Tick a task, in Tasks or in a note, and its check draws itself.
+- Pinch a picture in a note to resize it. It rests at a third, half and all of the page.
 
 ### Fixed
 - A table you tap stays a table. Its pipes and marks no longer come back on the row you write in: the caret goes among the words of each cell, line by line, also in a table that scrolls sideways.

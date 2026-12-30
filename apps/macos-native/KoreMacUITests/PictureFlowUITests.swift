@@ -47,6 +47,29 @@ final class PictureFlowUITests: KoreFlowTestCase {
         shot(app, "pictures-opened")
     }
 
+    /// The handle shows on the selected picture's edge, and pulls it.
+    func testTheEdgeOfAPictureResizesIt() {
+        let app = launch()
+        openNote(app)
+        let pictures = app.descendants(matching: .any).matching(identifier: "editor.picture")
+        XCTAssertTrue(pictures.firstMatch.waitForExistence(timeout: 20), "the note's pictures are drawn")
+        let picture = pictures.element(boundBy: 0)
+        picture.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
+        let handle = app.descendants(matching: .any).matching(identifier: "picture.handle").firstMatch
+        XCTAssertTrue(handle.waitForExistence(timeout: 5), "the selected picture has its handle")
+        shot(app, "picture-handle")
+        let before = picture.frame
+        let grab = handle.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        grab.press(forDuration: 0.1, thenDragTo: grab.withOffset(CGVector(dx: -before.width / 3, dy: 0)))
+        let narrower = expectation(for: NSPredicate { _, _ in picture.frame.width < before.width - 10 }, evaluatedWith: nil)
+        wait(for: [narrower], timeout: 5)
+        shot(app, "picture-narrower")
+        XCTAssertEqual(picture.frame.minX, before.minX, accuracy: 1, "its left side stays")
+        app.typeKey("z", modifierFlags: .command)
+        let back = expectation(for: NSPredicate { _, _ in abs(picture.frame.width - before.width) < 1 }, evaluatedWith: nil)
+        wait(for: [back], timeout: 5)
+    }
+
     func testTheOutlineRailListsTheSections() {
         let app = launch()
         openNote(app)

@@ -10,6 +10,7 @@ extension MacNoteTextView {
 
     func updateSelectedPicture() {
         guard let storage = textStorage else { return }
+        defer { placePictureHandle() }
         let now = picturesAreBlocks ? ImageAtoms.selected(selectedRange(), in: storage.string as NSString)?.range : nil
         guard now != selectedPicture else { return }
         let old = selectedPicture

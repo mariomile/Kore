@@ -105,6 +105,9 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     var overlays: [(range: NSRange, attributes: [NSAttributedString.Key: Any])] = []
     /// The text column's width as laid out now: tables and images fit it.
     private(set) var columnWidth: CGFloat = MacTokens.readingWidth
+    /// The picture whose edge is being pulled, by its embed's start, and its
+    /// width now: its line draws it, the text says so on release.
+    var stretched: (at: Int, width: CGFloat)?
     /// The columns of the table styled last, kept from one pass to the next:
     /// a long table styles over many, and each would measure all of it.
     private var tables = EditorSyntax.TableLayout()
@@ -1394,7 +1397,8 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         var pictures: [MacImageEmbed.Picture] = []
         for atom in atoms {
             guard let url = imageURL?(atom.source), let natural = MacImages.shared.size(url) else { return nil }
-            let size = MacImages.fitted(natural, width: atom.width, column: max(1, columnWidth - indent))
+            let pulled = stretched.flatMap { $0.at == atom.range.location ? $0.width : nil }
+            let size = MacImages.fitted(natural, width: pulled ?? atom.width, column: max(1, columnWidth - indent))
             pictures.append(.init(url: url, size: size, offset: atom.range.location - line.location, length: atom.range.length, source: atom.source))
         }
         let embed = MacImageEmbed(stacked: pictures, indent: indent)

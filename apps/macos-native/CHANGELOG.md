@@ -14,7 +14,7 @@ the app.
 > Kore stays quick while your agents write many notes, and views in a note end with their cards
 
 ### Faster
-- Kore stays quick while your agents, another app or sync write many notes at once.
+- Kore stays quick while your agents, another app or sync write many notes at once, even with Tasks or All notes open in other tabs.
 
 ### Fixed
 - A board, calendar or timeline in a note ends with its cards, with no empty room under them, and the text below it stays put when the note opens.

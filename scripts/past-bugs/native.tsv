@@ -910,3 +910,4 @@ cd5731a9d	scripts/check-native-rules.mjs#function endsMenu(	fix(macos): a view b
 c8b774756	apps/macos-native/KoreMacTests/BlockFitTests.swift#testABlockOpensAtTheHeightItIsDrawnAt	fix(macos-native): a timeline has its scroll bar's room from the first pass
 aa33babb2	scripts/check-native-rules.mjs#'saved-secret': {	fix(ios-native): iOS no longer asks to save a token as a password
 6e245990a	apps/ios-native/KoreNativeTests/SecretFieldTests.swift#testTheFieldLeavesTheWindowEmptyAndComesBackFull	fix(ios-native): a token's field leaves the window empty
+f2346ad7c	apps/macos-native/KoreMacTests/TaskListingTests.swift#testAWrittenNoteGroupsNothingAgainUntilItIsPinned	fix(macos-native): a note written elsewhere no longer regroups the tasks of a page nobody sees

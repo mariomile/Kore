@@ -602,7 +602,7 @@ struct Bench {
     }
 
     /// Another app writes in the vault while a hub note is open and nobody
-    /// touches Kore: 200 new notes 50 ms apart, ten more 3 s apart, twenty a
+    /// touches Kore: 200 new notes 50 ms apart, ten more 3 s apart, some a
     /// second apart with other tabs kept, then a change to the open note. `outsideIdle…` is the same page left alone.
     private mutating func outsideWrites() async {
         let hub = "Hub/Lantern.md"
@@ -629,16 +629,31 @@ struct Bench {
         }
         if let sampler { Self.printMain(await Self.finish(sampler), label: "notes written by another app", minimum: 5) }
         await outside("Single") { await Self.writeElsewhere(10, named: "Single", in: folder, every: 3) }
-        // The same with pages kept behind the note, at an agent's own pace:
-        // each tab out of sight hears the change too.
+        // The same at an agent's own pace, with one page kept behind the note
+        // and then with all of them: which one hears the change, and at what cost.
         let front = session.tabs[session.active].id
-        for page in [.allNotes, .tasks] + (collectionKey.map { [.type($0)] } ?? []) as [MacRoute] {
-            session.newTab(page)
+        await outside("Paced") { await Self.writeElsewhere(10, named: "Paced", in: folder, every: 1) }
+        var kept: [(name: String, route: MacRoute)] = [("Notes", .allNotes), ("Tasks", .tasks)]
+        if let collectionKey { kept.append(("Type", .type(collectionKey))) }
+        for (name, route) in kept {
+            session.newTab(route)
+            let tab = session.tabs[session.active].id
+            await settle()
+            session.select(front)
+            await settle()
+            await outside("Behind\(name)") { await Self.writeElsewhere(10, named: "Behind \(name)", in: folder, every: 1) }
+            session.close(tab)
+            await settle()
+        }
+        for (_, route) in kept {
+            session.newTab(route)
             await settle()
         }
         session.select(front)
         await settle()
+        let behind = profiled ? Self.startSample(seconds: 12) : nil
         await outside("Tabs") { await Self.writeElsewhere(20, named: "Tabs", in: folder, every: 1) }
+        if let behind { Self.printMain(await Self.finish(behind), label: "notes written with pages kept", minimum: 3) }
         let added = "Written elsewhere."
         let t0 = CACurrentMediaTime()
         await Self.shell(#"printf '\n%s\n' "$2" >> "$1""#, [file.path, added])

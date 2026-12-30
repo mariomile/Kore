@@ -1943,8 +1943,13 @@ final class MacNoteTextView: NSTextView {
         return super.resignFirstResponder()
     }
 
+    /// A press beside a post selects it: it is the block the pointer is at. An
+    /// arrow goes on past every post in a row, and the caret of a press that
+    /// did stood in the room over or under them all, far from the pointer.
     private func outOfPosts(_ range: NSValue) -> NSValue {
-        NSValue(range: PostBlock.snap(range.rangeValue, previous: selectedRange(), in: string as NSString, zoom: styler?.zoom))
+        let proposed = range.rangeValue, text = string as NSString
+        if isPressing, proposed.length == 0, let post = PostBlock.at(proposed.location, in: text) { return NSValue(range: post.range) }
+        return NSValue(range: PostBlock.snap(proposed, previous: selectedRange(), in: text, zoom: styler?.zoom))
     }
 
     // MARK: Pictures

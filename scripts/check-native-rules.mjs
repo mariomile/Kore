@@ -126,7 +126,7 @@ function storelessPreviews(code) {
     .map((match) => match.index)
 }
 
-/** A hidden field on the iPhone that iOS takes for a sign-in. */
+/** A hidden field on the iPhone whose text iOS offers to save. */
 function savedSecrets(code) {
   return [...code.matchAll(/\bSecureField\(/g)]
     .filter((match) => !/\.secretField\(\)/.test(modifiers(code, match.index)))

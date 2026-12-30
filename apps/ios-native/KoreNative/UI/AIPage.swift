@@ -479,6 +479,7 @@ private struct AddProviderSheet: View {
                         VStack(alignment: .leading, spacing: Tokens.space1) {
                             FieldLabel(text: requiresKey ? "API key" : "API key (optional)")
                             SecureField(info.keyPlaceholder, text: $apiKey)
+                                .textContentType(.password)
                                 .secretField()
                                 .koreField()
                                 .onChange(of: apiKey) { unverified = false }

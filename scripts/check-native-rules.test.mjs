@@ -189,7 +189,7 @@ const SAMPLES = {
     ],
   },
   'saved-secret': {
-    broken: ['SecureField("Token", text: $token)\n    .textContentType(.password)'],
+    broken: ['SecureField("Token", text: $token)\n    .textContentType(.oneTimeCode)'],
     kept: ['SecureField("Token", text: $token)\n    .secretField()\n    .submitLabel(.go)'],
   },
 }

@@ -84,6 +84,8 @@ targets:
         # The recording Live Activity, and a memo that keeps recording while
         # you are in another app or the screen is locked.
         NSSupportsLiveActivities: true
+        # An agent's writes update its activity one after the other.
+        NSSupportsLiveActivitiesFrequentUpdates: true
         # fetch: Kore Cloud syncs when iOS wakes the app; remote-notification:
         # Kore Cloud's silent push wakes it right after a write elsewhere
         # (BackgroundSync.swift).

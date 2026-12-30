@@ -214,6 +214,7 @@ struct KoreNativeApp: App {
                         ConnectorSync.shared.attach(store)
                         github.resume()
                         loadRecentChats()
+                        AgentIsland.demo()
                         // Harness: `-KoreStartURL korenative://…` opens a screen at
                         // launch, as `simctl openurl` would, without the system's
                         // "Open in Kore Native?" alert that stays over every later shot.
@@ -241,7 +242,7 @@ struct KoreNativeApp: App {
 
             // Pings miss a suspended app: catch up on what the widget did.
             .onChange(of: scenePhase) { _, phase in
-                if phase == .active { Self.applyOutsideChanges(); wakeToToday() }
+                if phase == .active { Self.applyOutsideChanges(); AgentIsland.tidy(); wakeToToday() }
                 if phase == .background {
                     lastSeenDay = Calendar.current.startOfDay(for: .now)
                     Perf.shared.dropRunning()

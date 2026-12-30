@@ -215,6 +215,12 @@ final class FakeWorker: @unchecked Sendable {
         case ("DELETE", "/devices/push-token") where push:
             lock.withLock { _tokens[caller.id] = nil }
             return (204, Data())
+        case ("POST", "/devices/activity-token") where push:
+            let body = (try? JSONSerialization.jsonObject(with: request.body)) as? [String: Any]
+            guard body?["token"] is String, body?["env"] as? String == "sandbox", body?["topic"] is String, ["start", "update"].contains(body?["kind"] as? String) else { return (400, Data()) }
+            return (204, Data())
+        case ("DELETE", "/devices/activity-token") where push:
+            return (204, Data())
         case ("DELETE", _):
             guard selfRevoke else { return (401, json(["error": "unauthorized"])) }
             let id = String(path.dropFirst("/devices/".count)).removingPercentEncoding ?? ""
@@ -533,7 +539,7 @@ final class PairingFlowTests: XCTestCase {
                 let status = await cloud.disconnect()?.value
                 XCTAssertEqual(status, 204)
                 XCTAssertNil(worker.tokens[id])
-                XCTAssertEqual(worker.calls.filter { $0.hasPrefix("DELETE") }, ["DELETE /devices/push-token", "DELETE /devices/\(id)"])
+                XCTAssertEqual(worker.calls.filter { $0.hasPrefix("DELETE") }, ["DELETE /devices/push-token", "DELETE /devices/activity-token", "DELETE /devices/\(id)"])
             }
         }
     }

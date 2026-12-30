@@ -250,6 +250,7 @@ final class KoreCloudSync {
         schedulePoll()
         sendPushToken()
         #if os(iOS)
+        sendActivityTokens()
         Task.detached(priority: .utility) { _ = CloudAccess.allowedWhileLocked }
         Task { await adoptLayout(access) }
         #endif
@@ -490,7 +491,7 @@ final class KoreCloudSync {
             }
             guard let self, self.engine === engine else { return false }
             self.notesInSync = await engine.trackedCount
-            AgentInk.shared.record(await engine.takeAgentWrites())
+            took(await engine.takeAgentWrites())
             await self.show(engine.takeDiskChanges())
             if case .paused = self.status {} else { self.status = .synced(Date()) }
             return true
@@ -536,6 +537,28 @@ final class KoreCloudSync {
             }
         }
     }
+
+    #if os(iOS)
+    /// The Live Activity tokens Kore Cloud took since launch, and from which device key.
+    private static var activitySent: [ActivityTarget.Kind: (deviceId: String, target: ActivityTarget)] = [:]
+
+    /// Gives Kore Cloud the tokens that show an agent at work with the app closed.
+    func sendActivityTokens() {
+        guard let access, status != .needsDeviceVault, let topic = Bundle.main.bundleIdentifier else { return }
+        for kind in ActivityTarget.Kind.allCases {
+            guard let token = AgentIsland.tokens[kind] else { continue }
+            let target = ActivityTarget(kind: kind, token: token, env: PushRegistration.buildEnvironment, topic: topic)
+            if let sent = Self.activitySent[kind], sent.deviceId == access.deviceId, sent.target == target { continue }
+            Task {
+                do {
+                    if try await CloudClient(access: access).registerActivity(target) == .accepted { Self.activitySent[kind] = (access.deviceId, target) }
+                } catch {
+                    print("[kore-native] Live Activity token not sent: \(error.localizedDescription)")
+                }
+            }
+        }
+    }
+    #endif
 
     /// What a silent push came to.
     enum WakeResult: Equatable { case nothingNew, synced, failed }
@@ -638,8 +661,15 @@ final class KoreCloudSync {
         settle(outcome)
         notesInSync = await engine.trackedCount
         notesRefused = await engine.refused
-        AgentInk.shared.record(await engine.takeAgentWrites())
+        took(await engine.takeAgentWrites())
         await show(engine.takeDiskChanges())
+    }
+
+    private func took(_ writes: [AgentWrite]) {
+        AgentInk.shared.record(writes)
+        #if os(iOS)
+        AgentIsland.show(writes)
+        #endif
     }
 
     /// Whether a cycle ended before it looked at this iPhone's files: it
@@ -793,9 +823,13 @@ final class KoreCloudSync {
         UserDefaults.standard.removeObject(forKey: Self.pairedKey)
         guard let leaving else { return nil }
         Self.pushSent = nil
+        #if os(iOS)
+        Self.activitySent = [:]
+        #endif
         return Task {
             // Before the revoke, which ends the key this call needs.
             await leaving.unregisterPush()
+            await leaving.unregisterActivity()
             return await leaving.revokeSelf()
         }
     }

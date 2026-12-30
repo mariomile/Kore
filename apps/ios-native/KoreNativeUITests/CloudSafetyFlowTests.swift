@@ -110,8 +110,7 @@ final class CloudSafetyFlowTests: XCTestCase {
     }
 
     private func openSync() {
-        let width = app.frame.width
-        app.buttons.matching(identifier: "Settings").allElementsBoundByIndex.first { $0.exists && $0.frame.minX >= 0 && $0.frame.minX < width }?.tap()
+        app.openSettings()
         let rows = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Sync'"))
         XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 5), "Sync row")
         for row in rows.allElementsBoundByIndex where row.isHittable {

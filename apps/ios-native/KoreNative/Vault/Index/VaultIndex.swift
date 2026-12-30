@@ -92,8 +92,12 @@ final class VaultIndex: @unchecked Sendable {
     private let file: URL
     /// Reading files and writing the index, one thing at a time.
     private let queue = DispatchQueue(label: "app.kore.vault-index", qos: .utility)
-    /// Used on `queue` only.
+    /// Opening the file, and letting it go: a question that does not wait
+    /// opens it itself, off `queue`.
+    private let door = NSRecursiveLock()
+    /// Changed behind `door`, used on `queue` only.
     private var writer: SQLite?
+    /// Used on `queue` only.
     private var layout: NoteLayout?
 
     private struct State {
@@ -114,6 +118,8 @@ final class VaultIndex: @unchecked Sendable {
         var isOpened = false
         /// The file every connection above, and the writer, is on.
         var ours: FileNumber?
+        /// Hears how far a read is, whichever question set it going.
+        var progress: (@Sendable (FirstReadProgress) -> Void)?
         var observer: NSObjectProtocol?
 
         var isCurrent: Bool { pending.isEmpty && !needsListing }
@@ -172,8 +178,12 @@ final class VaultIndex: @unchecked Sendable {
     /// Compares the whole folder with the index and reads what differs:
     /// edits made outside the app say nothing of themselves.
     func refresh(progress: (@Sendable (FirstReadProgress) -> Void)? = nil) {
-        state.withLockUnchecked { $0.needsListing = true }
-        try? repairing { try queue.sync { try catchUp(progress: progress) } }
+        state.withLockUnchecked {
+            $0.needsListing = true
+            if let progress { $0.progress = progress }
+        }
+        defer { if progress != nil { state.withLockUnchecked { $0.progress = nil } } }
+        try? repairing { try queue.sync { try catchUp() } }
     }
 
     /// Asks the system to read the index into memory ahead of the first
@@ -220,7 +230,7 @@ final class VaultIndex: @unchecked Sendable {
         }
     }
 
-    private func catchUp(progress: (@Sendable (FirstReadProgress) -> Void)? = nil) throws {
+    private func catchUp() throws {
         // Taken before any file is read: a write from here on is read after.
         let (paths, isListing) = state.withLockUnchecked { state in
             defer { (state.pending, state.needsListing, state.isCatchingUp) = ([], false, true) }
@@ -229,8 +239,7 @@ final class VaultIndex: @unchecked Sendable {
         defer { state.withLockUnchecked { $0.isCatchingUp = false } }
         do {
             let db = try opened()
-            state.withLockUnchecked { $0.isOpened = true }
-            if isListing { try list(into: db, progress: progress) } else if !paths.isEmpty { try update(paths, in: db) }
+            if isListing { try list(into: db) } else if !paths.isEmpty { try update(paths, in: db) }
         } catch {
             // The next question tries again.
             state.withLockUnchecked { $0.needsListing = true }
@@ -240,8 +249,10 @@ final class VaultIndex: @unchecked Sendable {
     }
 
     /// Closes the file, for the next question to open or make it. Deleting it
-    /// loses nothing: the notes hold everything in it. On `queue`.
+    /// loses nothing: the notes hold everything in it.
     private func letGo(deleting: Bool) {
+        door.lock()
+        defer { door.unlock() }
         writer = nil
         // Closed, then deleted, in one hold of the lock: a question asked
         // meanwhile cannot open the old file again.
@@ -292,7 +303,7 @@ final class VaultIndex: @unchecked Sendable {
         let size: Int64
     }
 
-    private func list(into db: SQLite, progress: (@Sendable (FirstReadProgress) -> Void)?) throws {
+    private func list(into db: SQLite) throws {
         // Until a first listing is done there is nothing to wait for. Only a
         // listing that ran to its end counts: one killed half way is first again.
         let isFirst = try db.rows("SELECT 1 FROM meta WHERE key = 'listed'", [], { _ in }).isEmpty
@@ -341,7 +352,7 @@ final class VaultIndex: @unchecked Sendable {
         changed.sort { $0.modified > $1.modified }
         // Only a first listing is "Preparing notes": a re-read (an update
         // changed how notes read, iCloud touched files) keeps the list it has.
-        try read(changed, into: db, layout: layout, of: notes.count, fromEmpty: isFirst, progress: progress)
+        try read(changed, into: db, layout: layout, of: notes.count, fromEmpty: isFirst)
         if isFirst { try db.run("INSERT OR REPLACE INTO meta VALUES ('listed', '1')") }
         if changed.count > Self.batch { try db.script("PRAGMA optimize; PRAGMA wal_checkpoint(TRUNCATE)") }
     }
@@ -361,7 +372,7 @@ final class VaultIndex: @unchecked Sendable {
         let files = notes.compactMap(file(at:))
         let gone = notes.subtracting(files.map(\.path))
         if !gone.isEmpty { try db.transaction { for path in gone { try remove(path, from: db) } } }
-        try read(files, into: db, layout: layout, of: files.count, fromEmpty: false, progress: nil)
+        try read(files, into: db, layout: layout, of: files.count, fromEmpty: false)
     }
 
     private func notes(showing description: String, in db: SQLite) throws -> [String] {
@@ -370,13 +381,13 @@ final class VaultIndex: @unchecked Sendable {
     }
 
     /// Reads `files` in parallel and saves them batch by batch.
-    private func read(_ files: [File], into db: SQLite, layout: NoteLayout, of total: Int, fromEmpty: Bool, progress: (@Sendable (FirstReadProgress) -> Void)?) throws {
+    private func read(_ files: [File], into db: SQLite, layout: NoteLayout, of total: Int, fromEmpty: Bool) throws {
         state.withLockUnchecked { $0.isReading = files.count > Self.batch }
         defer { state.withLockUnchecked { $0.isReading = false } }
         var done = total - files.count
         var pacer = ProgressPacer()
         func report() {
-            guard let progress else { return }
+            guard let progress = state.withLockUnchecked({ $0.progress }) else { return }
             let next = FirstReadProgress(done: done, total: total, worked: done - (total - files.count), fromEmpty: fromEmpty)
             if pacer.admit(next, now: .now) { progress(next) }
         }
@@ -462,7 +473,11 @@ final class VaultIndex: @unchecked Sendable {
 
     // MARK: The tables
 
+    /// The index's file, made when it isn't there. Any thread may ask.
+    @discardableResult
     private func opened() throws -> SQLite {
+        door.lock()
+        defer { door.unlock() }
         if let writer {
             try state.withLockUnchecked { try hold(&$0) }
             return writer
@@ -481,6 +496,7 @@ final class VaultIndex: @unchecked Sendable {
         // Gone again already: the next question starts afresh.
         try state.withLockUnchecked { try hold(&$0) }
         writer = db
+        state.withLockUnchecked { $0.isOpened = true }
         Self.sweep(root)
         return db
     }
@@ -604,9 +620,16 @@ final class VaultIndex: @unchecked Sendable {
     /// the vault.
     func current<T>(_ sql: String, _ values: [SQLite.Value] = [], waits: Bool = true, _ read: (SQLite.Row) -> T) throws -> [T] {
         try repairing {
-            if waits || !state.withLockUnchecked({ $0.isOpened }) { try settle() }
+            try ready(waits: waits)
             return try connection(\.reader).rows(sql, values, read)
         }
+    }
+
+    /// There to be asked: once current, or, for one that does not wait, once
+    /// the file is open. That one never reads the vault itself: before the
+    /// first listing it finds nothing yet, at once.
+    private func ready(waits: Bool) throws {
+        if waits { try settle() } else if !state.withLockUnchecked({ $0.isOpened }) { try opened() }
     }
 
     /// `current`, but while many notes are being read it answers from those
@@ -649,7 +672,7 @@ final class VaultIndex: @unchecked Sendable {
     func search<T>(waits: Bool = true, _ ask: (SQLite) throws -> T) throws -> T? {
         do {
             return try repairing {
-                if state.withLockUnchecked({ (waits || !$0.isOpened) && !$0.isReading }) { try settle() }
+                try ready(waits: waits && !isReadingNotes)
                 return try ask(connection(\.searcher))
             }
         } catch let error as SQLite.Failure where error.wasInterrupted { return nil }

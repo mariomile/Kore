@@ -216,12 +216,12 @@ final class GesturesTests: XCTestCase {
         XCTAssertTrue(daily.isSelected, "on the tab it held")
         shot("g-tab-held")
 
-        // From another tab, hold Daily and slide up onto Yesterday (the fifth
-        // of six rows up from the bar), let go: that day opens.
+        // From another tab, hold Daily and slide up onto Yesterday (the seventh
+        // row up from the bar: the +, Record, then the days), let go: that day opens.
         app.buttons["Tasks"].firstMatch.tap()
         p(0.8)
         let start = daily.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-        let over = start.withOffset(CGVector(dx: 40, dy: -236))
+        let over = start.withOffset(CGVector(dx: 0, dy: -326))
         start.press(forDuration: 0.6, thenDragTo: over, withVelocity: .slow, thenHoldForDuration: 0.4)
         p(1.2)
         XCTAssertFalse(menu.exists, "letting go on a row closes the menu")
@@ -231,12 +231,12 @@ final class GesturesTests: XCTestCase {
         shot("g-tab-slide-opened")
 
         // Slide onto Tasks: the page switches as the finger goes (Mario
-        // 2026-12-21), and with no recents there is no menu.
+        // 2026-12-21), and letting go on it leaves no menu.
         let tasks = app.buttons["Tasks"].firstMatch
         notes.press(forDuration: 0.6, thenDragTo: tasks, withVelocity: .slow, thenHoldForDuration: 0.4)
         p(0.8)
         XCTAssertTrue(tasks.isSelected, "sliding onto Tasks opens Tasks")
-        XCTAssertFalse(menu.exists, "no menu on Tasks")
+        XCTAssertFalse(menu.exists, "no menu left on Tasks")
         shot("g-tab-slide-tasks")
 
         // Held still on Chat and let go: Chat opens, as a held tab's page does.

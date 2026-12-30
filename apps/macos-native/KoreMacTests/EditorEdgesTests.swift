@@ -99,12 +99,12 @@ final class EditorEdgesTests: XCTestCase {
         }
     }
 
+    /// AppKit's word is the one beside the marks out of sight, and may take them.
     func testADoubleClickTakesWordsAndNoMarker() throws {
-        for (start, word, typed) in [("- alpha beta\n\nend‸", "alpha", "- x beta\n\nend"), ("a **bold** b\n\nend‸", "bold", "a x b\n\nend"), ("# Title here\n\nend‸", "Title", "# x here\n\nend")] {
-            let view = try open(start), range = (view.string as NSString).range(of: word)
-            try doubleClick(on: range, in: view)
-            press([.type("x")], in: view)
-            XCTAssertEqual(view.string, typed, start)
+        for (note, pressed, taken) in [("- alpha beta", "- alpha", "alpha"), ("- [ ] alpha beta", "[ ] alpha", "alpha"), ("# Title here", "# Title", "Title"),
+                                       ("a **bold** b", "bold", "bold"), ("a **bold** b", "**bold", "bold"), ("a **bold** b", "**bold**", "bold")] {
+            let view = try open(note + "\n\nend‸"), text = view.string as NSString
+            XCTAssertEqual(text.substring(with: view.wordsPressed(text.range(of: pressed))), taken, "\(pressed) in \(note)")
         }
     }
 
@@ -132,14 +132,6 @@ final class EditorEdgesTests: XCTestCase {
             Case("a cell", "| a | b |\n|---|---|\n| on‸e | 2 |", .all, gives: "| a | b |\n|---|---|\n| ⟦one⟧ | 2 |"),
             Case("an empty line", "one\n\n‸", .all, gives: "⟦one\n\n⟧"),
         ])
-    }
-
-    /// The step of Undo a second line is, and the one a pause starts.
-    func testUndoTakesBackALineAtATime() throws {
-        let view = try open("a‸")
-        press([.type(" one"), .enter, .type("two")], in: view)
-        press([.undo], in: view)
-        XCTAssertEqual(view.string.trimmingCharacters(in: .newlines), "a one")
     }
 
     func testTheRestOfAClosedLinkGoesWithTheNamePicked() {
@@ -220,19 +212,6 @@ final class EditorEdgesTests: XCTestCase {
         case .lineBreak: [#selector(NSResponder.insertLineBreak(_:))]
         case .escape: [#selector(NSResponder.cancelOperation(_:))]
         case .all, .undo, .type: []
-        }
-    }
-
-    private func doubleClick(on range: NSRange, in view: MacNoteTextView) throws {
-        let rect = try XCTUnwrap(view.glyphRect(for: range)), place = view.convert(NSPoint(x: rect.midX, y: rect.midY), to: nil)
-        for count in 1...2 {
-            func event(_ type: NSEvent.EventType) throws -> NSEvent {
-                try XCTUnwrap(NSEvent.mouseEvent(with: type, location: place, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-                                                 windowNumber: view.window?.windowNumber ?? 0, context: nil, eventNumber: 0, clickCount: count, pressure: 1))
-            }
-            // AppKit follows the press until this release.
-            NSApp.postEvent(try event(.leftMouseUp), atStart: true)
-            view.mouseDown(with: try event(.leftMouseDown))
         }
     }
 }

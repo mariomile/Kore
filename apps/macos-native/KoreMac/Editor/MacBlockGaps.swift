@@ -87,7 +87,7 @@ extension MacNoteTextView {
 
     /// What a double click or a drag takes of a line: never the marker out of
     /// sight before its words, nor a mark without the one it goes with.
-    private func wordsPressed(_ proposed: NSRange) -> NSRange {
+    func wordsPressed(_ proposed: NSRange) -> NSRange {
         guard !(string as NSString).substring(with: proposed).contains(where: \.isNewline) else { return proposed }
         let start = firstWord(after: proposed.location) ?? proposed.location
         guard start < NSMaxRange(proposed) else { return NSRange(location: start, length: 0) }

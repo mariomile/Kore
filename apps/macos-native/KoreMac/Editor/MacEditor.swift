@@ -415,6 +415,8 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     var dropTarget: Int?
     /// What those blocks cover.
     var dragged = NSRange()
+    /// The note as it was when the grip lifted them, whose places it carries.
+    var liftedFrom: String?
 
     init(path: String, vault tools: Vault, outside: OutsideFile? = nil) {
         self.path = path

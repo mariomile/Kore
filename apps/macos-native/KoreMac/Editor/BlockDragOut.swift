@@ -25,7 +25,9 @@ extension EditorSession {
     /// it is one of them, go on as a system drag.
     func dragBlockOut(from grip: BlockGrip, event: NSEvent) {
         guard let view = textView else { return }
+        let isAsLifted = isAsLifted(view)
         endDrag(in: view)
+        guard isAsLifted else { return }
         let text = view.string as NSString
         let blocks = blocks(at: min(grip.line.location, max(0, text.length - 1)))
         guard let first = blocks.first else { return }

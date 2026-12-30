@@ -459,8 +459,6 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNativeTests/OpenPageTests.swift
         group: Shared
-      - path: ../ios-native/KoreNativeTests/ZoomMoveTests.swift
-        group: Shared
       - path: ../ios-native/KoreNativeTests/PageBlocksTests.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/BlockReachTests.swift

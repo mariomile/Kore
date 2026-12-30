@@ -776,11 +776,13 @@ import XCTest
         let page = try page(briefing, size: Self.narrow), old = page.text.string
         try goToTheEnd(page, by: "keys")
         page.text.setSelectedRange(NSRange(location: NSMaxRange((old as NSString).range(of: "Task 12 before the meeting")), length: 0))
+        // Once, before the page changes: a Release build reads `old` again as the page's live text.
+        let theirs = changed(old, .partMore), both = typed(theirs)
         type(", Tide")
-        try writeElsewhere(changed(old, .partMore), on: page)
+        try writeElsewhere(theirs, on: page)
         type(" in")
         wait(1.5)
-        let both = typed(changed(old, .partMore)), odd = TextChange(from: both, to: page.text.string)
+        let odd = TextChange(from: both, to: page.text.string)
         XCTAssertTrue(page.text.string == both, "both are kept, but at \(odd.range): \(odd.string.debugDescription)")
         XCTAssertEqual(page.text.selectedRange().location, NSMaxRange((both as NSString).range(of: ", Tide in")), "the caret is after the words")
         expectWords(page, "while typing")

@@ -570,6 +570,8 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNativeTests/ChatStatusTests.swift
         group: Shared
+      - path: ../ios-native/KoreNativeTests/ChatErrorWordsTests.swift
+        group: Shared
       - path: ../ios-native/KoreNativeTests/ChatRoomTests.swift
         group: Shared
       # And finding a note: the days a list is split into, filters by name, folders.

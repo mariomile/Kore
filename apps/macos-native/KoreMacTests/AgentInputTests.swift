@@ -154,7 +154,7 @@ final class AgentInputTests: XCTestCase {
                 lines.read(CodexEngine.json(["type": type, "message": ["content": [block]]])) { _ in }
             }.compactMap { if case .chat(.activity(let line)) = $0 { line } else { nil } }
         }
-        XCTAssertEqual(shown("mcp__kore__active_note").map(\.summary), ["Used kore: active note"])
+        XCTAssertEqual(shown("mcp__kore__active_note").map(\.summary), ["Looked at the note you have open"])
         XCTAssertEqual(shown("ToolSearch", ["query": "select:mcp__kore__active_note"]), [], "how the CLI finds a tool is no step")
         let grep = shown("Grep", ["pattern": "status"], refused: true)
         XCTAssertEqual(grep.map(\.failed), [true])

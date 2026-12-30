@@ -69,7 +69,8 @@ final class ChatKeyboardUITests: XCTestCase {
         let latest = app.buttons["chat-scroll-to-end"].firstMatch
         XCTAssertFalse(latest.exists, "a short chat has nothing further down")
         shot("chat-keyboard-thinking")
-        XCTAssertTrue(app.buttons["Send"].firstMatch.waitForExistence(timeout: 20), "the reply ends")
+        // Not by Send: the keyboard has one of its own.
+        XCTAssertTrue(app.buttons["chat-copy-reply"].firstMatch.waitForExistence(timeout: 20), "the reply ends")
         Thread.sleep(forTimeInterval: 1)
         pageFits("a chat with a reply")
         XCTAssertTrue(latest.exists, "the answer goes on under the composer")
@@ -188,7 +189,8 @@ final class ChatKeyboardUITests: XCTestCase {
             app.buttons.matching(NSPredicate(format: "identifier == 'chat.note' AND label BEGINSWITH %@", title)).firstMatch
         }
         let atlas = card("Project Atlas")
-        XCTAssertTrue(atlas.waitForExistence(timeout: 40), "the cards come with the end of the answer")
+        XCTAssertTrue(atlas.waitForExistence(timeout: 20), "the cards come as the notes are read")
+        XCTAssertTrue(app.buttons["chat-copy-reply"].firstMatch.waitForExistence(timeout: 40), "the answer ends")
         XCTAssertEqual(app.buttons["chat.status"].firstMatch.label, "Read 6 notes")
         if keyboard.exists { app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 6, dy: 220)).tap() }
         Thread.sleep(forTimeInterval: 2)

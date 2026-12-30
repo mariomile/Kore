@@ -438,7 +438,8 @@ private struct ChatMessageView: View {
     private func errorRow(_ error: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: MacTokens.space2) {
             KoreIcon(name: "Info", size: 14).onFirstTextLine(MacTokens.textXs)
-            Text(error).font(MacTokens.font(MacTokens.textXs)).textSelection(.enabled)
+            Text(ChatErrorWords.plain(error)).font(MacTokens.font(MacTokens.textXs)).textSelection(.enabled)
+                .help(ChatErrorWords.plain(error) == error ? "" : error)
             Spacer(minLength: 0)
             Button("Retry", action: retry)
                 .buttonStyle(.korePlain)
@@ -491,7 +492,7 @@ private struct ChatMessageView: View {
             if let path = line.paths.first { session.go(.note(path)) }
         } label: {
             HStack(spacing: MacTokens.space2) {
-                KoreIcon(name: line.failed ? "Info" : line.icon, size: 14).foregroundStyle(MacTokens.textMuted)
+                ToolGlyph(icon: line.failed ? "Info" : line.icon, logo: line.failed ? nil : line.logo, size: 14).foregroundStyle(MacTokens.textMuted)
                 Text(line.failed ? ActivityRuns.failedLabel(line.tool) : line.summary).font(MacTokens.font(MacTokens.textXs)).lineLimit(1)
                     .strikethrough(line.undone == true)
             }

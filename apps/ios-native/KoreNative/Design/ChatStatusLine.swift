@@ -75,7 +75,7 @@ struct ChatStatusLine<Row: View>: View {
             let (verb, rest) = status.parts
             HStack(spacing: 0) {
                 if let icon = status.icon {
-                    KoreIcon(name: icon, size: style.icon).padding(.trailing, Self.gap).id(icon).transition(roll)
+                    ToolGlyph(icon: icon, logo: status.logo, size: style.icon).padding(.trailing, Self.gap).id(status.logo ?? icon).transition(roll)
                 }
                 Text(verb).fixedSize().id(verb).transition(roll)
                 if !rest.isEmpty {

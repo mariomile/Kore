@@ -310,6 +310,7 @@ final class ClaudeCodeLines: AgentLineReader {
     }
 
     private func activity(tool: String, input: [String: Any]) -> ToolActivity {
+        if let step = KoreTools.step(tool, input: input, find: note) { return step }
         let path = (input["file_path"] as? String).map(relative)
         let title = path.map { (($0 as NSString).lastPathComponent as NSString).deletingPathExtension } ?? "a note"
         switch tool {
@@ -324,6 +325,14 @@ final class ClaudeCodeLines: AgentLineReader {
         default:
             return ToolActivity(tool: tool, summary: ToolActivity.used(tool))
         }
+    }
+
+    /// The vault's note a Kore tool names, as a path or as a day; nil for a
+    /// title or an alias, which only the tool itself can look up.
+    private func note(_ named: String) -> String? {
+        let path = named.hasSuffix(".md") ? named : named + ".md"
+        guard !path.hasPrefix("/"), !path.contains("..") else { return nil }
+        return [path, "daily/" + path].first { FileManager.default.fileExists(atPath: root + $0) }
     }
 
     /// What a Write or Edit changed, so the chat can undo it: the text before

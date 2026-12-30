@@ -16,7 +16,7 @@ enum ChatNow: Equatable, Sendable {
         case .writing: ChatStatus(icon: "Pencil", words: "Writing the answer")
         case .reconnecting: ChatStatus(icon: "Refresh", words: "Reconnecting")
         case .using(let tool, let notes):
-            ChatStatus(icon: ToolActivity(tool: tool, summary: "").icon, words: Self.words(tool, notes, name))
+            ChatStatus(icon: ToolActivity(tool: tool, summary: "").icon, logo: ToolLogo.asset(tool), words: Self.words(tool, notes, name))
         }
     }
 
@@ -64,6 +64,13 @@ enum ChatNow: Equatable, Sendable {
         "create_note": "Writing a new note",
         "complete_task": "Ticking a task",
         "task": "Asking a helper",
+        "read_properties": "Reading a note\u{2019}s properties",
+        "active_note": "Looking at the note you have open",
+        "open_note": "Opening a note",
+        "draw_canvas": "Drawing a canvas",
+        "vault_guide": "Reading how your vault works",
+        "load_skill": "Reading a skill",
+        "library": "Looking in your library",
     ]
 }
 
@@ -123,6 +130,8 @@ struct ChatProgress: Equatable, Sendable {
 /// The one line over an answer: an icon while the AI works, and its words.
 struct ChatStatus: Equatable, Sendable {
     let icon: String?
+    /// A connector's own logo, in the icon's place.
+    var logo: String? = nil
     let words: String
 
     /// The words in two: the first stays put while only what follows it changes,

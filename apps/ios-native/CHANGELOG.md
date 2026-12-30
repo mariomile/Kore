@@ -26,6 +26,7 @@ words for the person using the app: what they can now do, what works better.
 - A table with more columns than fit scrolls sideways under your finger, with its words whole. It follows the caret.
 - With a block selected, slide your finger along the circles and every block it passes is selected. Slide back and it lets them go; near the edge the page scrolls by itself.
 - Settings say how many Granola meetings are in your vault.
+- The notes the AI reads come in as cards while it reads them.
 
 ### Fixed
 - A table you tap stays a table. Its pipes and marks no longer come back on the row you write in: the caret goes among the words of each cell, line by line, also in a table that scrolls sideways.
@@ -33,6 +34,7 @@ words for the person using the app: what they can now do, what works better.
 - A block moves up and down past a whole list, and the first and last item can leave theirs. Blocks picked one after the other move together, with one Undo, and the numbers count on. The empty lines between blocks stay as they were.
 - With a keyboard, ⌘A takes the block first and the whole note on the second press, Tab in a table's last cell makes a row, and opening a block full size keeps the keyboard.
 - Copied items paste at the depth of the line they land on.
+- When an answer in the chat stops, it says why and what to do next.
 - Double tap a word on any line and that word is selected, also beside bold, links and titles.
 - Tap past the end of a line and the caret goes to its end, also after a link or a highlight.
 - Backspace beside a divider or a picture selects it first, and what you type at its end goes under it.

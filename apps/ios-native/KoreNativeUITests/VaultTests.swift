@@ -243,7 +243,9 @@ final class VaultTests: XCTestCase {
         // The app is there under the first run all along: the sheet leaving says the vault is open.
         XCTAssertTrue(repo.waitForNonExistence(timeout: 30), "the sheet closes once the vault is downloaded")
         wait(daily, "the app on the downloaded vault")
-        p(2)
+        // iOS asked "Save Password?" about five seconds after the sheet left, over the gear.
+        p(10)
+        shot("github-daily")
         openSettings()
         wait(app.buttons.containing(NSPredicate(format: "label CONTAINS 'atlas' AND label CONTAINS 'on this iPhone'")).firstMatch, "the card: atlas, on this iPhone")
         shot("github-opened")

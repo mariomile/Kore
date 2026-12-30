@@ -247,6 +247,7 @@ struct Bench {
     private mutating func besides(_ kind: String, _ day: String, _ notes: [String]) async {
         session.split(.right, route: .note(day)); await settle()
         await typing(day, keystroke: "keystrokeBeside\(kind)", save: "saveBlockBeside\(kind)")
+        await profileSave(day, label: "save beside a \(kind.lowercased())")
         let split = session.tabs[session.active].id
         for path in notes {
             record("noteOpenFrom\(kind)", await timeToShow(snippet(of: path)) { session.newTab(.note(path)) })

@@ -76,12 +76,18 @@ final class TypeViewsFlowUITests: KoreFlowTestCase {
         app.buttons["Undo"].firstMatch.click()
         XCTAssertTrue(comesTrue { order == ["Every plan", "By stage"] }, noteText(type))
 
+        // The file is written before the tabs have slid back: a click on one that still moves is lost.
+        XCTAssertTrue(comesTrue { every.frame.minX < board.frame.minX }, "the tabs stand in the old order")
+        sleep(1)
         board.doubleClick()
+        shot(app, "views-tab-double-click")
         XCTAssertTrue(element(app, "type.view.name").waitForExistence(timeout: 5), "a double click names a tab")
         app.typeKey("a", modifierFlags: .command)
         app.typeText("By step\r")
         XCTAssertTrue(comesTrue { order == ["Every plan", "By step"] }, noteText(type))
+        XCTAssertTrue(tab(app, "By step").waitForExistence(timeout: 5), "the tab has its new name")
         tab(app, "By step").doubleClick()
+        XCTAssertTrue(element(app, "type.view.name").waitForExistence(timeout: 5), "and takes another")
         app.typeKey("a", modifierFlags: .command)
         app.typeText("By stage\r")
         XCTAssertTrue(comesTrue { order == ["Every plan", "By stage"] }, noteText(type))

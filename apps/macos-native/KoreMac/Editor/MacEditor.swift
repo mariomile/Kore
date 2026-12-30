@@ -96,7 +96,7 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         }
         // A file the note names: beside it when the note is outside the vault, else the vault's.
         let openFile: (String) -> Void = { [outside] name in
-            if let outside { MacSession.current?.openLink(name, from: outside) } else { _ = MacSession.current?.openFile(name) }
+            if let outside { MacSession.current?.openLink(name, from: outside) } else { _ = MacSession.current?.openFile(name, in: .clicked) }
         }
         text.makeEmbed = { [weak session, weak text] block, actions in
             MainActor.assumeIsolated {

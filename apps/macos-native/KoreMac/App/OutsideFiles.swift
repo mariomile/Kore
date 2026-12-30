@@ -29,7 +29,8 @@ extension MacSession {
         files.forEach(openFromDisk)
     }
 
-    private func bringForward(_ page: MacRoute) {
+    /// The tab that shows `page` comes to the front, or a new one does.
+    func bringForward(_ page: MacRoute) {
         guard let tab = tabs.first(where: { $0.pane(showing: page) != nil }), let pane = tab.pane(showing: page) else { return newTab(page) }
         select(tab.id)
         focusPane(pane)
@@ -44,10 +45,10 @@ extension MacSession {
                 NotificationCenter.default.post(name: .koreRevealOffset, object: file.path, userInfo: ["fragment": fragment])
             }
         } else if let store, let beside = file.linked(target), let page = Self.page(for: beside.url, in: store.vault) {
-            go(page)
+            follow(page, in: .clicked)
         } else if linkedNote(bare) != nil || Self.dayFormatter.date(from: bare) != nil {
             openLink(target)
-        } else if !openFile(bare) {
+        } else if !openFile(bare, in: .clicked) {
             notify("There is no \u{201C}\(bare)\u{201D} beside this file or in your vault", failed: true)
         }
     }

@@ -116,9 +116,6 @@ extension MacNoteTextView {
         let place = shownPlace
         styler.styleUnseenLines(in: near, of: textStorage)
         if let place { hold(place, layingOutFrom: near.location) }
-        // They stay where the caret's line was until they are asked too.
-        updateInsertionPointStateAndRestartTimer(true)
-        followCaretSoon()
         updateFocusVeil()
     }
 

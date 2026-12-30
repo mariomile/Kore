@@ -754,6 +754,7 @@ final class MacNoteTextView: NSTextView {
             self.placing = false
             guard self.window != nil, !self.isHiddenOrHasHiddenAncestor else { return }
             self.settleUnseenLines()
+            self.fillPageSoon()
             self.placeEmbeds()
             if self.heldPlace != nil { self.followText() }
             self.onPlaced?()
@@ -1126,6 +1127,45 @@ final class MacNoteTextView: NSTextView {
         followText()
     }
 
+    override func textViewportLayoutControllerDidLayout(_ controller: NSTextViewportLayoutController) {
+        super.textViewportLayoutControllerDidLayout(controller)
+        followMovedLine()
+        fillPageSoon()
+    }
+
+    private var fillQueued = false
+
+    /// Lays out the page again when the lines on screen do not cover it. After
+    /// a change to the text TextKit picks them on guessed heights, and once it
+    /// has the real ones the page is empty over or under them until a scroll.
+    func fillPageSoon() {
+        guard !fillQueued, !embedded, !coversPage else { return }
+        fillQueued = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            // Each pass corrects the guesses of the one before.
+            for _ in 0..<4 where !self.coversPage { self.textLayoutManager?.textViewportLayoutController.layoutViewport() }
+            self.fillQueued = false
+        }
+    }
+
+    /// Whether the lines TextKit last put on screen reach the edges of what is
+    /// in sight, or the text's own ends.
+    private var coversPage: Bool {
+        guard let layout = textLayoutManager, let shown = layout.textViewportLayoutController.viewportRange,
+              let first = layout.textLayoutFragment(for: shown.location) else { return true }
+        let document = layout.documentRange, seen = visibleRect.offsetBy(dx: 0, dy: -textContainerOrigin.y)
+        guard !seen.isEmpty else { return true }
+        if shown.location.compare(document.location) != .orderedSame, first.layoutFragmentFrame.minY > seen.minY + 1 { return false }
+        guard shown.endLocation.compare(document.endLocation) == .orderedAscending else { return true }
+        var end = seen.maxY
+        layout.enumerateTextLayoutFragments(from: shown.endLocation, options: .reverse) { last in
+            end = last.layoutFragmentFrame.maxY
+            return false
+        }
+        return end >= seen.maxY - 1
+    }
+
     /// The column under the text and the line being read at its place, where
     /// lines were just laid out. The title's room lays out the note's first
     /// ones, far over the screen: TextKit then guesses the lines between
@@ -1239,9 +1279,6 @@ final class MacNoteTextView: NSTextView {
             DispatchQueue.main.async { [weak self] in
                 self?.sizeToFit()
                 self?.textLayoutManager?.textViewportLayoutController.layoutViewport()
-                // The caret stays where the line was until it is asked too.
-                self?.updateInsertionPointStateAndRestartTimer(true)
-                self?.followCaretSoon()
             }
         }
         // AppKit leaves the view at its old height when the text alone moved.

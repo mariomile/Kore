@@ -892,3 +892,4 @@ edab164fe	apps/macos-native/KoreMacTests/KeychainOwnerTests.swift#testABuildWith
 3fb767eb7	apps/ios-native/KoreNativeTests/ZoomMoveTests.swift#testUndoUnderAnOpenBlockLeavesItsLine	fix(ios-native): an open block keeps its lines when an Undo or a sync changes what is under it
 27906b066	apps/ios-native/KoreNativeTests/BlockSelectionTests.swift#testABlockHeldWhileTheNoteChangesMovesNothing	fix(ios-native): a block held while the note changes elsewhere goes back to its place
 39bb75eea	apps/ios-native/KoreNativeTests/BlockSelectionTests.swift#testABlockHeldWhileTheNoteChangesMovesNothing	fix(ios-native): a held block knows in a Release build too that the note changed
+50a26b206	apps/macos-native/KoreMacTests/CaretFollowsTextTests.swift#testTheCaretGoesWithItsLineWhileThePageScrolls	fix(macos-native): the caret stays on its row while the page scrolls, and the page never stays empty

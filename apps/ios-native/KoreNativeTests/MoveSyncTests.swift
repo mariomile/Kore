@@ -507,7 +507,7 @@ final class AgentPushTests: XCTestCase {
     private func journal(_ path: String, at ms: Int64) throws {
         let url = root.appending(path: ".kore/agent-writes.jsonl")
         let line = #"{"at":\#(ms),"agent":"Codex","email":"codex@agents.kore","path":"\#(path)","why":"Prepared the review"}"# + "\n"
-        try ((try? String(contentsOf: url, encoding: .utf8)) ?? "" + line).write(to: url, atomically: true, encoding: .utf8)
+        try (((try? String(contentsOf: url, encoding: .utf8)) ?? "") + line).write(to: url, atomically: true, encoding: .utf8)
     }
 
     func testAPushNamesTheAgentAndNotTheOwnerAlsoOnceTheBackupReadTheJournal() async throws {

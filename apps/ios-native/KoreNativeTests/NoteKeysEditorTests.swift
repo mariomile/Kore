@@ -21,8 +21,12 @@ final class NoteKeysEditorTests: XCTestCase {
             let left = NoteKeyCase.mark(harness.text, harness.view.selectedRange)
             XCTAssertEqual(left, shown(row.expect), "\(row.id): \(row.start.debugDescription) gave \(left.debugDescription)")
         }
-        // An empty note opens with its first line for the caret.
-        XCTAssertEqual(unreachable, NoteKeyCase.all.filter { $0.start == "‸" }.map(\.id), "rows the editor never pressed a key in")
+        // An empty note opens with its first line for the caret, and a table's dashes are out of sight.
+        let expected = NoteKeyCase.all.filter { row in
+            let (text, selection) = NoteKeyCase.parse(row.start)
+            return row.start == "‸" || selection.length == 0 && TableKeys.pastDashes(selection.location, from: nil, in: text as NSString) != nil
+        }
+        XCTAssertEqual(unreachable, expected.map(\.id), "rows the editor never pressed a key in")
     }
 
     /// One Undo takes back what Numbered list and Indent wrote, all of it.

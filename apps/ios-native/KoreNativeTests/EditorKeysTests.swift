@@ -427,6 +427,25 @@ final class EditorKeysTests: XCTestCase {
         ])
     }
 
+    /// Return takes the first command found, as on the Mac, once something is typed.
+    func testReturnPicksFromTheSlashMenu() {
+        runCases([
+            EditorCase("a heading", "one\n\n|\ntwo", "one\n\n## |\n\ntwo") { $0.type("/heading 2"); $0.ret() },
+            EditorCase("a bare slash", "|", "/\n|") { $0.type("/"); $0.ret() },
+        ])
+    }
+
+    /// The row of dashes under a header is no place for the caret (`TableKeys.pastDashes`).
+    func testTheArrowsPassATablesDashes() {
+        let table = "| ab | cd |\n| -- | -- |\n| e | fgh |", text = table as NSString
+        let h = EditorHarness(raw: table, selection: NSRange(location: 3, length: 0))
+        defer { h.tearDown() }
+        h.caret(text.range(of: "-- |\n").location)
+        XCTAssertEqual(h.view.selectedRange.location, text.range(of: " | fgh").location, "down")
+        h.caret(text.range(of: "-- |\n").location)
+        XCTAssertEqual(h.view.selectedRange.location, 3, "and up")
+    }
+
     func testASubstitutionIsOneUndo() {
         let h = EditorHarness("a ->|")
         defer { h.tearDown() }

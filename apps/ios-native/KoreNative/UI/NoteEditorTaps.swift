@@ -87,7 +87,9 @@ extension NoteEditor.Coordinator {
         if textView.keyboardDismissMode != dismissMode { textView.keyboardDismissMode = dismissMode }
         // A caret is never a post, and asking walks up its list: not at each key.
         let isPost = selected.length > 0 && selectedPost(in: textView) != nil
-        bar?.turn(to: isPost ? .caret : FormatBar.Target(selected, in: textView.textStorage.string as NSString))
+        // Nor do a divider and a picture have words to mark.
+        let isThing = selected.length > 0 && DrawnLine.before(NSMaxRange(selected), in: textView.textStorage.string as NSString) == selected
+        bar?.turn(to: isPost || isThing ? .caret : FormatBar.Target(selected, in: textView.textStorage.string as NSString))
         if selected.length > 0 {
             let text = textView.textStorage.string as NSString
             bar?.setActive(InlineFormat.applied(in: text, selection: selected, open: styler.openPages))
@@ -132,6 +134,11 @@ extension NoteEditor.Coordinator {
             let text = textView.textStorage.string as NSString, isTapped = (textView as? NoteTextView)?.isTapped == true
             let place = BlockIds.step(over: mark, from: isTapped ? nil : lastSelection, to: selection.location,
                                       within: styler.zoom ?? NSRange(location: 0, length: text.length), in: text)
+            textView.selectedRange = NSRange(location: place, length: 0)
+            return
+        }
+        if selection.length == 0, textView.markedTextRange == nil,
+           let place = TableKeys.pastDashes(selection.location, from: lastSelection?.location, in: textView.textStorage.string as NSString), place != selection.location {
             textView.selectedRange = NSRange(location: place, length: 0)
             return
         }

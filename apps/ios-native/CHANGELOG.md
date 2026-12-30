@@ -28,6 +28,11 @@ words for the person using the app: what they can now do, what works better.
 - Settings say how many Granola meetings are in your vault.
 
 ### Fixed
+- Double tap a word on any line and that word is selected, also beside bold, links and titles.
+- Tap past the end of a line and the caret goes to its end, also after a link or a highlight.
+- Backspace beside a divider or a picture selects it first, and what you type at its end goes under it.
+- The arrows go from a table's header straight to its first row.
+- Return picks the first command of the `/` menu.
 - Backlinks and the Graph no longer go empty when Kore's own index is deleted while the app is open: Kore builds it again.
 - Tables written without outer pipes, with a named link or with a line break in a cell show as tables in a note too.
 - Columns set to the center or to the right are drawn there.

@@ -46,6 +46,9 @@ enum NoteKeys {
         /// whole; for a Return at the end of a closed page's title, that page,
         /// which it goes after.
         var shut: [NSRange] = []
+        /// Dividers, pictures and cards are one thing for the keys beside them
+        /// (`DrawnLine`). The Mac's view sees to its own.
+        var keepsThingsWhole = false
     }
 
     struct Outcome: Equatable {
@@ -104,6 +107,7 @@ private struct Draft {
     private let undoable: NoteKeys.Substitution?
     private let ownUnit: String?
     private let shut: [NSRange]
+    private let keepsThingsWhole: Bool
     private var isCounted = false
     private var isShifted = false
     private(set) var outcome: NoteKeys.Outcome
@@ -116,6 +120,7 @@ private struct Draft {
         undoable = page.substitution
         ownUnit = page.indentUnit
         shut = page.shut
+        keepsThingsWhole = page.keepsThingsWhole
         outcome = NoteKeys.Outcome(edits: [], selection: page.selection)
     }
 
@@ -310,6 +315,12 @@ private struct Draft {
 
     mutating func type(_ typed: String) -> Bool {
         guard selection.length == 0 else { return overwrite(with: typed) }
+        if keepsThingsWhole, DrawnLine.writesUnder(caret, typing: typed, in: text) {
+            // (A marker Return may carry on goes with the letters, as after any Return.)
+            _ = enter()
+            if !type(typed) { write(typed, over: selection) }
+            return true
+        }
         let joined = BlockGaps.change(selection, typing: typed, selection: selection, in: text)
         if let joined { apply(joined) }
         guard typed == " " || typed == "\t" else { return joined != nil }
@@ -374,6 +385,12 @@ private struct Draft {
             }
             if let edit = TableKeys.deleting(range, from: caret, in: text) {
                 apply(edit)
+                return true
+            }
+            // (A file written on Windows has two characters for a newline.)
+            let isBack = isBackspace || caret == NSMaxRange(range) && text.substring(with: range) == "\r\n"
+            if keepsThingsWhole, let thing = isBack ? DrawnLine.before(caret, in: text) : caret == range.location ? DrawnLine.after(caret, in: text) : nil {
+                select(thing)
                 return true
             }
             if isBackspace, backspace(range) { return true }

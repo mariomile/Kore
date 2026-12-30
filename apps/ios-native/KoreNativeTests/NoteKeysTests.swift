@@ -341,6 +341,7 @@ extension NoteKeysTests {
 struct KeyedNote {
     var text: String
     var selection: NSRange
+    var keepsThingsWhole = false
     private var substitution: NoteKeys.Substitution?
 
     init(_ marked: String) { (text, selection) = NoteKeyCase.parse(marked) }
@@ -391,7 +392,7 @@ struct KeyedNote {
             guard at >= 0, at < string.length else { return }
             plain.range = string.rangeOfComposedCharacterSequence(at: at)
         }
-        let outcome = NoteKeys.press(key.pressed(deleting: plain.range), on: .init(text: string, selection: selection, substitution: substitution))
+        let outcome = NoteKeys.press(key.pressed(deleting: plain.range), on: .init(text: string, selection: selection, substitution: substitution, keepsThingsWhole: keepsThingsWhole))
         substitution = outcome?.substitution
         guard let outcome else {
             text = string.replacingCharacters(in: plain.range, with: plain.text)

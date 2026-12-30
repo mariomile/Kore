@@ -30,6 +30,31 @@ enum TableKeys {
         }.flatMap { Row($0, of: rows, in: text)?.cells.map(\.words) ?? [] }
     }
 
+    /// Where a caret that came to the row of dashes under a table's header goes,
+    /// as they are out of sight: on to the row past them when it came from above,
+    /// at the same place in the same column, else back up to the header. Past the
+    /// row's last pipe or before its first, the arrow went right or left: on to
+    /// the next cell. Nil elsewhere, and for a row of dashes being written.
+    static func pastDashes(_ caret: Int, from last: Int?, in text: NSString) -> Int? {
+        let line = NoteLine(at: caret, in: text)
+        guard let table = EditorSyntax.table(text, line.range), table.row == Row.dashes, !line.isLiteral,
+              last.map({ $0 >= line.range.location && $0 <= line.end }) != true else { return nil }
+        let isDown = last.map { $0 < line.range.location } ?? false
+        if isDown, table.rows.count <= Row.dashes + 1 {
+            return NSMaxRange(line.range) > line.wordsEnd ? NSMaxRange(line.range) : last
+        }
+        guard let to = Row(isDown ? Row.dashes + 1 : 0, of: table.rows, in: text) else { return nil }
+        // Coming from below, the caret stands in the same column too.
+        let from = last.flatMap { last in Row(BlockModel.line(at: last, in: text), in: text).map { ($0, last) } }
+        if isDown, let (row, last) = from, last >= NSMaxRange(row.cells[row.cells.count - 1].cell) { return to.cells[0].words.location }
+        if !isDown, let (row, last) = from, last <= row.cells[0].cell.location { return to.end }
+        let column = from.map { row, last in row.cells.firstIndex { last <= NSMaxRange($0.cell) } ?? row.cells.count - 1 } ?? to.cells.count - 1
+        let words = to.cells[min(column, to.cells.count - 1)].words
+        let place = words.location + min(words.length, from.map { row, last in max(0, last - row.cells[column].words.location) } ?? words.length)
+        // Never inside a letter of two characters, as an emoji is.
+        return place < NSMaxRange(words) ? text.rangeOfComposedCharacterSequence(at: place).location : place
+    }
+
     // MARK: Beside a table
 
     /// At the start of `line`: the caret goes up into the last cell of a table

@@ -1626,6 +1626,9 @@ final class NoteTextView: HistoryTextView {
         return sections.lastIndex { $0.location <= offset }
     }
 
+    /// Told each time the note goes to a line (its headings may be over it).
+    var revealed: (() -> Void)?
+
     /// Scrolls so the line at `location` sits near the top of the page. A note
     /// that opens on it (`arriving`) is there from the start: what loads under
     /// the text just then cut a smooth scroll short, the line still below.
@@ -1640,6 +1643,7 @@ final class NoteTextView: HistoryTextView {
         let top = caretRect(for: start).minY
         setContentOffset(CGPoint(x: contentOffset.x, y: clamped(top - adjustedContentInset.top - Tokens.space4)), animated: !there)
         if there { hold(location) }
+        revealed?()
     }
 
     // MARK: Ticks and folds that turn

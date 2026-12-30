@@ -29,7 +29,13 @@ final class PicturePinch: NSObject, UIGestureRecognizerDelegate {
     }
 
     func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
-        guard let view, view.isEditable, note?.blockSelector?.active != true else { return false }
+        guard note?.blockSelector?.active != true else { return false }
+        return takes(gesture)
+    }
+
+    /// Whether the fingers are on a picture it resizes.
+    func takes(_ gesture: UIGestureRecognizer) -> Bool {
+        guard let view, view.isEditable else { return false }
         return picture(at: gesture.location(in: view)) != nil
     }
 

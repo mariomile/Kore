@@ -68,6 +68,19 @@ struct NoteHeading: Hashable, Sendable {
         return all(in: note).first { fold($0.text) == wanted }
     }
 
+    /// How many words each of `headings` has under it, down to the next one:
+    /// what a reader would count, so a bullet's dash or a divider is none.
+    static func words(under headings: [NoteHeading], in note: String) -> [Int] {
+        let text = note as NSString
+        return headings.indices.map { index in
+            let start = NSMaxRange(text.lineRange(for: NSRange(location: headings[index].location, length: 0)))
+            let end = index + 1 < headings.count ? headings[index + 1].location : text.length
+            guard end > start else { return 0 }
+            return text.substring(with: NSRange(location: start, length: end - start))
+                .split(whereSeparator: \.isWhitespace).count { $0.contains { $0.isLetter || $0.isNumber } }
+        }
+    }
+
     /// Which of `headings` is being read at `offset`: the last one at or
     /// above it, else the first.
     static func reading(_ headings: [NoteHeading], at offset: Int) -> Int {

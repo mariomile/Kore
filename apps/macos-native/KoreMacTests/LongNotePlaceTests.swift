@@ -719,6 +719,30 @@ import XCTest
         }
     }
 
+    /// A property changed in the app, then undone, while the note's end is
+    /// read: the line stays both times, and so does the caret.
+    func testAPropertyChangedLeavesTheLineBeingRead() throws {
+        for (old, new) in [("status: active", "status: active\nseason: winter"), ("status: active", "status: on")] {
+            let page = try page(briefing, size: Self.narrow), session = try XCTUnwrap(page.text.session), before = page.text.string
+            try goToTheEnd(page, by: "keys")
+            func task() -> NSRange { (page.text.string as NSString).range(of: "Task 1 before") }
+            page.text.setSelectedRange(NSRange(location: task().location, length: 0))
+            wait(0.2)
+            let start = try place(task(), on: page)
+            for isUndone in [false, true] {
+                if isUndone { session.history.manager.undo() } else { session.rewrite { $0.replacingOccurrences(of: old, with: new) } }
+                XCTAssertEqual(page.text.string == before, isUndone, "\(new): one step")
+                for seconds in [0, 0.6] {
+                    wait(seconds)
+                    XCTAssertEqual(try place(task(), on: page), start, accuracy: 2, "\(new), undone \(isUndone): the line stays")
+                }
+                XCTAssertEqual(page.text.selectedRange(), NSRange(location: task().location, length: 0), "\(new), undone \(isUndone): the caret stays")
+                expectWords(page, "\(new), undone \(isUndone)")
+                try expectWhole(page, "\(new), undone \(isUndone)")
+            }
+        }
+    }
+
     /// Another writer's lines land while words are being typed at the end:
     /// both are kept, the caret stays after the words, and they stay in sight.
     func testAWriteFromElsewhereWhileTyping() throws {
@@ -772,6 +796,23 @@ import XCTest
             frames.append(time { scroll(page, to: from - (step < 15 ? 40 : -40)); page.window.displayIfNeeded() })
         }
         print("[e2e] \((page.text.string as NSString).length) characters: written elsewhere in \(median(writes)) ms, at most \(writes.max() ?? 0); a key \(median(keys)) ms, at most \(keys.max() ?? 0); a frame \(median(frames)) ms, at most \(frames.max() ?? 0)")
+        // A property of the note, in the app and elsewhere, now longer, now shorter.
+        let status = ["done for the winter", "on", "active and well", "off", "active"]
+        var was = "active"
+        page.text.session?.flush()
+        wait(0.5)
+        let properties = try status.enumerated().map { index, now in
+            let new = page.text.string.replacingOccurrences(of: "status: \(was)\n", with: "status: \(now)\n")
+            was = now
+            defer { wait(0.3) }
+            return try time {
+                if index.isMultiple(of: 2) { try XCTUnwrap(page.text.session).rewrite { _ in new } } else { try writeElsewhere(new, on: page) }
+                page.window.displayIfNeeded()
+            }
+        }
+        print("[e2e] a property in \(properties) ms")
+        XCTAssertTrue(page.text.string.contains("status: active\n"))
+        XCTAssertLessThan(median(properties), 50)
         XCTAssertLessThan(median(writes), 50)
         XCTAssertLessThan(median(keys), 16)
         XCTAssertLessThan(median(frames), 8.3)

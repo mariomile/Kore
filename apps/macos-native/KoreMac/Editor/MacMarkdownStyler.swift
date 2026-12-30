@@ -288,7 +288,10 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         let twinned = touched.components(separatedBy: "\n").contains {
             LineEmbed($0).map { twins(of: $0, before: text.length, in: text) > 1 } ?? false
         }
-        var whole = twinned || touched.contains("```") || touched.contains("~~~") || ((lines.location == 0 || frontmatter == nil && text.hasPrefix("---")) && touched.hasPrefix("---")) || (frontmatter.map { lines.location <= NSMaxRange($0) } ?? false)
+        // Only the hidden properties say something else: the note under them just moves.
+        let properties = editedProperties(text, editedRange, delta: delta)
+        if let properties { frontmatter = properties }
+        var whole = twinned || touched.contains("```") || touched.contains("~~~") || ((lines.location == 0 || frontmatter == nil && text.hasPrefix("---")) && touched.hasPrefix("---")) || (properties == nil && frontmatter.map { lines.location <= NSMaxRange($0) } ?? false)
         // Before the whole note restyles too: the zoom and a post's open words
         // are not read from the text again, they only move with it.
         shiftBlocks(at: editedRange.location, removed: editedRange.length - delta, by: delta, in: text)
@@ -568,10 +571,23 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         if tail != nil { scheduleTail(tailRun) }
     }
 
+    /// Where the properties are after an edit inside them that left them
+    /// properties, and the note as private as it was; nil after any other.
+    private func editedProperties(_ text: NSString, _ edited: NSRange, delta: Int) -> NSRange? {
+        guard held == nil, composing?() != true, let was = frontmatter, edited.location > was.location,
+              let now = Self.frontmatterRange(text), NSMaxRange(now) == NSMaxRange(was) + delta, NSMaxRange(edited) <= NSMaxRange(now),
+              allowsPreviews(text) == previewsAllowed else { return nil }
+        return now
+    }
+
+    private func allowsPreviews(_ text: NSString) -> Bool {
+        !isPrivateExcerpt && !(text.hasPrefix("---") && NoteText.isPrivate(text as String))
+    }
+
     /// Private or not, as `NoteText` reads it. A note that turns private (or
     /// back) starts its embeds over: a shown one asks again.
     private func readPrivacy(_ text: NSString) {
-        let allowed = !isPrivateExcerpt && !(text.hasPrefix("---") && NoteText.isPrivate(text as String))
+        let allowed = allowsPreviews(text)
         guard allowed != previewsAllowed else { return }
         previewsAllowed = allowed
         embeds.values.forEach { $0.withdraw() }
@@ -939,6 +955,9 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     }
 
     static func titleLine(_ text: NSString) -> NSRange? { titleLine(text, after: frontmatterRange(text)) }
+
+    /// How many characters of `text` the page draws: all but its properties.
+    static func shownLength(_ text: NSString) -> Int { text.length - (frontmatterRange(text)?.length ?? 0) }
 
     static func frontmatterRange(_ text: NSString) -> NSRange? {
         guard text.hasPrefix("---\n") || text.hasPrefix("---\r\n") else { return nil }

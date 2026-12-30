@@ -1005,28 +1005,28 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         }
     }
 
-    /// Replaces the whole text with `change(text)` as one undoable edit.
+    /// Makes the text `change(text)` in one undoable edit of the lines that
+    /// change. Undo leaves the caret where the words are written.
     func rewrite(_ change: (String) -> String) {
         closePostWords()
         guard let view = textView, let storage = view.textStorage else { return }
         let old = storage.string
         let new = change(old)
         guard new != old else { return }
-        let all = NSRange(location: 0, length: (old as NSString).length)
-        // Replacing everything drops the caret at the start, inside the
-        // frontmatter, which then unfolds as raw `---` text. Keep it where it
-        // was: before the first change it stays (a contact's details land at
+        let edit = TextChange(from: old, to: new)
+        // Before the first change the caret stays (a contact's details land at
         // the end); after it, it moves with the text (icon, cover, property).
-        let was = view.selectedRange()
+        let caret = NSRange(location: TextChange.caret(view.selectedRange().location, from: old, to: new), length: 0)
         view.keepingPlace(writing: new) {
-            keepingZoom {
-                guard view.shouldChangeText(in: all, replacementString: new) else { return }
-                storage.replaceCharacters(in: all, with: new)
-                view.didChangeText()
+            view.breakUndoCoalescing()
+            view.undoManager?.beginUndoGrouping()
+            defer { view.undoManager?.endUndoGrouping() }
+            view.keepingCaret {
+                keepingZoom { replace(edit.range, with: edit.string) }
+                // Once zoomed again: the whole note shows the caret's page as a card.
+                guard storage.string == new else { return }
+                view.setSelectedRange(caret)
             }
-            // Once zoomed again: the whole note shows the caret's page as a card.
-            guard storage.string == new else { return }
-            view.setSelectedRange(NSRange(location: TextChange.caret(was.location, from: old, to: new), length: 0))
         }
         guard storage.string == new else { return }
         flush()

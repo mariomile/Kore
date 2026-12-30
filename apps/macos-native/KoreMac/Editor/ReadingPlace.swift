@@ -77,18 +77,18 @@ extension MacNoteTextView {
     func keepingPlace(writing text: String, _ write: () -> Void) {
         let isOnScreen = window != nil && !isHiddenOrHasHiddenAncestor
         let was = isOnScreen ? shownPlace : placeLeft, line = was.map { TextChange.line($0.line, from: string, to: text) }
+        let isShorter = MacMarkdownStyler.shownLength(text as NSString) < MacMarkdownStyler.shownLength(string as NSString)
         write()
         guard var place = was, let line, string == text, let layout = textLayoutManager else { return }
         // Lines still to be styled show their Markdown, and take other rows.
         styler?.styleTail(through: line + MacMarkdownStyler.firstChars)
-        let length = (text as NSString).length
         // Lines under the ones taken out stand where they were until TextKit
         // lays them out again, and a page can stop under them all: a guess
         // from there was seen never to come back. No key waits for this.
-        place.isWhole = place.isWhole || length < place.length
+        place.isWhole = place.isWhole || isShorter
         if place.isWhole { layout.invalidateLayout(for: layout.documentRange) }
         place.line = line
-        place.length = length
+        place.length = (text as NSString).length
         if isOnScreen { goBack(to: place) } else { placeLeft = place }
     }
 
@@ -206,16 +206,18 @@ extension MacNoteTextView {
 
     /// Where the paragraph at `height` in the text starts, of those TextKit
     /// last put on screen, or the text's end when they reach it above there.
+    /// The room under a paragraph's words is the next one's: lines written
+    /// between the two go over what is being read.
     private func shownParagraph(at height: CGFloat) -> Int? {
         guard let layout = textLayoutManager, let shown = embedRange,
               let first = layout.location(layout.documentRange.location, offsetBy: shown.location) else { return nil }
         var isBelowFirst = false, found: Int?
         layout.enumerateTextLayoutFragments(from: first, options: .ensuresLayout) { fragment in
             guard let start = fragment.paragraphStart, start < NSMaxRange(shown) else { return false }
-            let frame = fragment.layoutFragmentFrame
+            let frame = fragment.layoutFragmentFrame, words = fragment.textLineFragments.last?.typographicBounds.maxY ?? frame.height
             isBelowFirst = isBelowFirst || frame.minY <= height
             if frame.maxY > height { found = start }
-            return frame.maxY <= height
+            return frame.minY + words <= height
         }
         guard isBelowFirst else { return nil }
         return found ?? (NSMaxRange(shown) == textStorage?.length ? textStorage?.length : nil)

@@ -127,6 +127,47 @@ final class SidebarArrangeFlowUITests: KoreFlowTestCase {
         XCTAssertEqual(pinnedOrder(app), moved, "the order is the vault's: it is there after a relaunch")
     }
 
+    /// The types go by name until one is dragged; the order is the vault's.
+    func testTypesMoveByDragAndStayMoved() throws {
+        var app = launchFresh()
+        let types = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'sidebar.type.'"))
+        XCTAssertTrue(types.element(boundBy: 1).waitForExistence(timeout: 15), "the vault has two types to order")
+        func order() -> [String] {
+            var seen = Set<String>()
+            return types.allElementsBoundByIndex.sorted { $0.frame.minY < $1.frame.minY }.map(\.identifier).filter { seen.insert($0).inserted }
+        }
+        let start = order(), last = try XCTUnwrap(start.last)
+        drag(element(app, last), onto: element(app, start[0]))
+        sleep(1)
+        let moved = [last] + start.dropLast()
+        XCTAssertEqual(order(), moved, "the drag puts it first")
+        shot(app, "sidebar-arrange-types")
+        app = relaunch(app)
+        XCTAssertTrue(types.firstMatch.waitForExistence(timeout: 15))
+        XCTAssertEqual(order(), moved, "the order is the vault's: it is there after a relaunch")
+        // As the other flows find it.
+        drag(element(app, last), onto: element(app, start[start.count - 2]))
+        sleep(1)
+        XCTAssertEqual(order(), start)
+    }
+
+    /// The arrow on a folder's icon closes it and opens it, on the page you are on.
+    func testAFoldersArrowClosesIt() {
+        let app = launchFresh()
+        let parent = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'sidebar.branch.'")).firstMatch
+        XCTAssertTrue(parent.waitForExistence(timeout: 15), "a folder with folders has its arrow")
+        let folders = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'sidebar.folder.'"))
+        let closed = folders.count
+        parent.click()
+        sleep(1)
+        let open = folders.count
+        shot(app, "sidebar-branch")
+        XCTAssertNotEqual(open, closed, "the arrow shows or hides what is inside")
+        parent.click()
+        sleep(1)
+        XCTAssertEqual(folders.count, closed, "and back")
+    }
+
     /// A pinned day stands among the pinned notes under its date, opens the
     /// day, and is pinned and unpinned from the day itself as a note is.
     func testAPinnedDayOpensItsDayAndUnpinsFromIt() throws {

@@ -54,10 +54,14 @@ struct SegmentedPicker: View {
 /// sets it off the page, no border (house rule: state and grouping as tone).
 /// KoreCard on the screen margin.
 struct Card<Content: View>: View {
-    @ViewBuilder let content: () -> Content
+    private let content: Content
+
+    /// Made with the page around it: rows made later, from a closure, kept
+    /// what they showed when that page's own state changed.
+    init(@ViewBuilder content: () -> Content) { self.content = content() }
 
     var body: some View {
-        VStack(spacing: 0, content: content)
+        VStack(spacing: 0) { content }
             .padding(Tokens.cardInset)
             .background(RoundedRectangle(cornerRadius: Tokens.radius2xl, style: .continuous).fill(Color(token: Tokens.surface)))
             .padding(.horizontal, Tokens.screenMargin)
@@ -157,7 +161,7 @@ func noteCountLabel(_ count: Int) -> String {
 
 /// The home under the search field: All notes with the vault's other lists,
 /// Pinned (folders and types from `.kore.json`, then pinned notes) with Edit,
-/// and the types not pinned. Edit
+/// and the types not pinned, in the vault's order, with an Edit of theirs. Edit
 /// unpins and reorders in place, and adds a folder or type from a picker.
 struct NotesHomeList: View, Equatable {
     /// Its actions reach the stack through bindings that stay the same, so a
@@ -179,6 +183,8 @@ struct NotesHomeList: View, Equatable {
     @State private var editing = false
     @State private var adding = false
     @State private var dragging: String?
+    /// The types show their handles.
+    @State private var ordering = false
     /// Nil until the vault's boards are counted.
     @State private var boards: Int?
     @State private var hasMemory = false
@@ -187,6 +193,10 @@ struct NotesHomeList: View, Equatable {
         let pinnedNotes = store.pinned
         let pins = store.shownPins
         let empty = pins.isEmpty && pinnedNotes.isEmpty
+        // Every type not pinned (Kore #988): a type made on the Mac shows
+        // here on its own, since pins live in `.kore.json`, which Kore
+        // Cloud does not carry. Pinning one moves it up; none left, no card.
+        let types = store.types.filter { !store.isPinned(type: $0.key) }
         VStack(alignment: .leading, spacing: 0) {
             Card {
                 PlaceRow(icon: "Notes", title: "All notes", count: store.notes.count, action: allNotes)
@@ -221,7 +231,7 @@ struct NotesHomeList: View, Equatable {
                 }
                 ForEach(pins) { pin in
                     pinRow(pin)
-                        .onDrop(of: [.text], delegate: PinDrop(target: pin.id, dragging: $dragging, store: store))
+                        .onDrop(of: [.text], delegate: RowDrop(target: pin.id, dragging: $dragging, move: store.movePin))
                 }
                 ForEach(pinnedNotes) { note in
                     let shown = store.pinnedRow(note)
@@ -235,24 +245,30 @@ struct NotesHomeList: View, Equatable {
                     PlaceRow(icon: "Plus", title: "Add folder or type", accent: true, chevron: false) { adding = true }
                 }
             }
-            .padding(.bottom, Tokens.space6)
-            // Every type not pinned (Kore #988): a type made on the Mac shows
-            // here on its own, since pins live in `.kore.json`, which Kore
-            // Cloud does not carry. Pinning one moves it up; none left, no card.
-            let types = store.types.filter { !store.isPinned(type: $0.key) }
+            .padding(.bottom, types.isEmpty ? Tokens.space6 : Tokens.space2)
             if !types.isEmpty {
-                SectionLabel(text: "Types", count: types.count)
-                    .padding(.horizontal, Tokens.sectionInset)
-                    .padding(.bottom, Tokens.space1)
+                SectionLabel(text: "Types", count: types.count, action: types.count < 2 ? nil : (ordering ? "Done" : "Edit", {
+                    Haptics.selection()
+                    withAnimation(.koreSnappy) { ordering.toggle() }
+                }))
+                .frame(minHeight: KoreLayout.target)
+                .padding(.horizontal, Tokens.sectionInset)
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("home-types-label")
                 Card {
                     ForEach(types, id: \.key) { type in
                         PlaceRow(icon: type.symbol ?? "Sym-widget", glyph: type.glyph, title: type.name,
-                                 count: store.noteCount(ofType: type.key)) {
+                                 count: store.noteCount(ofType: type.key), editing: ordering && types.count > 1,
+                                 handle: handle(type.key, type.name)) {
                             open(VaultPin(kind: .type, target: type.key))
                         }
+                        .onDrop(of: [.text], delegate: RowDrop(target: type.key, dragging: $dragging, move: store.moveType))
                         .contextMenu {
-                            PinMenuButton(pinned: store.isPinned(type: type.key)) { store.togglePin(VaultPin(kind: .type, target: type.key)) }
-                            RemoveTypeButton { removeType(type) }
+                            // A row held by its handle is dragged, with no menu on the way.
+                            if !ordering {
+                                PinMenuButton(pinned: store.isPinned(type: type.key)) { store.togglePin(VaultPin(kind: .type, target: type.key)) }
+                                RemoveTypeButton { removeType(type) }
+                            }
                         }
                     }
                 }
@@ -274,37 +290,54 @@ struct NotesHomeList: View, Equatable {
         boards = await Task.detached(priority: .utility) { CanvasLibrary.entries(vault.files()).count { !$0.archived } }.value
     }
 
-    @ViewBuilder private func pinRow(_ pin: VaultPin) -> some View {
-        let unpin = { Haptics.selection(); store.unpin(pin.id) }
-        let handle = AnyView(
+    /// What a row is dragged by while its card is edited.
+    private func handle(_ id: String, _ name: String) -> AnyView {
+        AnyView(
             KoreIcon(name: "List", size: 18)
                 .foregroundStyle(Color(token: Tokens.textMuted))
                 .frame(width: KoreLayout.target, height: KoreLayout.target)
                 .contentShape(Rectangle())
                 .onDrag {
-                    dragging = pin.id
-                    return NSItemProvider(object: pin.id as NSString)
+                    dragging = id
+                    return NSItemProvider(object: id as NSString)
+                } preview: {
+                    Text(name)
+                        .font(.kore(.row))
+                        .foregroundStyle(Color(token: Tokens.text))
+                        .lineLimit(1)
+                        .padding(.horizontal, Tokens.rowPadding)
+                        .frame(minHeight: KoreLayout.rowSingle)
+                        .background(Color(token: Tokens.surface))
+                        .contentShape(.dragPreview, RoundedRectangle(cornerRadius: Tokens.radiusXl, style: .continuous))
                 }
-                .accessibilityLabel("Reorder \(label(pin))")
+                .accessibilityElement()
+                .accessibilityLabel("Reorder \(name)")
         )
+    }
+
+    @ViewBuilder private func pinRow(_ pin: VaultPin) -> some View {
+        let unpin = { Haptics.selection(); store.unpin(pin.id) }
+        let handle = handle(pin.id, label(pin))
         switch pin.kind {
         case .folder:
             PlaceRow(icon: store.folderIcon(pin.target), glyph: store.type(homedIn: pin.target)?.glyph, title: label(pin),
                      count: store.noteCount(in: pin.target),
                      editing: editing, unpin: unpin, handle: handle) { open(pin) }
-                .contextMenu { PinMenuButton(pinned: true) { store.unpin(pin.id) } }
+                .contextMenu { if !editing { PinMenuButton(pinned: true) { store.unpin(pin.id) } } }
         case .page:
             PlaceRow(icon: store.pages.pinned(pin.target).symbol, title: label(pin),
                      editing: editing, unpin: unpin, handle: handle) { open(pin) }
-                .contextMenu { PinMenuButton(pinned: true) { store.unpin(pin.id) } }
+                .contextMenu { if !editing { PinMenuButton(pinned: true) { store.unpin(pin.id) } } }
         case .type:
             // A type with no notes yet still shows, at zero.
             let type = store.type(pin.target)
             PlaceRow(icon: type?.symbol ?? "Sym-widget", glyph: type?.glyph, title: label(pin), count: store.noteCount(ofType: pin.target),
                      editing: editing, unpin: unpin, handle: handle) { open(pin) }
                 .contextMenu {
-                    PinMenuButton(pinned: true) { store.unpin(pin.id) }
-                    if let type { RemoveTypeButton { removeType(type) } }
+                    if !editing {
+                        PinMenuButton(pinned: true) { store.unpin(pin.id) }
+                        if let type { RemoveTypeButton { removeType(type) } }
+                    }
                 }
         }
     }
@@ -318,16 +351,16 @@ struct NotesHomeList: View, Equatable {
     }
 }
 
-/// A pin dragged by its handle over another row takes that row's place.
-private struct PinDrop: DropDelegate {
+/// A row dragged by its handle over another of its card takes that row's place.
+private struct RowDrop: DropDelegate {
     let target: String
     @Binding var dragging: String?
-    let store: VaultStore
+    let move: (String, String) -> Void
 
     func dropEntered(info: DropInfo) {
         guard let dragging, dragging != target else { return }
         Haptics.selection()
-        withAnimation(.koreSnappy) { store.movePin(dragging, onto: target) }
+        withAnimation(.koreSnappy) { move(dragging, target) }
     }
 
     func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .move) }

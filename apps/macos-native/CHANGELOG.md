@@ -19,6 +19,8 @@ the app.
 - Tick a task and its check draws itself. In Tasks the line goes through its words, the row leaves after you have seen it and the count rolls to the new one.
 - Pull a selected picture by its right edge to resize it. It rests at a third, half and all of the page; `⌥⌘+` and `⌥⌘-` do it from the keyboard.
 - Change a tag's view and the titles go to their new place, so you never lose the note you were looking at. From a table to a grid it opens where you were. `⇧⌘]` and `⇧⌘[` go through the views.
+- Drag the types in the sidebar into the order you want. It is the vault's, beside your pins.
+- Close a folder or a tag in the sidebar with the arrow that shows on its icon, or with ← and → from the keyboard.
 
 ### Fixed
 - The arrows select a picture, a diagram, a formula, a view or a note in the page whole, instead of opening what is written under it. Return opens it, Esc lets it go, and letters go under it.

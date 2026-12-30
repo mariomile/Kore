@@ -1,4 +1,4 @@
-import { TaskToolError } from '@kore/core/tasks/task-vault'
+import { ToolRefusal } from '@kore/core/agent-tools/tool-refusal'
 import { type ToolCaller, cleanWhy } from './caller'
 import {
   ALLOWANCE_SPENT,
@@ -104,7 +104,7 @@ function logFailure({ id, tool, isSent }: Operation, cause: unknown): void {
 
 /** The receipt of a call that threw `cause` when its write did go in; throws why when none did. */
 async function settle(receipts: Receipts, operation: Operation, cause: unknown): Promise<Receipt> {
-  const isRefusal = cause instanceof TaskToolError
+  const isRefusal = cause instanceof ToolRefusal
   if (isRefusal && operation.key === null) {
     throw cause
   }

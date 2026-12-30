@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { type AgentTool, defineTool } from '../agent-tools/define-tool'
+import { ToolRefusal } from '../agent-tools/tool-refusal'
 import { parseNote } from '../markdown/extract'
 import { pasteTaskBlock } from '../markdown/task-move'
 import {
@@ -13,7 +14,6 @@ import {
 import { newSharedTask } from './shared-task-edit'
 import {
   ME,
-  TaskToolError,
   USER,
   assigneeSlug,
   byUrgency,
@@ -64,7 +64,7 @@ function callerIdentity(args: { agent?: string | undefined }, caller: TaskCaller
     .slice(0, MAX_COMMENT_NAME)
     .trim()
   if (name === '') {
-    throw new TaskToolError('Pass `agent`: your own name, so the task shows who has it.')
+    throw new ToolRefusal('Pass `agent`: your own name, so the task shows who has it.')
   }
   return { name, slug: assigneeSlug(name) }
 }
@@ -89,14 +89,14 @@ function comment(text: string, by: string, now: Date): TaskComment {
 
 function refuseClosed(task: SharedTask): void {
   if (!isOpenTask(task)) {
-    throw new TaskToolError(`"${task.text}" is already closed.`)
+    throw new ToolRefusal(`"${task.text}" is already closed.`)
   }
 }
 
 /** Refuse when another agent has the task; the user's own is open to an agent they asked. */
 function refuseOthers(task: SharedTask, slug: string): void {
   if (task.assignee !== null && !holds(task, slug)) {
-    throw new TaskToolError(
+    throw new ToolRefusal(
       `"${task.text}" is with ${task.assignee}. Leave a comment with update_task, or pick another.`,
     )
   }
@@ -191,10 +191,10 @@ export const TASK_TOOLS: readonly TaskTool[] = [
     writes: true,
     run: async (vault, args, caller) => {
       if (args.time !== undefined && args.due === undefined) {
-        throw new TaskToolError('`time` needs `due`.')
+        throw new ToolRefusal('`time` needs `due`.')
       }
       if (args.after_approval !== undefined && args.approve !== true) {
-        throw new TaskToolError('`after_approval` needs `approve: true`.')
+        throw new ToolRefusal('`after_approval` needs `approve: true`.')
       }
       const assignee = assigneeArgument(args.assignee, args, caller)
       const id = caller.newId
@@ -219,7 +219,7 @@ export const TASK_TOOLS: readonly TaskTool[] = [
         const next = pasteTaskBlock(source, { lines }, tasksHeading(source))
         const created = readSharedTasks(next).find((task) => task.id === id)
         if (created === undefined) {
-          throw new TaskToolError(
+          throw new ToolRefusal(
             `${note.path} ends inside a code block, so the task would read as code. Name another note.`,
           )
         }
@@ -248,7 +248,7 @@ export const TASK_TOOLS: readonly TaskTool[] = [
           refuseClosed(task)
           refuseOthers(task, slug)
           if (task.state === 'to_approve') {
-            throw new TaskToolError(`"${task.text}" is done and waits for the user’s ok.`)
+            throw new ToolRefusal(`"${task.text}" is done and waits for the user’s ok.`)
           }
           return { state: 'doing', assignee: slug }
         },
@@ -285,7 +285,7 @@ export const TASK_TOOLS: readonly TaskTool[] = [
       const { comment: text, assignee: to, state, due, time, priority } = args
       const assignee = to === undefined ? undefined : assigneeArgument(to, args, caller)
       if (assignee !== undefined && assignee !== slug && text === undefined) {
-        throw new TaskToolError('Handing a task over needs a `comment` that says what is left.')
+        throw new ToolRefusal('Handing a task over needs a `comment` that says what is left.')
       }
       return await changeTask(vault, args.task, caller, (task) => {
         refuseClosed(task)
@@ -294,7 +294,7 @@ export const TASK_TOOLS: readonly TaskTool[] = [
           refuseOthers(task, slug)
         }
         if (args.text !== undefined && task.state === 'to_approve' && state === undefined) {
-          throw new TaskToolError(
+          throw new ToolRefusal(
             `"${task.text}" waits for the user’s ok as it reads now. Take it back with state "doing" to change it.`,
           )
         }
@@ -304,7 +304,7 @@ export const TASK_TOOLS: readonly TaskTool[] = [
           !holds(task, assignee) &&
           !(assignee === null && task.state === 'to_approve')
         if (typeof time === 'string' && (due === undefined ? task.dueDate : due) === null) {
-          throw new TaskToolError('`time` needs a due date.')
+          throw new ToolRefusal('`time` needs a due date.')
         }
         return {
           ...(state === undefined ? (moves ? { state: 'todo' } : {}) : { state }),

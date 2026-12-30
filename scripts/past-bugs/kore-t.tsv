@@ -442,10 +442,10 @@ d5d9bdc76	apps/desktop/src/components/settings/sync-section.test.tsx#opens the c
 b15b88ad1	apps/cloud/src/rows-read.test.ts#adds to a log on D1 itself, in the transaction of the note it tells of	fix(cloud): agents no longer hit internal errors when the month's run log is long (#1302)
 f9a06199e	crates/kit-script/src/argv/tests.rs#no_way_to_write_a_note_reaches_a_private_one_through_the_real_script	fix(cli): an agent’s memory never lands in a private note
 f9a06199e	apps/cli/tests/brain_trust.rs#an_answer_that_came_with_the_vault_is_not_the_users	fix(cli): a pushed commit can’t allow its own memory script
-f9a06199e	apps/cli/src/vault_sync/tests.rs#a_memory_write_is_journaled_pushed_and_replayed_like_any_other	fix(cli): a memory saved on the synced host survives a conflict
-f9a06199e	apps/cli/src/vault_sync/tests.rs#a_claim_that_lost_the_race_answers_as_refused	fix(cli): one task is never given to two agents
-f9a06199e	apps/cli/src/vault_sync/tests.rs#a_write_refused_in_a_replay_is_kept_on_a_branch	fix(cli): a write the remote’s version refuses is kept
-f9a06199e	apps/cli/src/vault_sync/tests.rs#an_unrelated_history_that_drops_the_vault_pauses_too	fix(cli): a replaced history asks before it empties the vault
+f9a06199e	apps/cli/src/vault_sync/tests/writes.rs#a_memory_write_is_journaled_pushed_and_replayed_like_any_other	fix(cli): a memory saved on the synced host survives a conflict
+f9a06199e	apps/cli/src/vault_sync/tests/writes.rs#a_claim_that_lost_the_race_answers_as_refused	fix(cli): one task is never given to two agents
+f9a06199e	apps/cli/src/vault_sync/tests/kept_work.rs#a_write_refused_in_a_replay_is_kept_on_a_branch	fix(cli): a write the remote’s version refuses is kept
+f9a06199e	apps/cli/src/vault_sync/tests/deletions.rs#an_unrelated_history_that_drops_the_vault_pauses_too	fix(cli): a replaced history asks before it empties the vault
 f9a06199e	apps/cli/tests/done.rs#done_repeats_a_task_and_leaves_an_approval_to_the_user	fix(cli): kore done keeps a repeating task going
 ad2c48a42	apps/cloud/src/readwise-sync.test.ts#never touches a personal note that took the path of an imported one	fix(cloud): Apply leaves personal notes alone
 ad2c48a42	apps/cloud/src/readwise-sync.test.ts#renames the notes when only the file name pattern changed, once	fix(cloud): Apply follows a new file name pattern

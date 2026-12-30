@@ -2,8 +2,9 @@ import { mergeNoteTextKeepingBoth } from '../sync/note-merge'
 import type { CloudAgentWrite } from '../sync/commands'
 import type { CloudChange, CloudSyncApi, CloudWrite, CloudWriteResult } from './client'
 import { MAX_SOURCE_BYTES, byteLength, isNotePath, isPrivateSource, noteWrite } from './note-rules'
+import { createNoteTrail, purge } from './note-trail'
 import { createPathSync, type CloudSyncStatus, type PathSync } from './path-sync'
-import { isSameNote, noteText, pairRenames, type NoteText } from './same-note'
+import { pairRenames } from './same-note'
 import type { CloudSyncState, SyncedNote } from './sync-state'
 
 /**
@@ -22,7 +23,7 @@ import type { CloudSyncState, SyncedNote } from './sync-state'
  *   (`path-sync.ts`), shared with the attachments' sync.
  * - Private notes, notes over 1 MB and hidden folders never leave the device;
  *   a note made private is deleted from Kore Cloud, its kept versions too,
- *   also when it was renamed before the next sync (`same-note.ts`).
+ *   also when it was renamed before the next sync (`note-trail.ts`).
  *   Its text on this disk is never replaced by another side's.
  * - **A note both sides hold with no agreed text yet** (the first sync, or
  *   a sync whose memory was lost) has no base to merge from. A device
@@ -152,22 +153,7 @@ export function createCloudSync(options: CloudSyncOptions): CloudSync {
         }
       }
 
-      /** The private notes on this disk that this sync has met. */
-      const privateNotes = new Map<string, NoteText>()
-      /**
-       * The notes this sync deleted from Kore Cloud, which still keeps their
-       * versions: the private one each may be now can be reported after it.
-       */
-      const deleted = new Map<string, { readonly version: number; readonly text: NoteText }>()
-
-      /** The private note that the one with `text` was renamed to, if any. */
-      function renamedTo(text: NoteText): string | undefined {
-        return [...privateNotes].find(([, held]) => isSameNote(held, text))?.[0]
-      }
-
-      function purge(path: string, baseVersion: number): CloudWrite {
-        return { path, source: null, baseVersion, purge: true }
-      }
+      const trail = createNoteTrail()
 
       return {
         accepts: isNotePath,
@@ -195,12 +181,12 @@ export function createCloudSync(options: CloudSyncOptions): CloudSync {
         async outgoing(path, merged) {
           const base = (await known()).get(path)
           const local = merged !== undefined ? { source: merged } : await files.read(path)
-          privateNotes.delete(path)
+          const isPrivate = local !== null && isPrivateSource(local.source)
+          trail.setPrivate(path, isPrivate ? local.source : null)
           if (local === null) {
             return base && { path, source: null, baseVersion: base.version }
           }
-          if (isPrivateSource(local.source)) {
-            privateNotes.set(path, noteText(local.source))
+          if (isPrivate) {
             return base && purge(path, base.version)
           }
           if (byteLength(local.source) > MAX_SOURCE_BYTES || !isNotePath(path)) {
@@ -218,81 +204,7 @@ export function createCloudSync(options: CloudSyncOptions): CloudSync {
           return textWrite(path, local.source, base?.version ?? 0)
         },
 
-        /**
-         * A note that lives on as a private one takes along what Kore Cloud
-         * has of it at its earlier path. Where another note is now, the one
-         * that left goes first: a write over it would leave its text there
-         * with nothing to tell where it went.
-         */
-        async plan(writes) {
-          const notes = await known()
-          const now = new Map(writes.map((write) => [write.path, write]))
-          const later = new Set<string>()
-          /** Has `removal` go before the write that brings another note to its path, if any. */
-          function vacate(removal: CloudWrite): void {
-            const write = now.get(removal.path)
-            if (write !== undefined && write.source !== null) {
-              later.add(write.path)
-            }
-            if (write?.purge !== true) {
-              now.set(removal.path, removal)
-            }
-          }
-          for (const [path, { version, text }] of deleted) {
-            if (renamedTo(text) !== undefined) {
-              vacate(purge(path, version))
-            }
-          }
-          const gone: { path: string; source: string }[] = []
-          /** Paths a private note took while the one that was there may live on elsewhere. */
-          const taken = new Set<string>()
-          for (const { path, source } of writes) {
-            const base = notes.get(path)
-            if (base === undefined) {
-              continue
-            }
-            const text = noteText(base.source)
-            const here = source === null ? privateNotes.get(path) : noteText(source)
-            if (here !== undefined && isSameNote(here, text)) {
-              continue
-            }
-            gone.push({ path, source: base.source })
-            if (renamedTo(text) !== undefined) {
-              vacate(purge(path, base.version))
-            } else if (privateNotes.has(path)) {
-              taken.add(path)
-            }
-          }
-          const left = new Set(gone.map(({ path }) => path))
-          const made = writes.flatMap(({ path, source }) =>
-            source !== null && (left.has(path) || !notes.has(path)) ? [{ path, source }] : [],
-          )
-          const renames = pairRenames(gone, made)
-          for (const [from, to] of renames) {
-            const moved = taken.has(from) ? notes.get(from) : undefined
-            if (moved !== undefined) {
-              now.set(from, { path: from, source: null, baseVersion: moved.version })
-            }
-            // Of a row of renames only the last has a free path to go to, or
-            // that of a note that is no longer anywhere.
-            const emptied = notes.has(to) ? to : from
-            const base = notes.get(emptied)
-            if (base !== undefined && !(emptied === to && renames.has(to)) && !later.has(to)) {
-              vacate({ path: emptied, source: null, baseVersion: base.version })
-            }
-          }
-          // The others go with the write that brings their note to its path.
-          for (let found = -1; found < later.size;) {
-            found = later.size
-            for (const [from, to] of renames) {
-              if (later.has(to) && !later.has(from) && now.get(from)?.purge !== true) {
-                later.add(from)
-                now.delete(from)
-              }
-            }
-          }
-          return { now: [...now.values()], later: [...later] }
-        },
+        plan: async (writes) => trail.plan(writes, await known()),
 
         async settle(write, result) {
           const base = (await known()).get(write.path)
@@ -303,13 +215,13 @@ export function createCloudSync(options: CloudSyncOptions): CloudSync {
             if (write.source === null) {
               await remember(write.path, null)
               if (write.purge === true) {
-                deleted.delete(write.path)
+                trail.forgetDeleted(write.path)
               } else if (base !== undefined) {
-                deleted.set(write.path, { version: result.version, text: noteText(base.source) })
+                trail.addDeleted(write.path, result.version, base.source)
               }
               return
             }
-            deleted.delete(write.path)
+            trail.forgetDeleted(write.path)
             // The mtime only vouches for this text while the file still holds it.
             const local = await files.read(write.path)
             const modifiedMs = local?.source === write.source ? local.modifiedMs : 0
@@ -325,13 +237,15 @@ export function createCloudSync(options: CloudSyncOptions): CloudSync {
             if (write.purge === true) {
               if (base === undefined) {
                 // Deleted earlier, and another note took the path since.
-                deleted.delete(write.path)
+                trail.forgetDeleted(write.path)
                 return
               }
               if (result.source !== null) {
                 // Made private here, changed there: what they wrote joins it.
-                const isHere = privateNotes.has(write.path)
-                const path = (isHere ? undefined : renamedTo(noteText(base.source))) ?? write.path
+                const renamedTo = trail.hasPrivate(write.path)
+                  ? undefined
+                  : trail.privateNoteOf(base.source)
+                const path = renamedTo ?? write.path
                 const local = await files.read(path)
                 if (local !== null) {
                   await joinPrivate(path, base.source, local.source, result.source)
@@ -393,7 +307,7 @@ export function createCloudSync(options: CloudSyncOptions): CloudSync {
             return // this device's own write coming back
           }
           if (change.source !== null) {
-            deleted.delete(change.path)
+            trail.forgetDeleted(change.path)
           }
           const local = await files.read(change.path)
           if (base === undefined && local !== null && isPrivateSource(local.source)) {

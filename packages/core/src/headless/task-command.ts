@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { ToolRefusal } from '../agent-tools/tool-refusal'
 import { toAppError } from '../errors'
 import { collisionStem, noteFileStemForTitle, notePath } from '../graph/paths'
 import { call } from '../ipc/invoke'
@@ -7,7 +8,6 @@ import { OPEN_TASK_BOXES } from '../tasks/shared-task'
 import { TASK_TOOLS } from '../tasks/task-tools'
 import {
   TASKS_NOTE,
-  TaskToolError,
   refuseApproval,
   type TaskEdit,
   type TaskNote,
@@ -68,7 +68,7 @@ const fileTaskVault: TaskVault = {
         return result
       }
     }
-    throw new TaskToolError(`${path} keeps changing. Try again.`)
+    throw new ToolRefusal(`${path} keeps changing. Try again.`)
   },
 }
 
@@ -113,7 +113,7 @@ export async function runTaskCommand(): Promise<void> {
   try {
     result = await answer(request)
   } catch (error) {
-    const { kind, message } = error instanceof TaskToolError ? error : toAppError(error)
+    const { kind, message } = error instanceof ToolRefusal ? error : toAppError(error)
     if (kind !== 'refused' && kind !== 'notFound') {
       throw error
     }
@@ -132,7 +132,7 @@ async function answer(request: z.output<typeof requestSchema>): Promise<unknown>
   }
   const tool = TASK_TOOLS.find(({ name }) => name === request.tool)
   if (tool === undefined) {
-    throw new TaskToolError(`There is no task tool "${request.tool}".`)
+    throw new ToolRefusal(`There is no task tool "${request.tool}".`)
   }
   return await tool.run(fileTaskVault, request.arguments, {
     agent: request.agent,

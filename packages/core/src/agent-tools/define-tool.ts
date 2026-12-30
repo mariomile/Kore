@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { TaskToolError } from '../tasks/task-vault'
+import { ToolRefusal } from './tool-refusal'
 
 /**
  * How a tool that agents call over MCP is defined: its arguments once, as a
@@ -87,7 +87,7 @@ export function readArguments<Input extends z.ZodType>(
       ? issue.keys.map((key) => `\`${key}\` is not an argument of ${tool}`)
       : [`\`${issue.path.join('.') || 'arguments'}\`: ${issue.message}`],
   )
-  throw new TaskToolError(problems.join('; '))
+  throw new ToolRefusal(problems.join('; '))
 }
 
 /** A tool out of its definition; see {@link AgentTool}. */

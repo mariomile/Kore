@@ -548,45 +548,7 @@ export class NoteStore {
       this.#db.prepare(RESERVE_SEQ).bind(reserved),
     ]
     for (const [index, request] of requests.entries()) {
-      const offset = reserved - 1 - index
-      if (request.source === null) {
-        statements.push(
-          this.#db.prepare(TOMBSTONE).bind(
-            request.path,
-            request.baseVersion,
-            now,
-            offset,
-            request.author ?? null,
-            request.why ?? null,
-            request.device ?? null,
-            // A private note is gone, whatever new note has its file name.
-            request.purge === true ? null : (request.movedTo ?? null),
-          ),
-        )
-      } else {
-        const meta = {
-          ...(request.meta ?? describeNote(request.path, request.source)),
-          daily: dateFromDailyPath(request.path),
-        }
-        statements.push(
-          this.#db
-            .prepare(UPSERT)
-            .bind(
-              request.path,
-              request.source,
-              meta.title,
-              meta.tags.join(' '),
-              meta.text,
-              meta.daily,
-              now,
-              request.baseVersion,
-              offset,
-              request.author ?? null,
-              request.why ?? null,
-              request.device ?? null,
-            ),
-        )
-      }
+      statements.push(this.#writeStatement(request, reserved - 1 - index, now))
     }
     for (const [index, entry] of logs.entries()) {
       statements.push(
@@ -655,6 +617,33 @@ export class NoteStore {
       logged,
       receipt: receipt === undefined ? null : toReceipt(results.at(-1)?.results[0]),
     }
+  }
+
+  /** The statement of one write of a commit; `offset` is its place in the reserved numbers. */
+  #writeStatement(request: WriteRequest, offset: number, now: string): D1PreparedStatement {
+    const { path, source, baseVersion } = request
+    const signature = [request.author ?? null, request.why ?? null, request.device ?? null]
+    if (source === null) {
+      // A private note is gone, whatever new note has its file name.
+      const movedTo = request.purge === true ? null : (request.movedTo ?? null)
+      return this.#db.prepare(TOMBSTONE).bind(path, baseVersion, now, offset, ...signature, movedTo)
+    }
+    const { title, tags, text } = request.meta ?? describeNote(path, source)
+    const daily = dateFromDailyPath(path)
+    return this.#db
+      .prepare(UPSERT)
+      .bind(
+        path,
+        source,
+        title,
+        tags.join(' '),
+        text,
+        daily,
+        now,
+        baseVersion,
+        offset,
+        ...signature,
+      )
   }
 
   /** {@link PRECONDITION} for a title that no live note has. */

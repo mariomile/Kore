@@ -7,6 +7,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./agent-tools/define-tool": "./src/agent-tools/define-tool.ts",
+    "./agent-tools/tool-refusal": "./src/agent-tools/tool-refusal.ts",
     "./capture-envelope": "./src/actions/capture-envelope.ts",
     "./article-text": "./src/actions/article-text.ts",
     "./markdown/extract": "./src/markdown/extract.ts",

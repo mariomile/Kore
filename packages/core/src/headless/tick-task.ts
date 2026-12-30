@@ -1,9 +1,10 @@
+import { ToolRefusal } from '../agent-tools/tool-refusal'
 import { isTemplatePath } from '../graph/paths'
 import { taskContentRepeat } from '../indexing/task-repeat'
 import { foldKey } from '../markdown/keys'
 import { isOpenTask, readSharedTasks, readTaskLine, type SharedTask } from '../tasks/shared-task'
 import { setTaskState, withoutNextOccurrence } from '../tasks/shared-task-edit'
-import { TaskToolError, refuseApproval, type TaskNote, type TaskVault } from '../tasks/task-vault'
+import { refuseApproval, type TaskNote, type TaskVault } from '../tasks/task-vault'
 
 /** `kore done`: which task, by its words, and who asks. */
 export interface TickRequest {
@@ -46,7 +47,7 @@ export async function tickTask(
     const same = readSharedTasks(source).filter(({ raw }) => raw === seen.raw)
     const [task] = same
     if (task === undefined || same.length > 1) {
-      throw new TaskToolError(`"${content}" just changed in ${path}. Try again.`)
+      throw new ToolRefusal(`"${content}" just changed in ${path}. Try again.`)
     }
     const takenBack = request.undo ? withoutNextOccurrence(source, task, request.today) : null
     const from = takenBack ?? source
@@ -88,11 +89,11 @@ function theOneNamed(candidates: readonly Candidate[], { text, undo }: TickReque
   const [only, ...others] = matches
   const state = undo ? 'done' : 'open'
   if (only === undefined) {
-    throw new TaskToolError(`no ${state} task matching '${text}'`, 'notFound')
+    throw new ToolRefusal(`no ${state} task matching '${text}'`, 'notFound')
   }
   if (others.length > 0) {
     const places = matches.map(({ path, content }) => `\n${path}\t${content}`).join('')
-    throw new TaskToolError(
+    throw new ToolRefusal(
       `'${text}' matches ${matches.length} ${state} tasks: give more of the text or --in <note>${places}`,
       'notFound',
     )

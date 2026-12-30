@@ -36,6 +36,7 @@ words for the person using the app: what they can now do, what works better.
 - Drag a task to the right to give it another day: tonight, tomorrow, Monday or any other. It flies to where that day is, and Undo brings it back.
 - Hold + and speak: your words come up at the end of today's note as you say them, from any tab. Lift your finger and they are written, with Undo.
 - Type `/` and see everything a note can hold, in groups: text, lists, media, your types, templates and callouts.
+- Pinch a note and it becomes the list of its headings, each with how many words it holds. Tap one, or spread your fingers over it, and the note opens there.
 
 ### Fixed
 - A `|` typed in a cell stays in it, and adding rows or columns keeps a table's alignment, its indent and the spaces in its cells.

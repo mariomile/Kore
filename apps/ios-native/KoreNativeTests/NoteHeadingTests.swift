@@ -14,6 +14,11 @@ final class NoteHeadingTests: XCTestCase {
         XCTAssertEqual(headings[1].location, (note as NSString).range(of: "## [[Linear]]").location)
     }
 
+    func testEachHeadingHasTheWordsUnderIt() {
+        let text = "# Plan\n\nTwo words.\n\n## List\n- [ ] Call Ada - today\n\n---\n## Empty\n## Last\nIt's 3 o'clock"
+        XCTAssertEqual(NoteHeading.words(under: NoteHeading.all(in: text), in: text), [2, 3, 0, 3])
+    }
+
     func testTheTitleIsNoSection() {
         XCTAssertEqual(NoteHeading.sections(in: note).map(\.text), ["Linear", "Raycast app"])
         XCTAssertEqual(NoteHeading.sections(in: "---\ntags: a\n---\n\n# Title\n## Plan").map(\.text), ["Plan"])

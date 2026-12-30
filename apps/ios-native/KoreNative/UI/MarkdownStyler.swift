@@ -1404,6 +1404,11 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         }
     }
 
+    /// How a heading's words look wherever else a page lists them.
+    static func headingWords(_ level: Int) -> [NSAttributedString.Key: Any] {
+        styleHeading(NSMutableParagraphStyle(), level, size: headingSize(level)).attributes
+    }
+
     /// Tauri's heading: `1.25em 0 0.4em` around it on its paragraph, and the
     /// face of its words.
     private static func styleHeading(_ p: NSMutableParagraphStyle, _ level: Int, size: CGFloat) -> (font: UIFont, attributes: [NSAttributedString.Key: Any]) {

@@ -519,6 +519,8 @@ struct NoteEditor: UIViewRepresentable {
         c.tagMenu = tags
         c.taskMenu = TaskStateMenu(view: view)
         c.picturePinch = PicturePinch(view: view, note: c)
+        // A day's pinch goes to its month (MonthZoom).
+        if pageHeader == nil { c.headingsPinch = HeadingsPinch(view: view, note: c) }
         let looks = LinkLookMenu(view: view)
         looks.spot = { [weak c, weak view] point in
             guard let c, let view, c.post(at: point, in: view) == nil else { return nil }
@@ -846,6 +848,7 @@ struct NoteEditor: UIViewRepresentable {
 
         var tagMenu: TagActionsMenu?
         var picturePinch: PicturePinch?
+        var headingsPinch: HeadingsPinch?
         var taskMenu: TaskStateMenu?
         /// The states a hold on a box offers when it lifts, read when it began.
         var heldTask: (() -> Void)?

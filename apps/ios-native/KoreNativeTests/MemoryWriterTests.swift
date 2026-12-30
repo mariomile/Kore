@@ -190,14 +190,17 @@ final class MemoryWriterTests: XCTestCase {
         let w = try writer()
         let r = try w.logEpisode(title: "Planned the launch", summary: "Moved the launch to Friday.", facts: ["Launch is Friday -> Projects/Atlas.md", "Ada owns QA -> ?"], next: ["Send the brief"], touched: ["Projects/Atlas"])
         XCTAssertTrue(r.summary.contains("2 facts waiting for dream"))
-        let path = "System/memory/episodes/2027/01/2027-01-15-0800-planned-the-launch.md"
+        // The local day, and the hour in UTC, as `run` writes it.
+        let hour = now.formatted(.iso8601).dropFirst(11).prefix(5).replacingOccurrences(of: ":", with: "")
+        let name = "2027-01-15-\(hour)-planned-the-launch"
+        let path = "System/memory/episodes/2027/01/\(name).md"
         let note = text(path)
         XCTAssertTrue(note.contains("type: episode\nagent: kore-native\ndate: 2027-01-15"))
         XCTAssertTrue(note.contains("touched:\n  - \"[[Atlas]]\""))
         XCTAssertTrue(note.contains("- Launch is Friday -> [[Atlas]] (waiting for dream)"))
         XCTAssertTrue(note.contains("## Next\n\n- Send the brief"))
         let transit = text("System/memory/inbox/kore-native/2027-01-15.md")
-        XCTAssertTrue(transit.contains("- [fact] Launch is Friday -> Projects/Atlas.md [source: [[2027-01-15-0800-planned-the-launch]]; since: 2027-01-15]"))
+        XCTAssertTrue(transit.contains("- [fact] Launch is Friday -> Projects/Atlas.md [source: [[\(name)]]; since: 2027-01-15]"))
         XCTAssertTrue(transit.contains("- [fact] Ada owns QA -> ? [source:"))
         XCTAssertTrue(text("System/runs/2027-01.md").contains("- episode: \(path)"))
         // The memory screen reads it back as an episode.

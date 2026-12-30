@@ -617,7 +617,7 @@ final class BlockSelectionTests: XCTestCase {
     /// Sync or an agent writes the note while a finger holds a block: the block
     /// goes back and the note stays as it came in, longer or shorter.
     func testABlockHeldWhileTheNoteChangesMovesNothing() {
-        for text in ["first\n\na\nb\nc\nd", "a\nb"] {
+        for (text, last) in [("first\n\na\nb\nc\nd", "d"), ("a\nb", "b")] {
             for late in [false, true] {
                 let h = opened("a\nb\nc\nd")
                 defer { h.tearDown() }
@@ -625,8 +625,8 @@ final class BlockSelectionTests: XCTestCase {
                 XCTAssertTrue(drag(h, from: "b", to: "d", change: late ? {} : write, late: late ? write : {}), "the held block lifts")
                 XCTAssertEqual(h.text, text, late ? "changed as the card came down" : "changed under the finger")
                 XCTAssertFalse(BlockDrag.holding)
-                XCTAssertTrue(drag(h, from: "a", to: "b"), "the next hold lifts as ever")
-                XCTAssertTrue(h.text.contains("b\na"), "and moves: \(h.text.debugDescription)")
+                XCTAssertTrue(drag(h, from: "a", to: last), "the next hold lifts as ever")
+                XCTAssertTrue(h.text.hasSuffix(last + "\na"), "and moves: \(h.text.debugDescription)")
             }
         }
     }

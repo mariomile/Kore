@@ -136,10 +136,7 @@ struct KoreCommands: Commands {
             }
             Divider()
             Button("Toggle Theme") { MacAppearance.toggleTheme() }
-            Button(MacAppearance.focusMode ? "Leave Focus Mode" : "Focus Mode") {
-                UserDefaults.standard.set(!MacAppearance.focusMode, forKey: MacAppearance.focusModeKey)
-                NotificationCenter.default.post(name: .koreFocusMode, object: nil)
-            }
+            Button(MacAppearance.focusMode ? "Leave Focus Mode" : "Focus Mode") { MacAppearance.toggleFocusMode() }
             .keyboardShortcut("f", modifiers: [.command, .control, .shift])
         }
     }

@@ -219,10 +219,7 @@ private struct PageMenu: View {
     /// How the page is shown, wherever one goes next.
     @ViewBuilder private var reading: some View {
         MenuRow(icon: "Maximize", title: MacAppearance.focusMode ? "Leave focus mode" : "Focus mode", hint: "⌃⇧⌘F") {
-            run {
-                UserDefaults.standard.set(!MacAppearance.focusMode, forKey: MacAppearance.focusModeKey)
-                NotificationCenter.default.post(name: .koreFocusMode, object: nil)
-            }
+            run { MacAppearance.toggleFocusMode() }
         }
         MenuRow(icon: "Bot", title: lineAuthors ? "Hide who wrote each line" : "Show who wrote each line", active: lineAuthors) {
             run { lineAuthors.toggle(); MacAppearance.changed() }

@@ -167,19 +167,24 @@ enum BlockModel {
     }
 
     /// Whether `line` opens a code block nobody closed: one that runs to the
-    /// note's end, or, just typed over an empty line, one that took the mark of
-    /// the block under it, which a mark with a language or the note's end tells.
+    /// note's end, or one just typed, which took the mark that opens the block
+    /// under it. A language on that mark tells, as no closing mark has one. So
+    /// does a mark left over at the note's end, with an empty line under `line`
+    /// or over the mark it took, where a block of code has its first and last lines.
     static func opensUnclosed(_ line: NSRange, in text: NSString) -> Bool {
         let fences = fences(in: text)
-        guard let place = fences.firstIndex(where: { $0.location == line.location }), let last = fences.last else { return false }
-        let fence = fences[place], next = NSMaxRange(line)
+        guard let fence = fences.first(where: { $0.location == line.location }), let last = fences.last else { return false }
         guard isClosed(fence, in: text) else { return true }
-        guard next < text.length, isBlank(text.substring(with: text.lineRange(for: NSRange(location: next, length: 0)))) else { return false }
-        if !isClosed(last, in: text) { return true }
-        let body = text.substring(with: NSRange(location: next, length: NSMaxRange(fence) - next)).trimmingCharacters(in: .newlines)
-        return body.components(separatedBy: "\n").dropLast().contains { inner in
-            fenceMark(inner).map { !inner.trimmingCharacters(in: .whitespaces).dropFirst($0.count).isEmpty } ?? false
-        }
+        let taken = text.lineRange(for: NSRange(location: NSMaxRange(fence) - 1, length: 0))
+        if hasLanguage(text.substring(with: taken)) { return true }
+        guard !isClosed(last, in: text) else { return false }
+        return [NSMaxRange(line), taken.location - 1].contains { isBlank(text.substring(with: text.lineRange(for: NSRange(location: $0, length: 0)))) }
+    }
+
+    /// Whether `line`, the mark of a code block, says more than the mark.
+    private static func hasLanguage(_ line: String) -> Bool {
+        guard let mark = fenceMark(line)?.first else { return false }
+        return !line.trimmingCharacters(in: .whitespacesAndNewlines).drop { $0 == mark }.isEmpty
     }
 
     /// Whether `line` is one of `fence`'s, the empty last line of a note whose

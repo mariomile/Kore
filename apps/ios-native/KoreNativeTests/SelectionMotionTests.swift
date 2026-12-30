@@ -75,33 +75,27 @@ final class SelectionMotionTests: XCTestCase {
         return frames.map { $0.ink(in: leftOfTheBar).subtracting(home).count }
     }
 
-    /// Two toolbar items trading places, as the bar's middle once did.
-    private struct TradedBar: View {
-        @State private var blocks = BlockSelectionModel.shared
-
-        var body: some View {
-            NavigationStack {
-                Color.white.toolbar {
-                    if blocks.active {
-                        ToolbarItem(placement: .principal) { BlockSelectionCount() }
-                    } else {
-                        ToolbarItem(placement: .principal) { Text("Garden plan").font(.kore(.headline)) }
-                    }
-                }
-                .navigationBarTitleDisplayMode(.inline)
-            }
-        }
-    }
-
-    /// The film sees what it is there to catch.
+    /// The film sees what it is there to catch. The words slide on our own
+    /// animation: two toolbar items that trade places slide as the system
+    /// likes, and not at all late in a run of every suite.
     func testTheFilmCatchesATitleThatSlidesIn() throws {
-        let (_, selector, _) = try openPage()
-        window.isHidden = true
-        show(TradedBar())
+        show(Color.white)
         EditorHarness.spin(0.5)
-        let frames = try film("traded") { BlockSelectionModel.shared.publish(.init(count: 1), from: selector) }
+        let middle = CGPoint(x: window.bounds.midX, y: leftOfTheBar.midY)
+        let words = UILabel()
+        words.font = .preferredFont(forTextStyle: .headline)
+        words.text = "Garden plan"
+        words.sizeToFit()
+        words.center = middle
+        window.addSubview(words)
+        EditorHarness.spin(0.1)
+        let frames = try film("traded") {
+            words.text = "1 selected"
+            words.sizeToFit()
+            words.center = CGPoint(x: leftOfTheBar.minX + words.bounds.midX, y: middle.y)
+            UIView.animate(withDuration: 0.5) { words.center = middle }
+        }
         XCTAssertGreaterThan(strays(frames).max() ?? 0, 0, "words cross the bar: \(strays(frames))")
-        BlockSelectionModel.shared.release(selector)
     }
 
     func testTheBarsMiddleChangesInPlace() throws {

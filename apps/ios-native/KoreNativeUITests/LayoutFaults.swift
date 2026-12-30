@@ -12,6 +12,15 @@ struct LayoutNode {
     var children: [LayoutNode] = []
 }
 
+/// Which way a page's own content waits past its sides, reached by a scroll.
+enum LayoutReach {
+    case none
+    /// Lanes or a table that start at the left and run past the right.
+    case right
+    /// Days that go on before and after the ones shown.
+    case both
+}
+
 /// What every page owes a person, whatever it shows. Each past layout bug
 /// broke one of these: a control past the window's side, two controls in one
 /// place, short words cut because their box was too narrow.
@@ -27,11 +36,10 @@ enum LayoutFaults {
     private static let strip: CGFloat = 64
 
     /// The faults of a page in `window`, as `rule | name`, in order, once each.
-    /// `board`: the page shows lanes or a table that run past its right side.
-    static func find(in page: LayoutNode, window: CGRect, board: Bool = false) -> [String] {
+    static func find(in page: LayoutNode, window: CGRect, reach: LayoutReach = .none) -> [String] {
         var found: Set<String> = []
         var controls: [LayoutNode] = []
-        collect(page, shown: window, board: board, scrolls: false, sideways: false, controls: &controls, found: &found)
+        collect(page, shown: window, reach: reach, scrolls: false, sideways: false, controls: &controls, found: &found)
         for (index, one) in controls.enumerated() {
             for other in controls[(index + 1)...] where overlap(one.frame, other.frame) {
                 found.insert("two controls in one place | " + [one.name, other.name].sorted().joined(separator: " + "))
@@ -41,10 +49,10 @@ enum LayoutFaults {
     }
 
     /// Walks down with `shown`, the part of the window no scroller hides.
-    private static func collect(_ node: LayoutNode, shown: CGRect, board: Bool, scrolls: Bool, sideways: Bool, controls: inout [LayoutNode], found: inout Set<String>) {
+    private static func collect(_ node: LayoutNode, shown: CGRect, reach: LayoutReach, scrolls: Bool, sideways: Bool, controls: inout [LayoutNode], found: inout Set<String>) {
         var shown = shown
         let scrolls = scrolls || node.kind == .scroller
-        let sideways = sideways || node.kind == .scroller && (node.frame.height < strip || board && runsPastItsRight(node))
+        let sideways = sideways || node.kind == .scroller && (node.frame.height < strip || goesOnPastItsSide(node, reach))
         if node.kind == .scroller { shown = shown.intersection(node.frame) }
         // What no scroll brings up is lost past the window's foot.
         if !scrolls, node.kind == .control, !node.frame.isEmpty, node.frame.maxY > shown.maxY + slack,
@@ -67,15 +75,21 @@ enum LayoutFaults {
             default: break
             }
         }
-        for child in node.children { collect(child, shown: shown, board: board, scrolls: scrolls, sideways: sideways, controls: &controls, found: &found) }
+        for child in node.children { collect(child, shown: shown, reach: reach, scrolls: scrolls, sideways: sideways, controls: &controls, found: &found) }
     }
 
-    /// Whole things wait past its right side and none past its left: more
-    /// lanes, reached by a scroll. Any other page like that is too wide.
-    private static func runsPastItsRight(_ scroller: LayoutNode) -> Bool {
-        func parts(_ node: LayoutNode) -> [CGRect] { node.children.flatMap { [$0.frame] + parts($0) }.filter { !$0.isEmpty } }
-        let all = parts(scroller)
-        return all.contains { $0.minX > scroller.frame.maxX } && !all.contains { $0.minX < scroller.frame.minX - slack }
+    /// Whole things wait past its side, reached by a scroll. Of lanes, none
+    /// lies past the left. Of days, only the scroller that holds them counts,
+    /// not the page around it. Any other page like that is too wide.
+    private static func goesOnPastItsSide(_ scroller: LayoutNode, _ reach: LayoutReach) -> Bool {
+        func parts(_ node: LayoutNode) -> [LayoutNode] { node.children.flatMap { [$0] + parts($0) } }
+        let all = parts(scroller), frames = all.map(\.frame).filter { !$0.isEmpty }
+        let pastRight = frames.contains { $0.minX > scroller.frame.maxX }
+        switch reach {
+        case .none: return false
+        case .right: return pastRight && !frames.contains { $0.minX < scroller.frame.minX - slack }
+        case .both: return !all.contains { $0.kind == .scroller } && (pastRight || frames.contains { $0.maxX < scroller.frame.minX })
+        }
     }
 
     private static func isCut(_ words: LayoutNode) -> Bool {

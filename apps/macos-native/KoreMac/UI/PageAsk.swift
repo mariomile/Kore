@@ -58,7 +58,7 @@ struct AskSubject {
     /// Chat about the subject in a split beside `pane` (the tab becomes a split tab).
     func ask(in session: MacSession, beside pane: MacPane.ID?) {
         start(session.chat)
-        if let pane { session.focusPane(pane) }
+        if let pane { session.tabs.front.focus(pane) }
         session.openToTheRight(.chat)
     }
 }

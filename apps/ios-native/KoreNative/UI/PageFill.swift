@@ -123,7 +123,7 @@ final class PageFill: NSObject {
 
     private func style(_ range: Range<Int>, in view: NoteTextView) {
         guard styler.pending.intersects(integersIn: range) else { return }
-        view.styledAway = true
+        view.scroll.styledAway()
         styler.style(view.textStorage, pendingIn: range)
     }
 

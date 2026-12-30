@@ -54,13 +54,13 @@ extension MacSession {
     /// words not saved yet stays (`VaultStore.gone`).
     /// The others close, and a notice says why when one was in a pane.
     func takenAway(_ left: [Departure]) {
-        let pages = Set((tabs + closedTabs.map(\.tab)).flatMap(\.pages).compactMap(\.path)).union(EditorSession.openPaths)
+        let pages = Set((tabs.all + tabs.closed.map(\.tab)).flatMap(\.pages).compactMap(\.path)).union(EditorSession.openPaths)
         let known = left.filter { left in pages.contains { VaultPath.holds(left.path, $0) } }
         guard let store, !known.isEmpty else { return }
         Task {
             let gone = await store.gone(among: known)
             guard self.store === store else { return }
-            let shown = gone.filter { left in left.movedTo == nil && tabs.contains { $0.panes.contains { $0.route.isAbout(left.path) } } }
+            let shown = gone.filter { left in left.movedTo == nil && tabs.all.contains { $0.panes.contains { $0.route.isAbout(left.path) } } }
             apply(gone)
             guard let first = shown.first?.path else { return }
             let name = shown.count == 1 ? "“\(((first as NSString).lastPathComponent as NSString).deletingPathExtension)” was" : "\(shown.count) open pages were"

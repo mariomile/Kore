@@ -10,12 +10,12 @@ struct TabStrip: View {
     var body: some View {
         HStack(spacing: MacTokens.space1) {
             StripButton(icon: "PanelLeft", size: 14, help: "Toggle sidebar  ⌘\\") { session.showsSidebar.toggle() }
-            StripButton(icon: "ChevronLeft", help: "Back  ⌘[") { session.goBack() }
-                .disabled(!session.canGoBack)
-                .modifier(HistoryMenu(pages: session.tabs[session.active].back) { session.goBack($0) })
-            StripButton(icon: "ChevronRight", help: "Forward  ⌘]") { session.goForward() }
-                .disabled(!session.canGoForward)
-                .modifier(HistoryMenu(pages: session.tabs[session.active].forward) { session.goForward($0) })
+            StripButton(icon: "ChevronLeft", help: "Back  ⌘[") { session.tabs.goBack() }
+                .disabled(!session.tabs.canGoBack)
+                .modifier(HistoryMenu(pages: session.tabs.front.back) { session.tabs.goBack($0) })
+            StripButton(icon: "ChevronRight", help: "Forward  ⌘]") { session.tabs.goForward() }
+                .disabled(!session.tabs.canGoForward)
+                .modifier(HistoryMenu(pages: session.tabs.front.forward) { session.tabs.goForward($0) })
             // Tabs in the sidebar: the line keeps only the toggle and the
             // arrows, as Tauri's (note-tabs-strip.tsx); the tab names the
             // page in the sidebar, the page its own title.
@@ -26,16 +26,16 @@ struct TabStrip: View {
                     // solid pill does.
                     GlassEffectContainer(spacing: MacTokens.space1) {
                         HStack(spacing: MacTokens.space1) {
-                            ForEach(Array(session.tabs.enumerated()), id: \.element.id) { index, tab in
-                                TabPill(tab: tab, index: index, active: tab.id == session.tabs[session.active].id, front: front)
+                            ForEach(Array(session.tabs.all.enumerated()), id: \.element.id) { index, tab in
+                                TabPill(tab: tab, index: index, active: tab.id == session.tabs.front.id, front: front)
                                     .transition(.opacity)
                             }
                             NewTabButton()
                         }
                     }
                     .padding(.horizontal, MacTokens.space1)
-                    .animation(MacTokens.snappy, value: session.active)
-                    .animation(MacTokens.snappy, value: session.tabs.map(\.id))
+                    .animation(MacTokens.snappy, value: session.tabs.active)
+                    .animation(MacTokens.snappy, value: session.tabs.all.map(\.id))
                 }
                 .scrollIndicators(.never)
                 // Agents' capsules take their room first, down to one tab's.
@@ -161,7 +161,7 @@ private struct TabPill: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
                 Spacer(minLength: 0)
-                Button { session.close(tab.id) } label: {
+                Button { session.tabs.close(tab.id) } label: {
                     KoreIcon(name: "Close", size: 12)
                         .foregroundStyle(MacTokens.textMuted)
                         .frame(width: 16, height: 16)
@@ -201,7 +201,7 @@ private struct TabPill: View {
         .accessibilityIdentifier("tab.item")
         .accessibilityAddTraits(active ? .isSelected : [])
         .contentShape(shape)
-        .onTapGesture { session.select(tab.id) }
+        .onTapGesture { session.tabs.select(tab.id) }
         .modifier(TabClicks(tab: tab.id))
         .onHover { hovering = $0 }
         // Dragged along the strip it takes another tab's place; onto a pane,
@@ -216,7 +216,7 @@ private struct TabPill: View {
         }
         .dropDestination(for: TabDrag.self) { drags, _ in
             guard let id = drags.first?.tab else { return false }
-            withAnimation(MacTokens.snappy) { session.moveTab(id, to: tab.id) }
+            withAnimation(MacTokens.snappy) { session.tabs.move(id, to: tab.id) }
             return true
         }
         .contextMenu { MenuItems(items: MenuAction.tab(tab, in: session)) }
@@ -231,8 +231,8 @@ struct TabClicks: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .simultaneousGesture(TapGesture(count: 2).onEnded { withAnimation(MacTokens.snappy) { session.togglePin(tab) } })
-            .background(MiddleClick(covered: { session.keysAreCovered }) { session.close(tab) })
+            .simultaneousGesture(TapGesture(count: 2).onEnded { withAnimation(MacTokens.snappy) { session.tabs.togglePin(tab) } })
+            .background(MiddleClick(covered: { session.keysAreCovered }) { session.tabs.close(tab) })
     }
 }
 

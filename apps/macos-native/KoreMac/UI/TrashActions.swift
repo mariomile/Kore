@@ -44,15 +44,15 @@ extension FileActions {
 
     /// Leaves the pages of what went, says so, and offers it back.
     static func tell<Item>(_ gone: [Trashed<Item>], as name: String, in session: MacSession, putBack: @escaping @MainActor (Trashed<Item>) async -> Bool) {
-        let before = session.openTabs
+        let before = session.tabs.snapshot
         session.leave(gone.map(\.path))
-        let after = session.openTabs
+        let after = session.tabs.snapshot
         offerBack("Moved \(name) to Trash", named: "Move to Trash", in: session) {
             var stuck = 0
             for item in gone where await !putBack(item) { stuck += 1 }
             if stuck > 0 {
                 session.notify("Couldn’t put back \(gone.count == 1 ? name : "\(stuck) of \(name)"). Look in the vault’s .trash folder.", failed: true)
-            } else if !session.comeBack(to: before, from: after) || before == after {
+            } else if !session.tabs.comeBack(to: before, from: after) || before == after {
                 session.notify("Put back \(name)")
             }
         }

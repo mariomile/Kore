@@ -2,7 +2,7 @@
 # (head) and `base`, runs alternated so the machine's speed moves both alike.
 # For a speed fix: a single bench run's ceiling swings with the runner (the
 # same row read 40 to 91 ms), this compares medians taken side by side.
-# Both builds use head's Bench.swift, so the harness is the same. An A/A
+# Both builds use head's App/Bench, so the harness is the same. An A/A
 # run (base = the same code) on 2026-12-21 read within 8% on every row.
 name: macOS native A/B bench
 
@@ -48,13 +48,20 @@ jobs:
         run: |
           brew install xcodegen
           git worktree add ../base "$BASE"
-          cp apps/macos-native/KoreMac/App/Bench.swift ../base/apps/macos-native/KoreMac/App/Bench.swift
+          bench=../base/apps/macos-native/KoreMac/App/Bench
+          rm -rf "$bench" "$bench.swift"
+          cp -R apps/macos-native/KoreMac/App/Bench "$bench"
+          # Before the window's tabs had a type of their own the session held them.
+          grep -rq "class OpenTabs" ../base/apps/macos-native/KoreMac ||
+            perl -pi -e 's/session\.tabs\.front\.remove\(/session.closePane(/g; s/session\.tabs\.front/session.tabs[session.active]/g;
+              s/session\.tabs\.all/session.tabs/g; s/session\.tabs\.closeFront/session.closeActiveTab/g;
+              s/session\.tabs\.(select|close)\(/session.$1(/g' "$bench"/*.swift
           # Before 0.2.53 a fold had no place: the same line without it.
           grep -rq "FoldPlace" ../base/apps/macos-native/KoreMac ||
-            sed -i '' 's/PageFold\.perform(\.foot)/PageFold.perform/' ../base/apps/macos-native/KoreMac/App/Bench.swift
+            sed -i '' 's/PageFold\.perform(\.foot)/PageFold.perform/' "$bench"/*.swift
           # Before 0.2.60 there were no live pages: the same file without their part.
-          grep -rqE --exclude=Bench.swift "struct LivePageFile|LivePageMemory" ../base/apps/macos-native/KoreMac ../base/apps/ios-native/KoreNative ../base/apps/native-core ||
-            perl -0pi -e 's/        let page = "Pages\/People 1\.html".*?page still beside[^\n]*\n//s' ../base/apps/macos-native/KoreMac/App/Bench.swift
+          grep -rqE --exclude-dir=Bench "struct LivePageFile|LivePageMemory" ../base/apps/macos-native/KoreMac ../base/apps/ios-native/KoreNative ../base/apps/native-core ||
+            perl -0pi -e 's/        let page = "Pages\/People 1\.html".*?page still beside[^\n]*\n//s' "$bench/Bench.swift"
           for root in "$PWD" "$PWD/../base"; do
             ( cd "$root/apps/macos-native"
               # Only for a Mac still on 26: an older base may use macOS 27 names bare.
@@ -65,6 +72,7 @@ jobs:
               set -o pipefail
               xcodebuild build -project KoreMac.xcodeproj -scheme KoreMac -configuration Release \
                 -destination 'platform=macOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO \
+                SWIFT_ACTIVE_COMPILATION_CONDITIONS='KORE_MAC KORE_BENCH' \
                 | tee build.log | grep -E "error:|BUILD (SUCCEEDED|FAILED)" || true
               grep -q "BUILD SUCCEEDED" build.log )
           done

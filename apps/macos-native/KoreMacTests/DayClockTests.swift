@@ -14,7 +14,7 @@ final class DayClockTests: XCTestCase {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         session = MacSession()
         session.open(folder, remember: false)
-        session.close(session.closable)
+        session.tabs.close(session.tabs.closable)
         session.go(.today)
         evening = session.clock.today
         morning = try XCTUnwrap(Calendar.current.date(byAdding: .day, value: 1, to: evening))

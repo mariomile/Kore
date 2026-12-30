@@ -74,8 +74,8 @@ enum SwipeNavigation {
             if key == "]" {
                 if stage.isSwiping { stage.end(landed: false) {} }
             } else if stage.isSwiping {
-                stage.end(landed: true) { session.goBack() }
-            } else if session.canGoBack, stage.begin(back: true) {
+                stage.end(landed: true) { session.tabs.goBack() }
+            } else if session.tabs.canGoBack, stage.begin(back: true) {
                 stage.move(0.5)
             }
             return nil
@@ -87,8 +87,8 @@ enum SwipeNavigation {
               abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY) * 1.5,
               let session = MacSession.current, swipes(on: session.route), !onSidewaysScroller(event.locationInWindow, in: event.window) else { return }
         let back = event.scrollingDeltaX > 0
-        guard back ? session.canGoBack : session.canGoForward else { return }
-        let go = { if back { session.goBack() } else { session.goForward() } }
+        guard back ? session.tabs.canGoBack : session.tabs.canGoForward else { return }
+        let go = { if back { session.tabs.goBack() } else { session.tabs.goForward() } }
         // The page it leads to rides under the fingers (`SwipeStage`); with
         // Reduce Motion, or no page to show, the swipe just goes there.
         let stage = MacTokens.reduceMotion ? nil : SwipeStage.shared

@@ -10,45 +10,45 @@ final class PinnedTabsTests: XCTestCase {
     /// Daily notes, All notes, Tasks, Graph: Graph in front.
     override func setUp() async throws {
         session = MacSession()
-        session.close(session.closable)
+        session.tabs.close(session.tabs.closable)
         session.go(.today)
         for route in [MacRoute.allNotes, .tasks, .graph] { session.newTab(route) }
         XCTAssertEqual(routes, [.today, .allNotes, .tasks, .graph])
     }
 
-    private var routes: [MacRoute] { session.tabs.map(\.route) }
-    private func id(_ route: MacRoute) -> MacTab.ID { session.tabs.first { $0.route == route }!.id }
+    private var routes: [MacRoute] { session.tabs.all.map(\.route) }
+    private func id(_ route: MacRoute) -> MacTab.ID { session.tabs.all.first { $0.route == route }!.id }
 
     func testAPinnedTabGoesFirstAndTheOneInFrontStays() {
-        session.togglePin(id(.tasks))
+        session.tabs.togglePin(id(.tasks))
         XCTAssertEqual(routes, [.tasks, .today, .allNotes, .graph])
         XCTAssertEqual(session.route, .graph)
-        session.select(id(.tasks))
+        session.tabs.select(id(.tasks))
         session.newTab(.insights)
         XCTAssertEqual(routes, [.tasks, .insights, .today, .allNotes, .graph], "a new tab never lands among the pinned")
-        session.moveTab(id(.graph), to: id(.tasks))
+        session.tabs.move(id(.graph), to: id(.tasks))
         XCTAssertEqual(routes.first, .tasks, "nor does a dragged one")
-        session.togglePin(id(.tasks))
-        XCTAssertFalse(session.tabs.contains(where: \.isPinned))
+        session.tabs.togglePin(id(.tasks))
+        XCTAssertFalse(session.tabs.all.contains(where: \.isPinned))
     }
 
     func testCloseToTheRightKeepsThePinnedAndTheTabItself() {
-        session.togglePin(id(.graph))
-        session.select(id(.tasks))
-        session.close(session.closable(rightOf: id(.today)), then: id(.today))
+        session.tabs.togglePin(id(.graph))
+        session.tabs.select(id(.tasks))
+        session.tabs.close(session.tabs.closable(rightOf: id(.today)), then: id(.today))
         XCTAssertEqual(routes, [.graph, .today])
         XCTAssertEqual(session.route, .today, "the tab whose menu it was comes to the front")
-        session.reopenClosedTab()
-        session.reopenClosedTab()
+        session.tabs.reopen()
+        session.tabs.reopen()
         XCTAssertEqual(routes, [.graph, .today, .allNotes, .tasks], "each comes back to its place")
     }
 
     func testCloseAllLeavesThePinnedElseToday() {
-        session.togglePin(id(.allNotes))
-        session.close(session.closable)
+        session.tabs.togglePin(id(.allNotes))
+        session.tabs.close(session.tabs.closable)
         XCTAssertEqual(routes, [.allNotes])
-        session.togglePin(id(.allNotes))
-        session.close(session.closable)
+        session.tabs.togglePin(id(.allNotes))
+        session.tabs.close(session.tabs.closable)
         XCTAssertEqual(routes, [.today])
     }
 

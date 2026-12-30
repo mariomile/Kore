@@ -88,8 +88,8 @@ struct GraphMapView: View {
         case .escape:
             if board.spot != nil { board.light(nil) } else { return leave() ? .handled : .ignored }
         case .delete:
-            guard session.canGoBack else { return .ignored }
-            session.goBack()
+            guard session.tabs.canGoBack else { return .ignored }
+            session.tabs.goBack()
         case "-": board.zoom(by: 1 / 1.3)
         default: board.zoom(by: 1.3)
         }

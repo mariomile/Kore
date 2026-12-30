@@ -82,16 +82,16 @@ extension MenuAction {
     static func tab(_ tab: MacTab, in session: MacSession) -> [MenuAction] {
         // ⌘W closes the tab in front, so only that one's menu names it; on
         // a split tab it closes one pane.
-        let front = tab.id == session.tabs[session.active].id && !tab.isSplit
+        let front = tab.id == session.tabs.front.id && !tab.isSplit
         return groups(
             [.button("New tab", icon: "Plus", shortcut: KeyboardShortcut("t", modifiers: [.command, .option])) { session.newTab() },
              .button("Duplicate tab", icon: "Layers") { session.newTab(tab.route) },
-             .button(tab.isPinned ? "Unpin tab" : "Pin tab", icon: tab.isPinned ? "PinOff" : "Pin") { session.togglePin(tab.id) }],
+             .button(tab.isPinned ? "Unpin tab" : "Pin tab", icon: tab.isPinned ? "PinOff" : "Pin") { session.tabs.togglePin(tab.id) }],
             file(of: tab.route, in: session),
-            [.button("Close tab", icon: "Close", shortcut: front ? KeyboardShortcut("w") : nil) { session.close(tab.id) },
-             .button("Close other tabs", icon: "Close", enabled: !session.closable(besides: tab.id).isEmpty) { session.close(session.closable(besides: tab.id), then: tab.id) },
-             .button("Close to the right", icon: "Close", enabled: !session.closable(rightOf: tab.id).isEmpty) { session.close(session.closable(rightOf: tab.id), then: tab.id) },
-             .button("Close all", icon: "Close", enabled: !session.closable.isEmpty) { session.close(session.closable) }])
+            [.button("Close tab", icon: "Close", shortcut: front ? KeyboardShortcut("w") : nil) { session.tabs.close(tab.id) },
+             .button("Close other tabs", icon: "Close", enabled: !session.tabs.closable(besides: tab.id).isEmpty) { session.tabs.close(session.tabs.closable(besides: tab.id), then: tab.id) },
+             .button("Close to the right", icon: "Close", enabled: !session.tabs.closable(rightOf: tab.id).isEmpty) { session.tabs.close(session.tabs.closable(rightOf: tab.id), then: tab.id) },
+             .button("Close all", icon: "Close", enabled: !session.tabs.closable.isEmpty) { session.tabs.close(session.tabs.closable) }])
     }
 
     /// A note's menu (note-context-menu), for SwiftUI and AppKit rows alike. A

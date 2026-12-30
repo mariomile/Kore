@@ -184,8 +184,10 @@ struct MacTab: Identifiable, Equatable, Codable {
         focus = pane
     }
 
-    mutating func toggleZoom(_ pane: MacPane.ID) {
+    /// The focused pane, unless another is given.
+    mutating func toggleZoom(_ chosen: MacPane.ID? = nil) {
         guard isSplit else { return }
+        let pane = chosen ?? focus
         zoomed = zoomed == pane ? nil : pane
         focus = pane
     }
@@ -205,21 +207,5 @@ struct MacTab: Identifiable, Equatable, Codable {
     private mutating func turnPages(of pane: MacPane.ID, _ next: (MacRoute) -> MacRoute?) -> Bool {
         guard let place = panes.firstIndex(where: { $0.id == pane }) else { return true }
         return panes[place].turn(next) || remove(pane)
-    }
-}
-
-/// The window's tabs and the one in front, as they stand at one moment.
-struct OpenTabs: Equatable {
-    var tabs: [MacTab]
-    var active: Int
-
-    /// With every page turned into what `next` makes of it, nil for one that
-    /// goes. When the tab in front closes, the one that takes its place comes
-    /// to the front, as for any closed tab; the last tab gives way to Today.
-    func turned(_ next: (MacRoute) -> MacRoute?) -> OpenTabs {
-        let left = tabs.map { $0.turned(next) }
-        let kept = left.compactMap { $0 }
-        guard !kept.isEmpty else { return OpenTabs(tabs: [MacTab(route: .today)], active: 0) }
-        return OpenTabs(tabs: kept, active: min(left.prefix(active).compactMap { $0 }.count, kept.count - 1))
     }
 }

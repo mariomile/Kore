@@ -1,5 +1,5 @@
 // The live pages' speed gate: the bench of a vault with no pages against the
-// same vault with twenty (`-KoreBenchPages`, KoreMac/App/Bench.swift). Fails
+// same vault with twenty (`-KoreBenchPages`, KoreMac/App/Bench). Fails
 // when having them makes an action slower than runner noise explains.
 //
 //   node ci/page-gate.mjs <folder of runs with none> <folder of runs with twenty>

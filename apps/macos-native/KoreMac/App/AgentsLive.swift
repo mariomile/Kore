@@ -109,10 +109,10 @@ final class AgentsLive {
     /// first, else a tab of its own, so the person's page stays where it was.
     func open(_ path: String) {
         guard let session, let store = session.store else { return }
-        for tab in [session.tabs[session.active]] + session.tabs {
+        for tab in [session.tabs.front] + session.tabs.all {
             guard let pane = tab.shown.first(where: { tab.pane($0).flatMap { session.notePath(of: $0.route) } == path }) else { continue }
-            session.select(tab.id)
-            return session.focusPane(pane)
+            session.tabs.select(tab.id)
+            return session.tabs.front.focus(pane)
         }
         session.newTab(session.notePage(at: path))
     }

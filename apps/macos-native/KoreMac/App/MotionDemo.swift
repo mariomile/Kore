@@ -83,12 +83,12 @@ enum MotionDemo {
         session.newTab(.tasks)
         await pause(1.1)
         for index in [0, 1, 2, 0, 2] {
-            session.select(session.tabs[index].id)
+            session.tabs.select(session.tabs.all[index].id)
             await pause(0.9)
         }
-        session.close(session.tabs[2].id)
+        session.tabs.close(session.tabs.all[2].id)
         await pause(0.9)
-        session.close(session.tabs[1].id)
+        session.tabs.close(session.tabs.all[1].id)
         await pause(1)
 
         // The palette settles in; typing filters; the selection glides.

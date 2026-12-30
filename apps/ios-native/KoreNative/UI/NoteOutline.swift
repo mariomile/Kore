@@ -115,3 +115,52 @@ final class OutlinePanel: UIControl {
         return true
     }
 }
+
+extension NoteTextView {
+    func followOutline() {
+        guard let sections, !sections.isEmpty, !isFirstResponder else {
+            picked = nil
+            onSection?(nil)
+            return
+        }
+        onSection?(currentSection().map { sections[$0].name } ?? "Outline")
+    }
+
+    /// The jump list, under the bar. It is for reading: the keyboard goes
+    /// down first, and what was typed is in the list.
+    func openOutline() {
+        _ = resignFirstResponder()
+        guard let window, let sections, !sections.isEmpty else { return }
+        Haptics.selection()
+        let panel = OutlinePanel(entries: sections, now: currentSection()) { [weak self] in self?.reveal($0) }
+        panel.open(from: convert(CGPoint(x: bounds.midX, y: bounds.minY + adjustedContentInset.top), to: window), in: window)
+        outlinePanel = panel
+    }
+
+    /// The section on screen: the last heading above the top third of the
+    /// page, a line that goes down to the page's foot over the last screen,
+    /// so the short sections at the end light up too.
+    /// Read from the line drawn there, never by placing each heading: that
+    /// lays out the whole note, which TextKit then renumbers on every key.
+    func currentSection() -> Int? {
+        if isTracking { picked = nil }
+        guard let sections else { return nil }
+        if let picked { return sections.lastIndex { $0.location <= picked } }
+        let page = bounds.height - adjustedContentInset.top - adjustedContentInset.bottom
+        let top = contentOffset.y + adjustedContentInset.top, last = max(0, contentSize.height - page)
+        let end = last > 0 ? min(1, max(0, 1 - (last - top) / min(last, page))) : 0
+        let line = top + page * (1 + 2 * end) / 3
+        guard let layout = textLayoutManager, let content = layout.textContentManager else { return nil }
+        // The lines on screen are laid out; a point lookup can land on
+        // TextKit's estimate for the text above them.
+        guard let viewport = layout.textViewportLayoutController.viewportRange else { return nil }
+        let y = line - textContainerInset.top
+        var offset: Int?
+        layout.enumerateTextLayoutFragments(from: viewport.location, options: []) { fragment in
+            offset = content.offset(from: content.documentRange.location, to: fragment.rangeInElement.location)
+            return fragment.layoutFragmentFrame.maxY < y && fragment.rangeInElement.endLocation.compare(viewport.endLocation) == .orderedAscending
+        }
+        guard let offset else { return nil }
+        return sections.lastIndex { $0.location <= offset }
+    }
+}

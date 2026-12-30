@@ -57,7 +57,7 @@ final class LeftCaretTests: XCTestCase {
                 XCTAssertGreaterThan(h.view.contentOffset.y, 800, "\(name): the page is away from the caret")
                 // Measured first: UIKit lays the page out to find the caret, and styling ends with a layout.
                 let caret = h.view.caretRect(for: h.view.selectedTextRange!.end)
-                h.view.styledAway = true
+                h.view.scroll.styledAway()
                 h.view.scrollRectToVisible(caret, animated: false)
                 XCTAssertGreaterThan(h.view.contentOffset.y, 800, "\(name): styling alone moves nothing")
 
@@ -65,9 +65,9 @@ final class LeftCaretTests: XCTestCase {
                 // The keyboard on the screen writes a pass later than it asks.
                 h.view.setNeedsLayout()
                 h.view.layoutIfNeeded()
-                h.view.styledAway = early
+                if early { h.view.scroll.styledAway() }
                 h.view.insertText("x")
-                h.view.styledAway = true
+                h.view.scroll.styledAway()
                 EditorHarness.spin(0.3)
                 XCTAssertLessThan(h.view.contentOffset.y, 400, "\(name): the letter's line is on the page")
             }

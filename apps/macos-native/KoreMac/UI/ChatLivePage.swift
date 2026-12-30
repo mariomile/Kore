@@ -10,32 +10,32 @@ extension MacSession {
         guard let store else { return }
         chat.ask(about: store.pages.pinned(page))
         if let words { chatDraft = words }
-        if let pane { focusPane(pane) }
+        if let pane { tabs.front.focus(pane) }
         openToTheRight(.chat)
     }
 
     /// Whether the tab in front shows the page at `path`.
     func shows(page path: String) -> Bool {
-        tabs.indices.contains(active) && tabs[active].shown.contains { tabs[active].pane($0)?.route == .file(path) }
+        tabs.front.shown.contains { tabs.front.pane($0)?.route == .file(path) }
     }
 
     /// The page a reply just made, left of a chat that has the tab to itself.
     /// Anything else on screen stays: the card opens the page.
     func showFreshPage(_ path: String, besideChat pane: MacPane.ID) {
-        guard tabs[active].pane(pane) != nil, !tabs[active].isSplit, fits(.left, beside: pane) else { return }
+        guard tabs.front.pane(pane) != nil, !tabs.front.isSplit, fits(.left, beside: pane) else { return }
         showPage(path, besideChat: pane)
     }
 
     /// The page left of its chat, which keeps the keys.
     func showPage(_ path: String, besideChat pane: MacPane.ID) {
         guard !shows(page: path) else { return }
-        focusPane(pane)
-        if let beside = tabs[active].neighbour(toward: .left) ?? tabs[active].neighbour(toward: .right) {
+        tabs.front.focus(pane)
+        if let beside = tabs.front.neighbour(toward: .left) ?? tabs.front.neighbour(toward: .right) {
             go(.file(path), in: beside)
         } else {
             split(.left, route: .file(path))
         }
-        if tabs[active].pane(pane) != nil { focusPane(pane) }
+        if tabs.front.pane(pane) != nil { tabs.front.focus(pane) }
     }
 }
 

@@ -34,7 +34,7 @@ private struct Columns: View {
                     // would animate whatever else the same change moves (a
                     // tab closed sets Reopen and swaps the page in one turn).
                     ZStack {
-                        if let closed = session.justClosed {
+                        if let closed = session.tabs.justClosed {
                             ReopenPill(closed: closed)
                                 .padding(.bottom, MacTokens.space5)
                                 .id(closed.id)
@@ -50,7 +50,7 @@ private struct Columns: View {
                                 .id(notice.id)
                         }
                     }
-                    .animation(MacTokens.snappy, value: session.justClosed)
+                    .animation(MacTokens.snappy, value: session.tabs.justClosed)
                     .animation(MacTokens.snappy, value: session.notice)
                     .animation(MacTokens.snappy, value: session.actionBar?.id)
                     // A notice can slide in with no input behind it (a save, a
@@ -265,15 +265,15 @@ private struct TabPages: View {
     private static let keep = 4
 
     var body: some View {
-        let tab = session.tabs[session.active]
-        let pages = session.tabs
+        let tab = session.tabs.front
+        let pages = session.tabs.all
             .filter { $0.id == tab.id || kept.contains($0.id) }
             .flatMap(\.shownPages)
         KeptPages(pages: pages, front: tab.shownPages, tree: tab.tiles,
                   focus: tab.focus, isSplit: tab.isSplit, lead: session.sideColumn, sideOpen: session.showsSidebar,
                   column: tab.isSplit ? nil : session.route.readingColumn, look: look, departures: session.departures, session: session, store: store)
             .onChange(of: tab.id, initial: true) { old, id in
-                kept = Array(([id] + kept.filter { $0 != id && session.tabs.map(\.id).contains($0) }).prefix(Self.keep))
+                kept = Array(([id] + kept.filter { $0 != id && session.tabs.all.map(\.id).contains($0) }).prefix(Self.keep))
             }
             .onChange(of: session.route) { session.agents.routeChanged() }
             .background { ChatOpenNotes() }
@@ -448,17 +448,17 @@ private struct KeptPages: NSViewRepresentable {
 
     func makeNSView(context: Context) -> PaneArea {
         let area = PaneArea()
-        area.onResize = { [session] split, sizes in session.resizeSplit(split, to: sizes) }
-        area.onEqualize = { [session] in session.equalizePanes() }
-        area.onFocus = { [session] in session.focusPane($0) }
-        area.onMove = { [session] in session.movePane($0, to: $1, side: $2) }
-        area.dropTree = { [session] in session.tabs[session.active].tree }
+        area.onResize = { [session] split, sizes in session.tabs.front.resize(split, to: sizes) }
+        area.onEqualize = { [session] in session.tabs.front.equalize() }
+        area.onFocus = { [session] in session.tabs.front.focus($0) }
+        area.onMove = { [session] in session.tabs.front.move($0, to: $1, side: $2) }
+        area.dropTree = { [session] in session.tabs.front.tree }
         area.onDropTab = { [session] in session.drop(tab: $0, on: $1, zone: $2) }
         let hosts = context.coordinator
         hosts.stage.area = area
         hosts.stage.pages = { [weak hosts, session] back in
             guard let hosts else { return nil }
-            let tab = session.tabs[session.active]
+            let tab = session.tabs.front
             guard let pane = tab.pane(tab.focus), let peer = back ? pane.back.last : pane.forward.last,
                   let shown = hosts.front.first(where: { $0.pane == pane.id }), let current = hosts.hosts[shown] else { return nil }
             let key = KeptPage(tab: tab.id, pane: pane.id, route: peer)
@@ -512,7 +512,7 @@ private struct KeptPages: NSViewRepresentable {
             host.box.removeFromSuperview()
         }
         let current = Set(pages)
-        let tabs = Set(session.tabs.map(\.id))
+        let tabs = Set(session.tabs.all.map(\.id))
         hosts.recent.insert(contentsOf: hosts.front.filter { !current.contains($0) }, at: 0)
         hosts.recent = Array(hosts.recent.filter { !current.contains($0) && tabs.contains($0.tab) }
             .reduce(into: [KeptPage]()) { if !$0.contains($1) { $0.append($1) } }

@@ -113,7 +113,7 @@ final class EditorEdgesTests: XCTestCase {
             Case("an empty line of its own is a place", "one‸\n\n\n\ntwo", .down, gives: "one\n\n‸\n\ntwo"),
             Case("the end of code", "```\nx‸\n```\n\nafter", .down, .up, gives: "```\nx‸\n```\n\nafter"),
             Case("a table's dashes", "| a‸ | b |\n| --- | --- |\n| c | d |", .down, gives: "| a | b |\n| --- | --- |\n| c‸ | d |"),
-            Case("and back up", "one\n\n| a | b |\n| --- | --- |\n| c‸ | d |\n\ntwo", .up, .up, .down, gives: "one\n\n| a‸ | b |\n| --- | --- |\n| c | d |\n\ntwo"),
+            Case("and back up", "one\n\n| a | b |\n| --- | --- |\n| c | d‸ |\n\ntwo", .up, .up, .down, gives: "one\n\n| a | b‸ |\n| --- | --- |\n| c | d |\n\ntwo"),
             Case("the note's last line", "one\n\ntw‸o", .down, gives: "one\n\ntwo‸"),
             Case("Esc past two dividers", "one‸\n\n---\n\n---\n\ntwo", .down, .escape, gives: "one\n\n---\n\n---\n\n‸two"),
         ])

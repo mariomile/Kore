@@ -577,7 +577,8 @@ final class MacNoteTextView: NSTextView {
         let top = clip.bounds.minY + inset, room = max(0, min(room, (height - line.height) / 2))
         let place = max(min(top, line.minY - room), line.maxY + room - height)
         guard abs(place - top) < height else { return false }
-        let settled = max(0, min(place, bounds.height - height))
+        // The page may not have its new height yet: that never takes it back up.
+        let settled = max(0, min(place, max(top, bounds.height - height)))
         guard abs(settled - top) > 0.5 else { return true }
         clip.scroll(to: NSPoint(x: clip.bounds.minX, y: settled - inset))
         scroll.reflectScrolledClipView(clip)

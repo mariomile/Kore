@@ -35,6 +35,7 @@ words for the person using the app: what they can now do, what works better.
 - Hold a cell and pick Table to sort by its column, move the row or the column, and line a column up left, center or right.
 - Drag a task to the right to give it another day: tonight, tomorrow, Monday or any other. It flies to where that day is, and Undo brings it back.
 - Hold + and speak: your words come up at the end of today's note as you say them, from any tab. Lift your finger and they are written, with Undo.
+- Type `/` and see everything a note can hold, in groups: text, lists, media, your types, templates and callouts.
 
 ### Fixed
 - A `|` typed in a cell stays in it, and adding rows or columns keeps a table's alignment, its indent and the spaces in its cells.

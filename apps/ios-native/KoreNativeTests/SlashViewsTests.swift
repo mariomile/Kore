@@ -32,6 +32,7 @@ final class SlashViewsTests: XCTestCase {
         XCTAssertEqual(titles("active"), ["Active"])
         XCTAssertEqual(titles("view"), ["Person", "Project"])
         XCTAssertFalse(titles("").contains("Active"))
+        XCTAssertTrue(titles("").contains("Project"), "its type is there from the start")
         XCTAssertFalse(titles("new").contains("New view of Project"))
         XCTAssertEqual(SlashType(type("type/live-set")).query, "live")
         for name in [String(repeating: "a", count: 40), "हिन्दी नोट"] {
@@ -46,18 +47,32 @@ final class SlashViewsTests: XCTestCase {
         XCTAssertEqual(block.text, "```collection\ntag: project\nsaved: a\n```")
     }
 
-    func testTheArrowsWalkCardsAndRows() {
-        let list = [SlashCommand.page] + SlashCommand.found(SlashCommand.types(types), by: "project", at: 0, in: "")
-        XCTAssertEqual(SlashCommand.parts(list), [.rows(0..<1), .cards(SlashType(types[1]), 1..<5), .rows(5..<6)])
-        func step(_ step: SlashCommand.Step, _ place: Int) -> Int? { SlashCommand.step(step, from: place, in: list, columns: 3) }
-        XCTAssertEqual(step(.down, 0), 1)
-        XCTAssertEqual(step(.down, 1), 4)
-        XCTAssertEqual(step(.down, 3), 4, "a shorter line's last card")
-        XCTAssertEqual(step(.down, 4), 5)
-        XCTAssertEqual(step(.down, 5), 0, "round to the top")
-        XCTAssertEqual(step(.up, 4), 1)
-        XCTAssertEqual(step(.right, 1), 2)
-        XCTAssertEqual(step(.right, 4), 4)
-        XCTAssertNil(step(.right, 5), "a row leaves the arrow to the text")
+    func testTheBareSlashShowsEveryGroupInItsPlace() {
+        let all = [.template("p.md", "Invoice")] + SlashCommand.types(types) + SlashCommand.allCases
+        let sections = SlashCommand.sections(SlashCommand.found(all, by: "", at: 0, in: ""))
+        XCTAssertEqual(sections.map(\.group.title), ["Text", "Lists and tables", "Links and dates", "Media", "Types", "Templates", "Callouts"])
+        XCTAssertEqual(sections.map(\.range.lowerBound).dropFirst(), sections.map(\.range.upperBound).dropLast())
+        XCTAssertEqual(sections.last?.range.count, EditorSyntax.calloutKinds.count)
+    }
+
+    func testAGroupIsFoundByItsNameTypedWhole() {
+        XCTAssertEqual(titles("lists"), ["To-do", "Bullet list", "Numbered list", "Table"])
+        XCTAssertEqual(titles("templates"), ["Project"])
+        XCTAssertFalse(titles("link").contains("Today's date"), "a part of the name finds what is called so")
+    }
+
+    func testATypesViewsStandUnderItsName() {
+        let found = SlashCommand.found(SlashCommand.types(types), by: "p", at: 0, in: "")
+        XCTAssertEqual(SlashCommand.sections(found).map(\.group), [.views(SlashType(types[0])), .views(SlashType(types[1]))])
+    }
+
+    func testTheArrowsWalkTheRowsAndOptionTheGroups() {
+        let list = SlashCommand.found([.heading1, .heading2, .todo, .table, .date], by: "", at: 0, in: "")
+        func step(_ step: SlashCommand.Step, _ place: Int) -> Int { SlashCommand.step(step, from: place, in: list) }
+        XCTAssertEqual((0..<5).map { step(.down, $0) }, [1, 2, 3, 4, 0], "round to the top")
+        XCTAssertEqual(step(.up, 0), 4)
+        XCTAssertEqual([0, 1, 2, 3, 4].map { step(.groupDown, $0) }, [2, 2, 4, 4, 0])
+        XCTAssertEqual([0, 1, 2, 3, 4].map { step(.groupUp, $0) }, [4, 4, 0, 0, 2])
+        XCTAssertEqual(SlashCommand.step(.down, from: 0, in: []), 0)
     }
 }

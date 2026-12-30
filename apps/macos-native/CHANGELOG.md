@@ -24,6 +24,7 @@ the app.
 - Every table in a note shows its rows and columns, the empty ones too, and `/table` starts with three rows.
 - Point at a table to change it by hand: click the mark in a header to sort by that column, drag a row or a column to its place, press + to add one, pull the corner to make the table bigger or smaller. Words are never pulled away, and each is one Undo.
 - Tables have a menu too: right-click in a cell, or Format > Table. `⌥⇧↑` and `⌥⇧↓` move the row, `⌥⇧⌘←` and `⌥⇧⌘→` the column.
+- Type `/` and see everything a note can hold, in groups, with what each one makes drawn beside the list: a table, a callout, a type's view, your own templates. `⌥↑` and `⌥↓` go from group to group.
 
 ### Fixed
 - The arrows select a picture, a diagram, a formula, a view or a note in the page whole, instead of opening what is written under it. Return opens it, Esc lets it go, and letters go under it.

@@ -14,7 +14,7 @@ extension NoteEditor.Coordinator {
         let found = view.isFirstResponder ? slashQuery(in: view) : nil
         if let closed = slashClosed, found?.range.location != closed { slashClosed = nil }
         guard let found, found.range.location != slashClosed else { hideSlash(); return }
-        if !found.query.isEmpty, slashTemplates == nil { slashTemplates = NoteTemplates.list(in: tools) }
+        if slashTemplates == nil { readTemplates(now: !found.query.isEmpty) }
         let types = chrome.store?.types ?? []
         let offered = (SlashMenu.Command.allCases + SlashCommand.types(types) + (slashTemplates ?? []).map { .template($0.path, $0.title) })
             .filter { outside == nil || ![.image, .file].contains($0) }
@@ -43,11 +43,24 @@ extension NoteEditor.Coordinator {
         }
     }
 
+    /// The vault's templates: a bare `/` shows at once and they join it.
+    private func readTemplates(now: Bool) {
+        let tools = self.tools
+        if now { slashTemplates = NoteTemplates.list(in: tools); return }
+        slashTemplates = []
+        Task { [weak self] in
+            let listed = await Task.detached(priority: .userInitiated) { NoteTemplates.list(in: tools) }.value
+            guard let self, self.slash != nil, !listed.isEmpty, let view = self.textView else { return }
+            self.slashTemplates = listed
+            self.updateSlash(in: view)
+        }
+    }
+
     /// Reads what the cards on show draw, a type once while the menu is open.
     private func readGlances(for menu: SlashMenu, of types: [NoteType]) {
         guard let store = chrome.store else { return }
-        for part in SlashCommand.parts(menu.commands) {
-            guard case .cards(let slashed, _) = part, menu.glances.byType[slashed.tag] == nil,
+        for section in SlashCommand.sections(menu.commands) {
+            guard case .views(let slashed) = section.group, menu.glances.byType[slashed.tag] == nil,
                   let type = types.first(where: { $0.tag == slashed.tag }) else { continue }
             menu.glances.byType[slashed.tag] = [:]
             Task { [glances = menu.glances] in glances.byType[slashed.tag] = await store.glances(of: type) }

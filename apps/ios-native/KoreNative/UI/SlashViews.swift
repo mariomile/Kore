@@ -30,19 +30,72 @@ struct SlashView: Equatable {
     let layout: SavedView.Layout
 }
 
-/// A stretch of the menu: rows of words, or a type's views as cards.
-enum SlashPart: Equatable {
-    /// The places its commands have in the list.
-    case rows(Range<Int>)
-    case cards(SlashType, Range<Int>)
+/// The heading a command stands under in the menu.
+enum SlashGroup: Equatable {
+    case text, lists, links, media, types, templates, callouts
+    /// One type's views, under its name.
+    case views(SlashType)
 
-    var range: Range<Int> {
-        switch self { case .rows(let range), .cards(_, let range): range }
+    var title: String {
+        switch self {
+        case .text: "Text"
+        case .lists: "Lists and tables"
+        case .links: "Links and dates"
+        case .media: "Media"
+        case .types: "Types"
+        case .views(let type): type.name
+        case .templates: "Templates"
+        case .callouts: "Callouts"
+        }
+    }
+
+    /// Its place in the menu.
+    var rank: Int {
+        switch self {
+        case .text: 0
+        case .lists: 1
+        case .links: 2
+        case .media: 3
+        case .views: 4
+        case .types: 5
+        case .templates: 6
+        case .callouts: 7
+        }
+    }
+
+    /// The words that show all of it, typed whole; a type's are its commands' own.
+    var words: [String] {
+        if case .views = self { [] } else { title.lowercased().components(separatedBy: " and ") }
     }
 }
 
+/// The commands under one heading, by their places in the list.
+struct SlashSection: Equatable {
+    let group: SlashGroup
+    let range: Range<Int>
+}
+
 extension SlashCommand {
-    enum Step { case up, down, left, right }
+    /// ↑ ↓, and with ⌥ the group before or after.
+    enum Step { case up, down, groupUp, groupDown }
+
+    var group: SlashGroup {
+        switch self {
+        case .heading1, .heading2, .heading3, .quote, .code, .divider: .text
+        case .todo, .bullet, .numbered, .table: .lists
+        case .link, .page, .date, .now: .links
+        case .image, .embedLink, .embedHTML: .media
+        case .callout: .callouts
+        case .template: .templates
+        case .view(let view): .views(view.type)
+        case .newView(let type): .views(type)
+        case .type: .types
+        #if os(iOS)
+        case .math: .text
+        case .file: .media
+        #endif
+        }
+    }
 
     /// What the vault's types add to the menu, in its order: each one's
     /// views with a new one last, then the types by name.
@@ -57,42 +110,29 @@ extension SlashCommand {
         return commands + types.map { .type(SlashType($0)) }
     }
 
-    /// `commands` cut into what is drawn alike and together.
-    static func parts(_ commands: [SlashCommand]) -> [SlashPart] {
-        var parts: [SlashPart] = []
+    /// `commands` under their headings.
+    static func sections(_ commands: [SlashCommand]) -> [SlashSection] {
+        var sections: [SlashSection] = []
         for (place, command) in commands.enumerated() {
-            switch (parts.last, command) {
-            case (.cards(let type, let range), .view(let view)) where view.type == type: parts[parts.count - 1] = .cards(type, range.lowerBound..<place + 1)
-            case (_, .view(let view)): parts.append(.cards(view.type, place..<place + 1))
-            case (.rows(let range), _): parts[parts.count - 1] = .rows(range.lowerBound..<place + 1)
-            case (_, _): parts.append(.rows(place..<place + 1))
+            if let last = sections.last, last.group == command.group {
+                sections[sections.count - 1] = SlashSection(group: last.group, range: last.range.lowerBound..<place + 1)
+            } else {
+                sections.append(SlashSection(group: command.group, range: place..<place + 1))
             }
         }
-        return parts
+        return sections
     }
 
-    /// The command an arrow lights from the one at `place`, its cards
-    /// `columns` to a line; nil when the arrow is the text's: sideways where
-    /// there are no cards.
-    static func step(_ step: Step, from place: Int, in commands: [SlashCommand], columns: Int) -> Int? {
-        let parts = parts(commands)
-        guard let here = parts.firstIndex(where: { $0.range.contains(place) }) else { return nil }
-        /// The lines the arrows walk: a row, or cards side by side.
-        var lines: [Range<Int>] = []
-        for part in parts {
-            switch part {
-            case .rows(let range): lines += range.map { $0..<$0 + 1 }
-            case .cards(_, let range): lines += stride(from: range.lowerBound, to: range.upperBound, by: columns).map { $0..<min($0 + columns, range.upperBound) }
-            }
-        }
-        switch step {
-        case .left, .right:
-            guard case .cards(_, let range) = parts[here] else { return nil }
-            return min(max(place + (step == .left ? -1 : 1), range.lowerBound), range.upperBound - 1)
-        case .up, .down:
-            guard let line = lines.firstIndex(where: { $0.contains(place) }) else { return nil }
-            let next = lines[(line + (step == .up ? -1 : 1) + lines.count) % lines.count]
-            return min(next.lowerBound + place - lines[line].lowerBound, next.upperBound - 1)
+    /// The place a key lights from the one at `place`, round from the last to the first.
+    static func step(_ step: Step, from place: Int, in commands: [SlashCommand]) -> Int {
+        guard !commands.isEmpty else { return place }
+        let sections = sections(commands), here = sections.firstIndex { $0.range.contains(place) } ?? 0
+        let around = { (at: Int, count: Int) in (at + count) % count }
+        return switch step {
+        case .up: around(place - 1, commands.count)
+        case .down: around(place + 1, commands.count)
+        case .groupUp: sections[around(here - 1, sections.count)].range.lowerBound
+        case .groupDown: sections[around(here + 1, sections.count)].range.lowerBound
         }
     }
 }

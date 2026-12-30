@@ -77,6 +77,11 @@ extension NoteEditor.Coordinator {
                 return false
             }
         }
+        // Return takes the first of the slash menu, as on the Mac.
+        if text == "\n", range.length == 0, let menu = slashMenu, slash?.query.isEmpty == false, let first = menu.commands.first {
+            run(first)
+            return false
+        }
         if text == "\n" {
             press(.enter, in: textView)
             return false
@@ -91,7 +96,7 @@ extension NoteEditor.Coordinator {
     @discardableResult
     func press(_ key: NoteKeys.Key, after last: NoteKeys.Substitution? = nil, in view: UITextView) -> Bool {
         var page = NoteKeys.Page(text: view.textStorage.string as NSString, selection: view.selectedRange,
-                                 isBulletAfterHeading: EditorPrefs.bulletAfterHeading, joinsDashes: EditorPrefs.joinsDashes, substitution: last)
+                                 isBulletAfterHeading: EditorPrefs.bulletAfterHeading, joinsDashes: EditorPrefs.joinsDashes, substitution: last, keepsThingsWhole: true)
         if key == .tab || key == .backtab { page.shut = shut }
         guard let outcome = NoteKeys.press(key, on: page, open: styler.openPages) else { return false }
         func carryOut() {

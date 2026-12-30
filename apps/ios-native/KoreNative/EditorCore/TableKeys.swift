@@ -30,6 +30,24 @@ enum TableKeys {
         }.flatMap { Row($0, of: rows, in: text)?.cells.map(\.words) ?? [] }
     }
 
+    /// Where a caret that came to the row of dashes under a table's header goes,
+    /// as they are out of sight: on to the row past them when it came from above,
+    /// at the same place in the same column, else back up to the header.
+    static func pastDashes(_ caret: Int, from last: Int?, in text: NSString) -> Int? {
+        let line = NoteLine(at: caret, in: text)
+        guard let table = EditorSyntax.table(text, line.range), table.row == Row.dashes, !line.isLiteral else { return nil }
+        let isDown = last.map { $0 < line.range.location } ?? false
+        if isDown, table.rows.count <= Row.dashes + 1 {
+            return NSMaxRange(line.range) > line.wordsEnd ? NSMaxRange(line.range) : last
+        }
+        guard let row = Row(isDown ? Row.dashes + 1 : 0, of: table.rows, in: text) else { return nil }
+        // Coming from below, the caret stands in the same column too.
+        let from = last.flatMap { last in Row(BlockModel.line(at: last, in: text), in: text).map { ($0, last) } }
+        let column = from.map { row, last in row.cells.firstIndex { last <= NSMaxRange($0.cell) } ?? row.cells.count - 1 } ?? row.cells.count - 1
+        let words = row.cells[min(column, row.cells.count - 1)].words
+        return words.location + min(words.length, from.map { row, last in max(0, last - row.cells[column].words.location) } ?? words.length)
+    }
+
     // MARK: Beside a table
 
     /// At the start of `line`: the caret goes up into the last cell of a table

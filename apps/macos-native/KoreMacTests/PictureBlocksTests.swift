@@ -172,7 +172,7 @@ import XCTest
         let note = "Title\n\n![[a.png]]![[Pasted image 2.png|The lake]]\nwords"
         try laidOut(note, selected: "![[Pasted image 2.png|The lake]]") { view, styler in
             XCTAssertEqual(try width("Pasted image 2.png", in: view), 600)
-            let left = view.textContainerOrigin.x
+            let left = view.textContainerOrigin.x + (view.textContainer?.lineFragmentPadding ?? 0)
             view.pullPicture(to: left + 420)
             XCTAssertEqual(try width("Pasted image 2.png", in: view), 420, "it follows the pointer")
             XCTAssertEqual(try width("a.png", in: view), 400, "the one beside it stays")

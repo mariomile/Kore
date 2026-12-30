@@ -202,7 +202,7 @@ extension NoteEditor.Coordinator {
         // system may suspend or kill it before the timer fires.
         observe(UIApplication.didEnterBackgroundNotification) { [weak self] _ in
             CaretMemory.flush()
-            self?.closePostWords()
+            self?.settleWords()
             guard let self, self.pendingSave != nil else { return }
             let task = UIApplication.shared.beginBackgroundTask(withName: "kore.save")
             self.flush()
@@ -222,9 +222,7 @@ extension NoteEditor.Coordinator {
                 return
             }
             guard !self.retired else { return }
-            // A word still being composed is kept as it stands: there is no later save.
-            if self.textView?.markedTextRange != nil { self.textView?.unmarkText() }
-            self.closePostWords()
+            self.settleWords()
             self.flush()
             self.retiredBy = taken
             // The file is written under another name now: the app fills the card in there.

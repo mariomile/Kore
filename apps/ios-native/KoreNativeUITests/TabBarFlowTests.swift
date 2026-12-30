@@ -162,6 +162,8 @@ final class TabBarFlowTests: KoreFlowTestCase {
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "it waits for the title")
         app.typeText("Ferry")
         XCUIDevice.shared.press(.home)
+        // What is typed is saved as the app leaves the screen.
+        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 5), "Kore is left")
         app.terminate()
         wait("the first letters are on disk") { files.count == before + 1 }
         app.launch()

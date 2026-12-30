@@ -520,7 +520,10 @@ struct NoteListScreen: View {
     /// A new note where this page is, opened over it.
     private func create(values: [String: FrontmatterValue] = [:]) {
         Haptics.impact(.light)
-        path.append(store.newDraft(at: place, values: values))
+        let draft = store.newDraft(at: place, values: values)
+        // On the turn after the tap: in the same one, soon after a change of
+        // tab, the stack now and then took the note and never showed it.
+        Task { path.append(draft) }
     }
 
     /// The folder or the type this page is of.

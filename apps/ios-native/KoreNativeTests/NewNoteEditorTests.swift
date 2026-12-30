@@ -77,6 +77,15 @@ final class NewNoteEditorTests: XCTestCase {
         XCTAssertEqual(try vault.text("Projects/Untitled.md"), "# Fe")
     }
 
+    /// The app may be closed for good from here: there is no later save.
+    func testLeavingTheAppMidWordSavesTheWord() throws {
+        try openNewNote()
+        view.setMarkedText("\u{304B}", selectedRange: NSRange(location: 1, length: 0))
+        NotificationCenter.default.post(name: UIApplication.didEnterBackgroundNotification, object: UIApplication.shared)
+        EditorHarness.spin(0.2)
+        XCTAssertEqual(try vault.text("Projects/Untitled.md"), "# \u{304B}", "saved at once, not after the pause")
+    }
+
     func testLeavingThePageAfterTheFirstLettersSavesThem() throws {
         try openNewNote()
         type("Fe")

@@ -192,15 +192,22 @@ extension Vault {
     }
 
     /// Whether the file at `path` says of the task whose box is at `offset`
-    /// what `shown`, a page's text of it, does: a page that has not taken in
-    /// the file's latest yet approves nothing.
-    func stillSays(of offset: Int, in shown: String, _ path: String) -> Bool {
+    /// what `shown`, a page's text of it, does.
+    private func stillSays(of offset: Int, in shown: String, _ path: String) -> Bool {
         let task = TaskText.extract(shown, path: path, title: "", modified: .distantPast, openOnly: true).first { $0.offset == offset }
         return task.flatMap { try? thread(of: $0) }?.reads(as: TaskThread(at: offset, in: shown as NSString)) == true
     }
 
-    /// The edit that approves the waiting task whose box is at `offset`, for
-    /// a note open in the editor.
+    /// The edit that approves the waiting task whose box is at `offset` of
+    /// `shown`, an open page's text of the note at `path`. Nil when the file
+    /// is no longer `base`, what the page took in last, and says something
+    /// else of the task: a page never approves what it doesn't show.
+    func approval(at offset: Int, in shown: String, of path: String, base: String) -> (range: NSRange, text: String)? {
+        guard (try? read(path)) ?? "" == base || stillSays(of: offset, in: shown, path) else { return nil }
+        return Self.approval(at: offset, in: shown)
+    }
+
+    /// The same for a page that shows what the file says.
     static func approval(at offset: Int, in source: String, now: Date = .now) -> (range: NSRange, text: String) {
         let next = approving(at: offset, in: source, now: now) as NSString, was = source as NSString
         // The first change is the box itself.

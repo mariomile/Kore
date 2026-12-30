@@ -300,9 +300,9 @@ final class SharedTaskTests: XCTestCase {
     func testAPageBehindItsFileSaysSo() throws {
         let shown = "- [?] Clean up @ada #approve ^t7k2m9\n  - Then: archive\n"
         try write("New\n" + shown, to: "Plan.md")
-        XCTAssertTrue(vault.stillSays(of: 2, in: shown, "Plan.md"))
+        XCTAssertNotNil(vault.approval(at: 2, in: shown, of: "Plan.md", base: shown))
         try write("- [?] Clean up @ada #approve ^t7k2m9\n  - Then: delete\n", to: "Plan.md")
-        XCTAssertFalse(vault.stillSays(of: 2, in: shown, "Plan.md"))
+        XCTAssertNil(vault.approval(at: 2, in: shown, of: "Plan.md", base: shown))
     }
 
     func testAnAgentsNameIsTypedAsPeopleWriteIt() {

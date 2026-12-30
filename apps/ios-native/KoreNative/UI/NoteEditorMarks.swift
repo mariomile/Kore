@@ -25,13 +25,12 @@ extension NoteEditor.Coordinator {
     func setTask(_ box: NSRange, to state: NoteMarks.TaskState, in view: UITextView) -> Bool {
         let before = view.textStorage.string
         if state == .done, taskState(box, in: view) == .waiting {
-            guard isUpToDate || vault.stillSays(of: box.location - 1, in: before, path) else {
+            guard let edit = vault.approval(at: box.location - 1, in: before, of: path, base: base) else {
                 diskChanged()
                 Operations.shared.fail("Approving task", "It changed meanwhile. Read it again first.")
                 Haptics.notify(.warning)
                 return false
             }
-            let edit = Vault.approval(at: box.location - 1, in: before)
             view.edit(edit.range, edit.text)
             // At once: a last step that arrives next must find it approved.
             flush()

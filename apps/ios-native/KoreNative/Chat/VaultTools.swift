@@ -204,13 +204,13 @@ struct VaultTools: Sendable {
         let path = vault.todayPath()
         let clean = line.trimmingCharacters(in: .whitespacesAndNewlines)
         let change = try vault.append(task ? "- [ ] " + clean : clean, to: path)
-        return Output(text: "Added to today's note (\(path)).", activity: ToolActivity(tool: "add_to_today", summary: task ? "Added a task to today" : "Added to today", paths: [path], changes: change.map { [$0] }), wrote: [path])
+        return Output(text: "Added to today's note (\(path)).", activity: ToolActivity(tool: "add_to_today", summary: task ? "Added a task to today" : "Added to today", paths: [path], changes: [change]), wrote: [path])
     }
 
     func append(_ text: String, to ref: String) throws -> Output {
         let path = try writable(ref)
         let change = try vault.append(text, to: path)
-        return Output(text: "Appended to \(path).", activity: ToolActivity(tool: "append_to_note", summary: "Added to \(title(path))", paths: [path], changes: change.map { [$0] }), wrote: [path])
+        return Output(text: "Appended to \(path).", activity: ToolActivity(tool: "append_to_note", summary: "Added to \(title(path))", paths: [path], changes: [change]), wrote: [path])
     }
 
     func edit(_ ref: String, find: String, replace: String) throws -> Output {

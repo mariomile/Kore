@@ -77,12 +77,22 @@ extension Vault {
     /// text writes nothing.
     @discardableResult
     func edit(_ path: String, _ next: (String) throws -> String) throws -> NoteChange {
-        let done = try change(path) { onDisk in
+        try write(path) { onDisk in
             guard let onDisk else { throw CocoaError(.fileReadNoSuchFile) }
-            let text = try next(onDisk)
-            return text == onDisk ? nil : text
+            return try next(onDisk)
         }
-        guard let done else { throw CocoaError(.fileReadNoSuchFile) }
+    }
+
+    /// The same for a note that may not be there yet (nil), which it makes.
+    /// Returns what this very write found and left, never what another writer
+    /// added after it.
+    @discardableResult
+    func write(_ path: String, _ next: (String?) throws -> String) throws -> NoteChange {
+        var done = NoteChange(path: path, before: nil, after: "")
+        try change(path) { onDisk in
+            done = NoteChange(path: path, before: onDisk, after: try next(onDisk))
+            return done.isEmpty ? nil : done.after
+        }
         return done
     }
 

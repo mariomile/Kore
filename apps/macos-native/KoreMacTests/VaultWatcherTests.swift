@@ -63,5 +63,30 @@ final class VaultWatcherTests: XCTestCase {
         XCTAssertLessThanOrEqual(store.revision - revision, 5)
     }
 
+    /// A pull that writes many notes at once also reaches the page that shows
+    /// one of them.
+    func testAnOpenNoteShowsWhatABigBatchWrote() async throws {
+        let root = try XCTUnwrap(self.root)
+        defer { VaultIndex.forget(root) }
+        try "# Before\n".write(to: root.appendingPathComponent("Open.md"), atomically: true, encoding: .utf8)
+        let store = VaultStore(vault: Vault(root: root), id: UUID().uuidString)
+        await store.load()
+        let editors = NoteEditors([EditorSession(path: "Open.md", vault: store.vault)])
+        defer { editors.close() }
+        let watcher = VaultWatcher(store: store)
+        watcher.start()
+        defer { watcher.stop() }
+        try await Task.sleep(for: .milliseconds(500))
+        XCTAssertEqual(editors.views[0].string, "# Before\n")
+
+        let writer = Process()
+        writer.executableURL = URL(fileURLWithPath: "/bin/sh")
+        writer.arguments = ["-c", #"printf '# After\n' > "$1/Open.md"; i=0; while [ $i -lt 200 ]; do i=$((i+1)); printf '# Note %s\n' $i > "$1/Note $i.md"; done"#, "sh", root.path]
+        try writer.run()
+        let end = Date().addingTimeInterval(15)
+        while editors.views[0].string != "# After\n", Date() < end { try await Task.sleep(for: .milliseconds(50)) }
+        XCTAssertEqual(editors.views[0].string, "# After\n")
+    }
+
     @MainActor private final class Heard { var paths: Set<String> = [] }
 }

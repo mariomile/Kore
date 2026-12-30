@@ -116,6 +116,10 @@ final class VaultWatcher {
             // Another app's attachment edits go up as this app's own do.
             for path in files { Vault.wrote(store.vault.url(for: path)) }
         }
+        // An open note shows its change now; a rescan doesn't say which changed.
+        for path in EditorSession.openPaths where rescan || changed.contains(path) {
+            NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path, userInfo: ["listed": true])
+        }
         if rescan || changed.count + removed.count > 50 {
             // A big batch (a pull, a branch switch): the list read once, then
             // squared with the disk, since the index it reads may be behind.
@@ -131,13 +135,10 @@ final class VaultWatcher {
         takeIn(changed: changed, removed: removed)
     }
 
-    /// An open note shows its change now. The list takes the first change in
-    /// at once, then all that came meanwhile together, a `rest` apart.
+    /// The list takes the first change in at once, then all that came
+    /// meanwhile together, a `rest` apart.
     private func takeIn(changed: Set<String>, removed: Set<String>) {
         guard !changed.isEmpty || !removed.isEmpty else { return }
-        for path in changed.intersection(EditorSession.openPaths) {
-            NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path, userInfo: ["listed": true])
-        }
         waiting.changed.subtract(removed)
         waiting.changed.formUnion(changed)
         waiting.removed.subtract(changed)

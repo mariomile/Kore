@@ -1220,6 +1220,7 @@ final class NoteTextView: HistoryTextView {
         get { super.selectedRange }
         set {
             holdsCaret = false
+            arrow = nil
             super.selectedRange = newValue
         }
     }
@@ -1232,11 +1233,15 @@ final class NoteTextView: HistoryTextView {
 
     /// So do a hardware keyboard's.
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        keyMoves()
+        arrow = Arrow(presses.first?.key, from: selectedRange)
+        super.pressesBegan(presses, with: event)
+    }
+
+    private func keyMoves() {
         holdsCaret = false
         leftCaret.letGo()
         touch = nil
-        arrow = Arrow(presses.first?.key, from: selectedRange)
-        super.pressesBegan(presses, with: event)
     }
 
     /// And the keyboard's trackpad, a long press on its space bar.
@@ -1732,7 +1737,8 @@ final class NoteTextView: HistoryTextView {
             escape.wantsPriorityOverSystemBehavior = true
             commands.append(escape)
         }
-        if markedTextRange == nil {
+        // Not while a field in the page, a post's words or a property, has the keys.
+        if isFirstResponder, markedTextRange == nil {
             for input in [UIKeyCommand.inputUpArrow, UIKeyCommand.inputDownArrow] {
                 let row = UIKeyCommand(input: input, modifierFlags: [], action: #selector(rowPressed(_:)))
                 row.wantsPriorityOverSystemBehavior = true
@@ -1760,6 +1766,7 @@ final class NoteTextView: HistoryTextView {
     }
 
     @objc private func rowPressed(_ sender: UIKeyCommand) {
+        keyMoves()
         (delegate as? NoteEditor.Coordinator)?.goToRow(isDown: sender.input == UIKeyCommand.inputDownArrow, in: self)
     }
 

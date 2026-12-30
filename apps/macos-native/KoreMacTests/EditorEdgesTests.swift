@@ -102,6 +102,7 @@ final class EditorEdgesTests: XCTestCase {
         }
         try run([
             Case("Return opens a diagram", "one‸\n\n```mermaid\ngraph TD\n```\n\ntwo", .down, .enter, gives: "one\n\n```mermaid\n‸graph TD\n```\n\ntwo"),
+            Case("a link's fence too", "one‸\n\n```embed\nhttps://example.com/page\n```\n\ntwo", .down, .enter, gives: "one\n\n```embed\n‸https://example.com/page\n```\n\ntwo"),
             Case("and a note's line", "one‸\n\n![[Another note]]\n\ntwo", .down, .enter, gives: "one\n\n![[Another note]]‸\n\ntwo"),
         ])
     }

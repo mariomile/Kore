@@ -29,14 +29,18 @@ extension MacNoteTextView {
         guard !arrow.extends, let map = caretMap,
               let stop = staysOnRow(proposed.location) ? map.stop(beyond: arrow.start, forward: arrow.isForward)
                   : map.stop(at: proposed.location, from: arrow.isStep ? arrow.start : NSRange(), forward: arrow.isForward) else { return proposed }
-        return stop.isThing ? stop.range : NSRange(location: place(on: stop, forward: arrow.isForward), length: 0)
+        return stop.isThing ? stop.range : NSRange(location: place(on: stop, forward: stop.range.location >= proposed.location), length: 0)
     }
 
-    /// Whether up or down only went along the row it was on, as AppKit's do from
-    /// a table's row to the room beside its words.
+    /// Whether up or down only went along the table's row it was on, as AppKit's
+    /// do from its words to the room beside them. Words that wrap in their cell
+    /// (`TableCells`) have rows of their own.
     private func staysOnRow(_ place: Int) -> Bool {
-        guard let arrow, arrow.column != nil, arrow.start.length == 0, let start = glyphRect(for: arrow.start),
-              let end = glyphRect(for: NSRange(location: place, length: 0)) else { return false }
+        let text = string as NSString
+        guard let arrow, arrow.column != nil, arrow.start.length == 0, styler?.marks == .hide, inFence?(place) != true else { return false }
+        let line = text.lineRange(for: arrow.start)
+        guard line == text.lineRange(for: NSRange(location: place, length: 0)), EditorSyntax.table(text, line) != nil else { return false }
+        guard let start = cellRects(for: arrow.start).first, let end = cellRects(for: NSRange(location: place, length: 0)).first else { return tableCells(at: line.location) == nil }
         return abs(start.minY - end.minY) < 1
     }
 

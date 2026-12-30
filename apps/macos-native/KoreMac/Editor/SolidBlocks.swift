@@ -109,9 +109,10 @@ extension MacNoteTextView {
     }
 
     /// Return on a selected link's card opens it, as on a picture; on a
-    /// diagram, a formula or a collection it opens what they are written as.
+    /// diagram, a formula, a collection or a link's fence it opens what they
+    /// are written as.
     func openSelectedSolid() -> Bool {
-        if let solid = selectedSolid, isEmbed(BlockModel.line(at: solid.location, in: string as NSString)) {
+        if let solid = selectedSolid, styler?.fences.contains(where: { $0.location == solid.location }) == true || isEmbed(BlockModel.line(at: solid.location, in: string as NSString)) {
             editEmbed(startingAt: solid.location)
             return true
         }

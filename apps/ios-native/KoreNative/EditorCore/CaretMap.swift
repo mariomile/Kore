@@ -92,8 +92,10 @@ struct CaretMap {
             default: break
             }
         }
-        let line = whole(at: place)
-        switch self.line(at: place) {
+        let line = whole(at: place), found = self.line(at: place)
+        // A thing just past the block open full size is not the caret's to take.
+        if found != .words, NSMaxRange(shown) < text.length, line.location >= NSMaxRange(shown) { return stop(beyond: line, forward: false) }
+        switch found {
         case .words: return nil
         case .things(let things): return (forward ? things.first : things.last).map { Stop(range: $0, isThing: true) }
         case .closed(let block): return stop(beyond: block, forward: forward) ?? Stop(range: block, isThing: true)

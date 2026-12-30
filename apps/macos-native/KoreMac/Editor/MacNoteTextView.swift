@@ -1004,12 +1004,12 @@ final class MacNoteTextView: NSTextView {
     }
 
     func editEmbed(startingAt start: Int) {
-        guard let block = textStorage?.attribute(.macEmbed, at: start, effectiveRange: nil) as? MacEmbedBlock else { return }
+        let isLine = (textStorage?.attribute(.macEmbed, at: start, effectiveRange: nil) as? MacEmbedBlock)?.isLine ?? false
         let text = string as NSString
         let opener = text.paragraphRange(for: NSRange(location: start, length: 0))
         // A fence's caret goes inside it, on the line after its opener; a
         // line's own to its end.
-        let at = block.isLine ? NSMaxRange(MacMarkdownStyler.trimmingNewline(opener, text)) : NSMaxRange(opener)
+        let at = isLine ? NSMaxRange(MacMarkdownStyler.trimmingNewline(opener, text)) : NSMaxRange(opener)
         window?.makeFirstResponder(self)
         setSelectedRange(NSRange(location: min(at, text.length), length: 0))
     }

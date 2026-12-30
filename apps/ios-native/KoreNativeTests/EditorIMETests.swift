@@ -52,6 +52,14 @@ final class EditorIMETests: XCTestCase {
         XCTAssertEqual(h.marked, "- a\n- 日本|\n- c", "IME-21: the item under it stays on its line")
     }
 
+    func testIME22_aWordComposedOnADividerGoesUnderIt() {
+        let h = EditorHarness("a\n\n[---]\n\nb")
+        defer { h.tearDown() }
+        compose(h, ["に", "日本"])
+        commit(h)
+        XCTAssertEqual(h.marked, "a\n\n---\n\n日本|\n\nb", "IME-22: the divider stays")
+    }
+
     func testIME04_returnThatCommitsACandidateIsNotAListReturn() {
         let h = EditorHarness("- |")
         defer { h.tearDown() }

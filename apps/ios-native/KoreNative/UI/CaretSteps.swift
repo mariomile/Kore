@@ -42,7 +42,7 @@ extension NoteEditor.Coordinator {
         let next: NSRange
         if !map.isThing(selection), let place = view.row(from: caret, isDown: isDown, at: column, in: text) {
             next = NSRange(location: place, length: 0)
-        } else if let stop = map.stop(at: caret, from: selection, forward: isDown) ?? map.stop(beyond: NSRange(location: caret, length: 0), forward: isDown) {
+        } else if let stop = map.isThing(selection) ? map.stop(at: caret, from: selection, forward: isDown) : map.stop(beyond: NSRange(location: caret, length: 0), forward: isDown) {
             next = stop.isThing ? stop.range : NSRange(location: view.place(on: stop.range, at: column, first: isDown), length: 0)
         } else {
             let line = ImageAtoms.content(of: text.lineRange(for: NSRange(location: caret, length: 0)), in: text)
@@ -58,13 +58,16 @@ extension NoteEditor.Coordinator {
         guard let view = textView as? NoteTextView, let arrow = view.arrow, view.markedTextRange == nil,
               view.selectedRange.length == 0, view.selectedRange != arrow.start else { return false }
         let start = arrow.reach == .end ? NSRange() : arrow.start
+        let place = view.selectedRange.location
+        guard let stop = caretMap(of: view.textStorage.string as NSString, in: view).stop(at: place, from: start, forward: arrow.isForward) else {
+            arrow.start = view.selectedRange
+            return false
+        }
+        let isAtEnd = arrow.reach == .paragraph ? arrow.isForward : stop.range.location < place
+        view.selectedRange = stop.isThing ? stop.range : NSRange(location: isAtEnd ? NSMaxRange(stop.range) : stop.range.location, length: 0)
         // A held key moves on from where this step ends.
-        defer { arrow.start = view.selectedRange }
-        guard let stop = caretMap(of: view.textStorage.string as NSString, in: view).stop(at: view.selectedRange.location, from: start, forward: arrow.isForward) else { return false }
-        let isAtEnd = arrow.isForward == (arrow.reach == .paragraph)
-        let next = stop.isThing ? stop.range : NSRange(location: isAtEnd ? NSMaxRange(stop.range) : stop.range.location, length: 0)
-        arrow.start = next
-        view.selectedRange = next
+        arrow.start = view.selectedRange
+        view.arrow = arrow
         view.revealCaret()
         return true
     }

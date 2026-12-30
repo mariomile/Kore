@@ -88,6 +88,19 @@ final class CaretMapTests: XCTestCase {
         XCTAssertEqual(stops(note as String, forward: true, shown: note.range(of: "- in\n")), [])
     }
 
+    func testAThingPastWhatIsShownIsNotTaken() {
+        let note = "- in\n\n---\n\nout" as NSString, shown = note.range(of: "- in\n\n")
+        XCTAssertEqual(map(note, shown: shown).stop(at: shown.length, from: NSRange(location: 4, length: 0), forward: true)?.range, note.range(of: "- in"))
+    }
+
+    func testAFoldThatEndsTheNoteTurnsBack() {
+        for note in ["## A\n\nin", "## A\n\nin\n"] as [NSString] {
+            let map = map(note, fold: NSRange(location: 5, length: note.length - 5))
+            XCTAssertEqual(map.stop(at: 5, from: NSRange(location: 4, length: 0), forward: true)?.range, note.range(of: "## A"))
+            XCTAssertEqual(map.stop(pressedAt: 7)?.range, note.range(of: "## A"))
+        }
+    }
+
     private func landing(_ note: String, from: String, at: String, forward: Bool) -> String? {
         let text = note as NSString, from = text.range(of: from), at = text.range(of: at).location
         let caret = map(text).line(at: from.location) == .words ? NSRange(location: NSMaxRange(from), length: 0) : from

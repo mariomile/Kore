@@ -53,6 +53,7 @@ private struct CollectionTableGrid: View {
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
     @Environment(\.pageVisibility) private var visibility
+    @Environment(TitleFlight.self) private var flight: TitleFlight?
     @State private var cursor: CollectionCursor?
     /// The cell whose editor is open.
     @State private var editing: CollectionCursor?
@@ -171,6 +172,10 @@ private struct CollectionTableGrid: View {
         }
         .defaultScrollAnchor(.topLeading)
         .scrollPosition($scroll)
+        .onAppear {
+            // Opened from another layout: at the first note that one showed.
+            if let line = flight?.opening.flatMap({ plot.lineOf[$0] }), line > 0 { scroll.scrollTo(point: CGPoint(x: 0, y: plot.window.tops[line])) }
+        }
         .onScrollGeometryChange(for: CGRect.self) { CGRect(origin: $0.contentOffset, size: $0.containerSize) } action: { _, shown in
             view.shown = shown
         }

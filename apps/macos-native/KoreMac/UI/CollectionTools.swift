@@ -9,6 +9,8 @@ struct CollectionTools: View {
     /// An Obsidian base shown as this page: `type` only stands for its columns,
     /// so there is none to edit or remove.
     let isBase: Bool
+    /// Does what shows another layout, its titles travelling to their new place.
+    let turn: (@escaping () -> Void) -> Void
     /// The values each field's filter offers, by field key.
     let choices: [String: [String]]
     @Binding var query: String
@@ -130,7 +132,7 @@ struct CollectionTools: View {
                     // A List made on the iPhone shows as a table here.
                     Toggle(layout.label, isOn: Binding(get: { view.view == layout || (layout == .table && view.view == .list) }, set: { chosen in
                         guard chosen else { return }
-                        state.save(in: session) { try state.setLayout(view.id, layout) }
+                        turn { state.save(in: session) { try state.setLayout(view.id, layout) } }
                     }))
                 }
             }

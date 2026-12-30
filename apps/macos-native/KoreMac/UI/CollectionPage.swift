@@ -26,6 +26,7 @@ struct CollectionPage: View {
     @State private var searching = false
     /// The view whose name is being typed.
     @State private var renaming: String?
+    @State private var flight = TitleFlight()
     /// When the type's definition was last read for its views.
     @State private var viewsStamp: Date?
 
@@ -46,6 +47,8 @@ struct CollectionPage: View {
             if let state = viewState {
                 header(state, count: notes.count)
                 content(state, notes: notes, based: source != nil, loading: loaded != key)
+                    .fliesTitles(flight, ink: MacTokens.text)
+                    .background(TaskKeyWatch { event, typing in !typing && step(event, state) })
             }
             Spacer(minLength: 0)
         }
@@ -80,6 +83,24 @@ struct CollectionPage: View {
             loaded = key
             Perf.shared.end("collectionMetadata")
         }
+    }
+
+    // MARK: Changing view
+
+    /// Does `work`, which shows another view or another layout. A table and a
+    /// grid run in the notes' order: the next one opens where they were.
+    private func turn(_ state: TypeViewState, _ work: @escaping () -> Void) {
+        flight.change(keepsPlace: [.table, .list, .grid].contains(state.current.view), work)
+    }
+
+    /// ⇧⌘] and ⇧⌘[ show the next view and the one before, around the ends.
+    private func step(_ event: NSEvent, _ state: TypeViewState) -> Bool {
+        guard visibility.front, event.modifierFlags.intersection([.command, .option, .control, .shift]) == [.command, .shift],
+              let by = [30: 1, 33: -1][event.keyCode], state.views.count > 1,
+              let place = state.views.firstIndex(where: { $0.id == state.current.id }) else { return false }
+        let next = state.views[(place + by + state.views.count) % state.views.count].id
+        turn(state) { state.show(next) }
+        return true
     }
 
     // MARK: Header
@@ -117,7 +138,7 @@ struct CollectionPage: View {
                 }
                 VStack(alignment: .leading, spacing: MacTokens.space2) {
                     // Too narrow for every view: they scroll under a soft edge.
-                    ViewTabs(state: state, type: type, isBase: base != nil, renaming: $renaming)
+                    ViewTabs(state: state, type: type, isBase: base != nil, turn: { turn(state, $0) }, renaming: $renaming)
                     AdaptiveToolbar(title: "View options", dismissOnSearch: searching, besideCorner: false) { tools(state, compact: true) }
                 }
             }
@@ -130,11 +151,11 @@ struct CollectionPage: View {
     }
 
     private func tabs(_ state: TypeViewState) -> some View {
-        ViewTabs(state: state, type: type, isBase: base != nil, renaming: $renaming).fixedSize()
+        ViewTabs(state: state, type: type, isBase: base != nil, turn: { turn(state, $0) }, renaming: $renaming).fixedSize()
     }
 
     private func tools(_ state: TypeViewState, compact: Bool = false) -> some View {
-        CollectionTools(state: state, type: type, isBase: base != nil, choices: choices, query: $query, searching: $searching, renaming: $renaming,
+        CollectionTools(state: state, type: type, isBase: base != nil, turn: { turn(state, $0) }, choices: choices, query: $query, searching: $searching, renaming: $renaming,
                         csv: base == nil ? CSVActions(export: { exportCSV(state) }, importFile: { CollectionCSV.importFile(type: type, store: store, session: session) }) : nil,
                         compact: compact) {
             create(state, values: [:])
@@ -369,6 +390,7 @@ private struct CollectionCard: View {
                 .font(MacTokens.row)
                 .foregroundStyle(MacTokens.text)
                 .lineLimit(2)
+                .flyingTitle(row.id, row.note.displayTitle, look: .init(font: MacTokens.row, lines: 2))
             ForEach(shown.prefix(3), id: \.key) { property in
                 CollectionCell(value: TypeLens.value(row, property), property: property)
                     .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
@@ -396,16 +418,22 @@ private struct CollectionCard: View {
 struct CollectionGrid: View {
     let rows: [TypeRow]
     let properties: [SchemaProperty]
+    @Environment(TitleFlight.self) private var flight: TitleFlight?
 
     var body: some View {
-        ScrollView {
-            CardColumns(items: rows, content: { .note($0.note) }) { row in
-                NoteCard(note: row.note, chips: CardChip.shown(row, properties))
+        ScrollViewReader { scroll in
+            ScrollView {
+                CardColumns(items: rows, content: { .note($0.note) }) { row in
+                    NoteCard(note: row.note, chips: CardChip.shown(row, properties))
+                }
+                .padding(.leading, NotesTable.inset)
+                .padding(.trailing, MacTokens.space6)
+                .padding(.top, MacTokens.space2)
+                .padding(.bottom, MacTokens.space10)
             }
-            .padding(.leading, NotesTable.inset)
-            .padding(.trailing, MacTokens.space6)
-            .padding(.top, MacTokens.space2)
-            .padding(.bottom, MacTokens.space10)
+            .onAppear {
+                if let place = flight?.opening, place != rows.first?.id { scroll.scrollTo(place, anchor: .top) }
+            }
         }
         .accessibilityIdentifier("type.grid")
     }

@@ -85,6 +85,7 @@ struct CollectionTableRow: View, Equatable {
                 .font(MacTokens.font(MacTokens.textXs, .medium))
                 .foregroundStyle(MacTokens.text)
                 .lineLimit(1)
+                .flyingTitle(row.id, row.note.displayTitle, look: .init(font: MacTokens.font(MacTokens.textXs, .medium)))
                 .contentShape(Rectangle())
                 .onTapGesture { actions.open(row.note, column.id) }
         }

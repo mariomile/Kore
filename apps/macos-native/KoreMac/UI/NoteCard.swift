@@ -11,16 +11,20 @@ struct NoteCard: View {
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
     @Environment(\.openWindow) private var openWindow
+    @Environment(TitleFlight.self) private var flight: TitleFlight?
 
     var body: some View {
         NoteLookReader(note: note) { look in
-            CardFace(path: note.path,
-                     content: CardContent(title: note.displayTitle, isPinned: note.pinned, chips: chips, look: look,
-                                          tags: store.noteTags[note.path] ?? [], day: RelativeDay.recency(note.modified), inks: MacInks.shared.version),
+            let content = CardContent(title: note.displayTitle, isPinned: note.pinned, chips: chips, look: look,
+                                      tags: store.noteTags[note.path] ?? [], day: RelativeDay.recency(note.modified), inks: MacInks.shared.version)
+            CardFace(path: note.path, content: content, titleAway: flight?.away.contains(note.path) == true,
                      open: { [session, note] in session.openPath(note.path) },
                      menu: { [session, store, openWindow, note] in
                          NSMenu(MenuAction.note(note, store: store, session: session, openWindow: { openWindow(id: "note", value: $0) }))
                      })
+                .flyingTitles(look: .init(font: MacTokens.font(MacTokens.textSm, .semibold), lines: 6)) { size, _ in
+                    [.init(id: note.path, title: note.displayTitle, box: CardFaceView.titleBox(content, width: size.width))]
+                }
         }
     }
 }

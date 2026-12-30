@@ -53,7 +53,8 @@ struct TypeTable: View {
         Group {
             // Nothing before the fields are read: the table would be sorted,
             // measured and built twice while the page opens, once for no values.
-            if loaded { rows } else { Color.clear.frame(maxHeight: 1) }
+            // A screen tall meanwhile: titles on their way from another layout are drawn over it.
+            if loaded { rows } else { Color.clear.containerRelativeFrame(.vertical) }
         }
         .task(id: paths + [String(store.revision), String(source?.revision ?? 0)]) {
             guard let read = await TypeSource.values(of: paths, in: store, source: source) else { return }

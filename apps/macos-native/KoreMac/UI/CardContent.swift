@@ -32,13 +32,10 @@ extension CardDrawing {
         let edge = MacTokens.space4, inner = max(1, width - 2 * edge)
         var card = CardDrawing()
         card.space(edge)
-        var title = inner
         if content.isPinned {
-            let side: CGFloat = 12
-            card.place(icon: "Pin", .textMuted, in: CGRect(x: edge + inner - side, y: card.height + 2, width: side, height: side))
-            title -= side + MacTokens.space2
+            card.place(icon: "Pin", .textMuted, in: CGRect(x: edge + inner - pinSide, y: card.height + 2, width: pinSide, height: pinSide))
         }
-        card.addLines(plain(content.title, MacTokens.textSm, .semibold, ink: .text, wraps: true), x: edge, width: title)
+        card.addLines(title(of: content), x: edge, width: titleWidth(content, width: width))
         if !content.chips.isEmpty {
             card.space(10)
             card.add(chips: content.chips, x: edge, width: inner)
@@ -51,6 +48,22 @@ extension CardDrawing {
         card.add(tags: content.tags, day: content.day, x: edge, width: inner)
         card.space(edge)
         return card
+    }
+
+    private static let pinSide: CGFloat = 12
+
+    private static func title(of content: CardContent) -> NSAttributedString {
+        plain(content.title, MacTokens.textSm, .semibold, ink: .text, wraps: true)
+    }
+
+    private static func titleWidth(_ content: CardContent, width: CGFloat) -> CGFloat {
+        max(1, width - 2 * MacTokens.space4) - (content.isPinned ? pinSide + MacTokens.space2 : 0)
+    }
+
+    /// Where `card` puts the title.
+    static func titleBox(_ content: CardContent, width: CGFloat) -> CGRect {
+        let room = titleWidth(content, width: width)
+        return CGRect(x: MacTokens.space4, y: MacTokens.space4, width: room, height: height(of: title(of: content), width: room))
     }
 
     private static var chipHeight: CGFloat { lineHeight(MacTokens.text2xs) + 4 }

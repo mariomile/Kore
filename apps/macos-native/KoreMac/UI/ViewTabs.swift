@@ -9,6 +9,8 @@ struct ViewTabs: View {
     let type: NoteType
     /// A base's views are its file's: Kore neither names nor orders them.
     let isBase: Bool
+    /// Does what shows another view, its titles travelling to their new place.
+    let turn: (@escaping () -> Void) -> Void
     /// The view whose name is being typed.
     @Binding var renaming: String?
     @Environment(MacSession.self) private var session
@@ -48,7 +50,7 @@ struct ViewTabs: View {
 
     @ViewBuilder private func tab(_ view: SavedView) -> some View {
         let pill = ViewTab(view: view, selected: view.id == state.current.id, isNaming: renaming == view.id && !isBase,
-                           select: { state.show(view.id) },
+                           select: { if view.id != state.current.id { turn { state.show(view.id) } } },
                            rename: { if !isBase, view.id != SavedView.liveID { renaming = view.id } },
                            named: { name in
                                // Given up or already named: the field still ends its editing as it goes.
@@ -80,9 +82,11 @@ struct ViewTabs: View {
     }
 
     private func add(_ layout: SavedView.Layout) {
-        state.save(in: session) {
-            let view = try state.add(layout)
-            if !isBase { renaming = view.id }
+        turn {
+            state.save(in: session) {
+                let view = try state.add(layout)
+                if !isBase { renaming = view.id }
+            }
         }
     }
 

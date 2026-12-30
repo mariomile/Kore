@@ -98,6 +98,7 @@ private struct DayCell: View {
                     // Narrow days still read the title's start: smaller type.
                     Text(row.note.displayTitle).font(MacTokens.font(MacTokens.text2xs, .medium)).foregroundStyle(MacTokens.text)
                         .lineLimit(1).truncationMode(.tail)
+                        .flyingTitle(row.id, row.note.displayTitle, look: .init(font: MacTokens.font(MacTokens.text2xs, .medium)))
                         .padding(.horizontal, 4).padding(.vertical, 2)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(MacTokens.surface))
@@ -169,6 +170,7 @@ struct CollectionTimeline: View {
                         Color.clear.frame(height: Self.headerHeight)
                         ForEach(bars, id: \.0.id) { row, _ in
                             Text(row.note.displayTitle).font(MacTokens.row).foregroundStyle(MacTokens.text).lineLimit(1)
+                                .flyingTitle(row.id, row.note.displayTitle, look: .init(font: MacTokens.row))
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .frame(height: Self.rowHeight)
                                 .contentShape(Rectangle())

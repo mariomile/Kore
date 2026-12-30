@@ -725,9 +725,7 @@ enum PaletteCommand: String, CaseIterable, Hashable, NamedPage {
         case .previousDay: session.stepDay(-1)
         case .toggleSidebar: session.showsSidebar.toggle()
         case .versionHistory: session.toggleHistory()
-        case .focusMode:
-            UserDefaults.standard.set(!MacAppearance.focusMode, forKey: MacAppearance.focusModeKey)
-            NotificationCenter.default.post(name: .koreFocusMode, object: nil)
+        case .focusMode: MacAppearance.toggleFocusMode()
         case .settings: session.showsSettings = true
         case .whatsNew: session.showsWhatsNew = true
         case .shortcuts: session.showsShortcuts = true

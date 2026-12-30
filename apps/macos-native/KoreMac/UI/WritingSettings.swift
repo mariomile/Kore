@@ -25,6 +25,7 @@ private struct EditorSettings: View {
     @AppStorage(MacAppearance.bulletAfterHeadingKey) private var bulletAfterHeading = true
     @AppStorage(MacAppearance.joinsDashesKey) private var joinsDashes = false
     @AppStorage(MacSmoothCaret.key) private var smoothCaret = true
+    @AppStorage(ChromeRest.key) private var hidesWindow = true
     @AppStorage(LineAuthors.showAllKey) private var lineAuthors = false
 
     var body: some View {
@@ -36,6 +37,7 @@ private struct EditorSettings: View {
             SettingsSwitch("Two dashes make a long one", isOn: $joinsDashes)
             SettingsSwitch("Check spelling", isOn: $spellCheck)
             SettingsSwitch("Smooth cursor", isOn: $smoothCaret)
+            SettingsSwitch("Hide the window while writing", "The sidebar and the buttons come back when you move the pointer.", isOn: $hidesWindow)
             SettingsSwitch("Show who wrote each line", "When off, an agent’s mark leaves after a day.", isOn: $lineAuthors)
         }
         .onChange(of: marks) { MacAppearance.changed() }

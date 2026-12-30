@@ -95,6 +95,7 @@ private struct Columns: View {
             .padding(.leading, WindowChrome.shared.fullScreen ? SidebarAxis.titleBarLead : MacTokens.trafficLightClearance)
             .padding(.trailing, MacTokens.space4)
             .frame(height: MacTokens.titleBar)
+            .restsWhileWriting()
         }
         .background {
             if look == .flat { FlatPage(side: sideWidth, open: session.showsSidebar) }

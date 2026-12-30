@@ -87,8 +87,15 @@ extension MacAppearance {
         }
     }
     nonisolated static let focusModeKey = "kore.mac.focusMode"
-    /// Focus mode: every paragraph but the caret's dimmed (View > Focus Mode).
+    /// Focus mode: every paragraph but the caret's dimmed, and the window
+    /// faded for as long as nothing reaches for it (View > Focus Mode, `ChromeRest`).
     nonisolated static var focusMode: Bool { UserDefaults.standard.bool(forKey: focusModeKey) }
+
+    @MainActor static func toggleFocusMode() {
+        UserDefaults.standard.set(!focusMode, forKey: focusModeKey)
+        ChromeRest.shared.wake()
+        NotificationCenter.default.post(name: .koreFocusMode, object: nil)
+    }
 
     nonisolated static func stored<T: RawRepresentable>(_ key: String, _ fallback: T) -> T where T.RawValue == String {
         T(rawValue: UserDefaults.standard.string(forKey: key) ?? "") ?? fallback

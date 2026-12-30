@@ -26,6 +26,7 @@ the app.
 - Tables have a menu too: right-click in a cell, or Format > Table. `⌥⇧↑` and `⌥⇧↓` move the row, `⌥⇧⌘←` and `⌥⇧⌘→` the column.
 - Type `/` and see everything a note can hold, in groups, with what each one makes drawn beside the list: a table, a callout, a type's view, your own templates. `⌥↑` and `⌥↓` go from group to group.
 - A click on a link opens the note in another tab, or brings its tab forward, and `⌘`-click opens it beside, so the note you were in stays. Settings > Writing turns the second one off.
+- The window steps back while you write: after a few letters the sidebar and the buttons fade, and nothing moves. They come back with the pointer or a shortcut. In Focus mode they wait until you reach for them. Settings > Writing turns it off.
 
 ### Fixed
 - The arrows select a picture, a diagram, a formula, a view or a note in the page whole, instead of opening what is written under it. Return opens it, Esc lets it go, and letters go under it.

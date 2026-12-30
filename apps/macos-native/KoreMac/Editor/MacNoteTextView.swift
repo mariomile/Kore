@@ -1941,6 +1941,7 @@ final class MacNoteTextView: NSTextView {
 
     override func resignFirstResponder() -> Bool {
         defer { followCaretSoon() }
+        ChromeRest.shared.wake()
         return super.resignFirstResponder()
     }
 
@@ -2226,6 +2227,7 @@ final class MacNoteTextView: NSTextView {
         super.keyDown(with: event)
         session?.keepInPage()
         guard textStorage?.length != length else { return }
+        ChromeRest.shared.typed(at: event.timestamp, in: window)
         SpeedRecorder.shared.began("keystroke")
         ActionSignpost.afterCommit { Perf.shared.record("keystroke", ms: Double(DispatchTime.now().uptimeNanoseconds - started) / 1_000_000) }
     }

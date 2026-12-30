@@ -90,6 +90,7 @@ final class GlideView: NSView {
         host.frame = bounds
         host.autoresizingMask = [.width, .height]
         addSubview(host)
+        ChromeRest.shared.add(self)
     }
 
     @available(*, unavailable)

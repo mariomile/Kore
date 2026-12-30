@@ -44,7 +44,7 @@ struct TaskMark: View {
         case .todo, .done:
             // One view for both, so the tick draws itself in the ring, and back out of it.
             KoreIcon(name: "Circle", size: size)
-                .overlay {
+                .decoration {
                     TaskTick(form: .ring).trim(from: 0, to: state == .done ? 1 : 0).stroke(style: TaskTick.line(size))
                         .animation(.koreSmooth, value: state)
                 }

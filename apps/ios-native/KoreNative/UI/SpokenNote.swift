@@ -130,10 +130,11 @@ final class SpokenNote {
 
     private func leave() {
         if let page {
-            UIView.transition(with: page, duration: KoreTokensGen.Motion.fade, options: [.transitionCrossDissolve, .allowUserInteraction]) {
-                page.spoken = nil
-                page.layoutIfNeeded()
-            }
+            let fade = CATransition()
+            fade.type = .fade
+            fade.duration = KoreTokensGen.Motion.fade
+            page.layer.add(fade, forKey: "spoken")
+            page.spoken = nil
         }
         page = nil
         paragraph = nil

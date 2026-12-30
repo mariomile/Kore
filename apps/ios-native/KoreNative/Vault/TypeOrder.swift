@@ -16,7 +16,7 @@ enum TypeOrder {
     }
 
     static func sorted(_ types: [NoteType], by order: [String]) -> [NoteType] {
-        let place = Dictionary(uniqueKeysWithValues: order.enumerated().map { ($1, $0) })
+        let place = Dictionary(order.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
         return types.sorted { first, second in
             let (one, other) = (place[first.key] ?? .max, place[second.key] ?? .max)
             return one != other ? one < other : first.name.localizedStandardCompare(second.name) == .orderedAscending

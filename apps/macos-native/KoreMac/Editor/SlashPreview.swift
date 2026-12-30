@@ -71,7 +71,7 @@ struct SlashPreview: View {
         }
         .padding(MacTokens.space3)
         .background(MacTokens.surface, in: RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous).strokeBorder(MacTokens.border))
+        .decoration(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous).strokeBorder(MacTokens.border))
     }
 }
 

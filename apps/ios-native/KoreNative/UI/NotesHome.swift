@@ -309,6 +309,7 @@ struct NotesHomeList: View, Equatable {
                         .frame(minHeight: KoreLayout.rowSingle)
                         .background(Color(token: Tokens.surface))
                         .contentShape(.dragPreview, RoundedRectangle(cornerRadius: Tokens.radiusXl, style: .continuous))
+                        .environment(store)
                 }
                 .accessibilityElement()
                 .accessibilityLabel("Reorder \(name)")

@@ -719,23 +719,22 @@ final class KoreCloudSync {
         if case .synced(let at) = status { settle(.synced(at)) } else if shownPause == .files { settle(.synced(Date())) }
     }
 
-    /// Tells the lists and an open editor what sync wrote, and only that: a
-    /// big batch is read off the main thread and lands in the list at once.
+    /// Tells the lists and an open editor what sync wrote, and only that:
+    /// it is read off the main thread and changes the list once.
     private func show(_ disk: (changed: [String], removed: [Departure])) async {
         guard !disk.changed.isEmpty || !disk.removed.isEmpty else { return }
         let removed = disk.removed.map(\.path)
         let batch = disk.changed.count + disk.removed.count > 50
         // Before `applying`: what the person saves while this reads is theirs to send.
-        if batch { await store.notesChangedOnDisk(disk.changed, removed: removed) }
+        // A few never wait for the index, which at launch looks at every file.
+        if batch { await store.notesChangedOnDisk(disk.changed, removed: removed) } else { await store.tookIn(disk.changed, removed: removed) }
         applying = true
         defer { applying = false }
-        if !batch {
-            for path in removed { store.noteRemovedOnDisk(path) }
-        }
-        // The app updates the list from this, and an open editor showing the
-        // note reloads it (when nothing typed there waits to be saved).
+        if !batch { store.onLocalChange?(disk.changed + removed) }
+        // An open editor showing the note reloads it (when nothing typed
+        // there waits to be saved).
         for path in disk.changed {
-            NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path, userInfo: batch ? ["listed": true] : nil)
+            NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path, userInfo: ["listed": true])
         }
         store.onTakenAway?(disk.removed)
     }

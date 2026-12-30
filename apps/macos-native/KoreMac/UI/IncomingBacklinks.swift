@@ -35,7 +35,7 @@ struct IncomingBacklinks: View {
                     isOpen: open, options: options) {
             session.backlinksOpen.toggle()
         } rows: {
-            BatchedRows(items: BacklinkSort.sorted(links, by: sort)) { link in
+            BatchedRows(items: BacklinkSort.sorted(links, by: sort), lines: { folded.contains($0.id) ? 0 : FootRow.shown(of: $0.quotes.count) }) { link in
                 SourceRow(link: link, page: page, isOpen: !folded.contains(link.id), isFresh: fresh.contains(link.id),
                           field: BacklinkSort.parts(sort).field)
                     .equatable()
@@ -68,7 +68,7 @@ struct IncomingBacklinks: View {
 }
 
 /// One source. Equal to itself while nothing it shows changes: a list that
-/// grows a batch at a time, or folds one source, draws the others no more.
+/// grows as it is scrolled, or folds one source, draws the others no more.
 private struct SourceRow: View, Equatable {
     let link: Backlink
     let page: String

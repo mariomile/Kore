@@ -117,7 +117,7 @@ struct TasksPage: View {
                         HStack(alignment: .top, spacing: MacTokens.space3) {
                             ForEach(groups) { group in
                                 VStack(alignment: .leading, spacing: 0) {
-                                    GroupHeader(group: group) { adding = NewTaskPlace() }
+                                    GroupHeader(group: group, count: count(of: group)) { adding = NewTaskPlace() }
                                     ForEach(rows(of: group)) { row($0, in: group, agents: agents) }
                                     fold(group)
                                 }
@@ -134,7 +134,7 @@ struct TasksPage: View {
                     // Rows are built as they scroll in: All can hold thousands.
                     LazyVStack(alignment: .leading, spacing: 0) {
                         ForEach(groups) { group in
-                            GroupHeader(group: group) { adding = NewTaskPlace() }
+                            GroupHeader(group: group, count: count(of: group)) { adding = NewTaskPlace() }
                                 .padding(.top, MacTokens.space3)
                             ForEach(rows(of: group)) { row($0, in: group, agents: agents) }
                                 .padding(.bottom, 2)
@@ -152,10 +152,11 @@ struct TasksPage: View {
             .animation(desk.settling == 0 ? nil : MacTokens.snappy, value: store.tasksVersion)
             .onReceive(NotificationCenter.default.publisher(for: .koreDemoTick)) { _ in demoTick() }
         }
-        .task(id: store.revision) { await store.loadTasks() }
+        // The tick's own write comes back here at once: its row stays until it was seen.
+        .task(id: store.revision) { if await desk.ticksSeen() { await store.loadTasks() } }
         // Ticked tasks load for Done or Show archived only, as on iPhone.
         .task(id: CompletedLoad(revision: store.revision, needed: view == .done || filters.archived)) {
-            if view == .done || filters.archived { await store.loadCompletedTasks() }
+            if view == .done || filters.archived, await desk.ticksSeen() { await store.loadCompletedTasks() }
         }
     }
 
@@ -272,11 +273,14 @@ struct TasksPage: View {
 
     // MARK: Rows
 
+    /// One just ticked is still on screen, and no longer counted.
+    private func count(of group: TaskGroup) -> Int { group.count - group.tasks.count { task in desk.ticking[task.id].map { $0 != task.checked } ?? false } }
+
     /// What the list shows of `group`: its folded tasks once they are opened.
     private func rows(of group: TaskGroup) -> [TaskItem] { unfolded ? group.tasks + group.folded : group.tasks }
 
     @ViewBuilder private func row(_ task: TaskItem, in group: TaskGroup, agents: [String]) -> some View {
-        TaskRow(task: task, done: task.checked || desk.ticking.contains(task.id), selected: desk.selection.contains(task.id),
+        TaskRow(task: task, done: desk.ticking[task.id] ?? task.checked, selected: desk.selection.contains(task.id),
                 editing: desk.editing?.id == task.id, opened: desk.opened == task.id,
                 context: TaskRow.Context(agents: agents, showsDay: group.id != "today", room: layout == "board" ? .card : narrow ? .narrow : .wide), desk: desk)
         if adding?.row == task.id { newTaskLine }
@@ -386,7 +390,7 @@ struct TasksPage: View {
 
     /// The motion demo's tick (`-KoreMotionDemo` only): the first open task.
     private func demoTick() {
-        guard let task = groups.flatMap(\.tasks).first(where: { !$0.checked && !$0.waitsForApproval && !desk.ticking.contains($0.id) }) else { return }
+        guard let task = groups.flatMap(\.tasks).first(where: { !$0.checked && !$0.waitsForApproval && desk.ticking[$0.id] == nil }) else { return }
         desk.tick(task)
     }
 }
@@ -411,6 +415,7 @@ private struct TaskBar: View {
 /// waits for an ok accent.
 private struct GroupHeader: View {
     let group: TaskGroup
+    let count: Int
     var add: () -> Void = {}
     @Environment(MacSession.self) private var session
 
@@ -423,7 +428,7 @@ private struct GroupHeader: View {
                 // A section label: secondary, count after a space (§5).
                 HStack(spacing: MacTokens.space1) {
                     Text(group.title).foregroundStyle(group.title == "Overdue" ? MacTokens.destructive : MacTokens.textSecondary)
-                    Text("\(group.count)").foregroundStyle(MacTokens.textMuted).monospacedDigit()
+                    Text("\(count)").foregroundStyle(MacTokens.textMuted).monospacedDigit().contentTransition(.numericText(value: Double(count)))
                 }
                 .font(MacTokens.row)
                 Spacer()

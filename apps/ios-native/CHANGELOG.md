@@ -27,6 +27,7 @@ words for the person using the app: what they can now do, what works better.
 - With a block selected, slide your finger along the circles and every block it passes is selected. Slide back and it lets them go; near the edge the page scrolls by itself.
 - Settings say how many Granola meetings are in your vault.
 - The notes the AI reads come in as cards while it reads them.
+- Tick a task, in Tasks or in a note, and its check draws itself.
 
 ### Fixed
 - A table you tap stays a table. Its pipes and marks no longer come back on the row you write in: the caret goes among the words of each cell, line by line, also in a table that scrolls sideways.

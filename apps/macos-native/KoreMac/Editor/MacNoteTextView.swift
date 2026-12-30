@@ -162,6 +162,15 @@ final class MacMarkerFragment: NSTextLayoutFragment, MacImageWaiter {
         return (words.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle)?.baseWritingDirection == .rightToLeft
     }
 
+    /// Seconds since its box was ticked, while that shows.
+    private var turnAge: CFTimeInterval? {
+        // Drawn on the main thread, as all of the page.
+        MainActor.assumeIsolated {
+            guard let turn = (host as? MacNoteTextView)?.boxTurn, turn.left > 0, turn.line == paragraphStart else { return nil }
+            return turn.age
+        }
+    }
+
     /// The marker's frame in this fragment's coordinates.
     var markerFrame: CGRect? {
         guard let marker, let line = textLineFragments.first else { return nil }
@@ -339,6 +348,12 @@ final class MacMarkerFragment: NSTextLayoutFragment, MacImageWaiter {
         super.draw(at: point, in: context)
         guard let marker, let frame = markerFrame?.offsetBy(dx: point.x, dy: point.y) else { return }
         drawPill(for: marker.kind, at: point, in: context)
+        var box = frame, age: CFTimeInterval?
+        if marker.kind.task != nil {
+            age = turnAge
+            let less = frame.width * (1 - TaskTick.scale(age)) / 2
+            box = frame.insetBy(dx: less, dy: less)
+        }
         context.saveGState()
         (host?.effectiveAppearance ?? NSAppearance.currentDrawing()).performAsCurrentDrawingAppearance {
             switch marker.kind {
@@ -354,22 +369,20 @@ final class MacMarkerFragment: NSTextLayoutFragment, MacImageWaiter {
             case .task(.todo):
                 context.setStrokeColor(MacTokens.ns(.textMuted).cgColor)
                 context.setLineWidth(1.5)
-                context.strokeEllipse(in: frame.insetBy(dx: 0.75, dy: 0.75))
+                context.strokeEllipse(in: box.insetBy(dx: 0.75, dy: 0.75))
             case .task(.done):
                 context.setFillColor(MacTokens.ns(.accentFill).withAlphaComponent(0.55).cgColor)
-                context.fillEllipse(in: frame)
+                context.fillEllipse(in: box)
                 context.setStrokeColor(MacTokens.ns(.textOnAccent).cgColor)
                 context.setLineWidth(1.6)
                 context.setLineCap(.round)
                 context.setLineJoin(.round)
-                // The view is flipped: y grows down.
-                context.move(to: CGPoint(x: frame.minX + frame.width * 0.28, y: frame.minY + frame.height * 0.52))
-                context.addLine(to: CGPoint(x: frame.minX + frame.width * 0.44, y: frame.minY + frame.height * 0.68))
-                context.addLine(to: CGPoint(x: frame.minX + frame.width * 0.73, y: frame.minY + frame.height * 0.36))
+                let tick = TaskTick().path(in: box.insetBy(dx: box.width * 0.16, dy: box.height * 0.16))
+                context.addPath(tick.trimmedPath(from: 0, to: TaskTick.drawn(age)).cgPath)
                 context.strokePath()
             case .task(let state):
                 // In progress, dropped, deferred: drawn the same on the iPhone.
-                TaskGlyph.draw(state, in: frame, accent: MacTokens.ns(.accent).cgColor, muted: MacTokens.ns(.textMuted).cgColor,
+                TaskGlyph.draw(state, in: box, accent: MacTokens.ns(.accent).cgColor, muted: MacTokens.ns(.textMuted).cgColor,
                                warning: NSColor(MacTokens.warning).cgColor, context: context)
             case .ordered:
                 break
@@ -1527,7 +1540,9 @@ final class MacNoteTextView: NSTextView {
     /// Folds or opens the heading, bullet or callout whose first line starts there.
     var onToggleFold: ((Int) -> Void)?
     /// The fold's arrow that swings now, or the last that did.
-    var arrowTurn: MacArrowTurn?
+    var arrowTurn: MacLineTurn?
+    /// The task's box ticked now, or the last that was.
+    var boxTurn: MacLineTurn?
 
     // MARK: Markdown keys
 

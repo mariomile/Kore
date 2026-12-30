@@ -71,6 +71,8 @@ struct TaskLook: Hashable {
     private(set) var ink = CardDrawing()
     private(set) var mark = CardDrawing()
     private(set) var origin = CardDrawing()
+    /// The line through a done task's words, in the row; nil while it is open.
+    private(set) var strike: CGPath?
     private(set) var parts: [Part] = []
     private(set) var height: CGFloat = 0
 
@@ -150,9 +152,8 @@ struct TaskLook: Hashable {
         let box = CGRect(x: 0, y: 0, width: Self.markSide, height: Self.markSide)
         switch state {
         case .todo: mark.place(ring: MacTokens.ns(.textSecondary), line: 1.25, in: box)
-        case .done:
-            mark.place(tone: MacTokens.ns(.accentFill), in: box, radius: Self.markSide / 2)
-            mark.place(icon: "Check", .textOnAccent, in: box.insetBy(dx: Self.markSide / 8, dy: Self.markSide / 8))
+        // Its tick is a layer of its own, which draws itself (`TaskFaceView`).
+        case .done: mark.place(tone: MacTokens.ns(.accentFill), in: box, radius: Self.markSide / 2)
         case .progress, .deferred, .cancelled, .waiting: mark.place(state: state, in: box)
         }
         let label = switch state {
@@ -196,6 +197,7 @@ struct TaskLook: Hashable {
             if let words {
                 let tall = max(wordsSize.height, CardDrawing.lineHeight(MacTokens.textXs))
                 row.ink.place(words, in: CGRect(x: x, y: top, width: room, height: tall))
+                if look.done { row.strike(CardDrawing.middles(of: words, width: room), from: CGPoint(x: x, y: top)) }
                 row.parts.append(Part(kind: .words, label: look.words, rect: CGRect(x: x, y: top, width: max(wordsSize.width, 1), height: tall)))
                 top += tall + TaskDrawing.lineGap
             }
@@ -209,6 +211,7 @@ struct TaskLook: Hashable {
                 case .picture: row.ink.place(icon: "Image", ink, in: icon)
                 }
                 row.ink.place(line.words, in: CGRect(x: x + lead, y: top, width: max(1, room - lead), height: line.height))
+                if look.done, line.leads { row.strike(CardDrawing.middles(of: line.words, width: room - lead, lines: 1), from: CGPoint(x: x + lead, y: top)) }
                 row.parts.append(Part(kind: .embed, label: embed.label, rect: CGRect(x: x, y: top, width: min(room, lead + CardDrawing.width(of: line.words)), height: line.height)))
                 top += line.height + TaskDrawing.lineGap
             }
@@ -217,8 +220,16 @@ struct TaskLook: Hashable {
 
     /// Words in the ink of a task's own (`leads`) or of what is under them.
     private static func line(_ text: String, leads: Bool, done: Bool, wraps: Bool) -> NSAttributedString {
-        let words = CardDrawing.plain(text, leads ? MacTokens.textXs : MacTokens.text2xs, ink: done ? .textMuted : leads ? .text : .textSecondary, wraps: wraps)
-        return done && leads ? CardDrawing.struck(words) : words
+        CardDrawing.plain(text, leads ? MacTokens.textXs : MacTokens.text2xs, ink: done ? .textMuted : leads ? .text : .textSecondary, wraps: wraps)
+    }
+
+    private mutating func strike(_ lines: [(from: CGPoint, to: CGPoint)], from corner: CGPoint) {
+        let path = CGMutablePath()
+        for line in lines {
+            path.move(to: CGPoint(x: corner.x + line.from.x, y: corner.y + line.from.y))
+            path.addLine(to: CGPoint(x: corner.x + line.to.x, y: corner.y + line.to.y))
+        }
+        strike = path
     }
 
     private static func said(_ update: String) -> NSAttributedString { CardDrawing.plain(update, MacTokens.text2xs, ink: .textSecondary) }

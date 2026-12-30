@@ -274,9 +274,12 @@ struct TasksScreen: View, Equatable {
                             .font(.kore(.secondary))
                             .lineLimit(1)
                             .foregroundStyle(Color(token: style.labelColor))
-                        Text("\(group.count)")
+                        // One just ticked is still on screen, and no longer counted.
+                        let count = group.count - group.tasks.count { ticked[$0.id] != nil }
+                        Text("\(count)")
                             .font(.kore(.secondary))
                             .monospacedDigit()
+                            .contentTransition(.numericText(value: Double(count)))
                             .foregroundStyle(Color(token: Tokens.textMuted))
                     }
                 }
@@ -549,7 +552,7 @@ struct TaskRow: View {
                             .foregroundStyle(Color(token: ticked ? Tokens.textMuted : Tokens.text))
                             // The strike sweeps across the words as the ring fills.
                             .textRenderer(StrikeSweep(progress: ticked ? 1 : 0, color: Color(token: Tokens.textMuted)))
-                            .animation(reduceMotion ? nil : .easeOut(duration: 0.3), value: ticked)
+                            .animation(reduceMotion ? nil : .koreSmooth, value: ticked)
                             .lineLimit(3)
                     }
                     ForEach(Array(embeds.enumerated()), id: \.offset) { TaskEmbedLine(embed: $1, ticked: ticked, leads: words.isEmpty && $0 == 0) }

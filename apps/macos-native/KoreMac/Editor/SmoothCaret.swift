@@ -18,6 +18,14 @@ final class MacSmoothCaret: NSView {
     /// frame that is still the place it left, and a caret that came straight
     /// back there was taken as standing, and landed on the line it had left.
     private var target: NSRect?
+    /// The line it was last placed on: the caret in the text, and that line's top
+    /// in the view.
+    fileprivate var line: (caret: Int, top: CGFloat)?
+    /// The caret's place in the text while its line is off the screen: the bar
+    /// stays away until the line is back, or the caret goes elsewhere.
+    fileprivate var unseen: Int?
+    /// The caret's line moved, and AppKit's caret has not been told yet.
+    fileprivate var isSystemBehind = false
     /// Called when it may stand in the wrong place: its window came to the
     /// front or went behind, or AppKit moved its own caret (a line wrapped
     /// again, a picture loaded, the header grew).
@@ -68,9 +76,16 @@ final class MacSmoothCaret: NSView {
     override var wantsUpdateLayer: Bool { true }
     override func updateLayer() { layer?.backgroundColor = MacTokens.ns(.accent).cgColor }
 
+    /// Goes with its line, which moved by `height` under it, in the same frame:
+    /// a glide would leave it between two rows while the page scrolls.
+    func follow(by height: CGFloat) {
+        guard let target, !isHidden else { return }
+        move(to: target.offsetBy(dx: 0, dy: height), gliding: false)
+    }
+
     /// Moves the bar to `rect`, gliding unless that is off, it is the first
     /// placement or Reduce Motion is on, then blinks as the system caret does.
-    func move(to rect: NSRect) {
+    func move(to rect: NSRect, gliding: Bool = true) {
         guard rect != target || isHidden else { return }
         let first = target == nil || isHidden, isGliding = target != nil && target != frame
         target = rect
@@ -79,7 +94,7 @@ final class MacSmoothCaret: NSView {
         layer?.cornerRadius = rect.width / 2
         layer?.removeAnimation(forKey: "blink")
         layer?.opacity = 1
-        if first || !glides || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+        if first || !gliding || !glides || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
             // A glide on its way would go on to where it was sent.
             if isGliding {
                 NSAnimationContext.runAnimationGroup { context in
@@ -141,6 +156,42 @@ extension MacNoteTextView {
         DispatchQueue.main.async { [weak self] in self?.followCaret() }
     }
 
+    /// The lines on screen were just laid out. TextKit guesses how tall the lines
+    /// it has not laid out are, and corrects it as they come near the window: the
+    /// caret's line moves with no key and no click, and AppKit's caret stays.
+    func followMovedLine() {
+        guard let caret = smoothCaret, selectedRange().length == 0, let shown = embedRange else { return }
+        let place = selectedRange().location
+        guard shown.location <= place, place <= NSMaxRange(shown) else {
+            // Not asked where it is: TextKit would lay out the way there, and
+            // move the lines on screen.
+            (caret.line, caret.unseen) = (nil, place)
+            showSystemCaret(false)
+            return caret.hide()
+        }
+        guard let now = caretLine() else {
+            // A note deleted whole has no line, and its caret is at its start.
+            if caret.unseen != nil { caret.unseen = nil; followCaretSoon() }
+            return
+        }
+        let was = caret.line, wasUnseen = caret.unseen != nil
+        if !wasUnseen, let was, abs(now.top - was.top) <= 0.5 { return }
+        if let was, was.caret == now.caret { caret.follow(by: now.top - was.top) }
+        (caret.line, caret.unseen, caret.isSystemBehind) = (now, nil, true)
+        followCaretSoon()
+    }
+
+    /// The caret, and the top of its line in this view. Asked only of a line on
+    /// screen.
+    private func caretLine() -> (caret: Int, top: CGFloat)? {
+        // The text's end is in no line: the last letter's holds it.
+        let caret = selectedRange(), letter = min(caret.location, (string as NSString).length - 1)
+        guard caret.length == 0, letter >= 0, let shown = embedRange, NSLocationInRange(letter, shown), let layout = textLayoutManager,
+              let at = layout.location(layout.documentRange.location, offsetBy: letter),
+              let fragment = layout.textLayoutFragment(for: at) else { return nil }
+        return (caret.location, textContainerOrigin.y + fragment.layoutFragmentFrame.minY)
+    }
+
     private func showSystemCaret(_ shows: Bool) {
         let ink = shows ? MacTokens.ns(.accent) : .clear
         if insertionPointColor != ink { insertionPointColor = ink }
@@ -153,10 +204,16 @@ extension MacNoteTextView {
     private func followCaret() {
         guard let caret = smoothCaret else { return }
         guard let window, window.isKeyWindow, window.firstResponder === self, selectedRange().length == 0,
-              !isHiddenOrHasHiddenAncestor else {
+              caret.unseen != selectedRange().location, !isHiddenOrHasHiddenAncestor else {
             caret.hide()
             return
         }
+        if caret.isSystemBehind {
+            caret.isSystemBehind = false
+            updateInsertionPointStateAndRestartTimer(true)
+            return followCaretSoon()
+        }
+        (caret.line, caret.unseen) = (caretLine(), nil)
         let system = systemCaretRect(), placed = caretRect()
         let isRight = placed.map { at in system.map { abs(at.maxY - $0.maxY) < 0.5 && abs(at.minX - $0.minX) < 0.5 } ?? false } ?? true
         showSystemCaret(!caret.glides && isRight)

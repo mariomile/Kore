@@ -167,6 +167,9 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     var windowStart: (() -> Int?)?
     /// Where the text on screen ends; nil styles a long table all at once.
     var screenEnd: (() -> Int?)?
+    /// Another writer's words go in. They can be where the person's are not:
+    /// inside a card.
+    var isTakingIn = false
     /// Told where an edit is, how many characters it took and how many more it left.
     var onEdit: ((_ location: Int, _ removed: Int, _ delta: Int) -> Void)?
     private weak var tailStorage: NSTextStorage?
@@ -301,6 +304,8 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         }
         // A mark that went is not among the lines the edit left.
         if !whole { whole = fences != BlockModel.fences(in: text, after: frontmatter) }
+        // Under a line of dashes already there, pasted lines can close it, or another writer's.
+        if !whole, text.hasPrefix("---") { whole = frontmatter != Self.frontmatterRange(text) }
         // An input method is composing (Japanese, Chinese, dictation, an
         // accent held down): styling now would wipe its underline and move
         // its text. The lines wait until it commits (flushComposition).
@@ -330,6 +335,8 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             range = NSUnionRange(range, card.item)
             if card.item.location > 0 { range = NSUnionRange(range, text.paragraphRange(for: NSRange(location: card.item.location - 1, length: 0))) }
         }
+        // A fence's card is drawn from all of its lines.
+        if isTakingIn { for fence in fences where NSIntersectionRange(fence, lines).length > 0 { range = NSUnionRange(range, fence) } }
         // A table's columns are as wide as its widest cells: its rows restyle
         // together, unless an edit's new words leave the columns in place.
         tableRows(after: tableChange, touching: range, in: textStorage).forEach { range = NSUnionRange(range, $0) }

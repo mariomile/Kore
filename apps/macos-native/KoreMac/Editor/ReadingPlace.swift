@@ -116,9 +116,6 @@ extension MacNoteTextView {
         let place = shownPlace
         styler.styleUnseenLines(in: near, of: textStorage)
         if let place { hold(place, layingOutFrom: near.location) }
-        // They stay where the caret's line was until they are asked too.
-        updateInsertionPointStateAndRestartTimer(true)
-        followCaretSoon()
         updateFocusVeil()
     }
 
@@ -211,6 +208,16 @@ extension MacNoteTextView {
         let written = length - place.length
         guard written != 0, let zoom, place.line > zoom.location else { return place.line }
         return place.line >= NSMaxRange(zoom) - written ? place.line + written : zoom.location
+    }
+
+    /// Back to the line being read once another writer made the text `new`,
+    /// over that line, under it or both. An empty line is told from the others
+    /// by the words after it.
+    func goBack(to place: ReadingPlace, from old: String, to new: String) {
+        let text = old as NSString
+        let words = text.rangeOfCharacter(from: CharacterSet.newlines.inverted, range: NSRange(min(place.line, text.length)..<text.length)).location
+        let from = words == NSNotFound ? place.line : words
+        goBack(to: place, at: max(0, TextChange.caret(from, from: old, to: new) - (from - place.line)))
     }
 
     /// Goes to the line that starts at `offset`, where `place` had it on the

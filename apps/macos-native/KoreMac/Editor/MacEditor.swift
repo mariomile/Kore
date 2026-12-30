@@ -577,21 +577,29 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         }
     }
 
-    private func set(_ text: String) {
+    /// `isOnPage`: another writer changed the note the page shows. Only the
+    /// lines that changed are replaced: with all of them new TextKit guesses
+    /// every height again, and a page read near the end stood empty past it.
+    private func set(_ text: String, isOnPage: Bool = false) {
         guard let view = textView, let storage = view.textStorage else { return }
-        let caret = TextChange.caret(view.selectedRange().location, from: storage.string, to: text)
+        let old = storage.string, place = isOnPage ? view.readingPlace : nil
+        let caret = TextChange.caret(view.selectedRange().location, from: old, to: text)
         // What agents wrote keeps its place until the text is read again.
-        let change = TextChange(from: storage.string, to: text)
+        let change = TextChange(from: old, to: text)
         MainActor.assumeIsolated { agentMarks.edited(change.range, change.string) }
         keepingZoom {
+            // The styler styles what the edit touches as it is processed, or the whole note.
+            styler.isTakingIn = isOnPage
             storage.beginEditing()
-            // The styler restyles the whole note as the edit is processed.
-            storage.replaceCharacters(in: NSRange(location: 0, length: storage.length), with: text)
+            storage.replaceCharacters(in: isOnPage ? change.range : NSRange(location: 0, length: storage.length), with: isOnPage ? change.string : text)
             storage.endEditing()
+            styler.isTakingIn = false
         }
+        styler.settle(in: storage)
         view.setSelectedRange(NSRange(location: caret, length: 0))
         history.clear()
         view.placeEmbedsSoon()
+        if let place { view.goBack(to: place, from: old, to: text) }
         MainActor.assumeIsolated {
             view.dropHoverCard()
             agentMarks.textReplaced()
@@ -920,7 +928,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
                     self.closePostWords()
                     if self.textView?.string == text, !self.dirty {
                         self.base = merged
-                        self.set(merged)
+                        self.set(merged, isOnPage: true)
                     }
                     saved(merged)
                 case .success(.clash(let theirs)):
@@ -1151,7 +1159,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         let title = TitleRename.title(of: disk)
         if title != TitleRename.title(of: base) { settledTitle = title }
         base = disk
-        if disk != textView?.string { set(disk) }
+        if disk != textView?.string { set(disk, isOnPage: true) }
     }
 
     /// Once the last save under way has ended.

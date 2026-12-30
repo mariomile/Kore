@@ -35,7 +35,7 @@ struct DailyPage: View {
             .overlay { MonthOverlay(day: day) }
             .overlay {
                 if session.historyPath == path {
-                    VersionHistoryView(path: path) { text in handle.rewrite { _ in text } }
+                    VersionHistoryView(path: path) { session.restore($0, in: handle) }
                         .transition(.opacity)
                 }
             }

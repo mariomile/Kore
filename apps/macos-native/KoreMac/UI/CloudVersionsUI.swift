@@ -8,17 +8,21 @@ import SwiftUI
 
 // MARK: Version text
 
-/// The version's text, styled as the editor styles a note, read-only, with
-/// the diff's washes drawn as rendering attributes (they outlive restyling).
+/// A version's text, styled as the editor styles a note, read-only. At rest
+/// what it changed is on its washes; under the hand its words are written, or
+/// taken out, down to where the hand has come.
 struct VersionText: NSViewRepresentable {
-    let diff: NoteVersions.Diff
+    let step: VersionStep
+    /// Which step it is: another one is another text.
+    let id: String
+    let edge: Int?
     /// The note is private: nothing in its versions asks the web either.
     let isPrivate: Bool
 
     final class Coordinator {
         let styler = MacMarkdownStyler()
         let layout = MacEditorLayout()
-        var shown: String?
+        var shown: (id: String, edge: Int?)?
     }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -53,17 +57,45 @@ struct VersionText: NSViewRepresentable {
     }
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
-        guard let text = scroll.documentView as? MacNoteTextView, context.coordinator.shown != diff.text else { return }
-        context.coordinator.shown = diff.text
-        context.coordinator.styler.isPrivateExcerpt = isPrivate
-        let added = MacTokens.calloutNS("success").withAlphaComponent(0.16)
-        let removed = MacTokens.calloutNS("failure").withAlphaComponent(0.14)
-        context.coordinator.styler.overlays =
-            diff.added.map { ($0, [.backgroundColor: added]) }
-            + diff.removed.map { ($0, [.backgroundColor: removed, .foregroundColor: MacTokens.ns(.textSecondary),
-                                       .strikethroughStyle: NSUnderlineStyle.single.rawValue]) }
-        text.string = diff.text
-        scroll.contentView.scroll(to: .zero)
+        guard let text = scroll.documentView as? MacNoteTextView, let storage = text.textStorage else { return }
+        let old = context.coordinator.shown, styler = context.coordinator.styler
+        guard old?.id != id || old?.edge != edge else { return }
+        context.coordinator.shown = (id, edge)
+        styler.isPrivateExcerpt = isPrivate
+        styler.overlays = overlays
+        if old?.id != id {
+            let stood = scroll.contentView.bounds.origin
+            text.string = step.diff.text
+            text.layoutSubtreeIfNeeded()
+            scroll.contentView.scroll(to: old == nil ? .zero : scroll.contentView.constrainBoundsRect(NSRect(origin: stood, size: scroll.contentView.bounds.size)).origin)
+        } else if let changed = old?.edge.flatMap({ from in edge.map { step.changed(from: from, to: $0) } }) ?? step.changed(from: 0, to: (step.diff.text as NSString).length) {
+            styler.restyle((storage.string as NSString).paragraphRange(for: changed), in: storage)
+        }
+        // What changes is in sight: on a long page it can be far below.
+        if let place = edge ?? step.start { bring(place, in: text, scroll) }
+    }
+
+    private var overlays: [(range: NSRange, attributes: [NSAttributedString.Key: Any])] {
+        guard let edge else {
+            let added = MacTokens.calloutNS("success").withAlphaComponent(0.16), removed = MacTokens.calloutNS("failure").withAlphaComponent(0.14)
+            return step.diff.added.map { ($0, [.backgroundColor: added]) }
+                + step.diff.removed.map { ($0, [.backgroundColor: removed, .foregroundColor: MacTokens.ns(.textSecondary),
+                                                .strikethroughStyle: NSUnderlineStyle.single.rawValue]) }
+        }
+        // Their room stays while the hand moves, or every line would jump.
+        let words = step.words(at: edge), unseen: [NSAttributedString.Key: Any] = [.foregroundColor: NSColor.clear, .backgroundColor: NSColor.clear, .underlineColor: NSColor.clear, .strikethroughColor: NSColor.clear]
+        return words.written.map { ($0, [.backgroundColor: MacTokens.ns(.accentSoft)]) } + (words.unwritten + words.gone).map { ($0, unseen) }
+    }
+
+    /// The line at `place` comes into sight, a third down the page, unless it is there.
+    private func bring(_ place: Int, in text: MacNoteTextView, _ scroll: NSScrollView) {
+        let length = (text.string as NSString).length
+        guard length > 0, let line = text.glyphRect(for: NSRange(location: min(place, length - 1), length: 1)) else { return }
+        let shown = scroll.contentView.bounds
+        guard line.minY < shown.minY || line.maxY > shown.maxY - MacTokens.space6 else { return }
+        let there = scroll.contentView.constrainBoundsRect(NSRect(x: 0, y: line.minY - shown.height / 3, width: shown.width, height: shown.height))
+        scroll.contentView.scroll(to: there.origin)
+        scroll.reflectScrolledClipView(scroll.contentView)
     }
 }
 

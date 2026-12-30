@@ -1,109 +1,75 @@
 import AppKit
 import SwiftUI
 
-// ••• > Version history (⌥⌘H), Notion style, over the note in its own pane
-// (Mario 2026-12-18, spec native-mac/sidebar-destra-2026-12-18): the picked
-// version on the left with what it changed (inserted text on a success wash,
-// removed text struck), "Close" and "Restore this version" above it; on the
-// right one list of the note as it is now, Kore Cloud's versions and the
-// vault's Git history, by day, each with who wrote it. Esc goes back. A page
-// with no room for both gives the text its whole width: the list opens from
-// the date above it.
+// ••• > Version history (⌥⌘H) over the note in its own pane: the page as it
+// was, with what the version changed on its washes; "Close" and "Restore this
+// version" above it, and at its foot the ribbon of them all, the note as it is
+// now last. A drag along it goes from one to the next word by word. The date
+// above opens the list: Kore Cloud's versions and the vault's Git history, by
+// day, each with who wrote it. Esc goes back.
 
 /// The history over the note's page; the editor stays mounted under it, so
 /// nothing typed is lost.
 struct VersionHistoryView: View {
     let path: String
     /// Writes a version as the note's text, as a typed edit.
-    let restore: (String) -> Void
+    let restore: (HistoryItem) -> Void
     @Environment(MacSession.self) private var session
     @Environment(VaultStore.self) private var store
     @Environment(\.pageVisibility) private var visibility
     @State private var history: NoteHistory?
-    @State private var picked: HistoryItem.ID?
+    @State private var scrub = VersionScrub()
     @State private var filter = HistoryFilter.all.rawValue
-    /// Texts read so far (Git's are read when picked).
-    @State private var texts: [HistoryItem.ID: String] = [:]
+    /// Private now, or in a version read here.
+    @State private var isPrivate = false
     @State private var restoring = false
     @State private var retrying = false
-    /// The list over a narrow page, under where the moment was as it opened.
+    /// The list, under where the moment was as it opened.
     @State private var listOpen = false
     @State private var listAnchor = CGRect.zero
     @State private var pillFrame = CGRect.zero
 
-    private var pickedItem: HistoryItem? { history?.items.first { $0.id == picked } }
+    /// The version under the hand, else the one picked.
+    private var item: HistoryItem? { item(at: scrub.nearest) }
     /// Still as it is now: nothing to restore.
-    private var onNow: Bool { pickedItem?.isNow ?? true }
+    private var onNow: Bool { item?.isNow ?? true }
 
-    /// The narrowest page with room for the text beside the list, its bar whole.
-    private static let twoColumns: CGFloat = 720
     private static let bar = "versions.bar"
 
     var body: some View {
-        GeometryReader { page in
-            let wide = page.size.width >= Self.twoColumns
-            HStack(spacing: 0) {
-                VStack(alignment: .leading, spacing: 0) {
-                    if wide { wideBar } else { narrowBar }
-                    if !wide, let failure = history?.failure { failureLine(failure) }
-                    preview
-                }
-                .frame(maxWidth: .infinity)
-                if wide {
-                    list { picked = $0 }
-                        .background(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).fill(MacTokens.surfaceApp))
-                        .padding(MacTokens.space2)
-                }
-            }
-            .onChange(of: page.size.width) { listOpen = false }
+        VStack(alignment: .leading, spacing: 0) {
+            bar
+            if let failure = history?.failure { failureLine(failure) }
+            preview
+            if scrub.versions.count > 1 { ribbon }
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { _ in listOpen = false }
         .background(MacTokens.surface)
+        .background(HistoryKeys(press: press))
         .task(id: path) { await load() }
-        .task(id: picked) { await readPicked() }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Version history")
     }
 
+    private func item(at index: Int) -> HistoryItem? {
+        guard scrub.versions.indices.contains(index) else { return nil }
+        return history?.items.first { $0.id == scrub.versions[index].id }
+    }
+
     private func list(pick: @escaping (HistoryItem.ID) -> Void) -> VersionList {
-        VersionList(history: history, picked: picked, filter: $filter, retrying: retrying, pick: pick, retry: retry)
+        VersionList(history: history, picked: item?.id, filter: $filter, retrying: retrying, pick: pick, retry: retry)
     }
 
     // MARK: The picked version
 
-    /// The moment and its writer, then the two actions.
-    private var wideBar: some View {
-        ViewThatFits(in: .horizontal) {
-            wideRow(short: false)
-            wideRow(short: true)
-        }
-        .padding(.leading, MacTokens.pageGutter)
-        .padding(.trailing, MacTokens.space4)
-        .frame(height: MacTokens.pageBar)
-    }
-
-    private func wideRow(short: Bool) -> some View {
-        HStack(spacing: MacTokens.space2) {
-            if let history {
-                if onNow {
-                    PageTitle(noteTitle, count: history.isEmpty || short ? nil : pickedItem?.phrase, shortens: true)
-                } else if let item = pickedItem {
-                    PageTitle(item.moment, count: short ? nil : item.phrase).fixedSize()
-                }
-            }
-            Spacer(minLength: MacTokens.space2)
-            closeButton
-            if !onNow { restoreButton(short ? "Restore" : "Restore this version") }
-        }
-    }
-
     /// In line with the page's corner, the moment opens the list. Its writer
     /// goes first where room is short, then the actions take a row of their own.
-    private var narrowBar: some View {
+    private var bar: some View {
         VersionsBar {
             moment
             HStack(spacing: MacTokens.space2) {
                 closeButton
-                if !onNow { restoreButton("Restore") }
+                if !onNow { restoreButton }
             }
             if !onNow { VersionsPill(title: momentTitle).hidden() }
         }
@@ -114,7 +80,7 @@ struct VersionHistoryView: View {
         // Where the moment was as it opened: each step changes its width, and
         // the list would move with it.
         .popover(isPresented: $listOpen, attachmentAnchor: .rect(.rect(listAnchor)), arrowEdge: .bottom) {
-            VersionListPopover(list: list { picked = $0; listOpen = false }, show: { picked = $0 }, close: { listOpen = false })
+            VersionListPopover(list: list { scrub.pick($0); listOpen = false }, show: { scrub.pick($0) }, close: { listOpen = false })
         }
     }
 
@@ -123,11 +89,11 @@ struct VersionHistoryView: View {
         visibility.split ? MacTokens.space4 : PaneCorner.room(for: .note(path))
     }
 
-    private var momentTitle: String { onNow ? noteTitle : pickedItem?.moment ?? noteTitle }
+    private var momentTitle: String { onNow ? noteTitle : item?.moment ?? noteTitle }
 
     @ViewBuilder private var moment: some View {
         if let history, !history.isEmpty {
-            VersionsPill(title: momentTitle, phrase: pickedItem?.phrase, open: listOpen) {
+            VersionsPill(title: momentTitle, phrase: item?.phrase, open: listOpen) {
                 listAnchor = pillFrame
                 listOpen.toggle()
             }
@@ -166,9 +132,10 @@ struct VersionHistoryView: View {
             .keyboardShortcut(.cancelAction)
     }
 
-    private func restoreButton(_ title: String) -> some View {
-        SettingsButton(title: title, kind: .primary, working: restoring,
-                       disabled: picked.flatMap { texts[$0] } == nil) { restorePicked() }
+    private var restoreButton: some View {
+        SettingsButton(title: "Restore", kind: .primary, working: restoring) { restorePicked() }
+            .keyboardShortcut(.return, modifiers: .command)
+            .accessibilityLabel("Restore this version")
     }
 
     @ViewBuilder private var preview: some View {
@@ -176,31 +143,32 @@ struct VersionHistoryView: View {
             EmptyState(icon: "History", title: "No versions yet",
                        detail: "They show up here once Kore Cloud or the vault’s backup keeps your edits.")
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else if let diff {
+        } else if let shown = scrub.shown {
             // The whole column: the text view keeps its own reading width
             // and margins, so a table gets the room it has in the note.
-            VersionText(diff: diff, isPrivate: isPrivate)
+            VersionText(step: scrub.step(into: shown.into), id: scrub.versions[shown.into].id, edge: shown.edge, isPrivate: isPrivate)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         } else {
             Color.clear
         }
     }
 
+    /// As wide as the text above it.
+    private var ribbon: some View {
+        VersionRibbon(scrub: scrub, inks: .init(bar: MacTokens.surfaceActive, sitting: MacTokens.accentSoft, hand: MacTokens.accent),
+                      words: [item?.moment, item?.phrase, item.flatMap { $0.isNow ? nil : $0.summary }].compactMap { $0 }.joined(separator: ", "),
+                      settle: MacTokens.reduceMotion ? .koreFade : MacTokens.smooth) { index in
+            if let item = item(at: index) { HistoryAvatar(who: item.who, agent: item.agent, icon: item.icon, size: 16) }
+        }
+        .frame(maxWidth: MacTokens.readingWidth)
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, MacTokens.space8)
+        .padding(.vertical, MacTokens.space3)
+        .onChange(of: scrub.nearest) { if scrub.hand != nil { MacAppearance.knock(.alignment) } }
+    }
+
     private var noteTitle: String {
         store.note(at: path)?.displayTitle ?? NoteNaming.stem(path)
-    }
-
-    /// Private now, or in a version read here.
-    private var isPrivate: Bool {
-        texts.values.contains(where: NoteText.isPrivate) || (try? store.vault.read(path)).map(NoteText.isPrivate) ?? false
-    }
-
-    /// The picked version against the one before it, frontmatter left out.
-    private var diff: NoteVersions.Diff? {
-        guard let items = history?.items, let index = items.firstIndex(where: { $0.id == picked }), let text = texts[items[index].id] else { return nil }
-        let before = index + 1 < items.count ? texts[items[index + 1].id] : nil
-        return NoteVersions.diff(before: before.map { String(NoteText.splitFrontmatter($0).1) },
-                                 after: String(NoteText.splitFrontmatter(text).1))
     }
 
     // MARK: Work
@@ -208,14 +176,15 @@ struct VersionHistoryView: View {
     private func load() async {
         let found = await HistoryItem.load(path: path, store: store, cloud: session.cloud)
         guard !Task.isCancelled else { return }
-        for item in found.items { if let text = item.text { texts[item.id] = text } }
         // With nothing kept to pick, the note as it is now was nobody's choice.
-        let chosen = history?.kept.isEmpty == true ? nil : picked
-        let wanted = session.historyCommit.map { "git:" + $0 } ?? chosen
+        let chosen = history?.kept.isEmpty == true ? nil : item?.id
+        let asked = session.historyCommit.flatMap { commit in found.items.first { $0.commit == commit }?.id }
         session.historyCommit = nil
         history = found
+        isPrivate = found.items.contains { NoteText.isPrivate($0.text) }
         // The newest one kept: what it changed says more than the note itself.
-        picked = found.items.first { $0.id == wanted }?.id ?? found.items.first { !$0.isNow }?.id ?? HistoryItem.nowID
+        let wanted = asked ?? found.items.first { $0.id == chosen }?.id ?? found.kept.first?.id
+        scrub.show(found.items.map { VersionScrub.Version(id: $0.id, date: $0.date, writer: $0.writerKey, text: $0.text) }, picking: wanted)
     }
 
     /// Kore Cloud asked again; the picked version stays picked.
@@ -224,27 +193,33 @@ struct VersionHistoryView: View {
         Task { await load(); retrying = false }
     }
 
-    /// Reads the picked version's text and the one before it, for the diff.
-    private func readPicked() async {
-        guard let items = history?.items, let index = items.firstIndex(where: { $0.id == picked }) else { return }
-        let root = store.vault.root, path = path
-        for item in items[index...].prefix(2) where texts[item.id] == nil {
-            guard let commit = item.commit else { continue }
-            let text = await Task.detached(priority: .userInitiated) { NoteGit.text(of: path, at: commit, in: root) }.value
-            guard !Task.isCancelled else { return }
-            texts[item.id] = text ?? ""
-        }
-    }
-
     private func restorePicked() {
-        guard let item = pickedItem, let text = texts[item.id] else { return }
+        scrub.letGo()
+        guard let item, !item.isNow else { return }
         restoring = true
         Task {
             if let at = item.writtenAt { await session.cloud?.noteReason(path, why: "Restored the version of \(at)") }
-            restore(text)
+            restore(item)
             restoring = false
             close()
         }
+    }
+
+    /// The arrows go from version to version, with Option from sitting to
+    /// sitting, and Esc calls a drag off before it closes the page.
+    private func press(_ event: NSEvent) -> Bool {
+        guard !listOpen, scrub.versions.count > 1 else { return false }
+        let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
+        if event.keyCode == 53, flags.isEmpty, scrub.hand != nil { scrub.cancel(); return true }
+        guard flags.isSubset(of: .option) else { return false }
+        switch event.specialKey {
+        case .leftArrow: flags.isEmpty ? scrub.move(by: -1) : scrub.moveSitting(by: -1)
+        case .rightArrow: flags.isEmpty ? scrub.move(by: 1) : scrub.moveSitting(by: 1)
+        case .home where flags.isEmpty: scrub.move(by: -scrub.versions.count)
+        case .end where flags.isEmpty: scrub.move(by: scrub.versions.count)
+        default: return false
+        }
+        return true
     }
 
     private func close() {
@@ -320,5 +295,47 @@ private struct VersionsPill: View {
         .accessibilityLabel(["Versions", title, phrase].compactMap { $0 }.joined(separator: ", "))
         .accessibilityValue(open ? "Expanded" : "Collapsed")
         .accessibilityIdentifier("versions.pill")
+    }
+}
+
+extension MacSession {
+    /// Writes a version as the note's text, one edit of it: Undo in the notice
+    /// brings today's back, unless the note was written in since.
+    func restore(_ item: HistoryItem, in handle: EditorHandle) {
+        guard let before = handle.text else { return }
+        handle.rewrite { _ in item.text }
+        notify("Restored the version of \(item.moment)", undo: { handle.rewrite { $0 == item.text ? before : $0 } })
+    }
+}
+
+/// The history's keys while its window has them and nobody is typing in it:
+/// the page is read, so no view of it takes the arrows by itself.
+private struct HistoryKeys: NSViewRepresentable {
+    let press: (NSEvent) -> Bool
+
+    func makeNSView(context: Context) -> Watch { Watch() }
+    func updateNSView(_ view: Watch, context: Context) { view.press = press }
+    static func dismantleNSView(_ view: Watch, coordinator: ()) { view.stop() }
+
+    final class Watch: NSView {
+        var press: (NSEvent) -> Bool = { _ in false }
+        private var keys: Any?
+
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            stop()
+            guard window != nil else { return }
+            keys = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+                guard let self, let window, event.window === window, (window.firstResponder as? NSTextView)?.isEditable != true else { return event }
+                return press(event) ? nil : event
+            }
+        }
+
+        func stop() {
+            if let keys { NSEvent.removeMonitor(keys) }
+            keys = nil
+        }
     }
 }

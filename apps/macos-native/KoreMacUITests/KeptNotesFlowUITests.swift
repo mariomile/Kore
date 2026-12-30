@@ -31,12 +31,14 @@ final class KeptNotesFlowUITests: KoreFlowTestCase {
             let app = launch(["-KoreDemoVersions", "YES", "-kore.mac.theme", theme])
             quickOpen(app, "Page key flow")
             menu(app, "Version History")
-            XCTAssertTrue(named(app, "Versions").waitForExistence(timeout: 15), "the versions are beside the note")
+            XCTAssertTrue(named(app, "Versions").waitForExistence(timeout: 15), "the versions are at the foot of the note")
             XCTAssertTrue(named(app, "Restore this version").waitForExistence(timeout: 10), "an earlier one can be restored")
             shot(app, "versions-\(theme)")
-            let now = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Now, '")).firstMatch
-            XCTAssertTrue(now.exists, "the note as it is now heads the list")
-            now.click()
+            let ribbon = app.descendants(matching: .any).matching(identifier: "versions.ribbon").firstMatch, newest = ribbon.value as? String
+            ribbon.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.7)).press(forDuration: 0.1, thenDragTo: ribbon.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.7)))
+            XCTAssertNotEqual(ribbon.value as? String, newest, "a drag along the ribbon goes to an earlier one")
+            shot(app, "versions-dragged-\(theme)")
+            app.typeKey(.end, modifierFlags: [])
             XCTAssertTrue(named(app, "Restore this version").waitForNonExistence(timeout: 5), "there is nothing to restore on Now")
             shot(app, "versions-now-\(theme)")
             named(app, "Close").click()

@@ -6,9 +6,8 @@ struct HistoryItem: Identifiable, Sendable {
     let date: Date
     let source: Source
     let summary: String
-    /// Its text when known up front; Git's is read on demand.
-    var text: String? = nil
-    /// Git's commit, read on demand.
+    var text = ""
+    /// The backup's commit with this text.
     var commit: String? = nil
     /// Kore Cloud's ISO time, for the reason a restore gives.
     var writtenAt: String? = nil
@@ -50,8 +49,18 @@ struct NoteHistory: Sendable {
 
     init(now: String, kept: [HistoryItem], cloudFailed: Bool, at date: Date = Date()) {
         items = [HistoryItem(id: HistoryItem.nowID, date: date, source: .now, summary: "The note as it is now", text: now)]
-            + kept.sorted { $0.date > $1.date }
+            + Self.told(kept.sorted { $0.date > $1.date })
         self.cloudFailed = cloudFailed
+    }
+
+    /// Kore Cloud and the backup keep the same text minutes apart: it is one
+    /// version, and Kore Cloud's, which knows the device it came from.
+    private static func told(_ kept: [HistoryItem]) -> [HistoryItem] {
+        kept.reduce(into: []) { told, item in
+            guard var last = told.last, last.text == item.text, last.isFromCloud != item.isFromCloud else { return told.append(item) }
+            if last.isFromCloud { last.commit = item.commit } else { last = item; last.commit = told.last?.commit }
+            told[told.count - 1] = last
+        }
     }
 
     /// Nothing is kept yet, for all anyone knows.
@@ -92,12 +101,15 @@ extension HistoryItem {
     static func load(path: String, store: VaultStore, cloud: KoreCloudSync?) async -> NoteHistory {
         let root = store.vault.root
         let now = (try? store.vault.read(path)) ?? ""
-        async let git = Task.detached(priority: .userInitiated) { NoteGit.history(of: path, in: root, limit: 50) }.value
+        async let git = Task.detached(priority: .userInitiated) {
+            let versions = NoteGit.history(of: path, in: root, limit: 50), texts = GitBackup.texts(Set(versions.compactMap(\.blob)), in: root) ?? [:]
+            return versions.compactMap { version in version.blob.flatMap { texts[$0] }.map { HistoryItem(git: version, text: $0) } }
+        }.value
         var kept: [HistoryItem] = [], failed = false
         do {
             kept = try await cloudTimeline(path: path, current: now, cloud: cloud).filter { !$0.isCurrent }.map(Self.init(cloud:))
         } catch { failed = true }
-        return NoteHistory(now: now, kept: kept + (await git).map(Self.init(git:)), cloudFailed: failed)
+        return NoteHistory(now: now, kept: kept + (await git), cloudFailed: failed)
     }
 
     /// Who wrote the note's current text, and when: Kore Cloud's live
@@ -107,7 +119,7 @@ extension HistoryItem {
         let now = (try? store.vault.read(path)) ?? ""
         if let current = try? await cloudTimeline(path: path, current: now, cloud: cloud).first { return HistoryItem(cloud: current) }
         let root = store.vault.root
-        return await Task.detached(priority: .utility) { NoteGit.history(of: path, in: root, limit: 1) }.value.first.map(Self.init(git:))
+        return await Task.detached(priority: .utility) { NoteGit.history(of: path, in: root, limit: 1) }.value.first.map { HistoryItem(git: $0, text: now) }
     }
 
     /// Kore Cloud's timeline of the note, its current text first; empty with Kore Cloud off.
@@ -133,9 +145,9 @@ extension HistoryItem {
                   text: entry.source, writtenAt: entry.writtenAt)
     }
 
-    init(git version: NoteVersion) {
+    init(git version: NoteVersion, text: String) {
         self.init(id: "git:" + version.commit, date: version.date, source: .git(author: version.author, agent: version.agent),
-                  summary: version.summary + ", from the backup", commit: version.commit)
+                  summary: version.summary + ", from the backup", text: text, commit: version.commit)
     }
 
     private var agentName: String? {
@@ -147,6 +159,16 @@ extension HistoryItem {
     }
 
     var agent: Bool { agentName != nil }
+
+    /// The same for all one writer wrote in one place: an agent, a device, a name in the backup.
+    var writerKey: String {
+        if let agentName { return ActivityAuthor.agent(agentName).key }
+        return switch source {
+        case .now: "now"
+        case .cloud(let writer): writer.label
+        case .git(let author, _): "git:" + author
+        }
+    }
 
     /// "Claude", "Ada".
     var who: String {

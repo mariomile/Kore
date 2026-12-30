@@ -53,8 +53,8 @@ final class EveryPageFlowUITests: KoreFlowTestCase {
         }
     }
 
-    /// The month over the day, and a note with its earlier versions: beside it
-    /// in a wide page, under the date in a small one and in a split's pane.
+    /// The month over the day, and a note with its earlier versions, under
+    /// the date in a window of any size and in a split's pane.
     @MainActor func testTheMonthAndTheVersionsFitTheirWindow() {
         for (name, size) in Self.sizes {
             let app = launch(size, ["-KoreDemoVersions", "YES"])
@@ -66,12 +66,8 @@ final class EveryPageFlowUITests: KoreFlowTestCase {
             app.typeKey(.escape, modifierFlags: [])
             quickOpen(app, name == "small" ? "Audit post" : "Page key flow")
             menu(app, "Version History")
-            if name == "small" {
-                walkTheVersions(app, "Versions, small")
-            } else {
-                XCTAssertTrue(named(app, "Versions").waitForExistence(timeout: 15), "the versions are beside the note")
-                look(app, "Versions, \(name)")
-                app.typeKey(.escape, modifierFlags: [])
+            walkTheVersions(app, "Versions, \(name)")
+            if name != "small" {
                 menu(app, "Split Right")
                 sleep(1)
                 // Another note: the versions lie over every pane that shows theirs.
@@ -97,7 +93,7 @@ final class EveryPageFlowUITests: KoreFlowTestCase {
         app.terminate()
     }
 
-    /// A narrow page's versions, from the newest to the one with the longest
+    /// A page's versions, from the newest to the one with the longest
     /// date, with the arrows. Esc closes the list, then the versions.
     @MainActor private func walkTheVersions(_ app: XCUIApplication, _ page: String) {
         let pill = element(app, "versions.pill"), list = element(app, "versions.popover")

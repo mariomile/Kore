@@ -36,7 +36,7 @@ final class ChatStatusTests: XCTestCase {
     func testNamesNoNoteOutsideKore() {
         let nows: [ChatNow] = [.thinking, .writing, .reconnecting, .using("read_notes", notes: ["Salary.md"]), .using("edit_note", notes: ["Salary.md"]),
                                .using("mcp__linear__list", notes: [])]
-        XCTAssertEqual(nows.map(\.outside), ["Thinking", "Writing the answer", "Reconnecting", "Reading your notes", "Updating a note", "Using linear"])
+        XCTAssertEqual(nows.map(\.outside), ["Thinking", "Writing the answer", "Reconnecting", "Reading your notes", "Updating a note", "Using Linear"])
     }
 
     /// The cloud models name a tool while its input is still being written, and
@@ -97,9 +97,19 @@ final class ChatStatusTests: XCTestCase {
         XCTAssertEqual(words(.using("edit_note", notes: ["A.md"])), "Updating Note A.md")
         XCTAssertEqual(words(.using("read_notes", notes: ["A.md", "B.md", "C.md"])), "Reading 3 notes")
         XCTAssertEqual(words(.using("edit_note", notes: [])), "Updating a note")
-        XCTAssertEqual(words(.using("mcp__linear__list_issues", notes: [])), "Using linear")
+        XCTAssertEqual(words(.using("mcp__linear__list_issues", notes: [])), "Using Linear")
         XCTAssertEqual(words(.using("something_new", notes: [])), "Working")
         for tool in ActivityRuns.tools { XCTAssertNotEqual(words(.using(tool, notes: [])), "Working", tool) }
+    }
+
+    func testAConnectorIsNamedAndShowsItsOwnLogo() {
+        func status(_ tool: String) -> ChatStatus { ChatNow.using(tool, notes: []).status { $0 } }
+        XCTAssertEqual(status("mcp__linear__list_issues").logo, "MarkLinear")
+        XCTAssertEqual(status("mcp__claude_ai_Linear__ListIssues").words, "Using Linear")
+        XCTAssertEqual(ToolActivity.used("mcp__claude_ai_Linear__ListIssues"), "Used Linear: list issues")
+        XCTAssertEqual(status("mcp__claude_ai_Google_Calendar__list_events").logo, "MarkGoogleCalendar")
+        XCTAssertEqual(status("mcp__GitHub__get_issue").logo, "GithubMark")
+        for own in ["search_notes", "mcp__nonlinear__solve"] { XCTAssertNil(status(own).logo, own) }
     }
 
     func testEndsOnWhatItRead() {

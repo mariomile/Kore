@@ -13,6 +13,10 @@ the app.
 
 > Tables stay tables, and blocks move the way you see them
 
+### New
+- The chat says what the AI does in plain words, with the logo of the app it uses: "Read Project Atlas", "Using Linear".
+- The notes the AI reads come in as cards while it reads them.
+
 ### Fixed
 - The arrows select a picture, a diagram, a formula, a view or a note in the page whole, instead of opening what is written under it. Return opens it, Esc lets it go, and letters go under it.
 - A table you click stays a table. Its pipes and marks no longer come back on the row you write in: the caret goes among the words of each cell, line by line, also in a table that scrolls sideways.
@@ -21,6 +25,7 @@ the app.
 - What you pick in a block's menu leaves the caret where you were writing.
 - With a block selected, the up and down arrows go to the one beside it, and Shift with left or right gives one back. Esc selects a block also in one opened full size: ⌘⇧, goes back out.
 - Tab in a table's last cell makes a row, and copied items paste at the depth of the line they land on.
+- When an answer stops, the chat says why and what to do next. What the model wrote is under the pointer.
 
 ## 0.2.63 (2026-12-30)
 

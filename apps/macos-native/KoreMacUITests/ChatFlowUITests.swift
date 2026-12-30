@@ -242,8 +242,8 @@ final class ChatFlowUITests: KoreFlowTestCase {
         shot(app, "chat-sources-opened")
     }
 
-    /// The notes an answer used are a row of cards under it: they come when it
-    /// ends, one is as large as another, a button brings the rest, one no
+    /// The notes an answer used are a row of cards under it: they come as they
+    /// are read, one is as large as another, a button brings the rest, one no
     /// longer there says so, and a click opens the note.
     func testAnAnswersNotesAreCardsUnderIt() {
         let app = launch(["-KoreDemoChat", "YES", "-chat.name", "Mario"])
@@ -256,7 +256,8 @@ final class ChatFlowUITests: KoreFlowTestCase {
             app.buttons.matching(NSPredicate(format: "identifier == 'chat.note' AND label BEGINSWITH %@", title)).firstMatch
         }
         let atlas = card("Project Atlas")
-        XCTAssertTrue(atlas.waitForExistence(timeout: 40), "the cards come with the end of the answer")
+        XCTAssertTrue(atlas.waitForExistence(timeout: 20), "the cards come as the notes are read")
+        XCTAssertTrue(app.buttons["Copy reply"].firstMatch.waitForExistence(timeout: 40), "the answer ends")
         XCTAssertEqual(element(app, "chat.status").label, "Read 6 notes")
         sleep(2)
         let row = element(app, "chat.notes")

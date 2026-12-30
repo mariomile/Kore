@@ -27,16 +27,19 @@ struct ToolActivity: Codable, Hashable, Identifiable, Sendable {
     /// The name of the page it changed, which the line shows bold.
     var changedPage: String? = nil
 
-    /// A tool's code name as plain words: "list_issues", "list issues".
+    /// A tool's code name as plain words: "list_issues" and "ListIssues" are "list issues".
     static func words(_ name: String) -> String {
-        name.replacing(#/[_-]+/#, with: " ").trimmingCharacters(in: .whitespaces)
+        name.replacing(#/([a-z0-9])([A-Z])/#) { "\($0.1) \($0.2)" }
+            .replacing(#/[_-]+/#, with: " ").trimmingCharacters(in: .whitespaces).lowercased()
     }
 
-    /// The connector and the action of an MCP tool (`mcp__linear__list_issues`).
+    /// The connector and the action of an MCP tool (`mcp__linear__list_issues`:
+    /// "Linear", "list issues"). One added on claude.ai says so in its code name.
     static func connector(_ tool: String) -> (name: String, action: String)? {
         let parts = tool.components(separatedBy: "__")
         guard parts.count > 2, parts[0] == "mcp" else { return nil }
-        return (words(parts[1]), words(parts[2...].joined(separator: " ")))
+        let name = parts[1].replacing(#/^claude_ai_/#, with: "").replacing(#/[_-]+/#, with: " ")
+        return (name.prefix(1).uppercased() + name.dropFirst(), words(parts[2...].joined(separator: " ")))
     }
 
     /// The step of a tool Kore has no words of its own for.
@@ -47,8 +50,8 @@ struct ToolActivity: Codable, Hashable, Identifiable, Sendable {
     /// The Kore icon for this tool's row.
     var icon: String {
         switch tool {
-        case "search_notes": "Search"
-        case "read_notes": "Note"
+        case "search_notes", "library": "Search"
+        case "read_notes", "read_properties", "active_note", "open_note": "Note"
         case "list_recent_notes", "list_daily_notes": "History"
         case "list_tags", "set_note_type": "Hash"
         case "list_tag_icons", "set_tag_icon": "Sym-smile"
@@ -56,7 +59,8 @@ struct ToolActivity: Codable, Hashable, Identifiable, Sendable {
         case "list_tasks", "complete_task": "CheckCircle"
         case "add_to_today", "append_to_note", "edit_note", "create_note", "set_note_property": "Pencil"
         case "list_collection": "LayoutGrid"
-        case "note_neighborhood": "Graph"
+        case "note_neighborhood", "draw_canvas": "Graph"
+        case "vault_guide", "load_skill": "Book"
         case "read_assets": "Image"
         case "open_web_page", "read_web_page": "Globe"
         case "remember", "record_decision", "log_episode": "Notebook"
@@ -68,6 +72,9 @@ struct ToolActivity: Codable, Hashable, Identifiable, Sendable {
         default: "Sparkles"
         }
     }
+
+    /// The connector's own logo, which stands in for the icon.
+    var logo: String? { ToolLogo.asset(tool) }
 }
 
 /// One note a chat tool changed: enough to put it back while nobody else touched it.

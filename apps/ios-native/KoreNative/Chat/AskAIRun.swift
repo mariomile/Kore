@@ -54,7 +54,7 @@ final class AskAIRun {
                     text += delta
                 }
             } catch {
-                end = .failed(error.localizedDescription)
+                end = .failed(ChatErrorWords.plain(error.localizedDescription))
             }
             // A run that a retry replaced says nothing about the new one.
             guard !Task.isCancelled else { return }

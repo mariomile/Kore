@@ -2,13 +2,13 @@ import SwiftUI
 
 /// The notes an answer used, as one sideways row of cards under its words, on
 /// both apps: a card shows the note as All notes does, always at one size, and
-/// opens it. None while the answer is on its way; one that was stopped keeps
+/// opens it. Each comes in as the AI reads it; an answer that was stopped keeps
 /// the notes read so far.
 struct AnswerNoteCards: View {
     let answer: ChatMessage
     let streaming: Bool
     let open: (String) -> Void
-    /// The answer ended in front of the person: its cards come in one by one.
+    /// The answer is written in front of the person: its cards come in one by one.
     @State private var arriving: Bool
     @State private var position = ScrollPosition(idType: String.self)
     /// The cards in view, whole.
@@ -26,7 +26,7 @@ struct AnswerNoteCards: View {
     }
 
     var body: some View {
-        let notes = streaming ? [] : AnswerNote.all(in: answer)
+        let notes = AnswerNote.all(in: answer)
         if !notes.isEmpty { row(notes) }
     }
 
@@ -68,8 +68,8 @@ struct AnswerNoteCards: View {
         .accessibilityLabel("Notes used")
         .accessibilityIdentifier("chat.notes")
         // Once they are in, a card scrolled to later is simply there.
-        .task {
-            guard arriving, (try? await Task.sleep(for: .seconds(2))) != nil else { return }
+        .task(id: streaming) {
+            guard arriving, !streaming, (try? await Task.sleep(for: .seconds(2))) != nil else { return }
             arriving = false
         }
     }

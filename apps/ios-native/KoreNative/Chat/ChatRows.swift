@@ -142,7 +142,7 @@ enum ChatPreview {
         let stopped = "Stopped before the end"
         if last.role == .assistant {
             // An error that left no answer says why.
-            if let error = last.error, last.text.isEmpty, error != ChatError.interrupted.localizedDescription { return error }
+            if let error = last.error, last.text.isEmpty, error != ChatError.interrupted.localizedDescription { return ChatErrorWords.plain(error) }
             if last.error != nil || last.stopped == true { return stopped }
         }
         // Its answers may quote private notes, and the list opens in plain sight.

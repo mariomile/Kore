@@ -785,7 +785,7 @@ private struct MessageView: View {
         HStack(alignment: .firstTextBaseline, spacing: Tokens.space2) {
             KoreIcon(name: "Info", size: 16)
                 .onFirstTextLine(capHeight: Tokens.role(.control).capHeight)
-            Text(error).font(.kore(.control))
+            Text(ChatErrorWords.plain(error)).font(.kore(.control))
             Spacer(minLength: 0)
             Button("Retry", action: retry)
                 .font(.kore(.control, .semibold))
@@ -808,7 +808,7 @@ private struct MessageView: View {
             if let path = line.paths.first { openNote(path) }
         } label: {
             HStack(spacing: Tokens.space2) {
-                KoreIcon(name: line.icon, size: 14).foregroundStyle(Color(token: Tokens.textMuted))
+                ToolGlyph(icon: line.icon, logo: line.logo, size: 14).foregroundStyle(Color(token: Tokens.textMuted))
                 Text(line.summary).font(.kore(.secondary)).lineLimit(1)
             }
             .foregroundStyle(Color(token: Tokens.textSecondary))

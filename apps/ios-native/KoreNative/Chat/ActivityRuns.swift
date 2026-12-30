@@ -131,6 +131,13 @@ enum ActivityRuns {
         "complete_task": "tick the task",
         "page_guide": "read how pages are made",
         "read_page": "read the page",
+        "read_properties": "read a note\u{2019}s properties",
+        "active_note": "see the open note",
+        "open_note": "open a note",
+        "draw_canvas": "draw the canvas",
+        "vault_guide": "read how the vault works",
+        "load_skill": "read a skill",
+        "library": "look in the library",
         PageTools.make: "make the page",
         PageTools.change: "change the page",
     ]

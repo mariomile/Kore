@@ -29,6 +29,7 @@ words for the person using the app: what they can now do, what works better.
 - The notes the AI reads come in as cards while it reads them.
 - Tick a task, in Tasks or in a note, and its check draws itself.
 - Pinch a picture in a note to resize it. It rests at a third, half and all of the page.
+- Change a tag's view and the titles go to their new place, so you never lose the note you were looking at.
 
 ### Fixed
 - A table you tap stays a table. Its pipes and marks no longer come back on the row you write in: the caret goes among the words of each cell, line by line, also in a table that scrolls sideways.

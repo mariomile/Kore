@@ -334,6 +334,26 @@ final class TypeFlowUITests: KoreFlowTestCase {
         }
     }
 
+    /// The keyboard goes through the views and around the ends, and a quick
+    /// one after another ends on the last with every note there.
+    func testTheKeyboardGoesThroughTheViews() {
+        let app = launch()
+        openTable(app)
+        app.typeKey("]", modifierFlags: [.command, .shift])
+        XCTAssertTrue(app.staticTexts["Active"].firstMatch.waitForExistence(timeout: 10), "the board and its lanes")
+        XCTAssertTrue(element(app, "type.column.title").waitForNonExistence(timeout: 5))
+        sleep(1)
+        shot(app, "type-view-key-board")
+        app.typeKey("[", modifierFlags: [.command, .shift])
+        XCTAssertTrue(element(app, "type.column.title").waitForExistence(timeout: 10), "and the table again")
+        app.typeKey("[", modifierFlags: [.command, .shift])
+        XCTAssertTrue(element(app, "type.grid").waitForExistence(timeout: 10), "before the first comes the last")
+        sleep(1)
+        shot(app, "type-view-key-grid")
+        for _ in 0..<5 { app.typeKey("]", modifierFlags: [.command, .shift]) }
+        XCTAssertTrue(element(app, "type.grid").waitForExistence(timeout: 10), "five views on, the same one")
+    }
+
     /// Edit type, Views: the type's own views, one out and back, one more of
     /// a layout it has, a name typed over; Save writes them and the tabs follow.
     /// The type keeps its new views: the runner can't write the vault, and no

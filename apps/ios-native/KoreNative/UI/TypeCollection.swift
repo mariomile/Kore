@@ -17,6 +17,7 @@ struct TypeCollection: View {
     @Environment(\.writeFailed) private var writeFailed
     @State private var state: TypeViewState?
     @State private var sheet: Sheet?
+    @State private var flight = TitleFlight()
 
     /// The two sheets; the options may open on a page of theirs.
     enum Sheet: Identifiable {
@@ -55,17 +56,20 @@ struct TypeCollection: View {
                 .padding(.horizontal, Tokens.space4)
                 .padding(.top, Tokens.space2)
                 .padding(.bottom, Tokens.space2)
-            switch shown {
-            case .table, .list:
-                TypeTable(type: type, layout: shown, query: query, lens: view, hidden: hidden, frozen: state.frozen, ownOnly: state.ownOnly, commands: commands, open: open)
-            default:
-                TypeArranged(type: type, layout: shown, query: query, lens: view, hidden: hidden, ownOnly: state.ownOnly, setZoom: { zoom in commands.change { $0.zoom = zoom } }, open: open)
+            Group {
+                switch shown {
+                case .table, .list:
+                    TypeTable(type: type, layout: shown, query: query, lens: view, hidden: hidden, frozen: state.frozen, ownOnly: state.ownOnly, commands: commands, open: open)
+                default:
+                    TypeArranged(type: type, layout: shown, query: query, lens: view, hidden: hidden, ownOnly: state.ownOnly, setZoom: { zoom in commands.change { $0.zoom = zoom } }, open: open)
+                }
             }
+            .fliesTitles(flight, ink: Color(token: Tokens.text))
         }
         .animation(.koreSnappy, value: view)
         .sheet(item: $sheet) { which in
             switch which {
-            case .views: TypeViewsSheet(type: type, state: state, available: available, failed: writeFailed)
+            case .views: TypeViewsSheet(type: type, state: state, available: available, failed: writeFailed, show: { id in flight.change { state.show(id) } })
             case .options(let start): TypeViewOptionsSheet(type: type, state: state, drawn: shown, failed: writeFailed, start: start)
             }
         }

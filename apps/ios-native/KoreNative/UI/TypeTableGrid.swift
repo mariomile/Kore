@@ -11,6 +11,7 @@ struct TypeTableGrid: View {
     let commands: TypeViewCommands
     let actions: TypeRowActions
     @Environment(VaultStore.self) private var store
+    @Environment(TitleFlight.self) private var flight: TitleFlight?
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
@@ -21,9 +22,12 @@ struct TypeTableGrid: View {
                 ForEach(plot.stretches) { stretch in
                     if let lane = stretch.lane { groupHead(lane, folded: stretch.folded) }
                     if let window = plot.windows[stretch.id], !stretch.rows.isEmpty {
-                        TypeTableRows(rows: stretch.rows, window: window, plot: plot, actions: actions, store: store)
+                        TypeTableRows(rows: stretch.rows, window: window, plot: plot, actions: actions, store: store, away: flight?.away ?? [])
                             .frame(maxWidth: .infinity)
                             .frame(height: window.height)
+                            .flyingTitles(look: .init(font: .kore(.control, .medium), lines: TypeTablePlot.titleLines)) { _, sight in
+                                titles(of: stretch.rows, window, in: sight)
+                            }
                     }
                 }
                 if plot.grouping == nil {
@@ -41,6 +45,16 @@ struct TypeTableGrid: View {
         }
         .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
         .scrollTargetBehavior(ColumnSnap(stops: plot.stops))
+    }
+
+    /// The titles in sight, where their cells draw them.
+    private func titles(of rows: [TypeRow], _ window: LineWindow, in sight: CGRect) -> [TitleFlight.Drawn] {
+        let left = plot.titleStays ? max(0, sight.minX) : 0
+        return window.lines(from: sight.minY, to: sight.maxY).map { line in
+            let title = rows[line].note.displayTitle, top = window.tops[line]
+            let box = TypeCellView.titleBox(title, in: CGSize(width: TypeTablePlot.titleWidth, height: window.tops[line + 1] - top))
+            return .init(id: rows[line].id, title: title, box: box.offsetBy(dx: left, dy: top))
+        }
     }
 
     private func groupHead(_ lane: BoardLane, folded: Bool) -> some View {

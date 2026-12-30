@@ -12,6 +12,8 @@ struct TypeTableRows: UIViewRepresentable {
     let plot: TypeTablePlot
     let actions: TypeRowActions
     let store: VaultStore
+    /// The titles flying to their row from another layout.
+    var away: Set<String> = []
 
     func makeUIView(context: Context) -> TypeRowsView { TypeRowsView() }
     func updateUIView(_ view: TypeRowsView, context: Context) { view.show(self) }
@@ -117,6 +119,7 @@ final class TypeRowsView: UIView, UIContextMenuInteractionDelegate {
                 shown[line] = view
                 view.frame = CGRect(x: 0, y: table.window.tops[line], width: bounds.width, height: table.window.tops[line + 1] - table.window.tops[line])
                 view.show(table.rows[line], in: table.plot)
+                view.title.isAway = table.away.contains(table.rows[line].id)
             } else if view.frame.width != bounds.width {
                 view.frame.size.width = bounds.width
             }

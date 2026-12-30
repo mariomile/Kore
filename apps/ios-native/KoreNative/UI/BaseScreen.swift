@@ -14,6 +14,7 @@ struct BaseScreen: View {
     @Environment(\.writeFailed) private var writeFailed
     @State private var page: BasePage?
     @State private var sheet: TypeCollection.Sheet?
+    @State private var flight = TitleFlight()
 
     var body: some View {
         content
@@ -56,19 +57,22 @@ struct BaseScreen: View {
                     .padding(.horizontal, Tokens.space4)
                     .padding(.top, Tokens.space2)
                     .padding(.bottom, Tokens.space2)
-                switch shown {
-                case .table, .list:
-                    TypeTable(type: type, layout: shown, lens: view, hidden: Set(state.hidden), frozen: state.frozen, source: source, commands: commands, open: open)
-                default:
-                    TypeArranged(type: type, layout: shown, lens: view, hidden: Set(state.hidden), source: source, setZoom: { zoom in commands.change { $0.zoom = zoom } }, open: open)
+                Group {
+                    switch shown {
+                    case .table, .list:
+                        TypeTable(type: type, layout: shown, lens: view, hidden: Set(state.hidden), frozen: state.frozen, source: source, commands: commands, open: open)
+                    default:
+                        TypeArranged(type: type, layout: shown, lens: view, hidden: Set(state.hidden), source: source, setZoom: { zoom in commands.change { $0.zoom = zoom } }, open: open)
+                    }
                 }
+                .fliesTitles(flight, ink: Color(token: Tokens.text))
             }
         }
         .accessibilityIdentifier("base-page")
         .sheet(item: $sheet) { which in
             switch which {
             case .views:
-                TypeViewsSheet(type: type, state: state, available: available(type), failed: writeFailed)
+                TypeViewsSheet(type: type, state: state, available: available(type), failed: writeFailed, show: { id in flight.change { state.show(id) } })
             case .options(let start):
                 TypeViewOptionsSheet(type: type, state: state, drawn: shown, failed: writeFailed, members: source.notes, start: start)
             }

@@ -53,6 +53,7 @@ struct TypeListRow: View {
                         .foregroundStyle(Color(token: Tokens.text))
                         .multilineTextAlignment(.leading)
                         .frame(maxWidth: .infinity, alignment: .leading)
+                        .flyingTitle(row.id, row.note.displayTitle, look: .init(font: .kore(.row, .medium), lines: 6))
                     if let day = parts.day {
                         TypeValue(row: row, property: day, finished: finished, role: .secondary).fixedSize()
                     }

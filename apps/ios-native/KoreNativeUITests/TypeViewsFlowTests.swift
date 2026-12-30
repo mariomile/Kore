@@ -64,6 +64,22 @@ final class TypeViewsFlowTests: KoreFlowTestCase {
         wait("and back in its place") { self.order == ["Every trip", "By stage"] }
     }
 
+    func testAnotherViewShowsTheSameNotes() throws {
+        launch(theme: scheme)
+        openType()
+        for (view, lane) in [("By stage", true), ("Every trip", false)] {
+            tap(app.buttons["type-views"].firstMatch)
+            tap(app.buttons[view].firstMatch)
+            XCTAssertTrue(app.navigationBars["2 views"].waitForNonExistence(timeout: 5))
+            wait("\(view) is on screen") { self.app.buttons["type-views"].firstMatch.label == "View: \(view)" }
+            for title in ["Fjord week", "Dune walk"] {
+                let note = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", title)).firstMatch
+                XCTAssertTrue(note.waitForExistence(timeout: 5), "\(title) in \(view)")
+            }
+            shot("views-switch-\(lane ? "board" : "table")")
+        }
+    }
+
     func testAViewIsShownInANoteAndFoundBySearch() throws {
         launch(theme: scheme)
         openType()

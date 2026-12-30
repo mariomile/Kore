@@ -8,6 +8,8 @@ import UniformTypeIdentifiers
 struct CardFace: NSViewRepresentable {
     let path: String
     let content: CardContent
+    /// Its title is on its way here from another layout (TitleFlight).
+    var titleAway = false
     let open: () -> Void
     let menu: () -> NSMenu
 
@@ -18,6 +20,7 @@ struct CardFace: NSViewRepresentable {
         view.open = open
         view.actions = menu
         view.show(content)
+        view.titleAway = titleAway
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView view: CardFaceView, context: Context) -> CGSize? {
@@ -34,6 +37,8 @@ final class CardFaceView: DrawnFace, NSDraggingSource {
     var open: () -> Void = {}
     var actions: () -> NSMenu = { NSMenu() }
 
+    var titleAway = false { didSet { if titleAway != oldValue { needsLayout = true } } }
+
     private var content: CardContent?
     private var drawing: CardDrawing?
     /// The width it is drawn at.
@@ -44,6 +49,8 @@ final class CardFaceView: DrawnFace, NSDraggingSource {
     /// the resting one: only an opacity moves, never a blur.
     private let lifted = CALayer(), resting = CALayer()
     private let clip = CALayer(), picture = CardPictureLayer(), ink = CardInkLayer()
+    /// Over the title while it is on its way here.
+    private let cover = CALayer()
     /// On a dark ground a shadow shows little: a hairline keeps a dark picture a card.
     private let edge = CALayer()
     private var pressedAt: NSPoint?
@@ -64,7 +71,7 @@ final class CardFaceView: DrawnFace, NSDraggingSource {
         }
         clip.masksToBounds = true
         edge.borderWidth = 1
-        clip.sublayers = [picture, ink]
+        clip.sublayers = [picture, ink, cover]
         card.sublayers = [lifted, resting, clip, edge]
         layer?.addSublayer(card)
         change = { [weak self] in self?.lift($0) }
@@ -90,6 +97,12 @@ final class CardFaceView: DrawnFace, NSDraggingSource {
     func height(of content: CardContent, at width: CGFloat) -> CGFloat {
         let width = measure(width)
         return Self.pictureHeight(content, width: width) + content.drawing(width: width).height
+    }
+
+    /// Where the title is in a card `width` wide.
+    static func titleBox(_ content: CardContent, width: CGFloat) -> CGRect {
+        let width = width.rounded(.down)
+        return CardDrawing.titleBox(content, width: width).offsetBy(dx: 0, dy: pictureHeight(content, width: width))
     }
 
     private static func pictureHeight(_ content: CardContent, width: CGFloat) -> CGFloat {
@@ -140,6 +153,8 @@ final class CardFaceView: DrawnFace, NSDraggingSource {
             readFaces(drawing.faces)
         }
         ink.fit(CGRect(x: 0, y: top, width: width, height: drawing?.height ?? 0), on: self)
+        cover.isHidden = !titleAway
+        if titleAway { cover.frame = Self.titleBox(content, width: width) }
     }
 
     /// The faces of the X posts in its words, drawn once they are read.
@@ -159,7 +174,7 @@ final class CardFaceView: DrawnFace, NSDraggingSource {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            for shape in [lifted, resting] { shape.backgroundColor = MacTokens.ns(.surface).cgColor }
+            for shape in [lifted, resting, cover] { shape.backgroundColor = MacTokens.ns(.surface).cgColor }
             edge.borderColor = MacTokens.borderNS.cgColor
         }
         edge.isHidden = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) != .darkAqua

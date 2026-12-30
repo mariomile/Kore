@@ -9,6 +9,8 @@ struct TypeViewsSheet: View {
     let state: TypeViewState
     let available: [SavedView.Layout]
     let failed: (String) -> Void
+    /// Puts a view on screen.
+    let show: (String) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var path: [Page] = []
     @State private var notice: PropertyNotice?
@@ -73,7 +75,7 @@ struct TypeViewsSheet: View {
         return HStack(spacing: Tokens.space2) {
             Button {
                 Haptics.selection()
-                state.show(view.id)
+                if !chosen { show(view.id) }
                 dismiss()
             } label: {
                 KoreRow(glyph: view.view.icon, title: view.name, accessory: chosen ? .check : .none)

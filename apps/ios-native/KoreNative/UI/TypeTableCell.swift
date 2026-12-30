@@ -29,6 +29,9 @@ final class TypeCellView: UIView {
     /// A step in the surface ramp, nothing moves.
     var isPressed = false { didSet { backgroundColor = isPressed ? Tokens.surfaceActive : .clear } }
 
+    /// The title is flying to its place (TitleFlight).
+    var isAway = false { didSet { if isAway != oldValue { setNeedsDisplay() } } }
+
     /// What VoiceOver offers in place of the long press.
     var menu: () -> [TypeMenuItem] = { [] }
 
@@ -112,13 +115,21 @@ final class TypeCellView: UIView {
         }
     }
 
+    private static let titleOptions: NSStringDrawingOptions = [.usesLineFragmentOrigin, .truncatesLastVisibleLine]
+    private static func words(ofTitle title: String) -> NSAttributedString {
+        NSAttributedString(string: title, attributes: [.font: Tokens.role(.control, .medium), .foregroundColor: Tokens.text])
+    }
+
+    /// Where a title's words go in a cell of `size`.
+    static func titleBox(_ title: String, in size: CGSize) -> CGRect {
+        let room = CGSize(width: size.width - Tokens.space4 - TypeTablePlot.cellPadding, height: Tokens.role(.control, .medium).lineHeight * CGFloat(TypeTablePlot.titleLines) + slack)
+        let height = min(room.height, words(ofTitle: title).boundingRect(with: room, options: titleOptions, context: nil).height.rounded(.up))
+        return CGRect(x: Tokens.space4, y: (size.height - height) / 2, width: room.width, height: height)
+    }
+
     private func draw(title: String) {
-        let font = Tokens.role(.control, .medium)
-        let room = CGSize(width: bounds.width - Tokens.space4 - TypeTablePlot.cellPadding, height: font.lineHeight * CGFloat(TypeTablePlot.titleLines) + Self.slack)
-        let words = NSAttributedString(string: title, attributes: [.font: font, .foregroundColor: Tokens.text])
-        let options: NSStringDrawingOptions = [.usesLineFragmentOrigin, .truncatesLastVisibleLine]
-        let height = min(room.height, words.boundingRect(with: room, options: options, context: nil).height.rounded(.up))
-        words.draw(with: CGRect(x: Tokens.space4, y: (bounds.height - height) / 2, width: room.width, height: height), options: options, context: nil)
+        guard !isAway else { return }
+        Self.words(ofTitle: title).draw(with: Self.titleBox(title, in: bounds.size), options: Self.titleOptions, context: nil)
     }
 
     private func draw(words text: String, _ ink: UIColor, trailing: Bool) {

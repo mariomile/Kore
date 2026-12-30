@@ -146,6 +146,7 @@ struct CardChips: View {
 
 /// A card's title row as the board and the calendar draw it.
 private struct CardTitle: View {
+    let path: String
     let title: String
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: Tokens.space2) {
@@ -157,6 +158,7 @@ private struct CardTitle: View {
                 .foregroundStyle(Color(token: Tokens.text))
                 .multilineTextAlignment(.leading)
                 .lineLimit(3)
+                .flyingTitle(path, title, look: .init(font: .kore(.control, .medium), lines: 3))
         }
     }
 }
@@ -281,7 +283,7 @@ struct TypeBoard: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .top, spacing: Tokens.space1) {
                 Button { open(row.note) } label: {
-                    CardTitle(title: row.note.displayTitle)
+                    CardTitle(path: row.id, title: row.note.displayTitle)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .contentShape(Rectangle())
                 }
@@ -417,7 +419,7 @@ struct TypeCalendar: View {
                 ForEach(picked) { row in
                     Button { open(row.note) } label: {
                         VStack(alignment: .leading, spacing: 6) {
-                            CardTitle(title: row.note.displayTitle)
+                            CardTitle(path: row.id, title: row.note.displayTitle)
                             CardChips(row: row, properties: type.properties)
                         }
                         .padding(Tokens.space3)
@@ -765,6 +767,7 @@ struct TypeGallery: View {
                     .foregroundStyle(Color(token: Tokens.text))
                     .lineLimit(3)
                     .multilineTextAlignment(.leading)
+                    .flyingTitle(row.id, row.note.displayTitle, look: .init(font: .kore(.control, .medium), lines: 3))
                 CardChips(row: row, properties: type.properties)
             }
             .padding(Tokens.space3)

@@ -1,4 +1,4 @@
-@testable import KoreNative
+@testable import Kore_Native
 import UIKit
 import XCTest
 

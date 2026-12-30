@@ -1131,6 +1131,10 @@ final class NoteTextView: HistoryTextView {
     /// The first of two quick touches and the letter it came down on.
     private var firstTap: (point: CGPoint, time: TimeInterval, offset: Int, isTwice: Bool)?
 
+    /// The `^id` the tapped line kept out of sight when the finger came down:
+    /// the caret's own line shows it.
+    private var tappedID: NSRange?
+
     /// The first tap opens the line's Markdown, which moves its words under the
     /// finger: a second one there is still for the word the first one was on.
     private func keepPlace(of point: CGPoint, at time: TimeInterval, onText: Bool) {
@@ -1141,8 +1145,11 @@ final class NoteTextView: HistoryTextView {
             return
         }
         firstTap = nil
+        tappedID = nil
         guard onText, let place = closestPosition(to: point) else { return }
-        firstTap = (point, time, offset(from: beginningOfDocument, to: place), false)
+        let at = offset(from: beginningOfDocument, to: place)
+        firstTap = (point, time, at, false)
+        tappedID = NoteLine(at: at, in: textStorage.string as NSString).id.flatMap { isHidden($0) ? $0 : nil }
     }
 
     private func placeTappedTwice(_ point: CGPoint) -> UITextPosition? {
@@ -1185,8 +1192,8 @@ final class NoteTextView: HistoryTextView {
         let text = textStorage.string as NSString, from = offset(from: beginningOfDocument, to: found), to = offset(from: beginningOfDocument, to: place)
         let line = NoteLine(at: from, in: text), next = NoteLine(at: to, in: text), end = NSMaxRange(line.range)
         let words = position(from: beginningOfDocument, offset: line.wordsEnd)
-        // Nor does it stop after the `^id` out of sight past the words.
-        if let id = line.id, to > line.wordsEnd, to <= line.end, isHidden(id) { return words }
+        // Nor does it stop in the `^id` that was out of sight past the words.
+        if let tappedID, tappedID == line.id, to > line.wordsEnd, to <= line.end { return words }
         guard line.wordsEnd > line.words, from <= line.end, next.range.location >= end, to <= next.words,
               BlockGaps.isBlank(text, NSRange(location: end, length: next.range.location - end)),
               from == line.end || isHidden(NSRange(location: from, length: line.end - from)) else { return nil }

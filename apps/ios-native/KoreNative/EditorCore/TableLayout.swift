@@ -162,6 +162,16 @@ extension EditorSyntax {
             }
         }
 
+        /// The padding after each cell of a row whose words are `drawn` wide,
+        /// for the next column to start in its place: a row with fewer cells
+        /// than the table has it for the caret past its last pipe too.
+        func rooms(after drawn: [CGFloat]) -> [CGFloat] {
+            drawn.indices.prefix { $0 < widths.count - 1 }.map { column in
+                let next = column + 1 < drawn.count ? drawn[column + 1] : 0
+                return max(0, widths[column] - drawn[column] - lead(of: drawn[column], in: column) + 2 * pad + lead(of: next, in: column + 1))
+            }
+        }
+
         /// The narrowest column still worth drawing: two letters or so.
         private static let narrowest: CGFloat = 24
         /// Columns of a table that wraps move by this much at a time, so that
@@ -650,6 +660,28 @@ extension EditorSyntax {
             : NSRange(location: first, length: NSMaxRange(text.rangeOfCharacter(from: letters, options: .backwards, range: cell)) - first)
         guard let caret, caret > NSMaxRange(words), caret <= NSMaxRange(cell) else { return words }
         return NSRange(location: words.location, length: caret - words.location)
+    }
+
+    /// The cells of the row `content` of `text`, each with its words. A `caret`
+    /// past the row's last pipe is in one more, which a letter typed there opens.
+    static func cellWords(in content: NSRange, of text: NSString, caret: Int? = nil) -> [(cell: NSRange, words: NSRange)] {
+        var found = tableCells(text.substring(with: content)).cells.map { cell in
+            let cell = NSRange(location: content.location + cell.location, length: cell.length)
+            return (cell: cell, words: words(ofCell: cell, in: text, caret: caret))
+        }
+        if let caret, let last = found.last, caret > NSMaxRange(last.cell) {
+            let next = NSRange(location: caret, length: 0)
+            found.append((next, next))
+        }
+        return found
+    }
+
+    /// `offset`, off the pipes and the spaces around `words`, a row's, when it
+    /// is among them: at the edge of the nearest words that way.
+    static func place(_ offset: Int, among words: [NSRange], forward: Bool) -> Int {
+        guard !words.contains(where: { offset >= $0.location && offset <= NSMaxRange($0) }) else { return offset }
+        return forward ? words.first { $0.location >= offset }?.location ?? words.last.map(NSMaxRange) ?? offset
+            : words.last { NSMaxRange($0) <= offset }.map(NSMaxRange) ?? words.first?.location ?? offset
     }
 
     private static func cells(_ row: [unichar]) -> (cells: [NSRange], pipes: [Int]) {

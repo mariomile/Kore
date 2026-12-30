@@ -49,6 +49,15 @@ extension NoteTextView {
         return caret.offsetBy(dx: row.origin.x, dy: row.origin.y)
     }
 
+    /// The first line of the words in `range`, drawn in a cell, for the bars
+    /// and the input methods that stand beside them.
+    func firstRectInCells(_ range: UITextRange) -> CGRect? {
+        let start = offset(from: beginningOfDocument, to: range.start), length = offset(from: range.start, to: range.end)
+        guard length > 0 else { return caretInCells(at: start, width: 0) }
+        guard let row = rowInCells(at: start) else { return nil }
+        return row.cells.rects(of: NSRange(location: start - row.start, length: length)).first?.offsetBy(dx: row.origin.x, dy: row.origin.y)
+    }
+
     /// The place in the text of what is drawn at `point` in a table row whose
     /// words wrap; nil anywhere else.
     func placeInCells(at point: CGPoint) -> UITextPosition? {
@@ -70,6 +79,9 @@ extension NoteTextView {
               let cells = cellsOnLine(line, caret: nil), !card.columns.isEmpty else { return nil }
         let x = point.x - textContainerInset.left - textContainer.lineFragmentPadding
         let column = card.columns.dropLast().lastIndex { $0 <= x } ?? 0
+        // In a column the row has no cell for, past its last pipe: a letter opens one there.
+        let end = NSMaxRange(cells[cells.count - 1].cell), text = textStorage.mutableString
+        if column >= cells.count, end < NSMaxRange(line), text.character(at: end) == 124 { return self.position(from: beginningOfDocument, offset: end + 1) }
         let words = cells[min(column, cells.count - 1)].words
         return self.position(from: beginningOfDocument, offset: outOfMarks(min(max(offset, words.location), NSMaxRange(words))))
     }

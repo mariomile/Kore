@@ -91,6 +91,8 @@ final class TableCells: NSObject {
     private let columns: [Column]
     /// Where the row's last cell ends, at its closing pipe.
     private let end: Int
+    /// In a row with fewer cells than the table, the place past its closing pipe.
+    private let next: Int?
     /// One line of the row's words, for a caret in a cell that has none.
     private let line: NSAttributedString
     /// How far its table is scrolled, when it is wider than the page. The
@@ -127,7 +129,9 @@ final class TableCells: NSObject {
     private init(_ cells: [NSRange], of content: NSRange, in styled: NSAttributedString, _ text: NSString, columns: [Column], scroll: TableScroll?, caret: Int?,
                  least: CGFloat, prepare: (_ words: NSMutableAttributedString, _ range: NSRange) -> Void) {
         (self.columns, self.scroll, self.least) = (columns, scroll, least)
-        end = cells.last.map(NSMaxRange) ?? 0
+        let end = cells.last.map(NSMaxRange) ?? 0
+        self.end = end
+        next = cells.count < columns.count && end < content.length && text.character(at: content.location + end) == 124 ? end + 1 : nil
         self.cells = zip(cells, columns).map { cell, column in
             let placed = EditorSyntax.words(ofCell: NSRange(location: content.location + cell.location, length: cell.length), in: text, caret: caret)
             let range = NSRange(location: placed.location - content.location, length: placed.length)
@@ -233,6 +237,8 @@ final class TableCells: NSObject {
         let point = inTable(point)
         let away = { (cell: Cell) in max(cell.left - point.x, point.x - cell.left - cell.width, 0) }
         guard let cell = cells.min(by: { away($0) < away($1) }) else { return nil }
+        // In a column the row has no cell for, the place where a letter opens one.
+        if let next, point.x >= (cell.left + cell.width + columns[cells.count].left) / 2, cell.range == cells.last?.range { return next }
         let rows = cell.text.length > 0 ? Self.rows(of: cell) : []
         guard let row = rows.first(where: { point.y < $0.bounds.maxY }) ?? rows.last else { return cell.range.location }
         var nearest = (offset: row.characters.location, distance: CGFloat.infinity)

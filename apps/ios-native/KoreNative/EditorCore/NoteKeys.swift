@@ -359,9 +359,13 @@ private struct Draft {
         if selection.length > 0, !overwrite(with: "") { write("", over: selection) }
     }
 
-    /// Whole lines written over (`WholeLines`); false for any other selection,
-    /// and for words alone, which the text view replaces by itself.
+    /// Whole lines written over (`WholeLines`), or a table's cells; false for
+    /// any other selection, and for words alone, which the text view replaces by itself.
     private mutating func overwrite(with typed: String) -> Bool {
+        if let edit = TableKeys.clearing(selection, typing: typed, in: text) {
+            apply(edit)
+            return true
+        }
         guard let edit = WholeLines(selection, in: text)?.writing(typed),
               edit.range != selection || edit.text != typed else { return false }
         isCounted = isNumbered(text.lineRange(for: selection))
@@ -406,6 +410,9 @@ private struct Draft {
             }
             if isBackspace, backspace(range) { return true }
             if caret == range.location, joinNextLine(range) { return true }
+        } else if range == selection, let edit = TableKeys.clearing(range, in: text) {
+            apply(edit)
+            return true
         }
         let kept = BlockGaps.change(range, typing: "", selection: selection, in: text)
         let joins = text.substring(with: range).contains("\n")

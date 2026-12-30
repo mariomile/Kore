@@ -58,9 +58,8 @@ extension MacNoteTextView {
     /// among them: at the edge of the nearest words that way.
     func placeInWords(_ offset: Int, forward: Bool) -> Int {
         guard let words = cellWords(in: BlockModel.line(at: offset, in: string as NSString))?.map(\.words),
-              !words.contains(where: { offset >= $0.location && offset <= NSMaxRange($0) }) else { return offset }
-        return forward ? words.first { $0.location >= offset }?.location ?? words.last.map(NSMaxRange) ?? offset
-            : words.last { NSMaxRange($0) <= offset }.map(NSMaxRange) ?? words.first?.location ?? offset
+              !words.isEmpty else { return offset }
+        return EditorSyntax.place(offset, among: words, forward: forward)
     }
 
     /// The `<br>` around, right after or right before `offset` in a row's cell:
@@ -85,9 +84,6 @@ extension MacNoteTextView {
               // A link's own pipe is a mark, and no cell ends there.
               !pipes.contains(where: { textStorage.attribute(.macHiddenMark, at: line.location + $0, effectiveRange: nil) != nil }) else { return nil }
         let id = styler?.hiddenIdTail(at: line.location, in: text)?.location ?? NSMaxRange(line)
-        return cells.filter { line.location + $0.location < id }.map { cell in
-            let cell = NSRange(location: line.location + cell.location, length: cell.length)
-            return (cell, EditorSyntax.words(ofCell: cell, in: text, caret: caret))
-        }
+        return EditorSyntax.cellWords(in: MacMarkdownStyler.trimmingNewline(line, text), of: text, caret: caret).filter { $0.cell.location < id }
     }
 }

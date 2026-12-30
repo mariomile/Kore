@@ -10,11 +10,11 @@ struct MarkRemoval {
 }
 
 extension MacNoteTextView {
-    /// Nil where no mark is out of sight in or beside `range`, and over more
-    /// than one line, where blocks go whole.
+    /// Nil where no mark is out of sight in or beside `range`, over more than
+    /// one line, where blocks go whole, and over several cells (`TableKeys`).
     func markRemoval(of range: NSRange) -> MarkRemoval? {
         let text = string as NSString, letters = withoutMarks(range)
-        guard hidesMarks(at: range.location), session?.blockMode != true, letters.length > 0,
+        guard hidesMarks(at: range.location), session?.blockMode != true, letters.length > 0, TableKeys.clearing(range, in: text) == nil,
               !text.substring(with: letters).contains(where: \.isNewline) else { return nil }
         let start = beforeMarks(letters.location), around = NSRange(location: start, length: afterMarks(NSMaxRange(letters)) - start)
         let found = pairs(in: around)

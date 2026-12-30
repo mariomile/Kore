@@ -147,13 +147,13 @@ final class TableCaretTests: XCTestCase {
 
     /// A space typed at the end of the words moves the caret, as anywhere.
     func testATypedSpaceShows() {
-        for table in [Self.wrapped, Self.fitting] {
+        for table in [Self.wrapped, Self.fitting, "| Tool | Bed |\n|---|---|\n| hoe |\n\nUnder it"] {
             let h = opened(table), end = NSMaxRange(range("hoe", in: h))
             h.caret(end)
             let before = caret(h, at: end).minX
             h.type(" ")
             XCTAssertEqual(h.view.selectedRange.location, end + 1)
-            XCTAssertGreaterThan(caret(h, at: end + 1).minX, before + 2)
+            XCTAssertEqual(caret(h, at: end + 1).minX, before + 5, accuracy: 3)
             h.type("x")
             XCTAssertTrue(h.text.contains("| hoe x |"), h.text)
         }
@@ -182,6 +182,52 @@ final class TableCaretTests: XCTestCase {
             EditorHarness.spin(0)
             XCTAssertTrue(h.text.contains("| rake日本 |"), h.text)
             XCTAssertEqual(shownSyntax(in: h), [])
+        }
+    }
+
+    /// What is beside and under the words stays put while they are composed.
+    func testComposedWordsMoveNothingElse() throws {
+        let h = opened(Self.fitting)
+        h.caret(NSMaxRange(range("rake", in: h)))
+        for words in ["日", "日本", "日本語"] {
+            // As the keyboard does, it asks before each of them.
+            _ = h.coordinator.textView(h.view, shouldChangeTextIn: h.view.selectedRange, replacementText: words)
+            h.view.setMarkedText(words, selectedRange: NSRange(location: (words as NSString).length, length: 0))
+            EditorHarness.spin(0)
+            XCTAssertEqual(try XCTUnwrap(frames("one", in: h).first).minX, try XCTUnwrap(frames("Bed", in: h).first).minX, accuracy: 1.5, words)
+        }
+        let wraps = opened(Self.wrapped), can = try XCTUnwrap(frames("can", in: wraps).first)
+        wraps.caret(NSMaxRange(range("rake", in: wraps)))
+        wraps.view.setMarkedText(String(repeating: "日本", count: 40), selectedRange: NSRange(location: 80, length: 0))
+        EditorHarness.spin(0)
+        let composed = try XCTUnwrap(frames(String(repeating: "日本", count: 40), in: wraps).last)
+        XCTAssertGreaterThan(composed.maxY, can.minY)
+        XCTAssertGreaterThanOrEqual(try XCTUnwrap(frames("can", in: wraps).first).minY, composed.maxY - 1, "the row under it makes room")
+    }
+
+    func testComposingOverSeveralCellsKeepsThePipes() {
+        let h = opened(Self.fitting), rake = range("rake | **one**", in: h)
+        h.view.selectedRange = NSRange(location: rake.location + 2, length: rake.length - 2)
+        h.view.setMarkedText("日", selectedRange: NSRange(location: 1, length: 0))
+        XCTAssertTrue(h.text.contains("| ra日 |  |"), h.text)
+    }
+
+    /// A row with fewer cells than the header is filled where it is tapped.
+    func testATapInAColumnTheRowLacksOpensItsCell() throws {
+        for words in ["Bed", Self.sentence] {
+            let h = opened("| Tool | \(words) |\n|---|---|\n| hoe |\n\nUnder it"), hoe = try XCTUnwrap(frames("hoe", in: h).first)
+            let column = try XCTUnwrap(frames(words, in: h).first).minX, end = NSMaxRange(range("| hoe |", in: h))
+            let place = try XCTUnwrap(h.view.closestPosition(to: CGPoint(x: column + 10, y: hoe.midY)))
+            XCTAssertEqual(h.view.offset(from: h.view.beginningOfDocument, to: place), end)
+            h.caret(end)
+            XCTAssertEqual(caret(h, at: end).minX, column, accuracy: 1.5)
+            XCTAssertGreaterThan(caret(h, at: end).height, 15)
+            h.backspace()
+            XCTAssertEqual(h.view.selectedRange.location, NSMaxRange(range("hoe", in: h)), "back to the words before")
+            h.caret(end)
+            h.type("x")
+            XCTAssertTrue(h.text.contains("| hoe |x"), h.text)
+            XCTAssertEqual(try XCTUnwrap(frames("x", in: h).first).minX, column, accuracy: 1.5)
         }
     }
 

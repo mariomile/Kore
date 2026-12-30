@@ -724,6 +724,10 @@ final class NoteTextView: HistoryTextView {
 
     override func setMarkedText(_ markedText: String?, selectedRange: NSRange) {
         willInsert?()
+        // Words composed over several cells take the place of theirs, and leave the pipes.
+        if markedTextRange == nil, let cleared = TableKeys.clearing(self.selectedRange, in: textStorage.mutableString) {
+            edit(cleared.range, cleared.text, selecting: NSRange(location: cleared.caret, length: 0))
+        }
         super.setMarkedText(markedText, selectedRange: selectedRange)
     }
 
@@ -1050,6 +1054,8 @@ final class NoteTextView: HistoryTextView {
                           inCard: nearest.inCard,
                           underNote: nearest.distance > 0 && y > nearest.row && range.endLocation.compare(layout.documentRange.endLocation) == .orderedSame)
     }
+
+    override func firstRect(for range: UITextRange) -> CGRect { firstRectInCells(range) ?? super.firstRect(for: range) }
 
     /// The caret is the text's height, as WebKit draws it on Tauri: a line
     /// taller than its font (the 1.5 prose line) keeps its extra room above

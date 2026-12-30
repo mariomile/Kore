@@ -225,6 +225,8 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     /// The columns of the table styled last, kept from one pass to the next:
     /// a long table fills in over many, and each would measure all of it.
     private var tables = EditorSyntax.TableLayout()
+    /// The table's columns as they were drawn before words being composed in it.
+    private var composedTable: EditorSyntax.TableLayout?
     /// The table rows being styled, as they were before.
     private var drawnRows = DrawnRows()
     private var letters = MarkdownStyler.letterWidths()
@@ -463,6 +465,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         let text = textStorage.string as NSString
         history?.changed(to: text, edited: editedRange, delta: delta)
         let lines = text.paragraphRange(for: editedRange)
+        composedTable = composing ? composedTable ?? tables : nil
         let tableChange = tables.edit(text, lines, delta: delta, on: tablePage(in: textStorage))
         // Typing in a line's words leaves the note's shape as it was: it is
         // moved, not read again, on every key of a long note.
@@ -529,7 +532,8 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             // Inside the edit when TextKit reports the key's whole paragraph:
             // the caret went on by what was typed. Put at the edit's end, it
             // opened the next line's syntax on every key.
-            else if old > editedRange.location { caret = min(max(old + delta, editedRange.location), NSMaxRange(editedRange)) }
+            // It can name the letter after the caret as edited too.
+            else if old > editedRange.location || old == editedRange.location && delta > 0 { caret = min(max(old + delta, editedRange.location), NSMaxRange(editedRange)) }
         }
         if needsFullRestyle || editedRange.length > Self.slice * 2 || touched.contains("```") || shape == .unknown && isCodeReshaped(text, editedRange, by: delta) || inWidget || inFrontmatter || opensFrontmatter {
             needsFullRestyle = false
@@ -1221,14 +1225,20 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         // The columns take the whole line, to the point.
         p.tailIndent = 0
         s.addAttribute(.paragraphStyle, value: p, range: line)
-        for (column, cell) in cells.enumerated() {
-            // The last cell needs no padding: nothing lines up after it.
-            guard column < cells.count - 1, column < table.widths.count else { continue }
-            let room = table.widths[column] - widths[column] - table.lead(of: widths[column], in: column)
-                + 2 * pad + table.lead(of: widths[column + 1], in: column + 1)
-            // The padding rides on the hidden pipe that closes the cell.
-            let closer = pipes.first { $0 >= NSMaxRange(cell) } ?? (NSMaxRange(cell) - 1)
-            s.addAttribute(.kern, value: max(0, room), range: at(NSRange(location: closer, length: 1)))
+        padCells(s, content, table, cells, pipes, widths)
+    }
+
+    /// Lines up the columns of a row whose cells fit on their line: the
+    /// padding rides on the hidden pipe that closes each cell.
+    private func padCells(_ s: NSTextStorage, _ content: NSRange, _ table: EditorSyntax.TableLayout, _ cells: [NSRange], _ pipes: [Int], _ widths: [CGFloat]) {
+        let hasSpace = { (place: Int) in s.mutableString.character(at: content.location + place) == 32 }
+        let isHidden = { (place: Int) in (s.attribute(.font, at: content.location + place, effectiveRange: nil) as? UIFont)?.pointSize ?? 99 <= 1 }
+        for (cell, room) in zip(cells, table.rooms(after: widths)) {
+            guard var closer = pipes.first(where: { $0 >= NSMaxRange(cell) }) else { continue }
+            // TextKit places what is right after a kern halfway through it, the
+            // caret past the row's last pipe too: the space before has it then.
+            if cell.length > 1, hasSpace(closer - 1), isHidden(closer - 1), closer + 1 >= content.length || !hasSpace(closer + 1) { closer -= 1 }
+            s.addAttribute(.kern, value: room, range: NSRange(location: content.location + closer, length: 1))
         }
     }
 
@@ -1272,11 +1282,18 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         }
     }
 
-    /// Words being composed in a row drawn as cells: the text keeps its look
-    /// until they are committed, and the cells are set again from a copy.
+    /// Words being composed in a table: the text keeps its look until they are
+    /// committed. The cells drawn are set again from a copy, and in a row that
+    /// fits on its line the next columns stay in their place.
     private func composeCells(_ storage: NSTextStorage, _ text: NSString, _ edited: NSRange) {
         let line = text.lineRange(for: NSRange(location: edited.location, length: 0)), content = Self.trimmedLine(text, line)
-        guard content.length > 0, let row = Self.tableRow(at: line.location, in: storage), let cells = row.cells else { return }
+        guard content.length > 0, let row = Self.tableRow(at: line.location, in: storage) else { return }
+        guard let cells = row.cells else {
+            guard !row.columns.isEmpty, let table = composedTable, table.rows.contains(where: { $0.location == line.location }) else { return }
+            let widths = EditorSyntax.cellWords(in: content, of: text, caret: NSMaxRange(edited)).map { storage.wordsWidth($0.words) }
+            let (cells, pipes) = EditorSyntax.tableCells(text.substring(with: content))
+            return padCells(storage, content, table, cells, pipes, widths)
+        }
         var face = baseAttributes
         if row.first { face[.font] = Tokens.prose(Tokens.bodySize, .semibold) }
         let words = text.substring(with: content), whole = NSRange(location: 0, length: content.length)
@@ -1289,6 +1306,11 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         }
         row.cells = cells.with(EditorSyntax.tableCells(words).cells, of: whole, in: copy, words as NSString, caret: NSMaxRange(edited) - content.location,
                                prepare: Self.cellParagraph(in: copy, at: 0))
+        // A line more in a cell takes its room from the page at once.
+        guard let grown = row.cells?.height, grown != cells.height,
+              let p = (storage.attribute(.paragraphStyle, at: line.location, effectiveRange: nil) as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle else { return }
+        p.paragraphSpacingBefore += grown - cells.height
+        storage.addAttribute(.paragraphStyle, value: p, range: line)
     }
 
     /// What a mention's pill adds to its words: the site's icon and the ends.

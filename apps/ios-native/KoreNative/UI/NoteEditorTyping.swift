@@ -93,7 +93,7 @@ extension NoteEditor.Coordinator {
             return false
         }
         if text.isEmpty { return !press(.delete(range), after: justTyped, in: textView) }
-        guard range == textView.selectedRange, !isKey || text == " " || text == "\t" || !composesWords(textView) else { return true }
+        guard range == textView.selectedRange, !isKey || text == " " || text == "\t" || !composesWords(textView) || TableKeys.clearing(range, in: storage) != nil else { return true }
         return !press(.type(text), in: textView)
     }
 

@@ -198,13 +198,13 @@ final class TableCaretTests: XCTestCase {
 
     /// A space typed at the end of the words moves the caret, as anywhere.
     func testATypedSpaceShows() throws {
-        for table in [Self.wrapped, Self.fitting] {
+        for table in [Self.wrapped, Self.fitting, "| Tool | Bed |\n|---|---|\n| hoe |\n\nUnder it"] {
             let view = try opened(table), end = NSMaxRange(range("hoe", in: view))
             put(end, in: view)
             let before = try caret(view, at: end).minX
             type(" ", in: view)
             XCTAssertEqual(view.selectedRange().location, end + 1)
-            XCTAssertGreaterThan(try caret(view, at: end + 1).minX, before + 2)
+            XCTAssertEqual(try caret(view, at: end + 1).minX, before + 5, accuracy: 3)
             type("x", in: view)
             XCTAssertTrue(view.string.contains("| hoe x |"), view.string)
             XCTAssertEqual(shownSyntax(in: view), [])
@@ -227,5 +227,35 @@ final class TableCaretTests: XCTestCase {
             XCTAssertTrue(view.string.contains("| rake日本 |"), view.string)
             XCTAssertEqual(shownSyntax(in: view), [])
         }
+    }
+
+    func testComposedWordsMoveNothingElse() throws {
+        let view = try opened(Self.fitting), one = try XCTUnwrap(view.glyphRect(for: range("one", in: view)))
+        put(NSMaxRange(range("rake", in: view)), in: view)
+        view.setMarkedText("日本", selectedRange: NSRange(location: 2, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
+        RunLoop.main.run(until: Date())
+        XCTAssertEqual(try XCTUnwrap(view.glyphRect(for: range("one", in: view))).minX, one.minX, accuracy: 1.5)
+    }
+
+    /// A row with fewer cells than the header is filled where it is clicked.
+    func testAClickInAColumnTheRowLacksOpensItsCell() throws {
+        for words in ["Bed", Self.sentence] {
+            let view = try opened("| Tool | \(words) |\n|---|---|\n| hoe |\n\nUnder it"), hoe = try XCTUnwrap(view.glyphRect(for: range("hoe", in: view)))
+            let own = range(words, in: view), end = NSMaxRange(range("| hoe |", in: view))
+            let column = try XCTUnwrap(view.cellRects(for: own).first ?? view.glyphRect(for: own)).minX
+            XCTAssertEqual(view.characterIndexForInsertion(at: NSPoint(x: column + 10, y: hoe.midY)), end)
+            put(end, in: view)
+            XCTAssertEqual(try caret(view, at: end).minX, column, accuracy: 1.5)
+            type("x", in: view)
+            XCTAssertTrue(view.string.contains("| hoe |x"), view.string)
+        }
+    }
+
+    func testDeletingOverSeveralCellsKeepsThePipes() throws {
+        let view = try opened(Self.fitting), rake = range("rake | **one**", in: view)
+        view.setSelectedRange(NSRange(location: rake.location + 2, length: rake.length - 2))
+        press(#selector(NSResponder.deleteBackward(_:)), in: view)
+        XCTAssertTrue(view.string.contains("| ra |  |"), view.string)
+        XCTAssertEqual(shownSyntax(in: view), [])
     }
 }

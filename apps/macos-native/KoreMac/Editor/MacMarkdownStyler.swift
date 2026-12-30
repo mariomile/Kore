@@ -105,6 +105,8 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     /// The columns of the table styled last, kept from one pass to the next:
     /// a long table styles over many, and each would measure all of it.
     private var tables = EditorSyntax.TableLayout()
+    /// The table's columns as they were drawn before words being composed in it.
+    private var composedTable: EditorSyntax.TableLayout?
     /// The table rows being styled, as they were before.
     private var drawnRows = DrawnRows()
     private func tablePage(in storage: NSTextStorage) -> EditorSyntax.TablePage {
@@ -281,6 +283,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             return
         }
         let lines = text.paragraphRange(for: editedRange)
+        composedTable = composing?() == true ? composedTable ?? tables : nil
         let tableChange = tables.edit(text, lines, delta: delta, on: tablePage(in: textStorage))
         let touched = text.substring(with: lines)
         typedTo = delta > 0 && caret == editedRange.location ? NSMaxRange(editedRange) : nil
@@ -1074,14 +1077,20 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         }
         p.firstLineHeadIndent += table.lead(of: widths.first ?? 0, in: 0)
         s.addAttribute(.paragraphStyle, value: p, range: line)
-        for (column, cell) in cells.enumerated() {
-            // The last cell needs no padding: nothing lines up after it.
-            guard column < cells.count - 1, column < table.widths.count else { continue }
-            let room = table.widths[column] - widths[column] - table.lead(of: widths[column], in: column)
-                + 2 * pad + table.lead(of: widths[column + 1], in: column + 1)
-            // The padding rides on the hidden pipe that closes the cell.
-            let closer = pipes.first { $0 >= NSMaxRange(cell) } ?? (NSMaxRange(cell) - 1)
-            s.addAttribute(.kern, value: max(0, room), range: at(NSRange(location: closer, length: 1)))
+        padCells(s, content, table, cells, pipes, widths)
+    }
+
+    /// Lines up the columns of a row whose cells fit on their line: the
+    /// padding rides on the hidden pipe that closes each cell.
+    private func padCells(_ s: NSTextStorage, _ content: NSRange, _ table: EditorSyntax.TableLayout, _ cells: [NSRange], _ pipes: [Int], _ widths: [CGFloat]) {
+        let hasSpace = { (place: Int) in s.mutableString.character(at: content.location + place) == 32 }
+        let isHidden = { (place: Int) in (s.attribute(.font, at: content.location + place, effectiveRange: nil) as? NSFont)?.pointSize ?? 99 <= 1 }
+        for (cell, room) in zip(cells, table.rooms(after: widths)) {
+            guard var closer = pipes.first(where: { $0 >= NSMaxRange(cell) }) else { continue }
+            // TextKit places what is right after a kern halfway through it, the
+            // caret past the row's last pipe too: the space before has it then.
+            if cell.length > 1, hasSpace(closer - 1), isHidden(closer - 1), closer + 1 >= content.length || !hasSpace(closer + 1) { closer -= 1 }
+            s.addAttribute(.kern, value: room, range: NSRange(location: content.location + closer, length: 1))
         }
     }
 
@@ -1114,11 +1123,18 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         openMention(words, at: whole)
     }
 
-    /// Words being composed in a row drawn as cells: the text keeps its look
-    /// until they are committed, and the cells are set again from a copy.
+    /// Words being composed in a table: the text keeps its look until they are
+    /// committed. The cells drawn are set again from a copy, and in a row that
+    /// fits on its line the next columns stay in their place.
     private func composeCells(_ s: NSTextStorage, _ text: NSString, _ edited: NSRange) {
         let line = text.paragraphRange(for: NSRange(location: edited.location, length: 0)), content = Self.trimmingNewline(line, text)
-        guard content.length > 0, let row = Self.tableRow(at: line.location, in: s), let cells = row.cells else { return }
+        guard content.length > 0, let row = Self.tableRow(at: line.location, in: s) else { return }
+        guard let cells = row.cells else {
+            guard marks != .show, let table = composedTable, table.rows.contains(where: { $0.location == line.location }), !table.edges.isEmpty else { return }
+            let widths = EditorSyntax.cellWords(in: content, of: text, caret: NSMaxRange(edited)).map { s.wordsWidth(Self.openMention(s, at: $0.words)) }
+            let (cells, pipes) = EditorSyntax.tableCells(text.substring(with: content))
+            return padCells(s, content, table, cells, pipes, widths)
+        }
         let face = row.first ? MacAppearance.noteFont(Self.bodySize, .semibold) : body
         let words = text.substring(with: content) as NSString, whole = NSRange(location: 0, length: content.length)
         let copy = NSTextStorage(string: words as String, attributes: baseAttributes.merging([.font: face]) { $1 })
@@ -1132,6 +1148,11 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             copy.addAttributes(marks, range: NSRange(location: run.location - content.location, length: run.length))
         }
         row.cells = cells.with(EditorSyntax.tableCells(words as String).cells, of: whole, in: copy, words, caret: NSMaxRange(edited) - content.location, prepare: Self.cellParagraph)
+        // A line more in a cell takes its room from the page at once.
+        guard let grown = row.cells?.height, grown != cells.height,
+              let folded = (s.attribute(.paragraphStyle, at: line.location, effectiveRange: nil) as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle else { return }
+        folded.paragraphSpacingBefore += grown - cells.height
+        s.addAttribute(.paragraphStyle, value: folded, range: line)
     }
 
     /// Gives the icon of a web link that opens a cell its room, and answers

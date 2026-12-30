@@ -57,8 +57,9 @@ import XCTest
             return picture.colorAt(x: Int(point.x * scale), y: Int(top * scale))?.usingColorSpace(.sRGB)
         }
         let paper = try XCTUnwrap(color(left - 20, seen.midY))
+        let empty = emptyLines(in: view)
         var gap: CGFloat = 0, tallest: CGFloat = 0
-        for y in stride(from: max(seen.minY, view.textContainerOrigin.y) + 1, to: min(seen.maxY, end) - 1, by: 2) {
+        for y in stride(from: max(seen.minY, view.textContainerOrigin.y) + 1, to: min(seen.maxY, end) - 1, by: 2) where !empty.contains(where: { $0.contains(y) }) {
             let isInked = stride(from: left, to: left + 60, by: 1).contains { x in
                 guard let ink = color(x, y) else { return false }
                 return abs(ink.redComponent - paper.redComponent) + abs(ink.greenComponent - paper.greenComponent) + abs(ink.blueComponent - paper.blueComponent)
@@ -68,6 +69,21 @@ import XCTest
             tallest = max(tallest, gap)
         }
         return (tallest, picture)
+    }
+
+    /// Where lines with no words stand, a few in a row at times: nothing is
+    /// drawn there, and nothing should be.
+    private func emptyLines(in view: MacNoteTextView) -> [Range<CGFloat>] {
+        guard let layout = view.textLayoutManager, let shown = layout.textViewportLayoutController.viewportRange else { return [] }
+        var lines: [Range<CGFloat>] = []
+        layout.enumerateTextLayoutFragments(from: shown.location, options: []) { fragment in
+            guard fragment.rangeInElement.location.compare(shown.endLocation) == .orderedAscending else { return false }
+            let words = (fragment.textElement as? NSTextParagraph)?.attributedString.string ?? ""
+            let frame = fragment.layoutFragmentFrame.offsetBy(dx: 0, dy: view.textContainerOrigin.y)
+            if words.allSatisfy(\.isWhitespace), frame.height > 0 { lines.append(frame.minY..<frame.maxY) }
+            return true
+        }
+        return lines
     }
 
     private func wheel(_ view: MacNoteTextView, _ points: Int) throws {

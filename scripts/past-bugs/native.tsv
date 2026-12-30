@@ -904,3 +904,7 @@ c475d6361	apps/ios-native/KoreNativeTests/TypeDefinitionTests.swift#testATypeSay
 4602bcc69	apps/ios-native/KoreNativeTests/TextChangeTests.swift#testABlockIsFoundWhileItsOwnLinesStand	fix(macos-native): a block dragged to another note leaves its own even when that one changed meanwhile
 94d80cb49	apps/ios-native/KoreNativeTests/ActivityModelTests.swift#testARenamedNoteGoesBackAndForthWithItsWords	fix(native): undoing an agent's rename moves the note back and leaves no copy in the trash
 d0e305fdc	apps/macos-native/KoreMacTests/VaultWatcherTests.swift#testAnOpenNoteShowsWhatABigBatchWrote	fix(macos-native): an open note shows what a big batch from outside wrote
+9706a1cfe	apps/macos-native/KoreMacTests/BlockFitTests.swift#testABlockOpensAtTheHeightItIsDrawnAt	fix(macos-native): a board, calendar or timeline in a note ends with its cards
+cd5731a9d	scripts/check-native-rules.mjs#function endsMenu(	fix(macos): a view block's menu has a name for VoiceOver, and a double click names a tab
+75dab63cc	apps/macos-native/KoreMacTests/BlockFitTests.swift#testABlockOpensAtTheHeightItIsDrawnAt	fix(macos-native): a view in a note opens at the height it was last drawn at
+c8b774756	apps/macos-native/KoreMacTests/BlockFitTests.swift#testABlockOpensAtTheHeightItIsDrawnAt	fix(macos-native): a timeline has its scroll bar's room from the first pass

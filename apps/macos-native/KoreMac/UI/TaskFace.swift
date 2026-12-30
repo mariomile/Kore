@@ -94,11 +94,11 @@ final class TaskFaceView: DrawnFace, NSViewToolTipOwner {
         if let was, was.done != look.done, window != nil { land(done: look.done) }
     }
 
-    /// The tick lands: the disc grows into its place, the tick draws itself in
+    /// The tick lands: the disc grows out of the ring, the tick draws itself in
     /// it, a line goes through the words as they fade to muted. Opened again,
     /// the line goes back.
     private func land(done: Bool) {
-        if done { mark.move(from: (0.6, 0), to: 1, opacity: 1, on: KoreTokensGen.Motion.bouncy) }
+        if done { mark.move(from: (0.6, 1), to: 1, opacity: 1, on: KoreTokensGen.Motion.bouncy) }
         if !MacTokens.reduceMotion {
             let spring = KoreTokensGen.Motion.smooth
             for line in done ? [tick, strike] : [strike] {

@@ -7,6 +7,9 @@ final class EveryPageFlowUITests: KoreFlowTestCase {
     /// Both fit the free part of the smallest screen CI has, 1280 by 695.
     private static let sizes = [("small", CGSize(width: 760, height: 520)), ("usual", CGSize(width: 1240, height: 680))]
     private static let pages = ["Pencil", "Note", "Checklist", "Chat", "Graph", "Layers"]
+    /// A task's flag is a picture that says its name as words, wider than the
+    /// flag: nothing is cut. It goes from here when the flag says it is a picture.
+    private static let known: Set<String> = ["Checklist, small | words with no room | High priority", "Checklist, usual | words with no room | High priority"]
     private static let settings = ["sync", "ai", "agents", "integrations", "appearance", "writing", "vault", "about"]
 
     override func setUp() {
@@ -40,7 +43,7 @@ final class EveryPageFlowUITests: KoreFlowTestCase {
                 let tab = element(app, "type.view.\(view)")
                 guard tab.waitForExistence(timeout: 20) else { XCTFail("the type has \(view)"); continue }
                 tab.click()
-                look(app, "Type \(view), \(name)", board: true)
+                look(app, "Type \(view), \(name)", reach: view == "timeline" ? .both : .right)
             }
             element(app, "type.view.all").click()
             pick(app, "Edit the type", from: named(app, "More"))
@@ -134,10 +137,11 @@ final class EveryPageFlowUITests: KoreFlowTestCase {
     }
 
     /// The pages that stop at a width of their own, and that width: each stands
-    /// in the middle of the pane, its title at the column's edge.
+    /// in the middle of the pane, its title at the column's edge. Activity's
+    /// column holds two panes and takes all of a window this wide.
     @MainActor func testAPageWithAColumnStandsInTheMiddle() {
         let app = launch(Self.sizes[1].1, ["-kore.mac.sidebarWidth", "260"])
-        for (page, width) in [("Activity", 720), ("Insights", 720), ("Bases", 704), ("Tasks", 816)] as [(String, CGFloat)] {
+        for (page, width) in [("Insights", 720), ("Bases", 704), ("Tasks", 816)] as [(String, CGFloat)] {
             menu(app, page)
             sleep(2)
             shot(app, "column-\(page)")
@@ -179,9 +183,9 @@ final class EveryPageFlowUITests: KoreFlowTestCase {
 
     private func all(_ node: LayoutNode) -> [LayoutNode] { [node] + node.children.flatMap(all) }
 
-    @MainActor private func look(_ app: XCUIApplication, _ page: String, board: Bool = false) {
+    @MainActor private func look(_ app: XCUIApplication, _ page: String, reach: LayoutReach = .none) {
         sleep(2)
-        expectWholeLayout(of: app.windows.firstMatch, page: page, board: board)
+        expectWholeLayout(of: app.windows.firstMatch, page: page, reach: reach, known: Self.known)
     }
 
     /// The app in a window of `size`.

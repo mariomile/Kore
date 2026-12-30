@@ -1121,10 +1121,13 @@ final class MacNoteTextView: NSTextView {
 
     /// Each pass ends with the column under the text it just laid out: not
     /// every move of the last line is announced (the empty one takes the
-    /// caret's height a pass later).
+    /// caret's height a pass later). When that makes the view taller, AppKit's
+    /// own views of the text have to follow: at the old height they cut it.
     override func layout() {
+        let size = frame.size
         layingOut { super.layout() }
         followText()
+        if frame.size != size { layingOut { super.layout() } }
     }
 
     override func textViewportLayoutControllerDidLayout(_ controller: NSTextViewportLayoutController) {
@@ -1139,26 +1142,34 @@ final class MacNoteTextView: NSTextView {
     /// a change to the text TextKit picks them on guessed heights, and once it
     /// has the real ones the page is empty over or under them until a scroll.
     func fillPageSoon() {
-        guard !fillQueued, !embedded, !coversPage else { return }
+        guard !fillQueued, !embedded, window != nil, !isHiddenOrHasHiddenAncestor, !coversPage else { return }
         fillQueued = true
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
-            // Each pass corrects the guesses of the one before.
-            for _ in 0..<4 where !self.coversPage { self.textLayoutManager?.textViewportLayoutController.layoutViewport() }
+            self.layingOut {
+                // Each pass corrects the guesses of the one before.
+                for _ in 0..<4 where !self.coversPage { self.textLayoutManager?.textViewportLayoutController.layoutViewport() }
+                // Scrolled past the end of its guess, TextKit finds no line at all.
+                if let layout = self.textLayoutManager, layout.textViewportLayoutController.viewportRange == nil {
+                    layout.ensureLayout(for: layout.documentRange)
+                    layout.textViewportLayoutController.layoutViewport()
+                }
+            }
+            self.keepPlace()
             self.fillQueued = false
         }
     }
 
     /// Whether the lines TextKit last put on screen reach the edges of what is
-    /// in sight, or the text's own ends.
+    /// in sight, or the text's own ends. Right after an edit it may have none.
     private var coversPage: Bool {
-        guard let layout = textLayoutManager, let shown = layout.textViewportLayoutController.viewportRange,
-              let first = layout.textLayoutFragment(for: shown.location) else { return true }
-        let document = layout.documentRange, seen = visibleRect.offsetBy(dx: 0, dy: -textContainerOrigin.y)
-        guard !seen.isEmpty else { return true }
+        let seen = visibleRect.offsetBy(dx: 0, dy: -textContainerOrigin.y)
+        guard !seen.isEmpty, textStorage?.length ?? 0 > 0, let layout = textLayoutManager else { return true }
+        guard let shown = layout.textViewportLayoutController.viewportRange, let first = layout.textLayoutFragment(for: shown.location) else { return false }
+        let document = layout.documentRange
         if shown.location.compare(document.location) != .orderedSame, first.layoutFragmentFrame.minY > seen.minY + 1 { return false }
         guard shown.endLocation.compare(document.endLocation) == .orderedAscending else { return true }
-        var end = seen.maxY
+        var end = -CGFloat.infinity
         layout.enumerateTextLayoutFragments(from: shown.endLocation, options: .reverse) { last in
             end = last.layoutFragmentFrame.maxY
             return false

@@ -57,7 +57,8 @@ import XCTest
             return picture.colorAt(x: Int(point.x * scale), y: Int(top * scale))?.usingColorSpace(.sRGB)
         }
         let paper = try XCTUnwrap(color(left - 20, seen.midY))
-        var gap: CGFloat = 0, tallest: CGFloat = 0
+        // Under the text only the backlinks' room: more, and its height is wrong.
+        var gap: CGFloat = 0, tallest = seen.maxY - end > 200 ? seen.maxY - end : 0
         for y in stride(from: max(seen.minY, view.textContainerOrigin.y) + 1, to: min(seen.maxY, end) - 1, by: 2) {
             let isInked = stride(from: left, to: left + 60, by: 1).contains { x in
                 guard let ink = color(x, y) else { return false }
@@ -113,12 +114,15 @@ import XCTest
                     story.append("scroller to \(Int(to))")
                 case 10:
                     editor.flush()
+                    let isSaved = await NoteWrites.shared.settled(url)
+                    XCTAssertTrue(isSaved, "seed \(seed), step \(step): saved")
                     var lines = try String(contentsOf: url, encoding: .utf8).components(separatedBy: "\n\n")
                     let at = Int.random(in: 0..<lines.count, using: &dice)
                     lines[at] += " Written by an agent, one more sentence that makes this paragraph longer than it was."
                     if Bool.random(using: &dice) { lines.insert("A paragraph an agent added.", at: at) }
                     try lines.joined(separator: "\n\n").write(to: url, atomically: true, encoding: .utf8)
                     editor.checkDisk()
+                    XCTAssertEqual(view.string, lines.joined(separator: "\n\n"), "seed \(seed), step \(step): the page has the agent's words")
                     story.append("agent at \(at)")
                 default:
                     editor.agentMarks.history = LineWriters(view.string) { index, _ in index % 5 == 2 ? LineWriter(agent: "ChatGPT", atMs: 1_700_000_000_000, source: .history) : nil }
@@ -137,6 +141,41 @@ import XCTest
                 }
             }
             print("Executed blank seed \(seed): \(story.count) steps, \(faults) faults, a note of \(view.string.count)")
+            window.orderOut(nil)
+            window.contentView = NSView()
+        }
+    }
+
+    /// An agent adds to paragraphs far over the one being read, near the end:
+    /// the page keeps its line. It stood empty, scrolled past the text's end,
+    /// or was cut where it ended before.
+    func testAnAgentsWordsLeaveTheLineBeingRead() async throws {
+        for paragraphs in [40, 90, 140] {
+            var dice = Dice(state: UInt64(paragraphs))
+            let vault = Vault(root: root), path = "Read \(paragraphs).md", url = vault.url(for: path)
+            var lines = (1...paragraphs).map { "Tide \($0) turns." + String(repeating: " The *old* sea wall holds the water back.", count: Int.random(in: 1...9, using: &dice)) }
+            try lines.joined(separator: "\n\n").write(to: url, atomically: true, encoding: .utf8)
+            let window = LiveWindow.make(MacEditor(path: path, vault: vault, header: Color.clear.frame(height: 24), footer: AnyView(Color.clear.frame(height: 84))),
+                                         size: NSSize(width: 860, height: 780), isAlwaysKey: true, in: self)
+            try await LiveWindow.live(0.5)
+            let view = try XCTUnwrap(MacSession.descendants(of: XCTUnwrap(window.contentView)).compactMap { $0 as? MacNoteTextView }.first)
+            let editor = try XCTUnwrap(view.delegate as? EditorSession)
+            view.doCommand(by: #selector(NSResponder.moveToEndOfDocument(_:)))
+            try await LiveWindow.live(0.4)
+            func top(of line: Int) throws -> CGFloat {
+                let place = (view.string as NSString).range(of: "Tide \(line) turns.")
+                return try XCTUnwrap(view.firstRectForLine(place)).minY - view.visibleRect.minY
+            }
+            let read = paragraphs - 2, before = try top(of: read)
+            for (at, words) in [(4, " Written by an agent."), (0, String(repeating: " One more sentence by an agent.", count: 12)), (2, "\n\n```\ncode by an agent\n```")] {
+                lines[at] += words
+                lines.insert("A paragraph an agent added.", at: at + 1)
+                try lines.joined(separator: "\n\n").write(to: url, atomically: true, encoding: .utf8)
+                editor.checkDisk()
+                try await LiveWindow.live(0.3)
+                XCTAssertLessThan(try tallestGap(in: view).gap, 90, "\(paragraphs) paragraphs, written at \(at): the page has words")
+                XCTAssertEqual(try top(of: read), before, accuracy: 1, "\(paragraphs) paragraphs, written at \(at): the line being read")
+            }
             window.orderOut(nil)
             window.contentView = NSView()
         }

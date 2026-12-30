@@ -577,19 +577,28 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         }
     }
 
-    private func set(_ text: String) {
+    /// `isOnPage`: another writer changed the note the page shows. Only the
+    /// lines that changed are replaced: with all of them new TextKit guesses
+    /// every height again, and a page read near the end stood empty past it.
+    private func set(_ text: String, isOnPage: Bool = false) {
         guard let view = textView, let storage = view.textStorage else { return }
         let caret = TextChange.caret(view.selectedRange().location, from: storage.string, to: text)
         // What agents wrote keeps its place until the text is read again.
         let change = TextChange(from: storage.string, to: text)
         MainActor.assumeIsolated { agentMarks.edited(change.range, change.string) }
+        if isOnPage { view.holdBeforeEdit() }
         keepingZoom {
             storage.beginEditing()
-            // The styler restyles the whole note as the edit is processed.
-            storage.replaceCharacters(in: NSRange(location: 0, length: storage.length), with: text)
+            if isOnPage {
+                storage.replaceCharacters(in: change.range, with: change.string)
+            } else {
+                // The styler restyles the whole note as the edit is processed.
+                storage.replaceCharacters(in: NSRange(location: 0, length: storage.length), with: text)
+            }
             storage.endEditing()
         }
         view.setSelectedRange(NSRange(location: caret, length: 0))
+        if isOnPage { view.settleWrittenLines() }
         history.clear()
         view.placeEmbedsSoon()
         MainActor.assumeIsolated {
@@ -1151,7 +1160,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         let title = TitleRename.title(of: disk)
         if title != TitleRename.title(of: base) { settledTitle = title }
         base = disk
-        if disk != textView?.string { set(disk) }
+        if disk != textView?.string { set(disk, isOnPage: true) }
     }
 
     /// Once the last save under way has ended.

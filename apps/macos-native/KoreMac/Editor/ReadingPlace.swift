@@ -77,6 +77,15 @@ extension MacNoteTextView {
         if hasScrolled { scrollRangeToVisible(selectedRange()) }
     }
 
+    /// The line being read stays where it is once another writer's words are in,
+    /// over it or under it.
+    func settleWrittenLines() {
+        guard let styler, let textStorage else { return }
+        styler.settle(in: textStorage)
+        guard let place = placeBeforeEdit, place.length == textStorage.length else { return }
+        hold(place, layingOutFrom: max(0, place.line - Self.settledLength))
+    }
+
     /// Brings a place back with the lines over it laid out from `start` on, and
     /// holds it until the next scroll: TextKit corrects their heights once more
     /// in its next layout, and guesses those further up again.

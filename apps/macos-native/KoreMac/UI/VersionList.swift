@@ -178,11 +178,11 @@ struct HistoryAvatar: View {
                 if let mark = AgentLook.mark(who.lowercased()) {
                     Image(mark).resizable().scaledToFit().frame(width: size * 0.55, height: size * 0.55)
                 } else {
-                    KoreIcon(name: "Bot", size: 14).foregroundStyle(MacTokens.textSecondary)
+                    KoreIcon(name: "Bot", size: size * 0.58).foregroundStyle(MacTokens.textSecondary)
                 }
             } else if let icon {
                 Circle().fill(MacTokens.surfaceHover)
-                KoreIcon(name: icon, size: 14).foregroundStyle(MacTokens.textSecondary)
+                KoreIcon(name: icon, size: size * 0.58).foregroundStyle(MacTokens.textSecondary)
             } else {
                 Circle().fill(MacTokens.accentSoft)
                 Text(who.prefix(1).uppercased())

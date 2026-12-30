@@ -6,14 +6,43 @@ import XCTest
 final class NoteHistoryTests: XCTestCase {
     private let noon = Date(timeIntervalSince1970: 1_766_491_200)
 
-    private func git(_ id: String, minutesAgo: Double, agent: String? = nil) -> HistoryItem {
-        HistoryItem(git: NoteVersion(commit: id, date: noon.addingTimeInterval(-minutesAgo * 60), summary: "+1 line", author: "Ada", agent: agent))
+    private func git(_ id: String, minutesAgo: Double, agent: String? = nil, text: String? = nil) -> HistoryItem {
+        HistoryItem(git: NoteVersion(commit: id, date: noon.addingTimeInterval(-minutesAgo * 60), summary: "+1 line", author: "Ada", agent: agent), text: text ?? id)
     }
 
     func testNowComesFirstThenTheNewestKept() {
         let history = NoteHistory(now: "text", kept: [git("old", minutesAgo: 90), git("new", minutesAgo: 5)], cloudFailed: false, at: noon)
         XCTAssertEqual(history.items.map(\.id), [HistoryItem.nowID, "git:new", "git:old"])
         XCTAssertFalse(history.isEmpty)
+    }
+
+    private func cloud(_ id: Int, minutesAgo: Double, text: String) -> HistoryItem {
+        HistoryItem(cloud: NoteVersionEntry(keptID: id, writer: .device(name: "iPhone", kind: "iphone", isSelf: false), writtenAt: NoteVersions.iso(noon.addingTimeInterval(-minutesAgo * 60)), source: text, why: nil))
+    }
+
+    func testATextKeptTwiceIsKoreCloudsVersionWithTheBackupsCommit() {
+        let kept = [cloud(3, minutesAgo: 6, text: "two"), git("b", minutesAgo: 5, text: "two"), git("a", minutesAgo: 30, text: "one"), cloud(2, minutesAgo: 32, text: "one"), git("z", minutesAgo: 60, text: "two")]
+        let items = NoteHistory(now: "now", kept: kept, cloudFailed: false, at: noon).items
+        XCTAssertEqual(items.map(\.id), [HistoryItem.nowID, "cloud:3", "cloud:2", "git:z"])
+        XCTAssertEqual(items.map(\.commit), [nil, "b", "a", "z"])
+    }
+
+    func testGitsVersionsComeWithTheirTextsAlsoFromTheNoteOldName() throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "history-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        func git(_ words: String...) { _ = GitBackup.git(["-c", "user.name=Ada", "-c", "user.email=ada@example.com"] + words, in: root) }
+        git("init", "-q")
+        let words = (1...8).map { "Line \($0) of the plan.\n" }.joined()
+        try words.write(to: root.appending(path: "Città.md"), atomically: true, encoding: .utf8)
+        git("add", "-A"); git("commit", "-q", "-m", "First")
+        git("mv", "Città.md", "Plan.md"); git("commit", "-q", "-m", "Renamed")
+        try (words + "One more.\n").write(to: root.appending(path: "Plan.md"), atomically: true, encoding: .utf8)
+        git("commit", "-q", "-a", "-m", "Second")
+        let versions = NoteGit.history(of: "Plan.md", in: root)
+        XCTAssertEqual(versions.map(\.summary), ["Second", "Renamed", "First"])
+        let texts = try XCTUnwrap(GitBackup.texts(Set(versions.compactMap(\.blob)), in: root))
+        XCTAssertEqual(versions.map { $0.blob.flatMap { texts[$0] } }, [words + "One more.\n", words, words])
     }
 
     func testNothingKeptIsEmptyOnlyWhenEveryoneAnswered() {

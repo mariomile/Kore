@@ -5,13 +5,12 @@ import UIKit
 // iPhone draws them (Kore PR 1000, spec bench/spec/kore-cloud-versions-trash.md).
 // The model is shared with the Mac in Sync/CloudVersions.swift.
 
-/// An earlier version shown in the note's page.
+/// The note's versions over its page, opened on one of them.
 struct VersionPreview: Equatable {
-    let entry: NoteVersionEntry
-    /// The version before it, to mark what it changed; nil for the oldest.
-    let previous: String?
+    let entries: [NoteVersionEntry]
+    let opened: NoteVersionEntry.ID
 
-    static func == (a: Self, b: Self) -> Bool { a.entry.id == b.entry.id }
+    static func == (a: Self, b: Self) -> Bool { a.opened == b.opened }
 }
 
 // MARK: Versions sheet
@@ -59,9 +58,7 @@ struct NoteVersionsSheet: View {
     private func choose(_ entry: NoteVersionEntry) {
         Haptics.selection()
         dismiss()
-        guard !entry.isCurrent, let index = entries.firstIndex(where: { $0.id == entry.id }) else { return }
-        let previous = index + 1 < entries.count ? entries[index + 1].source : nil
-        pick(VersionPreview(entry: entry, previous: previous))
+        if !entry.isCurrent { pick(VersionPreview(entries: entries, opened: entry.id)) }
     }
 
     private func load() async {
@@ -133,7 +130,7 @@ struct VersionWriterTile: View {
     }
 
     private func tile(_ icon: String) -> some View {
-        KoreIcon(name: icon, size: 18)
+        KoreIcon(name: icon, size: size / 2)
             .foregroundStyle(Color(token: Tokens.textSecondary))
             .frame(width: size, height: size)
             .background(Circle().fill(Color(token: Tokens.surfaceActive)))
@@ -145,8 +142,10 @@ struct VersionWriterTile: View {
 
 /// An earlier version over the note's page: its text as the page styles it,
 /// added words on a soft green wash, removed ones struck on soft red, and a
-/// bottom glass card with Back to current and Restore. Read-only: restoring
-/// writes it as a new version, so the text it replaces is kept too.
+/// bottom glass card with the ribbon of them all, Back to current and Restore.
+/// A finger along the ribbon goes from one to the next word by word.
+/// Read-only: restoring writes the version as a new one, so the text it
+/// replaces is kept too.
 struct NoteVersionOverlay: View {
     let path: String
     let preview: VersionPreview
@@ -157,27 +156,53 @@ struct NoteVersionOverlay: View {
     let restore: (String) -> Void
     @Environment(KoreCloudSync.self) private var cloud
     @State private var restoring = false
+    @State private var scrub: VersionScrub
+    @State private var hasPrivate: Bool
+
+    init(path: String, preview: VersionPreview, isPrivate: Bool, back: @escaping () -> Void, restore: @escaping (String) -> Void) {
+        (self.path, self.preview, self.isPrivate, self.back, self.restore) = (path, preview, isPrivate, back, restore)
+        let scrub = VersionScrub()
+        scrub.show(preview.entries.map { VersionScrub.Version(id: $0.id, date: $0.date, writer: $0.writer.label, text: $0.source) }, picking: preview.opened)
+        _scrub = State(initialValue: scrub)
+        _hasPrivate = State(initialValue: preview.entries.contains { NoteText.isPrivate($0.source) })
+    }
+
+    /// The version under the finger, else the one picked.
+    private var entry: NoteVersionEntry? { entry(at: scrub.nearest) }
+    private func entry(at index: Int) -> NoteVersionEntry? {
+        guard scrub.versions.indices.contains(index) else { return nil }
+        return preview.entries.first { $0.id == scrub.versions[index].id }
+    }
 
     var body: some View {
-        VersionText(diff: diff, isPrivate: isPrivate || [preview.entry.source, preview.previous ?? ""].contains(where: NoteText.isPrivate))
-            .background(Color(token: Tokens.surfaceApp))
-            .safeAreaInset(edge: .bottom, spacing: 0) { card }
-            .accessibilityLabel("Version of \(NoteVersions.moment(preview.entry)) by \(preview.entry.writer.label)")
+        if let shown = scrub.shown, let entry {
+            VersionText(step: scrub.step(into: shown.into), id: scrub.versions[shown.into].id, edge: shown.edge, isPrivate: isPrivate || hasPrivate)
+                .background(Color(token: Tokens.surfaceApp))
+                .safeAreaInset(edge: .bottom, spacing: 0) { card(entry) }
+                .accessibilityLabel(entry.isCurrent ? "The note as it is now" : "Version of \(NoteVersions.moment(entry)) by \(entry.writer.label)")
+        }
     }
 
-    private var diff: NoteVersions.Diff {
-        NoteVersions.diff(before: preview.previous.map { String(NoteText.splitFrontmatter($0).1) },
-                          after: String(NoteText.splitFrontmatter(preview.entry.source).1))
+    private func ribbon(_ entry: NoteVersionEntry) -> some View {
+        VersionRibbon(scrub: scrub, inks: .init(bar: Color(token: Tokens.surfaceActive), sitting: Color(token: Tokens.accentSoft), hand: Color(token: Tokens.accent)),
+                      words: entry.isCurrent ? "Now" : [NoteVersions.moment(entry), entry.writer.label, entry.summary].joined(separator: ", "),
+                      settle: .koreSmooth.reduced(ReduceMotion.isOn)) { index in
+            if let entry = self.entry(at: index) { VersionWriterTile(writer: entry.writer, size: 16) }
+        }
+        .padding(.horizontal, Tokens.space1)
+        .onChange(of: scrub.nearest) { if scrub.hand != nil { Haptics.selection() } }
     }
 
-    private var card: some View {
+    private func card(_ entry: NoteVersionEntry) -> some View {
         VStack(alignment: .leading, spacing: Tokens.space3) {
-            (Text("Version of ").foregroundStyle(Color(token: Tokens.textMuted))
-             + Text(NoteVersions.moment(preview.entry)).font(.kore(.control, .semibold)).foregroundStyle(Color(token: Tokens.text))
-             + Text(" · \(preview.entry.writer.label)").foregroundStyle(Color(token: Tokens.textMuted)))
+            (Text(entry.isCurrent ? "" : "Version of ").foregroundStyle(Color(token: Tokens.textMuted))
+             + Text(entry.isCurrent ? "Now" : NoteVersions.moment(entry)).font(.kore(.control, .semibold)).foregroundStyle(Color(token: Tokens.text))
+             + Text(" · \(entry.writer.label)").foregroundStyle(Color(token: Tokens.textMuted)))
                 .font(.kore(.control))
                 .lineLimit(1)
+                .monospacedDigit()
                 .padding(.horizontal, Tokens.space1)
+            if scrub.versions.count > 1 { ribbon(entry) }
             HStack(spacing: Tokens.space2) {
                 KorePill(title: "Back to current", kind: .soft, fullWidth: true) {
                     Haptics.selection()
@@ -187,9 +212,9 @@ struct NoteVersionOverlay: View {
                     restoring = true
                     Task {
                         if !VersionsDemo.on {
-                            await cloud.noteReason(path, why: NoteVersions.restoreReason(preview.entry))
+                            await cloud.noteReason(path, why: NoteVersions.restoreReason(entry))
                         }
-                        restore(preview.entry.source)
+                        restore(entry.source)
                         Haptics.notify(.success)
                         back()
                     }
@@ -203,7 +228,8 @@ struct NoteVersionOverlay: View {
                     .background(Capsule().fill(Color(token: Tokens.accentFill)))
                 }
                 .buttonStyle(PressScaleStyle())
-                .disabled(restoring)
+                .disabled(restoring || entry.isCurrent)
+                .opacity(entry.isCurrent ? 0.4 : 1)
             }
         }
         .padding(Tokens.space3)
@@ -215,10 +241,14 @@ struct NoteVersionOverlay: View {
     }
 }
 
-/// The version's text, styled as the editor styles a note, read-only, with
-/// the diff's washes on top of the styling.
+/// A version's text, styled as the editor styles a note, read-only. At rest
+/// what it changed is on its washes; under the finger its words are written,
+/// or taken out, down to where it has come.
 private struct VersionText: UIViewRepresentable {
-    let diff: NoteVersions.Diff
+    let step: VersionStep
+    /// Which step it is: another one is another text.
+    let id: String
+    let edge: Int?
     /// Nothing in a private note's versions asks the web either.
     let isPrivate: Bool
 
@@ -226,7 +256,7 @@ private struct VersionText: UIViewRepresentable {
         let styler = MarkdownStyler()
         /// Draws the page's own markers (task boxes, bullets, cards).
         let layout = EditorLayout()
-        var shown: String?
+        var shown: (id: String, edge: Int?)?
     }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -247,22 +277,50 @@ private struct VersionText: UIViewRepresentable {
     }
 
     func updateUIView(_ view: UITextView, context: Context) {
-        guard context.coordinator.shown != diff.text else { return }
-        context.coordinator.shown = diff.text
-        let styler = context.coordinator.styler
+        let old = context.coordinator.shown, styler = context.coordinator.styler, storage = view.textStorage
+        guard old?.id != id || old?.edge != edge else { return }
+        context.coordinator.shown = (id, edge)
         styler.previewsAllowed = !isPrivate
-        styler.overlays = diff.added.map { ($0, [.backgroundColor: Tokens.success.withAlphaComponent(0.16)]) }
-            + diff.removed.map { ($0, [
-                .backgroundColor: Tokens.destructive.withAlphaComponent(0.14),
-                .strikethroughStyle: NSUnderlineStyle.single.rawValue,
-                .foregroundColor: Tokens.textSecondary,
-            ]) }
-        let storage = view.textStorage
-        storage.beginEditing()
-        storage.setAttributedString(NSAttributedString(string: diff.text, attributes: styler.baseAttributes))
-        styler.restyleAll(storage)
-        storage.endEditing()
-        view.setContentOffset(.zero, animated: false)
+        styler.overlays = overlays
+        if old?.id != id {
+            storage.beginEditing()
+            storage.setAttributedString(NSAttributedString(string: step.diff.text, attributes: styler.baseAttributes))
+            styler.restyleAll(storage)
+            storage.endEditing()
+            view.layoutIfNeeded()
+            if old == nil { view.setContentOffset(.zero, animated: false) }
+        } else if let changed = old?.edge.flatMap({ from in edge.map { step.changed(from: from, to: $0) } }) ?? step.changed(from: 0, to: storage.length) {
+            let text = storage.string as NSString
+            var lines: [Int] = []
+            text.enumerateSubstrings(in: text.paragraphRange(for: changed), options: [.byParagraphs, .substringNotRequired]) { _, line, _, _ in lines.append(line.location) }
+            styler.restyleLines(storage, at: lines)
+        }
+        // What changes is in sight: on a long page it can be far below.
+        if let place = edge ?? step.start { bring(place, in: view) }
+    }
+
+    private var overlays: [(range: NSRange, attributes: [NSAttributedString.Key: Any])] {
+        guard let edge else {
+            return step.diff.added.map { ($0, [.backgroundColor: Tokens.success.withAlphaComponent(0.16)]) }
+                + step.diff.removed.map { ($0, [
+                    .backgroundColor: Tokens.destructive.withAlphaComponent(0.14),
+                    .strikethroughStyle: NSUnderlineStyle.single.rawValue,
+                    .foregroundColor: Tokens.textSecondary,
+                ]) }
+        }
+        // Their room stays while the finger moves, or every line would jump.
+        let words = step.words(at: edge), unseen: [NSAttributedString.Key: Any] = [.foregroundColor: UIColor.clear, .backgroundColor: UIColor.clear, .underlineColor: UIColor.clear, .strikethroughColor: UIColor.clear]
+        return words.written.map { ($0, [.backgroundColor: Tokens.accentSoft]) } + (words.unwritten + words.gone).map { ($0, unseen) }
+    }
+
+    /// The line at `place` comes into sight, a third down the page, unless it is there.
+    private func bring(_ place: Int, in view: UITextView) {
+        guard let at = view.position(from: view.beginningOfDocument, offset: min(place, view.textStorage.length)) else { return }
+        let line = view.caretRect(for: at), top = view.contentOffset.y + view.adjustedContentInset.top
+        let page = view.bounds.height - view.adjustedContentInset.top - view.adjustedContentInset.bottom
+        guard page > 0, line.minY < top || line.maxY > top + page - Tokens.space6 else { return }
+        let farthest = max(0, view.contentSize.height + view.adjustedContentInset.bottom - view.bounds.height)
+        view.setContentOffset(CGPoint(x: 0, y: min(farthest, max(0, line.minY - page / 3)) - view.adjustedContentInset.top), animated: false)
     }
 }
 

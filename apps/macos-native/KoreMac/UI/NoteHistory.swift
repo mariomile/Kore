@@ -13,6 +13,8 @@ struct NoteVersion: Identifiable, Hashable, Sendable {
     var author = ""
     /// The agent named by its `Kore-Agent` trailer, when an agent wrote it.
     var agent: String?
+    /// Git's id of the note's text in it; nil where the commit has none.
+    var blob: String?
     var id: String { commit }
 }
 
@@ -26,29 +28,21 @@ enum NoteGit {
 
     static func history(of path: String, in root: URL, limit: Int = 20) -> [NoteVersion] {
         guard available,
-              let out = run("/usr/bin/git", ["log", "--follow", "-n", String(limit),
-                                             "--format=%H%x1f%ct%x1f%an%x1f%(trailers:key=Kore-Agent,valueonly,separator=%x2C)%x1f%(trailers:key=Kore-Why,valueonly,separator=%x1d)%x1f%s%x1e", "--", path], in: root)
+              let out = run("/usr/bin/git", ["log", "--follow", "-n", String(limit), "--raw", "--no-abbrev",
+                                             "--format=%x1e%H%x1f%ct%x1f%an%x1f%(trailers:key=Kore-Agent,valueonly,separator=%x2C)%x1f%(trailers:key=Kore-Why,valueonly,separator=%x1d)%x1f%s", "--", path], in: root)
         else { return [] }
         return out.split(separator: "\u{1e}").compactMap { record in
-            let parts = record.trimmingCharacters(in: .newlines).split(separator: "\u{1f}", maxSplits: 5, omittingEmptySubsequences: false)
+            // The commit's line, then the file's: its modes, its ids before and after, its name.
+            let lines = record.split(separator: "\n")
+            let parts = (lines.first ?? "").split(separator: "\u{1f}", maxSplits: 5, omittingEmptySubsequences: false)
             guard parts.count == 6, let seconds = TimeInterval(parts[1]) else { return nil }
             let agent = parts[3].split(separator: ",").first.map { $0.trimmingCharacters(in: .whitespaces) }
-            let why = trailer(parts[4])
+            let why = trailer(parts[4]), ids = lines.dropFirst().first?.split(separator: " ") ?? []
             return NoteVersion(commit: String(parts[0]), date: Date(timeIntervalSince1970: seconds),
                                summary: why.map(NoteVersions.words(why:)) ?? String(parts[5]),
-                               author: String(parts[2]), agent: agent?.isEmpty == false ? agent : nil)
+                               author: String(parts[2]), agent: agent?.isEmpty == false ? agent : nil,
+                               blob: ids.count > 3 && ids[3].contains { $0 != "0" } ? String(ids[3]) : nil)
         }
-    }
-
-    /// The note as it was at `commit` (the path it had then, via --follow's rename).
-    static func text(of path: String, at commit: String, in root: URL) -> String? {
-        guard available else { return nil }
-        if let text = run("/usr/bin/git", ["show", "\(commit):\(path)"], in: root) { return text }
-        // Renamed since: ask Git which name the note had in that commit.
-        guard let names = run("/usr/bin/git", ["log", "--follow", "--name-only", "--format=%H", "--", path], in: root) else { return nil }
-        let lines = names.split(separator: "\n").map(String.init)
-        guard let i = lines.firstIndex(of: commit), i + 1 < lines.count else { return nil }
-        return run("/usr/bin/git", ["show", "\(commit):\(lines[i + 1])"], in: root)
     }
 
     /// The first of a commit's trailers read with `separator=%x1d`; nil without one.

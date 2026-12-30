@@ -15,10 +15,13 @@ final class MemoryWriterTests: XCTestCase {
 
     override func tearDownWithError() throws { try? FileManager.default.removeItem(at: root) }
 
+    /// Noon here: the notes carry this device's day, so a moment in UTC would be the day before west of Greenwich.
+    private let now = Calendar(identifier: .gregorian).date(from: DateComponents(year: 2027, month: 1, day: 15, hour: 12))!
+
     private func writer(_ writers: String = "direct") throws -> MemoryWriter {
         var w = try XCTUnwrap(MemoryWriter.load(root: root))
         if writers != w.writers { w = MemoryWriter(root: root, config: w.config, writers: writers, agent: w.agent) }
-        w.now = Date(timeIntervalSince1970: 1_800_000_000)   // 2027-01-15T08:00:00Z
+        w.now = now
         return w
     }
 
@@ -71,7 +74,7 @@ final class MemoryWriterTests: XCTestCase {
         XCTAssertTrue(note.contains("# Ada"))
         XCTAssertTrue(note.contains("- Ada leads design [source: chat; since: 2027-01-15]"))
         let run = text("System/runs/2027-01.md")
-        XCTAssertTrue(run.contains("2027-01-15T08:00:00Z kore-native remember"))
+        XCTAssertTrue(run.contains("\(now.formatted(.iso8601)) kore-native remember"))
         XCTAssertTrue(run.contains("- write: People/Ada.md | (none) | - Ada leads design [source: chat; since: 2027-01-15]"))
         XCTAssertTrue(r.paths.contains("People/Ada.md"))
     }

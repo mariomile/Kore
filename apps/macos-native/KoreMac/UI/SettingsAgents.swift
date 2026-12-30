@@ -168,17 +168,23 @@ private struct PersonalityRow: View {
     }
 
     var body: some View {
-        // In a window too narrow for its words and all its controls, what is
-        // its own to open and change stands under them.
+        // In a window too narrow for its words and all its controls, what it
+        // opens and changes stands under them.
         ViewThatFits(in: .horizontal) {
             LabeledRow(name, detail, tile: { tile }) {
                 HStack(spacing: MacTokens.space1) {
                     ownControls
+                    trash
                     choice
                 }
             }
             VStack(alignment: .leading, spacing: 0) {
-                LabeledRow(name, detail, tile: { tile }) { choice }
+                LabeledRow(name, detail, tile: { tile }) {
+                    HStack(spacing: MacTokens.space1) {
+                        trash
+                        choice
+                    }
+                }
                 if own != nil {
                     // Its words, not their capsules, stand on the card's margin.
                     ChipFlow(spacing: MacTokens.space1) { ownControls }
@@ -198,8 +204,15 @@ private struct PersonalityRow: View {
         if let own {
             PersonalityModelMenu(provider: own.pinned.provider ?? "", model: own.pinned.model, pick: own.pin)
                 .accessibilityIdentifier("personality.model.\(own.pinned.slug)")
+                // Not at the row's end: its whole capsule stays clear of Soul's.
+                .padding(.trailing, SettingsMenuInset.value)
             SettingsButton(title: "Soul", kind: .quiet, action: own.soul)
             SettingsButton(title: "Memory", kind: .quiet, action: own.memory)
+        }
+    }
+
+    @ViewBuilder private var trash: some View {
+        if let own {
             StripButton(icon: "Trash", help: "Move to Trash", action: own.trash)
                 .accessibilityIdentifier("personality.trash.\(own.pinned.slug)")
         }

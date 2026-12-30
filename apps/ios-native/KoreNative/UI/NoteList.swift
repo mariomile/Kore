@@ -522,7 +522,8 @@ struct NoteListScreen: View {
     private func create(values: [String: FrontmatterValue] = [:]) {
         Haptics.impact(.light)
         TouchProbe.note("new note, open \(path.count)")
-        path.append(store.newDraft(at: place, values: values))
+        let draft = store.newDraft(at: place, values: values)
+        if TouchProbe.cure == 2 { Task { @MainActor in path.append(draft) } } else { path.append(draft) }
         TouchProbe.note("new note asked, open \(path.count)")
         TouchProbe.watch()
     }

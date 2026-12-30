@@ -5,18 +5,18 @@ final class LostTapProbeTests: KoreFlowTestCase {
     func testLostTaps() throws {
         for index in 0..<4 { try write("# Note \(index)\n\nWords.\n", to: "Trips/n\(index).md") }
         continueAfterFailure = true
-        for round in 0..<40 {
-            let still = round % 2 == 1
+        for round in 0..<68 {
+            let still = false, cure = round % 2 + 1
             let file = NSTemporaryDirectory() + "touch-\(round).txt"
             try? FileManager.default.removeItem(atPath: file)
-            launch(["-KoreTouchProbe", file, "-KoreTouchProbeStill", still ? "YES" : "NO"], theme: scheme)
+            launch(["-KoreTouchProbe", file, "-KoreTouchProbeStill", still ? "YES" : "NO", "-KoreTouchProbeCure", "\(cure)"], theme: scheme)
             app.buttons["Notes"].firstMatch.tap()
             app.buttons["New note"].firstMatch.tap()
             let opened = app.keyboards.firstMatch.waitForExistence(timeout: 6)
-            var line = String(format: "PROBE %02d still \(still) opened \(opened)", round)
+            var line = String(format: "PROBE %02d cure \(cure) opened \(opened)", round)
             let home = app.buttons["Search notes"].firstMatch.isHittable
             line += " home \(home)"
-            if !opened || round < 4 {
+            if !opened || round < 2 {
                 let seen = (try? String(contentsOfFile: file, encoding: .utf8)) ?? "no file"
                 line += " | " + seen.replacingOccurrences(of: "\n", with: " | ")
             }
@@ -25,7 +25,7 @@ final class LostTapProbeTests: KoreFlowTestCase {
         }
     }
 
-    func testAnotherEveryDelay() throws {
+    func sweepEveryDelay() throws {
         for index in 0..<4 { try write("# Note \(index)\n\nWords.\n", to: "Trips/n\(index).md") }
         continueAfterFailure = true
         let file = NSTemporaryDirectory() + "sweep.txt"

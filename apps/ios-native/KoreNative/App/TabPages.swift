@@ -71,7 +71,7 @@ private struct TabShown: ViewModifier {
         content
             .opacity(shown ? 1 : 0)
             .allowsHitTesting(shown)
-            .accessibilityHidden(!shown)
+            .accessibilityHidden(!shown && TouchProbe.cure != 1)
     }
 }
 

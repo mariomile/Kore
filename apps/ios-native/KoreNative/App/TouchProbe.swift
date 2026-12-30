@@ -5,6 +5,7 @@ import UIKit
 @MainActor enum TouchProbe {
     static let file = UserDefaults.standard.string(forKey: "KoreTouchProbe")
     static let still = UserDefaults.standard.bool(forKey: "KoreTouchProbeStill")
+    static let cure = UserDefaults.standard.integer(forKey: "KoreTouchProbeCure")
     private static let begin = CACurrentMediaTime()
 
     static func note(_ line: @autoclosure () -> String) {

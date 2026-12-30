@@ -466,6 +466,13 @@ final class LivePageMemoryTests: XCTestCase {
         XCTAssertFalse(LivePageMemory(page: "Other.html", in: base).allows(.init(daily: true)))
     }
 
+    func testThePreviousVersionComesBackAsItWasWritten() {
+        func page(_ body: String) -> String { #"<meta name="kore:page" content='{"reads": {"daily":true}, "name":"Quiet"}'>"# + body }
+        let memory = LivePageMemory(page: "Quiet.html", in: base)
+        memory.opened(page("good"))
+        XCTAssertEqual(memory.version(before: page("broken")), page("good"), "its mark is not laid out again")
+    }
+
     func testThePreviousVersionIsTheLastOneThatOpened() {
         let memory = LivePageMemory(page: "People.html", in: base)
         XCTAssertNil(memory.version(before: "one"))

@@ -53,9 +53,10 @@ struct CanvasesPage: View {
                 .padding(.bottom, MacTokens.space6)
             }
         }
-        .task(id: store.revision) {
+        .readingFiles {
             let vault = store.vault
-            entries = await Task.detached { CanvasLibrary.entries(vault.files()) }.value
+            let found = await Task.detached { CanvasLibrary.entries(vault.files()) }.value
+            if !Task.isCancelled { entries = found }
         }
     }
 
@@ -100,7 +101,7 @@ private struct CanvasTile: View {
                         .font(MacTokens.font(MacTokens.textXs, .medium))
                         .foregroundStyle(MacTokens.text)
                     HStack(spacing: 6) {
-                        Text(CanvasLibrary.folderName(entry.path))
+                        Text(Vault.folderName(of: entry.path))
                         Spacer(minLength: MacTokens.space2)
                         Text(RelativeDay.recency(entry.modified)).monospacedDigit().fixedSize()
                     }
@@ -119,6 +120,10 @@ private struct CanvasTile: View {
         }
         .buttonStyle(.korePlain)
         .onPointer { hovering = $0 }
+        .contextMenu { MenuItems(items: MenuAction.canvas(entry.path, store: store, session: session)) }
+        .accessibilityLabel(CanvasDocument.displayName(entry.path))
+        .accessibilityValue(Vault.folderName(of: entry.path))
+        .accessibilityIdentifier("canvases.canvas")
         .task(id: entry.modified) {
             let url = store.vault.url(for: entry.path)
             thumbnail = await Task.detached { CanvasLibrary.thumbnail(at: url) }.value

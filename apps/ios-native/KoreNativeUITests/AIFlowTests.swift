@@ -67,7 +67,7 @@ final class AIFlowTests: XCTestCase {
         let submit = app.buttons["ai-submit-provider"]
         XCTAssertFalse(submit.isEnabled, "the consent gates the button")
         app.swipeUp()
-        consent.switches.firstMatch.tap()
+        consent.flipSwitch()
         XCTAssertTrue(submit.isEnabled)
         shot("add-provider")
         submit.tap()

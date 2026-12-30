@@ -35,10 +35,10 @@ final class PhoneDataFlowTests: KoreFlowTestCase {
         // still off and nothing asked, it is pressed again.
         var pressed = Date.distantPast
         wait("the switch is on once iOS said yes", 45) {
-            let row = toggle(label), inner = row.switches.firstMatch
+            let row = toggle(label)
             if row.value as? String == "1" { return true }
             if Date.now.timeIntervalSince(pressed) > 15 {
-                (inner.exists ? inner : row).tap()
+                row.flipSwitch()
                 pressed = .now
                 shot("calendar-asked")
             }

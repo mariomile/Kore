@@ -1,11 +1,6 @@
 import SwiftUI
 
-/// A type page's two sheets, after Tauri's mobile-views-sheet.tsx and
-/// mobile-view-options.tsx: the views (switch, add, rename, change layout,
-/// delete) and the options of the one on screen (filter, sort, group,
-/// fields, frozen columns). Every choice applies at once.
-
-private extension View {
+extension View {
     /// A row of these sheets: 4 from the card's edges, so its own padding
     /// puts the content 16 in, and no space above or under it.
     func sheetRow(trailing: CGFloat = Tokens.cardInset) -> some View {
@@ -16,26 +11,28 @@ private extension View {
 }
 
 /// A list row that opens a page: label, its value, a chevron.
-private struct ViewSettingRow: View {
+struct SheetPageRow: View {
     let label: String
+    var icon: String? = nil
     var detail: String = ""
     var disabled = false
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            KoreRow(title: label, accessory: detail.isEmpty ? .chevron : .valueChevron(detail),
+            KoreRow(glyph: icon, title: label, accessory: detail.isEmpty ? .chevron : .valueChevron(detail),
                     tint: disabled ? Tokens.textMuted : Tokens.text)
                 .padding(.horizontal, Tokens.rowPadding)
         }
         .buttonStyle(KorePressStyle())
         .disabled(disabled)
         .sheetRow()
+        .accessibilityLabel(label)
         .accessibilityValue(detail)
     }
 }
 
-private struct Footer: View {
+struct SheetFooter: View {
     let text: String
     init(_ text: String) { self.text = text }
     var body: some View {
@@ -44,7 +41,7 @@ private struct Footer: View {
 }
 
 /// A round icon button inside a row (remove, add, more).
-private struct RowIconButton: View {
+struct RowIconButton: View {
     let icon: String
     let label: String
     var tint: UIColor = Tokens.textSecondary
@@ -55,7 +52,7 @@ private struct RowIconButton: View {
     }
 }
 
-private struct DoneButton: ToolbarContent {
+struct SheetDoneButton: ToolbarContent {
     let dismiss: DismissAction
     var body: some ToolbarContent {
         ToolbarItem(placement: .topBarTrailing) {
@@ -65,185 +62,20 @@ private struct DoneButton: ToolbarContent {
     }
 }
 
-// MARK: Views
-
-struct TypeViewsSheet: View {
-    let state: TypeViewState
-    let available: [SavedView.Layout]
-    let failed: (String) -> Void
-    @Environment(\.dismiss) private var dismiss
-    @State private var path: [Page] = []
-
-    enum Page: Hashable { case new, edit(String) }
-
-    var body: some View {
-        NavigationStack(path: $path) {
-            List {
-                Section {
-                    ForEach(state.views) { view in
-                        viewRow(view)
-                    }
-                }
-                Section {
-                    Button { path.append(.new) } label: {
-                        HStack(spacing: KoreLayout.glyphGap) {
-                            KoreGlyph(name: "Plus", tint: Tokens.accent)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("New view").font(.kore(.row)).foregroundStyle(Color(token: Tokens.text))
-                                Text(available.map(\.label).joined(separator: ", "))
-                                    .font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.textSecondary)).lineLimit(1)
-                            }
-                            Spacer(minLength: 0)
-                        }
-                        .padding(.horizontal, Tokens.rowPadding)
-                        .frame(minHeight: KoreLayout.rowDouble)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(KorePressStyle())
-                    .sheetRow()
-                    .accessibilityIdentifier("views-new")
-                }
-            }
-            .koreList()
-            .navigationTitle(state.views.count == 1 ? "1 view" : "\(state.views.count) views")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { DoneButton(dismiss: dismiss) }
-            .navigationDestination(for: Page.self) { page in
-                switch page {
-                case .new: newPage
-                case let .edit(id): TypeViewEditPage(state: state, id: id, available: available, failed: failed) { path.removeAll() }
-                }
-            }
-        }
-        .presentationDetents([.medium, .large])
-    }
-
-    private func viewRow(_ view: SavedView) -> some View {
-        let chosen = view.id == state.current.id
-        return HStack(spacing: Tokens.space2) {
-            Button {
-                Haptics.selection()
-                state.show(view.id)
-                dismiss()
-            } label: {
-                KoreRow(glyph: view.view.icon, title: view.name, accessory: chosen ? .check : .none)
-                    .padding(.leading, Tokens.rowPadding)
-            }
-            .buttonStyle(KorePressStyle())
-            .accessibilityAddTraits(chosen ? .isSelected : [])
-            if view.id != SavedView.liveID {
-                RowIconButton(icon: "MoreHorizontal", label: "Edit \(view.name)") { path.append(.edit(view.id)) }
-            }
-        }
-        .sheetRow(trailing: Tokens.rowPadding)
-    }
-
-    private var newPage: some View {
-        List {
-            Section {
-                ForEach(available, id: \.self) { layout in
-                    Button {
-                        do {
-                            try state.add(layout)
-                            Haptics.notify(.success)
-                            dismiss()
-                        } catch {
-                            failed("Couldn’t save the new view.")
-                        }
-                    } label: {
-                        KoreRow(glyph: layout.icon, title: layout.label, subtitle: layout.summary)
-                            .padding(.horizontal, Tokens.rowPadding)
-                    }
-                    .buttonStyle(KorePressStyle())
-                    .sheetRow()
-                }
-            } header: { SectionTitle(text: "Choose a layout") }
-        }
-        .koreList()
-        .navigationTitle("New view")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar { DoneButton(dismiss: dismiss) }
-    }
-}
-
-/// One saved view: its name, its layout, and Delete while others remain.
-private struct TypeViewEditPage: View {
-    let state: TypeViewState
-    let id: String
-    let available: [SavedView.Layout]
-    let failed: (String) -> Void
-    let done: () -> Void
-    @Environment(\.dismiss) private var dismiss
-    @State private var name = ""
-
-    private var view: SavedView? { state.saved.first { $0.id == id } }
-
-    var body: some View {
-        List {
-            if let view {
-                Section {
-                    HStack(spacing: Tokens.space2) {
-                        TextField("View name", text: $name)
-                            .font(.kore(.row))
-                            .submitLabel(.done)
-                            .onSubmit(save)
-                            .accessibilityIdentifier("view-name")
-                        KoreTextButton(title: "Save", action: save)
-                            .disabled(trimmed.isEmpty || trimmed == view.name)
-                    }
-                    .padding(.leading, Tokens.rowPadding)
-                    .frame(minHeight: KoreLayout.rowSingle)
-                    .sheetRow(trailing: Tokens.rowPadding)
-                } header: { SectionTitle(text: "Name") }
-                Section {
-                    ForEach(available, id: \.self) { layout in
-                        ChoiceRow(label: layout.label, icon: layout.icon, chosen: view.view == layout) {
-                            do { try state.setLayout(id, layout) } catch { failed("Couldn’t save the view.") }
-                        }
-                    }
-                } header: { SectionTitle(text: "Layout") }
-                if state.saved.count > 1 {
-                    Section {
-                        Button(role: .destructive) {
-                            Haptics.notify(.warning)
-                            do { try state.delete(id); done() } catch { failed("Couldn’t delete the view.") }
-                        } label: {
-                            KoreRow(glyph: "Trash", title: "Delete view", tint: Tokens.destructive, glyphTint: Tokens.destructive)
-                                .padding(.horizontal, Tokens.rowPadding)
-                        }
-                        .buttonStyle(KorePressStyle())
-                        .sheetRow()
-                    }
-                }
-            }
-        }
-        .koreList()
-        .navigationTitle(view?.name ?? "View")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar { DoneButton(dismiss: dismiss) }
-        .onAppear { name = view?.name ?? "" }
-    }
-
-    private var trimmed: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
-
-    private func save() {
-        guard let view, !trimmed.isEmpty, trimmed != view.name else { return }
-        do { try state.rename(id, to: trimmed); done() } catch { failed("Couldn’t rename the view.") }
-    }
-}
-
 // MARK: Options
 
+/// The options of a type's view (filter, sort, group, fields, frozen
+/// columns), after Tauri's mobile-view-options.tsx, from the type's page or
+/// from a note's block. Every choice applies at once.
 struct TypeViewOptionsSheet: View {
     let type: NoteType
     let state: TypeViewState
-    /// The layout on screen (the stored one when the fields allow it).
-    let layout: SavedView.Layout
+    /// The layout a page draws (the stored one when the fields allow it);
+    /// nil for a block, which follows its view.
+    var drawn: SavedView.Layout?
     let failed: (String) -> Void
-    /// A collection fence in a note: everything is saved in the fence.
-    var embedded = false
-    /// The saved view a note's block shows; nil when the block keeps its own.
-    var savedIn: String?
+    /// Set for a note's block: what else can be done with its view.
+    var block: BlockViewActions?
     /// The notes to offer filter values from, when not the type's (a base's rows).
     var members: [NoteSummary]?
     /// The page to open on, with the list of options behind it.
@@ -252,10 +84,13 @@ struct TypeViewOptionsSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var path: [Page] = []
     @State private var rows: [TypeRow] = []
+    /// The name typed for a view the block just made.
+    @State private var name = ""
 
-    enum Page: Hashable { case filter, field(String), sort, group, fields, freeze }
+    enum Page: Hashable { case layout, filter, field(String), sort, group, fields, freeze }
 
     private var view: SavedView { state.current }
+    private var layout: SavedView.Layout { drawn ?? view.noteLayout }
     private var properties: [SchemaProperty] { type.properties }
     private var groupChoices: [SchemaProperty] {
         switch layout {
@@ -269,15 +104,21 @@ struct TypeViewOptionsSheet: View {
     var body: some View {
         NavigationStack(path: $path) {
             List {
+                if let block {
+                    BlockViewSection(type: type, view: view, layout: layout, block: block, name: $name, rename: rename) { path.append(.layout) }
+                }
                 Section {
-                    ViewSettingRow(label: "Filter", detail: view.filters.isEmpty ? "None" : "\(view.filters.count)",
+                    SheetPageRow(label: "Filter", icon: "Sym-filter", detail: view.filterWords(properties),
                             disabled: properties.isEmpty && view.filters.isEmpty) { path.append(.filter) }
                     let children = store.types.tagsBuilding(on: type.key)
-                    if !embedded, !children.isEmpty {
+                    if block == nil, !children.isEmpty {
                         Toggle(isOn: Binding(get: { state.ownOnly }, set: { state.ownOnly = $0 })) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Only #\(type.tag)").font(.kore(.row)).foregroundStyle(Color(token: Tokens.text))
-                                Text("Leaves out \(children)").font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.textMuted)).lineLimit(2)
+                            HStack(spacing: KoreLayout.glyphGap) {
+                                KoreGlyph(name: "Hash").accessibilityHidden(true)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Only #\(type.tag)").font(.kore(.row)).foregroundStyle(Color(token: Tokens.text))
+                                    Text("Leaves out \(children)").font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.textMuted)).lineLimit(2)
+                                }
                             }
                         }
                         .tint(Color(token: Tokens.accent))
@@ -285,36 +126,53 @@ struct TypeViewOptionsSheet: View {
                         .padding(.horizontal, Tokens.rowPadding)
                         .sheetRow()
                     }
-                    ViewSettingRow(label: "Sort", detail: TypeLens.sortSummary(view.sorts, properties: properties)) { path.append(.sort) }
+                    SheetPageRow(label: "Sort", icon: "SortVertical", detail: TypeLens.sortSummary(view.sorts, properties: properties)) { path.append(.sort) }
                     if !groupChoices.isEmpty {
-                        ViewSettingRow(label: "Group", detail: groupName) { path.append(.group) }
+                        SheetPageRow(label: "Group", icon: "Layers", detail: groupName) { path.append(.group) }
                     }
                 } footer: {
-                    if let savedIn {
-                        Footer("Saved in \u{201C}\(savedIn)\u{201D}, wherever it shows and on your Mac too.")
-                    } else if embedded {
-                        Footer("Saved in this note\u{2019}s view block, on your Mac too.")
+                    if block != nil {
+                        SheetFooter("On your Mac too.")
                     } else {
-                        Footer("Filter, sort and group are saved in \u{201C}\(view.name)\u{201D}, on your Mac too.")
+                        SheetFooter(state.saved.isEmpty ? "Filter, sort and group are kept on this iPhone." : "Filter, sort and group are saved in \u{201C}\(view.name)\u{201D}, on your Mac too.")
                     }
                 }
                 if layout != .board && !properties.isEmpty {
                     Section {
-                        ViewSettingRow(label: "Fields", detail: visible.count == properties.count ? "All" : "\(visible.count) of \(properties.count)") { path.append(.fields) }
-                        if layout == .table && !embedded {
-                            ViewSettingRow(label: "Freeze columns", detail: frozenName) { path.append(.freeze) }
+                        SheetPageRow(label: "Fields", icon: "TableView", detail: visible.count == properties.count ? "All" : "\(visible.count) of \(properties.count)") { path.append(.fields) }
+                        if layout == .table && block == nil {
+                            SheetPageRow(label: "Freeze columns", icon: "Pin", detail: frozenName) { path.append(.freeze) }
                         }
-                    } footer: { if !embedded { Footer("Column layout is kept on this iPhone.") } }
+                    } footer: { if block == nil, layout == .table { SheetFooter("Column layout is kept on this iPhone.") } }
+                }
+                if let block, let keep = block.keep {
+                    Section {
+                        Button {
+                            // Named before it is kept: the block takes the name along.
+                            if let typed = ViewNameField.typed(name, over: view.name) { rename(typed) }
+                            name = ""
+                            dismiss()
+                            keep()
+                        } label: {
+                            KoreRow(glyph: block.saved == nil ? "Layers" : "Copy", title: block.saved == nil ? "Save as a view" : "Change only here")
+                                .padding(.horizontal, Tokens.rowPadding)
+                        }
+                        .buttonStyle(KorePressStyle())
+                        .sheetRow()
+                        .accessibilityIdentifier("view-keep")
+                    }
                 }
             }
             .koreList()
+            .animation(.koreSnappy, value: view)
             .navigationTitle("View options")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { DoneButton(dismiss: dismiss) }
+            .toolbar { SheetDoneButton(dismiss: dismiss) }
             .navigationDestination(for: Page.self) { page in
                 Group {
                     switch page {
-                    case .filter: filterPage
+                    case .layout: layoutPage
+                    case .filter: ViewFilterPage(view: view, properties: properties, change: change) { path.append(.field($0)) }
                     case let .field(key): fieldPage(key)
                     case .sort: sortPage
                     case .group: groupPage
@@ -324,11 +182,12 @@ struct TypeViewOptionsSheet: View {
                 }
                 .koreList()
                 .navigationBarTitleDisplayMode(.inline)
-                .toolbar { DoneButton(dismiss: dismiss) }
+                .toolbar { SheetDoneButton(dismiss: dismiss) }
             }
         }
         .presentationDetents([.medium, .large])
         .onAppear { if let start { path = [start] } }
+        .onDisappear { block?.closed() }
         .task(id: store.revision) {
             let vault = store.vault, notes = members ?? store.notes(ofType: type.key)
             let values = await Task.detached(priority: .userInitiated) { vault.frontmatter(of: notes.map(\.path)) }.value
@@ -339,6 +198,8 @@ struct TypeViewOptionsSheet: View {
     private func change(_ edit: (inout SavedView) -> Void) {
         do { try state.change(edit) } catch { failed("Couldn’t save the view.") }
     }
+
+    private func rename(_ name: String) { change { $0.name = name } }
 
     private var groupName: String {
         if layout == .board {
@@ -355,73 +216,25 @@ struct TypeViewOptionsSheet: View {
         }
     }
 
-    // MARK: Filter
+    // MARK: Layout
 
-    private var filterPage: some View {
+    private var layoutPage: some View {
         List {
-            if !view.filters.isEmpty {
-                Section {
-                    ForEach(Array(view.filters.enumerated()), id: \.offset) { _, filter in
-                        HStack(spacing: Tokens.space2) {
-                            Text(TypeLens.label(filter, properties: properties))
-                                .font(.kore(.row)).foregroundStyle(Color(token: Tokens.text)).lineLimit(2)
-                            Spacer(minLength: Tokens.space2)
-                            RowIconButton(icon: "Close", label: "Remove \(TypeLens.label(filter, properties: properties))") {
-                                Haptics.selection()
-                                change { $0.filters.removeAll { $0 == filter } }
-                            }
-                        }
-                        .padding(.leading, Tokens.rowPadding)
-                        .frame(minHeight: KoreLayout.rowSingle)
-                        .sheetRow(trailing: Tokens.rowPadding)
-                    }
-                } header: { SectionTitle(text: "Showing notes where") }
-                if view.filters.count >= 2 {
-                    Section {
-                        KoreSegmented(options: [.init(value: FilterMatch.all, title: "All", label: "All"),
-                                                .init(value: FilterMatch.any, title: "Any", label: "Any")],
-                                      selection: Binding(get: { view.match }, set: { m in change { $0.match = m } }),
-                                      fullWidth: true)
-                        .listRowBackground(Color.clear)
-                        .listRowInsets(EdgeInsets())
-                    } header: { SectionTitle(text: "Match") }
-                }
-            }
             Section {
-                ForEach(properties, id: \.key) { property in
-                    let count = view.filters.filter { $0.key == property.key }.count
-                    ViewSettingRow(label: property.name, detail: count == 0 ? "" : "\(count)") { path.append(.field(property.key)) }
-                }
-            } header: { SectionTitle(text: view.filters.isEmpty ? "Filter by" : "Add a filter") }
-            if !view.filters.isEmpty {
-                Section {
-                    Button(role: .destructive) {
-                        Haptics.notify(.warning)
-                        change { $0.filters = []; $0.match = .all }
-                    } label: {
-                        KoreRow(title: "Clear filters", tint: Tokens.destructive)
-                            .padding(.horizontal, Tokens.rowPadding)
-                    }
-                    .buttonStyle(KorePressStyle())
-                    .sheetRow()
+                ForEach(CollectionFence.layouts.filter { $0.fits(properties) }) { choice in
+                    ChoiceRow(label: choice.label, icon: choice.icon, chosen: layout == choice) { change { $0.view = choice } }
                 }
             }
         }
-        .navigationTitle("Filter")
+        .navigationTitle("Layout")
+        .koreFeedback(.selection, trigger: view.view)
     }
+
+    // MARK: Filter
 
     @ViewBuilder private func fieldPage(_ key: String) -> some View {
         if let property = properties.first(where: { $0.key == key }) {
-            TypeFieldFilterPage(property: property, values: TypeLens.inventory(rows, property), filters: view.filters) { filter in
-                Haptics.selection()
-                change { view in
-                    if let i = view.filters.firstIndex(of: filter) { view.filters.remove(at: i) } else { view.filters.append(filter) }
-                }
-            } add: { filter in
-                Haptics.selection()
-                change { view in if !view.filters.contains(filter) { view.filters.append(filter) } }
-            }
-            .navigationTitle(property.name)
+            TypeFieldFilterPage(property: property, values: TypeLens.inventory(rows, property), filters: view.filters, change: change)
         }
     }
 
@@ -461,7 +274,7 @@ struct TypeViewOptionsSheet: View {
                         .sheetRow(trailing: Tokens.rowPadding)
                     }
                 } header: { SectionTitle(text: "Sorted by") } footer: {
-                    if view.sorts.count >= 2 { Footer("Each sort breaks the ties of the one above it.") }
+                    if view.sorts.count >= 2 { SheetFooter("Each sort breaks the ties of the one above it.") }
                 }
             }
             let rest = fields.filter { field in !view.sorts.contains { $0.key == field.key } }
@@ -481,7 +294,7 @@ struct TypeViewOptionsSheet: View {
                         .sheetRow(trailing: Tokens.rowPadding)
                     }
                 } header: { SectionTitle(text: view.sorts.isEmpty ? "Sort by" : "Then by") } footer: {
-                    if view.sorts.isEmpty { Footer("Unsorted notes keep the most recently edited first.") }
+                    if view.sorts.isEmpty { SheetFooter("Unsorted notes keep the most recently edited first.") }
                 }
             }
         }
@@ -509,7 +322,7 @@ struct TypeViewOptionsSheet: View {
                     }
                 }
             } header: { SectionTitle(text: "Group by") } footer: {
-                if layout == .board { Footer("A board always groups its cards into lanes.") }
+                if layout == .board { SheetFooter("A board always groups its cards into lanes.") }
             }
         }
         .navigationTitle("Group")
@@ -532,7 +345,7 @@ struct TypeViewOptionsSheet: View {
                     }))
                     .sheetRow()
                 }
-            } header: { SectionTitle(text: "Show") } footer: { Footer("The title always shows.") }
+            } header: { SectionTitle(text: "Show") } footer: { SheetFooter("The title always shows.") }
         }
         .navigationTitle("Fields")
     }
@@ -546,7 +359,7 @@ struct TypeViewOptionsSheet: View {
                     ChoiceRow(label: "Up to \(property.name)", chosen: state.frozen == property.key) { state.setFrozen(property.key) }
                 }
             } header: { SectionTitle(text: "Keep visible while scrolling sideways") } footer: {
-                Footer("Frozen columns stay anchored on the left edge.")
+                SheetFooter("Frozen columns stay anchored on the left edge.")
             }
         }
         .navigationTitle("Freeze columns")
@@ -556,12 +369,11 @@ struct TypeViewOptionsSheet: View {
 
 /// One field's filters: its values to pick, a condition to type, and
 /// Is set / Is empty (Ticked / Not ticked for a checkbox).
-private struct TypeFieldFilterPage: View {
+struct TypeFieldFilterPage: View {
     let property: SchemaProperty
     let values: [String]
     let filters: [ViewFilter]
-    let toggle: (ViewFilter) -> Void
-    let add: (ViewFilter) -> Void
+    let change: ((inout SavedView) -> Void) -> Void
     @State private var drafts: [ViewFilter.Operator: String] = [:]
     @State private var days: [ViewFilter.Operator: Date] = [:]
 
@@ -594,7 +406,7 @@ private struct TypeFieldFilterPage: View {
                         .sheetRow()
                     }
                 } header: { SectionTitle(text: "Is") } footer: {
-                    if values.count > 1 { Footer("Pick several to show any of them.") }
+                    if values.count > 1 { SheetFooter("Pick several to show any of them.") }
                 }
             }
             let conditions = operators.filter { [.contains, .gt, .lt].contains($0) }
@@ -608,6 +420,20 @@ private struct TypeFieldFilterPage: View {
                 presence(.empty, property.type == "checkbox" ? "Not ticked" : "Is empty")
             } header: { SectionTitle(text: property.type == "checkbox" ? "Show" : "Or") }
         }
+        .koreList()
+        .navigationTitle(property.name)
+    }
+
+    private func toggle(_ filter: ViewFilter) {
+        Haptics.selection()
+        change { view in
+            if let index = view.filters.firstIndex(of: filter) { view.filters.remove(at: index) } else { view.filters.append(filter) }
+        }
+    }
+
+    private func add(_ filter: ViewFilter) {
+        Haptics.selection()
+        change { view in if !view.filters.contains(filter) { view.filters.append(filter) } }
     }
 
     private func label(_ op: ViewFilter.Operator) -> String {
@@ -651,5 +477,67 @@ private struct TypeFieldFilterPage: View {
     private func presence(_ op: ViewFilter.Operator, _ title: String) -> some View {
         let filter = ViewFilter(key: property.key, op: op, text: "")
         return ChoiceRow(label: title, chosen: filters.contains(filter)) { toggle(filter) }
+    }
+}
+
+/// A view's filters: the ones it has, then the fields to filter by.
+struct ViewFilterPage: View {
+    let view: SavedView
+    let properties: [SchemaProperty]
+    let change: ((inout SavedView) -> Void) -> Void
+    let open: (String) -> Void
+
+    var body: some View {
+        List {
+            if !view.filters.isEmpty {
+                Section {
+                    ForEach(Array(view.filters.enumerated()), id: \.offset) { _, filter in
+                        HStack(spacing: Tokens.space2) {
+                            Text(TypeLens.label(filter, properties: properties))
+                                .font(.kore(.row)).foregroundStyle(Color(token: Tokens.text)).lineLimit(2)
+                            Spacer(minLength: Tokens.space2)
+                            RowIconButton(icon: "Close", label: "Remove \(TypeLens.label(filter, properties: properties))") {
+                                Haptics.selection()
+                                change { $0.filters.removeAll { $0 == filter } }
+                            }
+                        }
+                        .padding(.leading, Tokens.rowPadding)
+                        .frame(minHeight: KoreLayout.rowSingle)
+                        .sheetRow(trailing: Tokens.rowPadding)
+                    }
+                } header: { SectionTitle(text: "Showing notes where") }
+                if view.filters.count >= 2 {
+                    Section {
+                        KoreSegmented(options: [.init(value: FilterMatch.all, title: "All", label: "All"),
+                                                .init(value: FilterMatch.any, title: "Any", label: "Any")],
+                                      selection: Binding(get: { view.match }, set: { m in change { $0.match = m } }),
+                                      fullWidth: true)
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets())
+                    } header: { SectionTitle(text: "Match") }
+                }
+            }
+            Section {
+                ForEach(properties, id: \.key) { property in
+                    let count = view.filters.filter { $0.key == property.key }.count
+                    SheetPageRow(label: property.name, detail: count == 0 ? "" : "\(count)") { open(property.key) }
+                }
+            } header: { SectionTitle(text: view.filters.isEmpty ? "Filter by" : "Add a filter") }
+            if !view.filters.isEmpty {
+                Section {
+                    Button(role: .destructive) {
+                        Haptics.notify(.warning)
+                        change { $0.filters = []; $0.match = .all }
+                    } label: {
+                        KoreRow(title: "Clear filters", tint: Tokens.destructive)
+                            .padding(.horizontal, Tokens.rowPadding)
+                    }
+                    .buttonStyle(KorePressStyle())
+                    .sheetRow()
+                }
+            }
+        }
+        .koreList()
+        .navigationTitle("Filter")
     }
 }

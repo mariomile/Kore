@@ -66,6 +66,7 @@ final class TypeTableGridTests: XCTestCase {
         app.buttons["views-new"].firstMatch.tap()
         pause(0.8)
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'List'")).firstMatch.tap()
+        app.nameNewView("List")
         XCTAssertTrue(app.buttons["View: List"].firstMatch.waitForExistence(timeout: 4), "the list is a view")
         pause(0.8)
     }

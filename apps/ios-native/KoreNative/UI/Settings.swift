@@ -128,7 +128,7 @@ extension View {
 /// What the search field looks through (mobile/settings-search.ts): each
 /// section's words, and the page it lives on. Only the sections this app has.
 enum SettingsSection: CaseIterable {
-    case status, backup, graph, convert, search, agents, memory, appearance, calendar, editor, dateTime, dailyNotes, templates, tasks, links, ai, prompts, automations, audio, connectors, about
+    case status, backup, graph, convert, search, agents, memory, appearance, calendar, editor, dateTime, dailyNotes, templates, tasks, links, ai, prompts, audio, connectors, about
 
     var title: String {
         switch self {
@@ -149,7 +149,6 @@ enum SettingsSection: CaseIterable {
         case .links: "Links"
         case .ai: "AI in Kore"
         case .prompts: "Prompts"
-        case .automations: "Automations"
         case .audio: "Voice memos"
         case .connectors: "Connectors"
         case .about: "About Kore"
@@ -164,7 +163,7 @@ enum SettingsSection: CaseIterable {
         case .appearance: .appearance
         case .calendar, .connectors: .connected
         case .editor, .dateTime, .dailyNotes, .templates, .tasks, .links: .writing
-        case .ai, .prompts, .automations, .audio: .ai
+        case .ai, .prompts, .audio: .ai
         case .about: .about
         }
     }
@@ -189,7 +188,6 @@ enum SettingsSection: CaseIterable {
         case .links: "links on their own line pasted paste youtube videos x posts twitter other links mention card preview plain look"
         case .ai: "ai in kore default model effort shown in the chat menu who answers add a provider how it works your instructions system prompt changes notes edit undo api key"
         case .prompts: "prompts ai prompts custom prompt add prompt"
-        case .automations: "automations scheduled runs agent routines schedule daily weekly memory curator weekly review gate script"
         case .audio: "voice memos audio memo tidy up transcriptions transcription auto format model"
         case .connectors: "integrations connectors connected apps readwise granola highlights meetings import sync daily token key"
         case .about: "about kore notes version build speed timings what’s new what's new privacy policy"
@@ -317,6 +315,7 @@ struct SettingsSheet: View {
             // open page rebuild in place, so the page stays open); the pages under
             // it follow when it closes.
             .preferredColorScheme(signal.scheme)
+            .showsNotices()
             .environment(\.closeSettings, { dismiss() })
             .onAppear { if let start, path.isEmpty { path = [start] } }
             .onDisappear { signal.commit() }
@@ -406,7 +405,6 @@ struct SettingsSheet: View {
                 // The AI groups keep their list sections (the personalities swipe).
                 case .ai: AIGroup(part: .answers)
                 case .prompts: AIGroup(part: .prompts)
-                case .automations: AIGroup(part: .automations)
                 case .audio: AIGroup(part: .audio)
                 case .connectors: hosted { ConnectorsGroup() }
                 case .about: hosted { AboutGroup() }

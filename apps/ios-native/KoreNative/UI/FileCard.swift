@@ -5,6 +5,7 @@ import SwiftUI
 struct FileCard: View {
     let file: VaultFile
     let open: () -> Void
+    let ask: (FileChange) -> Void
 
     var body: some View {
         let day = file.modified.koreShort
@@ -13,12 +14,7 @@ struct FileCard: View {
                 FileCardContent(file: file, card: card, look: look, day: day).modifier(CardSurface())
             }
             .buttonStyle(RowPressStyle())
-            .contextMenu {
-                Section("\(file.name)\n\(day)") {
-                    Button(action: open) { MenuLabel("Open", icon: "ArrowRight") }
-                    ShareLink(item: card.url) { MenuLabel("Send a copy…", icon: "Share") }
-                }
-            }
+            .contextMenu { FileMenu(file: file, open: open, ask: ask) }
             .accessibilityLabel("\(file.kindName), \(file.title), \(day)")
             .accessibilityIdentifier("file.card")
         }

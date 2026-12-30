@@ -278,6 +278,7 @@ final class ChatFlowUITests: KoreFlowTestCase {
         if more.exists { more.click() }
         sleep(1)
         shot(app, "chat-note-cards-end")
+        XCTAssertFalse(more.exists, "nothing after the last card")
         XCTAssertTrue(element(app, "chat.note-quiet").exists, "a note no longer there says so")
         card("Writing well").click()
         XCTAssertTrue(row.waitForNonExistence(timeout: 10), "a click opens the note")

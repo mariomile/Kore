@@ -123,6 +123,15 @@ struct SettingsSheet: View {
                     .id(look)
             }
             .background { MacTokens.surface.id(look) }
+            // Over Settings: the window's own notices stand under its scrim.
+            .overlay(alignment: .bottom) {
+                ZStack {
+                    if let notice = session.notice {
+                        NoticePill(notice: notice).padding(.bottom, MacTokens.space5).id(notice.id)
+                    }
+                }
+                .animation(MacTokens.snappy, value: session.notice)
+            }
         }
         .background { MacTokens.surfaceApp.id(look) }
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))

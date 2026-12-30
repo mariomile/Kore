@@ -168,9 +168,12 @@ struct NotesHomeList: View, Equatable {
     let open: (VaultPin) -> Void
     let allNotes: () -> Void
     let canvases: () -> Void
+    let livePages: () -> Void
     let memory: () -> Void
+    let activity: () -> Void
     let recentlyDeleted: () -> Void
     let openNote: (NoteSummary) -> Void
+    let removeType: (NoteType) -> Void
     @Environment(VaultStore.self) private var store
     @Environment(KoreCloudSync.self) private var cloud
     @State private var editing = false
@@ -188,7 +191,10 @@ struct NotesHomeList: View, Equatable {
             Card {
                 PlaceRow(icon: "Notes", title: "All notes", count: store.notes.count, action: allNotes)
                 PlaceRow(icon: "BoardView", title: "Canvases", count: boards, counted: { "\($0) \($0 == 1 ? "canvas" : "canvases")" }, action: canvases)
+                PlaceRow(icon: "Sym-pulse", title: "Live pages", count: store.pages.isRead ? store.pages.all.count : nil,
+                         counted: { "\($0) \($0 == 1 ? "live page" : "live pages")" }, action: livePages)
                 if hasMemory { PlaceRow(icon: "Notebook", title: "Memory", action: memory) }
+                PlaceRow(icon: "History", title: "Activity", action: activity)
                 if cloud.connected || VersionsDemo.on {
                     PlaceRow(icon: "Trash", title: "Recently deleted", action: recentlyDeleted)
                 }
@@ -246,6 +252,7 @@ struct NotesHomeList: View, Equatable {
                         }
                         .contextMenu {
                             PinMenuButton(pinned: store.isPinned(type: type.key)) { store.togglePin(VaultPin(kind: .type, target: type.key)) }
+                            RemoveTypeButton { removeType(type) }
                         }
                     }
                 }
@@ -262,6 +269,7 @@ struct NotesHomeList: View, Equatable {
     /// What the first card says that the notes' list doesn't hold.
     private func readPlaces() async {
         let vault = store.vault
+        store.pages.list()
         hasMemory = await MemoryStore.isSetUp(root: vault.root)
         boards = await Task.detached(priority: .utility) { CanvasLibrary.entries(vault.files()).count { !$0.archived } }.value
     }
@@ -294,7 +302,10 @@ struct NotesHomeList: View, Equatable {
             let type = store.type(pin.target)
             PlaceRow(icon: type?.symbol ?? "Sym-widget", glyph: type?.glyph, title: label(pin), count: store.noteCount(ofType: pin.target),
                      editing: editing, unpin: unpin, handle: handle) { open(pin) }
-                .contextMenu { PinMenuButton(pinned: true) { store.unpin(pin.id) } }
+                .contextMenu {
+                    PinMenuButton(pinned: true) { store.unpin(pin.id) }
+                    if let type { RemoveTypeButton { removeType(type) } }
+                }
         }
     }
 
@@ -650,9 +661,11 @@ struct TypesListView: View {
     @Binding var expandedTags: Set<String>
     let open: (String) -> Void
     let openTag: (String) -> Void
+    let remove: (NoteType) -> Void
     @Environment(VaultStore.self) private var store
     /// Nil until first read, so a vault with tags never says it has nothing.
     @State private var tags: [TagNode]?
+    @State private var making = false
 
     private struct Source: Equatable { let tags: [String: [String]], types: [String] }
 
@@ -662,7 +675,7 @@ struct TypesListView: View {
             if let tags, !tags.isEmpty {
                 SectionLabel(text: "Tags")
                     .padding(.horizontal, Tokens.sectionInset)
-                    .padding(.top, store.types.isEmpty ? 0 : Tokens.space5)
+                    .padding(.top, Tokens.space5)
                     .padding(.bottom, Tokens.space1)
                 TagTreeView(tags: tags, expanded: $expandedTags, open: openTag)
             }
@@ -674,10 +687,12 @@ struct TypesListView: View {
 
     @ViewBuilder private var types: some View {
         if store.types.isEmpty, tags?.isEmpty == true {
-            EmptyState(title: "No types yet", icon: "Sym-widget", message: "A type is a tag with fields, like Person or Project. Make one in Kore on the Mac, or ask Chat.")
+            EmptyState(title: "No types yet", icon: "Sym-widget", message: "A type is a tag with fields, like Person or Project. Make one here, or ask Chat.")
                 .padding(.top, 60)
                 .frame(maxWidth: .infinity)
-        } else if !store.types.isEmpty {
+                .padding(.bottom, Tokens.space5)
+        }
+        if !store.types.isEmpty || tags != nil {
             Card {
                 ForEach(store.types) { type in
                     Button { open(type.key) } label: {
@@ -711,9 +726,13 @@ struct TypesListView: View {
                     .buttonStyle(KorePressStyle())
                     .contextMenu {
                         PinMenuButton(pinned: store.isPinned(type: type.key)) { store.togglePin(VaultPin(kind: .type, target: type.key)) }
+                        RemoveTypeButton { remove(type) }
                     }
                 }
+                PlaceRow(icon: "Plus", title: "New type", accent: true, chevron: false) { making = true }
+                    .accessibilityIdentifier("types-new")
             }
+            .sheet(isPresented: $making) { NewTypeSheet(made: open) }
         }
     }
 }

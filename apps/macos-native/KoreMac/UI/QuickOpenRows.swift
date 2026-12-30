@@ -94,6 +94,10 @@ struct QuickRow: View {
             case .page(let page):
                 icon(page.symbol)
                 title(page.name)
+            case .view(let hit):
+                icon(hit.view.noteLayout.icon)
+                title(hit.view.name)
+                trailing(hit.type.name)
             case .command(let command):
                 icon(command.icon)
                 title(command.title(on: front))
@@ -229,6 +233,7 @@ struct QuickPreview: View {
         switch shown.row {
         case .note(let note): NotePreview(note: note, words: shown.words).id(note.path)
         case .page(let page): plain("Live page", page.name)
+        case .view(let hit): ViewPreview(hit: hit).id(hit.id)
         case .command(let command): plain(command.group.kind, command.title(on: front))
         case .saved(let search): plain("Saved search", search.query)
         case .choice(let choice): plain("Show only", choice.title)
@@ -245,6 +250,57 @@ struct QuickPreview: View {
         }
         .padding(.horizontal, MacTokens.space6)
         .padding(.vertical, MacTokens.space5)
+    }
+}
+
+/// A view read beside the list: its type, how many notes it keeps, its name
+/// and the first of them.
+private struct ViewPreview: View {
+    private static let shown = 6
+
+    let hit: ViewHit
+    @Environment(VaultStore.self) private var store
+    @Environment(MacSession.self) private var session
+    @State private var rows: [TypeRow]?
+    @State private var room: CGFloat = 0
+    /// A view that is no table, drawn small; nil for a table, shown as its rows.
+    @State private var glance: ViewGlance?
+
+    var body: some View {
+        let properties = hit.type.properties.filter { hit.view.hidden?.contains($0.key) != true }
+        let shown = Array((rows ?? []).prefix(Self.shown)), columns = EmbedColumns.fitting(properties, of: shown, in: room)
+        VStack(alignment: .leading, spacing: MacTokens.space2) {
+            HStack(spacing: 6) {
+                TypeGlyph(type: hit.type, size: 14)
+                Text([hit.type.name, rows.map { $0.count == 1 ? "1 note" : "\($0.count) notes" }].compactMap(\.self).joined(separator: " · "))
+            }
+            .font(MacTokens.meta).foregroundStyle(MacTokens.textSecondary)
+            Text(hit.view.name).font(MacTokens.font(MacTokens.textXl, .semibold)).foregroundStyle(MacTokens.text)
+            if let glance {
+                ViewGlancePicture(glance: glance, look: .mac).padding(.top, MacTokens.space1)
+            } else if !shown.isEmpty {
+                VStack(alignment: .leading, spacing: 0) {
+                    EmbedColumns(columns: columns)
+                    ForEach(shown) { row in
+                        EmbedRow(row: row, columns: columns, finished: TypeTableModel.finished(row, hit.type.properties)) {
+                            session.go(.note(row.note.path))
+                            session.showsQuickOpen = false
+                        }
+                    }
+                }
+                .background(MacTokens.surfaceApp)
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { room = $0 }
+                .padding(.top, MacTokens.space1)
+            }
+        }
+        .padding(.horizontal, MacTokens.space6)
+        .padding(.vertical, MacTokens.space5)
+        .task {
+            let read = await store.rows(of: hit.type, in: hit.view)
+            if hit.view.noteLayout != .table { glance = ViewGlance(hit.view, of: read, properties: hit.type.properties) }
+            rows = read
+        }
     }
 }
 

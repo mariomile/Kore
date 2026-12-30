@@ -1,19 +1,4 @@
 {
-  "twin-keys": {
-    "apps/ios-native/KoreNative/Connectors/ConnectorFixtures.swift": 1,
-    "apps/ios-native/KoreNative/Search/FilteredSearch.swift": 1,
-    "apps/ios-native/KoreNative/Sync/ConnectorShape.swift": 1,
-    "apps/ios-native/KoreNative/Sync/NoteUndo.swift": 1,
-    "apps/ios-native/KoreNative/UI/BlockDrag.swift": 2,
-    "apps/ios-native/KoreNative/Vault/DayDigest.swift": 1,
-    "apps/ios-native/KoreNative/Vault/TaskRepeat.swift": 1,
-    "apps/ios-native/KoreNative/Vault/TaskViews.swift": 1,
-    "apps/ios-native/KoreNative/Vault/TypeViews.swift": 1,
-    "apps/ios-native/KoreNative/Vault/VaultStore.swift": 1,
-    "apps/macos-native/KoreMac/Chat/RoutineEvents.swift": 1,
-    "apps/macos-native/KoreMac/Editor/MacAgentMarks.swift": 1,
-    "apps/macos-native/KoreMac/UI/TaskListing.swift": 1
-  },
   "silent-write": {
     "apps/ios-native/KoreNative/Chat/AgentProfiles.swift": 1,
     "apps/ios-native/KoreNative/Chat/ChatAttachments.swift": 2,
@@ -38,8 +23,22 @@
     "apps/macos-native/KoreMac/App/Snapshot.swift": 3,
     "apps/macos-native/KoreMac/Chat/AgentCLI.swift": 2,
     "apps/macos-native/KoreMac/Editor/LineAuthors.swift": 1,
-    "apps/macos-native/KoreMac/Sync/GitBackup.swift": 2,
-    "apps/macos-native/KoreMac/UI/ActivityPage.swift": 1
+    "apps/macos-native/KoreMac/Sync/GitBackup.swift": 2
+  },
+  "twin-keys": {
+    "apps/ios-native/KoreNative/Connectors/ConnectorFixtures.swift": 1,
+    "apps/ios-native/KoreNative/Search/FilteredSearch.swift": 1,
+    "apps/ios-native/KoreNative/Sync/ConnectorShape.swift": 1,
+    "apps/ios-native/KoreNative/Sync/NoteUndo.swift": 1,
+    "apps/ios-native/KoreNative/UI/BlockDrag.swift": 2,
+    "apps/ios-native/KoreNative/Vault/DayDigest.swift": 1,
+    "apps/ios-native/KoreNative/Vault/TaskRepeat.swift": 1,
+    "apps/ios-native/KoreNative/Vault/TaskViews.swift": 1,
+    "apps/ios-native/KoreNative/Vault/TypeViews.swift": 1,
+    "apps/ios-native/KoreNative/Vault/VaultStore.swift": 1,
+    "apps/macos-native/KoreMac/Chat/RoutineEvents.swift": 1,
+    "apps/macos-native/KoreMac/Editor/MacAgentMarks.swift": 1,
+    "apps/macos-native/KoreMac/UI/TaskListing.swift": 1
   },
   "main-screen": {
     "apps/ios-native/KoreNative/Design/KoreComponents.swift": 1,
@@ -70,7 +69,7 @@
     "apps/ios-native/KoreNative/UI/TypeTable.swift": 1,
     "apps/ios-native/KoreNative/UI/TypeViewSheets.swift": 1,
     "apps/macos-native/KoreMac/UI/CanvasCard.swift": 1,
-    "apps/macos-native/KoreMac/UI/CanvasPages.swift": 2,
+    "apps/macos-native/KoreMac/UI/CanvasPages.swift": 1,
     "apps/macos-native/KoreMac/UI/ChatAttachmentViews.swift": 1,
     "apps/macos-native/KoreMac/UI/ChatMenu.swift": 1,
     "apps/macos-native/KoreMac/UI/CollectionEmbedCard.swift": 1,
@@ -93,7 +92,7 @@
   },
   "bare-list": {
     "apps/ios-native/KoreNative/UI/PerfSheet.swift": 1,
-    "apps/ios-native/KoreNative/UI/TypeViewSheets.swift": 6
+    "apps/ios-native/KoreNative/UI/TypeViewSheets.swift": 5
   },
   "unmeasured-column": {
     "apps/macos-native/KoreMac/Editor/BlockZoom.swift": 1

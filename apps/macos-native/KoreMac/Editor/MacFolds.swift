@@ -78,6 +78,31 @@ extension MacMarkdownStyler {
         return BlockModel.sectionEnd(of: NoteLine(line, in: text), before: next.isTitle ? [next] : [], in: text, fences: fences) > start
     }
 
+    /// The line above `lines` that isn't empty, when it is a heading or a
+    /// bullet: whether it folds hangs on what comes first under it.
+    static func head(over lines: NSRange, in text: NSString) -> NSRange? {
+        var from = lines.location
+        while from > 0 {
+            let line = text.paragraphRange(for: NSRange(location: from - 1, length: 0))
+            from = line.location
+            if BlockModel.isBlank(text.substring(with: line)) { continue }
+            let head = NoteLine(line, in: text)
+            return head.heading != nil || head.listItem?.kind == .bullet ? line : nil
+        }
+        return nil
+    }
+
+    /// Whether `line` is drawn as one that folds: its arrow, or its dot.
+    static func drawsFold(_ line: NSRange, in storage: NSTextStorage) -> Bool {
+        var draws = false
+        storage.enumerateAttributes(in: line) { drawn, _, stop in
+            guard drawn[.macFold] != nil || (drawn[.macMarker] as? MacListMarker)?.foldable == true else { return }
+            draws = true
+            stop.pointee = true
+        }
+        return draws
+    }
+
     /// The heading whose section `location` is in, or on.
     func heading(over location: Int, in text: NSString) -> FoldSection? {
         headings(in: text).last { $0.whole.holds(caret: location, in: text) }

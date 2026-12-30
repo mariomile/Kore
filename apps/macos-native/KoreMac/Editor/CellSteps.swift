@@ -61,7 +61,8 @@ extension MacNoteTextView {
         guard let textStorage, line.location < textStorage.length,
               let row = textStorage.attribute(.macTable, at: line.location, effectiveRange: nil) as? MacTableRow, row.cells == nil else { return nil }
         let text = string as NSString, (cells, pipes) = EditorSyntax.tableCells(text.substring(with: MacMarkdownStyler.trimmingNewline(line, text)))
-        guard pipes.count > 1, let font = textStorage.attribute(.font, at: line.location + pipes[1], effectiveRange: nil) as? NSFont, font.pointSize <= 1,
+        guard cells.count > 1 || pipes.count > 1, let last = pipes.last,
+              let font = textStorage.attribute(.font, at: line.location + last, effectiveRange: nil) as? NSFont, font.pointSize <= 1,
               // A link's own pipe is a mark, and no cell ends there.
               !pipes.contains(where: { textStorage.attribute(.macHiddenMark, at: line.location + $0, effectiveRange: nil) != nil }) else { return nil }
         let id = styler?.hiddenIdTail(at: line.location, in: text)?.location ?? NSMaxRange(line)

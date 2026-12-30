@@ -62,7 +62,7 @@ struct OpenNoteAction: Equatable {
             IntentInbox.shared.anchor = spot.isEmpty ? nil : NoteAnchor(path: path, spot: .fragment(spot))
             push(listed ?? store.summary(at: path))
         case .download(let path):
-            IntentInbox.shared.notice = "Downloading “\(target)” from iCloud…"
+            let waiting = IntentInbox.shared.tell("Downloading “\(target)” from iCloud…")
             let url = store.vault.url(for: path)
             try? FileManager.default.startDownloadingUbiquitousItem(at: url)
             Task { @MainActor in
@@ -70,16 +70,16 @@ struct OpenNoteAction: Equatable {
                     try? await Task.sleep(for: .milliseconds(500))
                     let status = (try? url.resourceValues(forKeys: [.ubiquitousItemDownloadingStatusKey]))?.ubiquitousItemDownloadingStatus
                     if FileManager.default.fileExists(atPath: url.path), status == nil || status == .current || status == .downloaded {
-                        IntentInbox.shared.notice = nil
+                        IntentInbox.shared.forget(waiting)
                         push(store.summary(at: path))
                         return
                     }
                 }
-                IntentInbox.shared.notice = "“\(target)” isn’t on this iPhone yet. Try again in a moment."
+                IntentInbox.shared.tell("“\(target)” isn’t on this iPhone yet. Try again in a moment.")
             }
         case .notYet:
             Haptics.notify(.warning)
-            IntentInbox.shared.notice = LinkOpening.notYet(target)
+            IntentInbox.shared.tell(LinkOpening.notYet(target))
         case .create:
             guard let note = store.createLinkedNote(target) else { Haptics.notify(.warning); return }
             Haptics.impact(.light)

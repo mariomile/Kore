@@ -50,20 +50,30 @@ struct TableRowRoom {
     /// What it was measured for: in another column or text size it says nothing.
     let column: CGFloat
     let textSize: CGFloat
+}
 
-    /// The rooms of the rows in `range`, by where each row starts, as `room`
-    /// reads them off the attribute `key`: asked before the lines lose it.
-    /// `text` is the characters of `styled`, taken once: asked of a text
-    /// storage they are a copy of the whole note.
-    static func kept(in range: NSRange, of styled: NSAttributedString, _ text: NSString, key: NSAttributedString.Key, column: CGFloat, textSize: CGFloat,
-                     room: (Any) -> TableRowRoom?) -> [Int: TableRowRoom] {
-        var kept: [Int: TableRowRoom] = [:]
+/// The table rows of a stretch of the note as they are drawn, by where each
+/// row starts: asked before the lines lose their look to be styled again.
+struct DrawnRows {
+    /// The rooms measured for the same column and text size.
+    private(set) var rooms: [Int: TableRowRoom] = [:]
+    private(set) var tables: [Int: EditorSyntax.DrawnTable] = [:]
+
+    init() {}
+
+    /// `row` reads one off the attribute `key`, nil for no table's. `text` is
+    /// the characters of `styled`, taken once: asked of a text storage they
+    /// are a copy of the whole note.
+    init(in range: NSRange, of styled: NSAttributedString, _ text: NSString, key: NSAttributedString.Key, column: CGFloat, textSize: CGFloat,
+         row: (Any) -> (room: TableRowRoom?, scroll: TableScroll?)?) {
         styled.enumerateAttribute(key, in: range) { value, run, _ in
-            guard let found = value.flatMap(room), found.column == column, found.textSize == textSize else { return }
+            guard let found = value.flatMap(row) else { return }
             // What is typed before the row's first letter wears the row above's: the row's own comes last.
-            kept[text.paragraphRange(for: run).location] = found
+            let start = text.paragraphRange(for: run).location
+            tables[start] = .init(scroll: found.scroll)
+            guard let room = found.room, room.column == column, room.textSize == textSize else { return }
+            rooms[start] = room
         }
-        return kept
     }
 }
 
@@ -84,6 +94,10 @@ final class TableCells: NSObject {
     }
 
     let cells: [Cell]
+    /// How far its table is scrolled, when it is wider than the page. The
+    /// cells stand in the whole table; what is asked and answered here is
+    /// where they show on the page.
+    let scroll: TableScroll?
     /// The tallest cell's words.
     let height: CGFloat
 
@@ -97,17 +111,38 @@ final class TableCells: NSObject {
     /// paragraph of their own.
     init(_ cells: [NSRange], of content: NSRange, in styled: NSAttributedString, _ text: NSString, table: EditorSyntax.TableLayout, least: CGFloat,
          prepare: (_ words: NSMutableAttributedString, _ range: NSRange) -> Void) {
-        self.cells = zip(cells, zip(table.edges, table.widths)).map { cell, column in
+        scroll = table.scroll
+        self.cells = zip(cells, zip(table.edges, table.widths)).enumerated().map { index, cell in
+            let (cell, column) = cell
             let placed = EditorSyntax.words(ofCell: NSRange(location: content.location + cell.location, length: cell.length), in: text)
             let range = NSRange(location: placed.location - content.location, length: placed.length)
             let words = NSMutableAttributedString(attributedString: styled.attributedSubstring(from: placed))
             prepare(words, range)
+            Self.breakLines(of: words)
+            Self.hang(words, from: index < table.sides.count ? table.sides[index] : .leading)
             return Cell(text: words, range: range, left: column.0 + table.pad, width: column.1)
         }
         height = self.cells.reduce(least) { tallest, cell in
             guard cell.text.length > 0 else { return tallest }
             return max(tallest, Self.page.paragraphs(of: cell.text, width: cell.width).map(\.fragment.layoutFragmentFrame.maxY).max() ?? 0)
         }.rounded(.up)
+    }
+
+    /// Each `<br>` as the new line it asks for. It keeps its letters' places,
+    /// so a touch or a selection on the words after it still finds them.
+    private static func breakLines(of words: NSMutableAttributedString) {
+        for found in EditorSyntax.breaks(in: Array(words.string.utf16)[...]) {
+            let start = NSRange(location: found.lowerBound, length: found.count - 1)
+            words.replaceCharacters(in: NSRange(found), with: String(repeating: "\u{200B}", count: start.length) + "\u{2028}")
+            words.addAttribute(.kern, value: 0, range: start)
+        }
+    }
+
+    private static func hang(_ words: NSMutableAttributedString, from side: EditorSyntax.ColumnSide) {
+        guard side != .leading, words.length > 0,
+              let style = (words.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle else { return }
+        style.alignment = side == .center ? .center : .right
+        words.addAttribute(.paragraphStyle, value: style, range: NSRange(location: 0, length: words.length))
     }
 
     /// What is left of `room` under the row's Markdown, set as the one
@@ -122,16 +157,19 @@ final class TableCells: NSObject {
     }
 
     /// How far a tag's pill reaches out of its words.
-    private static let overhang: CGFloat = 8
+    static let overhang: CGFloat = 8
+
+    /// What the page lays over some of the row's words for now.
+    typealias Lent = (range: NSRange, attributes: [NSAttributedString.Key: Any])
 
     /// What the page lays over `row`'s words for now (Focus mode's muted ink,
     /// Find's matches) and where, from the row's start: it knows only the
     /// folded line.
-    func lent(to row: NSTextLayoutFragment) -> [(range: NSRange, attributes: [NSAttributedString.Key: Any])] {
+    func lent(to row: NSTextLayoutFragment) -> [Lent] {
         guard let layout = row.textLayoutManager, let content = layout.textContentManager else { return [] }
         let start = row.rangeInElement.location
         let length = content.offset(from: start, to: row.rangeInElement.endLocation)
-        var lent: [(range: NSRange, attributes: [NSAttributedString.Key: Any])] = []
+        var lent: [Lent] = []
         layout.enumerateRenderingAttributes(from: start, reverse: false) { _, attributes, range in
             let from = max(0, content.offset(from: start, to: range.location))
             let to = min(length, content.offset(from: start, to: range.endLocation))
@@ -143,36 +181,60 @@ final class TableCells: NSObject {
 
     /// `origin` is the text column's left edge at the cells' top; `lent`,
     /// what the page lays over the words for now.
-    func draw(at origin: CGPoint, lent: [(range: NSRange, attributes: [NSAttributedString.Key: Any])], host: TextHost?, in context: CGContext) {
-        for cell in cells where cell.text.length > 0 {
-            context.saveGState()
-            // A picture wider than its column stays in it; a tag's pill reaches a little out.
-            context.clip(to: CGRect(x: origin.x + cell.left, y: origin.y, width: cell.width, height: height).insetBy(dx: -Self.overhang, dy: -Self.overhang))
-            var text = cell.text
-            for (range, attributes) in lent {
-                let inside = NSIntersectionRange(range, cell.range)
-                guard inside.length > 0 else { continue }
-                let laid = NSMutableAttributedString(attributedString: text)
-                laid.addAttributes(attributes, range: NSRange(location: inside.location - cell.range.location, length: inside.length))
-                text = laid
-            }
-            for (_, fragment) in Self.page.paragraphs(of: text, width: cell.width, host: host) {
-                let frame = fragment.layoutFragmentFrame
-                fragment.draw(at: CGPoint(x: origin.x + cell.left + frame.minX, y: origin.y + frame.minY), in: context)
-            }
-            context.restoreGState()
+    func draw(at origin: CGPoint, lent: [Lent], host: TextHost?, in context: CGContext) {
+        context.saveGState()
+        var left = origin.x
+        if let scroll {
+            context.clip(to: CGRect(x: origin.x, y: origin.y - Self.overhang, width: scroll.width, height: height + 2 * Self.overhang))
+            left -= scroll.offset
         }
+        for cell in cells { draw(cell, at: CGPoint(x: left + cell.left, y: origin.y), lent: lent, host: host, in: context) }
+        context.restoreGState()
+    }
+
+    /// Draws one cell, its top-left at `corner`.
+    func draw(_ cell: Cell, at corner: CGPoint, lent: [Lent], host: TextHost?, in context: CGContext) {
+        guard cell.text.length > 0 else { return }
+        context.saveGState()
+        // A picture wider than its column stays in it; a tag's pill reaches a little out.
+        context.clip(to: CGRect(origin: corner, size: CGSize(width: cell.width, height: height)).insetBy(dx: -Self.overhang, dy: -Self.overhang))
+        var text = cell.text
+        for (range, attributes) in lent {
+            let inside = NSIntersectionRange(range, cell.range)
+            guard inside.length > 0 else { continue }
+            let laid = NSMutableAttributedString(attributedString: text)
+            laid.addAttributes(attributes, range: NSRange(location: inside.location - cell.range.location, length: inside.length))
+            text = laid
+        }
+        for (_, fragment) in Self.page.paragraphs(of: text, width: cell.width, host: host) {
+            let frame = fragment.layoutFragmentFrame
+            fragment.draw(at: CGPoint(x: corner.x + frame.minX, y: corner.y + frame.minY), in: context)
+        }
+        context.restoreGState()
+    }
+
+    /// The point of the whole table that shows at `point`: beside the page's
+    /// edge, the nearest one on it.
+    private func inTable(_ point: CGPoint) -> CGPoint {
+        guard let scroll else { return point }
+        return CGPoint(x: min(max(0, point.x), scroll.width - 1) + scroll.offset, y: point.y)
     }
 
     /// The place in the row's paragraph nearest to `point`, from the cells' top-left.
     func offset(at point: CGPoint) -> Int? {
+        let point = inTable(point)
         let away = { (cell: Cell) in max(cell.left - point.x, point.x - cell.left - cell.width, 0) }
         guard let cell = cells.min(by: { away($0) < away($1) }) else { return nil }
         let rows = cell.text.length > 0 ? Self.rows(of: cell) : []
         guard let row = rows.first(where: { point.y < $0.bounds.maxY }) ?? rows.last else { return cell.range.location }
         var nearest = (offset: row.characters.location, distance: CGFloat.infinity)
         // A wrapped row's end is the next one's start.
-        let end = row.characters.upperBound - (row.characters.upperBound < cell.text.length ? 1 : 0)
+        var end = row.characters.upperBound - (row.characters.upperBound < cell.text.length ? 1 : 0)
+        // And no place is inside the `<br>` that ended it.
+        let letters = cell.text.string as NSString
+        if end < letters.length, letters.character(at: end) == 0x2028 {
+            while end > row.characters.location, letters.character(at: end - 1) == 0x200B { end -= 1 }
+        }
         for offset in row.characters.location...max(row.characters.location, end) {
             let letter = cell.left + row.x(offset), distance = abs(letter - point.x)
             // Hidden syntax takes no room, so several places share a spot: the
@@ -182,20 +244,35 @@ final class TableCells: NSObject {
         return cell.range.location + nearest.offset
     }
 
-    /// Where the words in `range` of the row's paragraph stand, a frame for
-    /// each line of a cell, from the cells' top-left.
-    func rects(of range: NSRange) -> [CGRect] { frames(of: range) { ($0.bounds.minY, $0.bounds.height) } }
+    /// Where the words in `range` of the row's paragraph show, a frame for
+    /// each line of a cell, from the cells' top-left. Words scrolled off the
+    /// page have none.
+    func rects(of range: NSRange) -> [CGRect] {
+        let found = frames(of: range) { ($0.bounds.minY, $0.bounds.height) }
+        guard let scroll else { return found }
+        return found.compactMap { scroll.onPage($0.offsetBy(dx: -scroll.offset, dy: 0)) }
+    }
 
-    /// The same, each frame as tall as the letters, without the line's leading.
-    /// Kept: an agent's marks ask for the same words at every frame of a scroll.
+    /// The same, each frame as tall as the letters, without the line's
+    /// leading, and one for each line that has words: those off the page are
+    /// at its edge, for an agent's mark to keep its height.
+    /// Kept: the marks ask for the same words at every frame of a scroll.
     func letterRects(of range: NSRange) -> [CGRect] {
-        if let letterFrames, letterFrames.range == range { return letterFrames.frames }
-        let found = frames(of: range, \.letters)
-        letterFrames = (range, found)
-        return found
+        if letterFrames?.range != range { letterFrames = (range, frames(of: range, \.letters)) }
+        let found = letterFrames?.frames ?? []
+        guard let scroll else { return found }
+        return found.map { frame in
+            let left = min(max(0, frame.minX - scroll.offset), scroll.width), right = min(max(0, frame.maxX - scroll.offset), scroll.width)
+            return CGRect(x: left, y: frame.minY, width: right - left, height: frame.height)
+        }
     }
 
     private var letterFrames: (range: NSRange, frames: [CGRect])?
+
+    /// The height of the first line of words, on the page or not.
+    var firstLineHeight: CGFloat? {
+        cells.lazy.compactMap { self.frames(of: $0.range) { ($0.bounds.minY, $0.bounds.height) }.first?.height }.first
+    }
 
     /// Whether any cell has a letter to see: a row can have none.
     var hasWords: Bool { cells.contains { $0.text.shownFont(in: NSRange(location: 0, length: $0.text.length)) != nil } }
@@ -218,6 +295,8 @@ final class TableCells: NSObject {
 
     /// What is drawn at `point`, from the cells' top-left, and the point in it.
     func fragment(at point: CGPoint) -> (fragment: NSTextLayoutFragment, point: CGPoint)? {
+        if let scroll, point.x < 0 || point.x >= scroll.width { return nil }
+        let point = inTable(point)
         guard let cell = cells.first(where: { point.x >= $0.left && point.x < $0.left + $0.width }), cell.text.length > 0 else { return nil }
         let inside = CGPoint(x: point.x - cell.left, y: point.y)
         return Self.page.paragraphs(of: cell.text, width: cell.width).map(\.fragment).first { $0.layoutFragmentFrame.contains(inside) }
@@ -256,6 +335,21 @@ extension NSAttributedString {
             if let value = value as? HostFont, value.pointSize > font?.pointSize ?? 1 { font = value }
         }
         return font
+    }
+}
+
+extension NSAttributedString {
+    /// How wide the words at `range` read as they are styled, each `<br>` a
+    /// new line: their marks, faces and pills need no arithmetic of their own.
+    func wordsWidth(_ range: NSRange) -> CGFloat {
+        let words = NSMutableAttributedString(attributedString: attributedSubstring(from: range))
+        words.removeAttribute(.paragraphStyle, range: NSRange(location: 0, length: words.length))
+        var start = 0, widest: CGFloat = 0
+        for end in EditorSyntax.breaks(in: Array(words.string.utf16)[...]) + [words.length..<words.length] {
+            widest = max(widest, words.attributedSubstring(from: NSRange(start..<end.lowerBound)).size().width)
+            start = end.upperBound
+        }
+        return widest
     }
 }
 

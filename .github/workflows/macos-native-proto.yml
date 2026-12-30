@@ -4,13 +4,18 @@
 #
 # The owner branch is the iPhone app's too: a push takes a Mac only when it
 # changes a file the Mac app is built from, and runs the smoke flows plus the
-# ones it changed (scripts/native-ci-plan.mjs). A [dmg] push runs every flow,
-# shared between Macs: one that freezes has only its own part run again ("Re-run
-# failed jobs"). "mac (full)" is green once every part is, on this one commit,
-# and macos-native-dmg.yml waits for it. A feature branch asks for a run by hand:
+# ones it changed (scripts/native-ci-plan.mjs). A release, a [dmg] push, takes
+# one of two lanes (scripts/native-lane.mjs). "mac (full)" is every flow, shared
+# between Macs: one that freezes has only its own part run again ("Re-run failed
+# jobs"), and it is green once every part is, on this one commit. "mac (fast)"
+# is one Mac with only what a small change since the last full pass can break
+# and what that pass left unproved. macos-native-dmg.yml waits for either;
+# [full] in the commit asks for every flow. A feature branch asks for a run by
+# hand:
 #
 #   gh api -X POST repos/mariomile/Kore/actions/workflows/macos-native-proto.yml/dispatches \
-#     -f ref=<branch> [-f 'inputs[flows]=PickerFlowUITests'] [-f 'inputs[again]=true'] [-f 'inputs[full]=true']
+#     -f ref=<branch> [-f 'inputs[flows]=PickerFlowUITests'] [-f 'inputs[again]=true'] \
+#     [-f 'inputs[release]=true'] [-f 'inputs[full]=true']
 #
 # A flow's notes go in apps/macos-native/ci/seed-flows.py, never in here.
 name: macOS native prototype build
@@ -25,6 +30,9 @@ on:
         'apps/ios-native/KoreNativeTests/**',
         'scripts/native-ci-plan.mjs',
         'scripts/native-ci-since.sh',
+        'scripts/native-flows-showing.mjs',
+        'scripts/native-full-passes.sh',
+        'scripts/native-lane.mjs',
         'scripts/whats-new.py',
         'scripts/native-motion*.mjs',
         '.github/workflows/macos-native-proto.yml',
@@ -38,7 +46,11 @@ on:
         description: Flow classes to add to the smoke and changed ones
         default: ''
       full:
-        description: Run every flow and the screenshots, as a [dmg] push does
+        description: Run every flow and the screenshots
+        type: boolean
+        default: false
+      release:
+        description: Test as a [dmg] push does, in the lane its change needs
         type: boolean
         default: false
       shots:
@@ -56,7 +68,7 @@ on:
 # apart too, or a push would replace the one that waits. On a feature branch
 # the newest run is the only one that matters.
 concurrency:
-  group: macos-native-proto-${{ github.ref }}${{ contains(github.event.head_commit.message, '[dmg]') && '-dmg' || inputs.full && '-full' || '' }}
+  group: macos-native-proto-${{ github.ref }}${{ contains(github.event.head_commit.message, '[dmg]') && '-dmg' || (inputs.full || inputs.release) && '-full' || '' }}
   cancel-in-progress: ${{ github.ref_name != 'claude/project-thread-8mb9ds' || contains(github.event.head_commit.message, '[dmg]') }}
 
 permissions:
@@ -65,6 +77,8 @@ permissions:
 env:
   OWNER_BRANCH: claude/project-thread-8mb9ds
   SMOKE_FLOWS: DailyFlowUITests TypingFlowUITests BlockFlowUITests
+  # What every release tries on the real app: open, write, save, sync.
+  RELEASE_FLOWS: DailyFlowUITests TypingFlowUITests BlockFlowUITests CloudKeepsFlowUITests
   FLOW_MACHINES: 3
 
 jobs:
@@ -145,18 +159,26 @@ jobs:
       - name: Pick the flows
         id: flows
         env:
-          FULL: ${{ inputs.full || contains(github.event.head_commit.message, '[dmg]') }}
+          FULL: ${{ inputs.full || contains(github.event.head_commit.message, '[full]') }}
+          RELEASE: ${{ inputs.release || contains(github.event.head_commit.message, '[dmg]') }}
           ASK: ${{ inputs.flows }}
           AGAIN: ${{ inputs.again }}
           BEFORE: ${{ github.event.before }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -o pipefail
-          node --test scripts/native-ci-plan.test.mjs
+          node --test scripts/native-ci-plan.test.mjs scripts/native-flows-showing.test.mjs scripts/native-lane.test.mjs
           since=$(scripts/native-ci-since.sh macos-native-proto.yml)
           [ "$AGAIN" != true ] || since=$(git rev-parse HEAD)
           # What the Mac app is built from: its folder and the iPhone app's files its project names.
           shared=$(sed -n 's|^ *- path: \.\./ios-native/|apps/ios-native/|p' apps/macos-native/project.yml)
+          if [ "$RELEASE" = true ] && [ "$FULL" != true ]; then
+            scripts/native-full-passes.sh macos-native-proto.yml '^mac( [(]full[)]|, full,)' "$RUNNER_TEMP/passes"
+            node scripts/native-lane.mjs --logs "$RUNNER_TEMP/passes" --name flows --app "apps/macos-native skills $shared" \
+              --tests apps/macos-native/KoreMacUITests --smoke "$RELEASE_FLOWS $ASK" --apart AnimationUITests \
+              --machines "$FLOW_MACHINES" | tee -a "$GITHUB_OUTPUT" "$GITHUB_STEP_SUMMARY"
+            exit
+          fi
           node scripts/native-ci-plan.mjs --name flows --app "apps/macos-native $shared" \
             --tests apps/macos-native/KoreMacUITests --owner "$OWNER_BRANCH" --smoke "$SMOKE_FLOWS" \
             --full "$FULL" --ask "$ASK" --since "$since" --machines "$FLOW_MACHINES" | tee -a "$GITHUB_OUTPUT" "$GITHUB_STEP_SUMMARY"
@@ -174,7 +196,7 @@ jobs:
     if: github.event_name != 'push' || needs.plan.outputs.owed == 'true'
     runs-on: ${{ inputs.runner || 'xcode-27' }}
     # A push on the owner branch owes the flows of every merge since its last green one.
-    timeout-minutes: ${{ (needs.plan.outputs.full == 'true' || github.event_name == 'push') && 215 || 90 }}
+    timeout-minutes: ${{ (needs.plan.outputs.scope != 'scoped' || github.event_name == 'push') && 215 || 90 }}
     strategy:
       fail-fast: false
       matrix:
@@ -234,7 +256,7 @@ jobs:
       # one batch's sync answers on another batch's notes (2026-12-22): the
       # tests that keep notes safe run on a Release build too.
       - name: Sync tests on a Release build
-        if: matrix.units && needs.plan.outputs.full == 'true'
+        if: matrix.units && needs.plan.outputs.scope != 'scoped'
         run: |
           set -o pipefail
           xcodebuild test -project KoreMac.xcodeproj -scheme KoreMac -configuration Release \
@@ -257,7 +279,7 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: ci/seed-vault.sh "$PWD/ci-vault"
       - name: Screenshots and motion demo
-        if: matrix.units && (needs.plan.outputs.full == 'true' || inputs.shots)
+        if: matrix.units && (needs.plan.outputs.scope != 'scoped' || inputs.shots)
         run: |
           app=$(find build/Build/Products -name "Kore Native.app" -maxdepth 3 | head -1)
           ( "$app/Contents/MacOS/Kore Native" -KoreVaultPath "$PWD/ci-vault" -KoreSnapshot "$PWD/shots" -KoreDemoChat YES -KoreDemoVersions YES -KoreDemoEvents YES \
@@ -277,9 +299,9 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.flows != '' && needs.plan.outputs.flows != 'AnimationUITests' }}
         # Ends before the job does: a job cut at its own limit loses its whole log.
         # The watcher stops the tests three minutes earlier, so their result bundle still closes and has its pictures.
-        timeout-minutes: ${{ needs.plan.outputs.full == 'true' && 180 || 69 }}
+        timeout-minutes: ${{ needs.plan.outputs.scope != 'scoped' && 180 || 69 }}
         env:
-          KORE_TEST_MINUTES: ${{ needs.plan.outputs.full == 'true' && 177 || 66 }}
+          KORE_TEST_MINUTES: ${{ needs.plan.outputs.scope != 'scoped' && 177 || 66 }}
         run: |
           # The agent of AgentLiveFlowUITests writes once the test types its word.
           python3 ci/flow-agent.py run "$PWD/ci-vault" &

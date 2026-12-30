@@ -40,10 +40,10 @@ final class CanvasLibraryTests: XCTestCase {
     }
 
     func testFolderNames() {
-        XCTAssertEqual(CanvasLibrary.folder("Board.canvas"), "")
-        XCTAssertEqual(CanvasLibrary.folderName("Board.canvas"), "Vault")
-        XCTAssertEqual(CanvasLibrary.folder("Active/Maps/Board.canvas"), "Active/Maps")
-        XCTAssertEqual(CanvasLibrary.folderName("Active/Maps/Board.canvas"), "Maps")
+        XCTAssertEqual(Vault.folder(of: "Board.canvas"), "")
+        XCTAssertEqual(Vault.folderName(of: "Board.canvas"), "Vault")
+        XCTAssertEqual(Vault.folder(of: "Active/Maps/Board.canvas"), "Active/Maps")
+        XCTAssertEqual(Vault.folderName(of: "Active/Maps/Board.canvas"), "Maps")
     }
 
     func testThumbnailOrdersGroupsFirstAndLabelsCards() throws {

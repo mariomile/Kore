@@ -8,9 +8,8 @@ import Sparkle
 /// is ready, What's new tells its story and restarts into it; untouched, it
 /// installs when the app quits, so the next launch opens the new version.
 ///
-/// Only a signed DMG build carries the EdDSA public key (the workflow writes
-/// `SUPublicEDKey` into Info.plist), so CI and local builds never start the
-/// updater.
+/// Only a released build carries the EdDSA public key (`AppBuild.updateKey`),
+/// so CI and local builds never start the updater.
 @MainActor
 @Observable
 final class Updates {
@@ -40,8 +39,7 @@ final class Updates {
     private let driver = Driver()
 
     private init() {
-        let key = Bundle.main.object(forInfoDictionaryKey: "SUPublicEDKey") as? String ?? ""
-        guard !key.isEmpty else { updater = nil; return }
+        guard AppBuild.current.isReleased else { updater = nil; return }
         let updater = SPUUpdater(hostBundle: .main, applicationBundle: .main, userDriver: driver, delegate: driver)
         self.updater = updater
         driver.owner = self

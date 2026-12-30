@@ -2,7 +2,6 @@ import Foundation
 
 /// The Canvases page's model (core canvas/library.ts): which boards the
 /// vault holds, which are archived, and how each one looks shrunk to a card.
-/// The iPhone makes no canvases, so the Mac's newCanvasPath has no port.
 enum CanvasLibrary {
     /// One `.canvas` file, as the Canvases page lists it.
     struct Entry: Identifiable, Equatable, Sendable {
@@ -34,18 +33,6 @@ enum CanvasLibrary {
         return left.path.localizedStandardCompare(right.path) == .orderedAscending
     }
 
-    /// The folder a `.canvas` path sits in; `""` for the vault root.
-    static func folder(_ path: String) -> String {
-        guard let slash = path.lastIndex(of: "/") else { return "" }
-        return String(path[..<slash])
-    }
-
-    /// What a card names the folder: its last segment, or Vault at the root.
-    static func folderName(_ path: String) -> String {
-        let folder = folder(path)
-        return folder.isEmpty ? "Vault" : (folder.split(separator: "/").last.map(String.init) ?? folder)
-    }
-
     // MARK: New canvas
 
     /// Why a canvas can't carry `name` (validateNameSegment), nil when it can.
@@ -65,6 +52,21 @@ enum CanvasLibrary {
         var path = prefix + base + ".canvas", n = 1
         while taken.contains(path.lowercased()) { n += 1; path = prefix + "\(base) \(n).canvas" }
         return path
+    }
+
+    /// Where the canvas at `old` goes when it takes `name`.
+    static func path(of name: String, beside old: String) -> String {
+        let folder = Vault.folder(of: old)
+        return (folder.isEmpty ? "" : folder + "/") + baseName(name) + ".canvas"
+    }
+
+    /// Why the canvas at `old` can't take `name`, nil when it can: `problem`,
+    /// or another of `existing` in its folder has it.
+    static func problem(_ name: String, renaming old: String, existing: some Sequence<String>) -> String? {
+        if let problem = problem(name) { return problem }
+        let next = path(of: name, beside: old).lowercased()
+        guard next != old.lowercased(), existing.contains(where: { $0.lowercased() == next }) else { return nil }
+        return "There’s already a canvas with this name in \(Vault.folderName(of: old))."
     }
 
     private static func baseName(_ name: String) -> String {

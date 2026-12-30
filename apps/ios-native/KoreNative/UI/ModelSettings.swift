@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Settings > AI in Kore, its first two sections: the model
-/// and effort new chats and automations start on, and which models the chat's
+/// and effort new chats start on, and which models the chat's
 /// sheet shows. The lists are the sheet's own (Chat/ModelSections.swift).
 struct ModelSettings: View {
     let store: AIStore
@@ -18,7 +18,7 @@ struct ModelSettings: View {
                 }
                 .padding(.vertical, Tokens.space2)
             }
-        } header: { SectionTitle(text: "New chats and automations") } footer: {
+        } header: { SectionTitle(text: "New chats") } footer: {
             Text("A model you pick in a chat stays in that chat. Higher effort is more thorough and slower.").font(.kore(.secondary))
         }
         Section {

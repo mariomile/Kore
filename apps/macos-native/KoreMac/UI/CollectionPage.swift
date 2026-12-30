@@ -24,6 +24,8 @@ struct CollectionPage: View {
     @State private var choices: [String: [String]] = [:]
     @State private var query = ""
     @State private var searching = false
+    /// The view whose name is being typed.
+    @State private var renaming: String?
     /// When the type's definition was last read for its views.
     @State private var viewsStamp: Date?
 
@@ -115,7 +117,7 @@ struct CollectionPage: View {
                 }
                 VStack(alignment: .leading, spacing: MacTokens.space2) {
                     // Too narrow for every view: they scroll under a soft edge.
-                    ViewTabs(state: state, type: type)
+                    ViewTabs(state: state, type: type, isBase: base != nil, renaming: $renaming)
                     AdaptiveToolbar(title: "View options", dismissOnSearch: searching, besideCorner: false) { tools(state, compact: true) }
                 }
             }
@@ -128,11 +130,11 @@ struct CollectionPage: View {
     }
 
     private func tabs(_ state: TypeViewState) -> some View {
-        ViewTabs(state: state, type: type).fixedSize()
+        ViewTabs(state: state, type: type, isBase: base != nil, renaming: $renaming).fixedSize()
     }
 
     private func tools(_ state: TypeViewState, compact: Bool = false) -> some View {
-        CollectionTools(state: state, type: type, choices: choices, query: $query, searching: $searching,
+        CollectionTools(state: state, type: type, isBase: base != nil, choices: choices, query: $query, searching: $searching, renaming: $renaming,
                         csv: base == nil ? CSVActions(export: { exportCSV(state) }, importFile: { CollectionCSV.importFile(type: type, store: store, session: session) }) : nil,
                         compact: compact) {
             create(state, values: [:])
@@ -212,19 +214,14 @@ struct CollectionPage: View {
 
     /// A board needs a field to lane by, a calendar or timeline a date.
     static func fits(_ layout: SavedView.Layout, _ properties: [SchemaProperty]) -> Bool {
-        switch layout {
-        case .board: properties.contains { laneKinds.contains($0.type) }
-        case .calendar, .timeline: properties.contains { $0.type == "date" }
-        case .table, .grid: true
-        case .list: false
-        }
+        layout != .list && layout.fits(properties)
     }
 
     /// The layouts the Mac offers. The List is the iPhone's way to read a
     /// table on a narrow screen: here a view saved as one is a table.
     static let layouts = SavedView.Layout.allCases.filter { $0 != .list }
 
-    static let laneKinds: Set<String> = ["select", "status", "multiselect", "relation", "person", "checkbox"]
+    static let laneKinds = TypeLens.boardGroupable
 
     private func write(_ note: NoteSummary, _ key: String, _ value: FrontmatterValue?) {
         // A formula column is computed: never written into the note.
@@ -234,7 +231,9 @@ struct CollectionPage: View {
 
     /// A new note of the type. With a title (the table's last row, "Title,
     /// then Enter") it stays a row in the table; without one it opens.
+    /// Either way it fits the view it was made in.
     private func create(_ state: TypeViewState, values: [String: FrontmatterValue], titled title: String? = nil) {
+        let values = base == nil ? TypeLens.starting(state.current, type.properties).merging(values) { _, given in given } : values
         let note: NoteSummary?
         if let source {
             note = source.create(title, values)
@@ -260,75 +259,6 @@ struct TypeGlyph: View {
         } else {
             KoreIcon(name: type.symbol ?? "Note", size: size).foregroundStyle(tint)
         }
-    }
-}
-
-// MARK: Tabs
-
-/// The saved views as pills (collection-view-tabs.tsx): the one on screen
-/// tinted, `+` adds a layout.
-private struct ViewTabs: View {
-    let state: TypeViewState
-    let type: NoteType
-    @Environment(MacSession.self) private var session
-
-    var body: some View {
-        HStack(spacing: 2) {
-            // More views than room: they scroll under a soft edge, the + stays put.
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 2) {
-                    ForEach(state.views) { view in
-                        ViewTab(view: view, selected: view.id == state.current.id) { state.show(view.id) }
-                    }
-                }
-            }
-            .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
-            .scrollEdgeEffectStyle(.soft, for: .horizontal)
-            .fixedSize(horizontal: false, vertical: true)
-            Menu {
-                ForEach(CollectionPage.layouts, id: \.self) { layout in
-                    Button {
-                        do { try state.add(layout) } catch { session.notify("Could not add the view", failed: true) }
-                    } label: {
-                        Label(layout.label, image: layout.icon).menuIcon()
-                    }
-                    .disabled(!CollectionPage.fits(layout, type.properties))
-                }
-            } label: {
-                KoreIcon(name: "Plus", size: 14, spoken: "Add a view").foregroundStyle(MacTokens.textMuted)
-                    .frame(width: 28, height: 28)
-            }
-            .menuStyle(.button)
-            .buttonStyle(.plain)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .iconHelp("Add a view")
-            .accessibilityIdentifier("type.addView")
-        }
-    }
-}
-
-private struct ViewTab: View {
-    let view: SavedView
-    let selected: Bool
-    let select: () -> Void
-    @State private var hovering = false
-
-    var body: some View {
-        HStack(spacing: MacTokens.space2) {
-            KoreIcon(name: view.view == .list ? SavedView.Layout.table.icon : view.view.icon, size: 14)
-            Text(view.name).font(MacTokens.control).lineLimit(1).fixedSize()
-        }
-        .foregroundStyle(selected ? MacTokens.text : MacTokens.textSecondary)
-        .padding(.horizontal, MacTokens.space2)
-        .frame(height: 28)
-        .background(RoundedRectangle(cornerRadius: MacTokens.radius, style: .continuous)
-            .fill(selected ? MacTokens.surfaceHover : hovering ? MacTokens.surfaceHover.opacity(0.6) : .clear))
-        .contentShape(Rectangle())
-        .onTapGesture(perform: select)
-        .onPointer { hovering = $0 }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("type.view.\(view.id)")
     }
 }
 

@@ -6,11 +6,9 @@ import Foundation
 /// there meant its model was never downloaded, and this one needs no download.
 @MainActor
 enum TauriPhoneSettings {
-    /// `root`: where the vault that was on this iPhone is now.
-    static func apply(_ document: [String: Any], root: URL?, defaults: UserDefaults = .standard) {
+    static func apply(_ document: [String: Any], defaults: UserDefaults = .standard) {
         stored(document, defaults)
         appearance(document)
-        routines(document, root: root)
         _ = TauriAISettings.providers(document)
         _ = TauriAISettings.prompts(document)
         _ = TauriAISettings.transcription(document, defaults)
@@ -91,21 +89,7 @@ enum TauriPhoneSettings {
         AppearanceSignal.shared.apply()
     }
 
-    // MARK: Automations and connected apps
-
-    /// An automation belongs to a vault by its folder: the one that was on
-    /// this iPhone moved, the ones in iCloud Drive did not.
-    private static func routines(_ document: [String: Any], root: URL?) {
-        var all = AgentRoutineStore.load()
-        for entry in document["agentRoutines"] as? [[String: Any]] ?? [] {
-            guard let data = try? JSONSerialization.data(withJSONObject: entry),
-                  var routine = try? JSONDecoder().decode(AgentRoutine.self, from: data),
-                  !all.contains(where: { $0.id == routine.id }) else { continue }
-            if let old = routine.graphRoot, !old.contains("/Mobile Documents/") { routine.graphRoot = root?.path }
-            all.append(routine)
-        }
-        AgentRoutineStore.save(all)
-    }
+    // MARK: Connected apps
 
     /// Carries the sync window over, so a source goes on from its last run
     /// instead of importing everything again. Runs once the moved vault is

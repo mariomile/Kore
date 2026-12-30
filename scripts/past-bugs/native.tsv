@@ -734,7 +734,7 @@ ad51b94f0	apps/ios-native/KoreNativeUITests/OutsideFlowTests.swift#testANoteIsWr
 bfbcfb046	apps/ios-native/KoreNativeUITests/KeylineTests.swift#testHomeAndSettingsKeylines	fix(ios-native): settings cards stand on the screen margin
 9b3f32bfe	apps/ios-native/KoreNativeTests/SameMomentTests.swift#testWhatAClosedKoreLeftIsSweptButNoText	fix(native): the folders a write used are cleared, also when Kore closes at once
 4b13a51bf	apps/ios-native/KoreNativeTests/SameMomentTests.swift#testASaveThatFollowsItsFileIsNeverLost	fix(native): what another app saves as Kore writes a note is never dropped
-010843655	apps/ios-native/KoreNativeTests/TableRowsTests.swift#testANewlineOverATableCanEndIt	fix(ios-native): rows that ended as a table stop looking like one when edits follow quickly
+010843655	apps/ios-native/KoreNativeTests/TableRowsTests.swift#testARowDrawnOtherwiseTurnsThemAll	fix(ios-native): rows that ended as a table stop looking like one when edits follow quickly
 8a184c07d	apps/macos-native/KoreMacTests/EditorWorkTests.swift#testRowsAreDrawnAsATableOnlyWhileTheyAreOne	fix(macos-native): a newline put inside a table's row styles both halves and the table under them
 028254c04	apps/macos-native/KoreMacTests/NoteKeysEditorTests.swift#testAnOpenBlockGrowsWithWhatIsWrittenInIt	fix(macos-native): an open page holds the code block written in it
 3cb0d976e	apps/ios-native/KoreNativeTests/StylerShapeTests.swift#testWordsBeingComposedStayInTheZoom	fix(ios-native): an open page holds the words still being composed in it
@@ -759,7 +759,7 @@ a94a6185c	apps/macos-native/KoreMacTests/NotePageStackTests.swift#testTheArrowsL
 268783878	apps/macos-native/KoreMacTests/EditorFuzzTests.swift#testTypingKeepsItsPlaceBetweenMarks	fix(native-mac): the key that made words bold, pressed at their end, goes on plain
 a07954d6d	apps/macos-native/KoreMacTests/NotePageStackTests.swift#testDeletesTakeTheLetterSeen	fix(native-mac): deletes and Return leave hidden marks whole, and none around nothing
 8539f1bf5	apps/macos-native/KoreMacTests/NotePageStackTests.swift#testWordsPassMarksOutOfSight	fix(native-mac): the caret stands outside hidden marks, and a selection holds them in pairs
-b9903a17f	apps/macos-native/KoreMacTests/TableCellsTests.swift#testRowsBackToTheirPipesKeepNoRoom	fix(native): a table with too many columns keeps no blank room, and every dialog takes the keyboard
+b9903a17f	apps/macos-native/KoreMacTests/TableCellsTests.swift#testATableGivenTooManyColumnsScrolls	fix(native): a table with too many columns keeps no blank room, and every dialog takes the keyboard
 2cc75fc48	apps/ios-native/KoreNativeUITests/CloudSafetyFlowTests.swift#testANoteTheMacMovesTakesTheWordsBeingTypedAlong	fix(ios-native): words typed as another device moves the note follow it
 697e5a199	apps/macos-native/KoreMacTests/NotePageStackTests.swift#testDeletesTakeTheLetterSeen	fix(native-mac): Backspace and Delete take the letter seen beside marks out of sight
 83f753b49	apps/macos-native/KoreMacTests/NotePageStackTests.swift#testTheCaretKeepsItsPlaceAmongMarksInSight	fix(native-mac): one place for the caret among marks out of sight
@@ -870,6 +870,7 @@ a8b048780	scripts/check-native-rules.mjs#'moving-transition': {	fix(ios): with R
 6dccbab85	none	fix(ios): the thinking glow's light reaches the end of its halo
 1ef6e9dda	scripts/native-motion.mjs#shadow: (text) => [	fix(ios): a dragged block, the thinking glow and the effort dot redraw no blur, shadow or size in motion
 21ae62397	apps/ios-native/KoreNativeTests/KoreMotionTests.swift#testEverySpringIsTheFadeUnderReduceMotion	fix(ios): with Reduce Motion on, every spring is a short fade
+9ebf4c502	apps/ios-native/KoreNativeTests/VaultIndexTests.swift#testAFileThatLostItsTablesIsMadeAgain	fix(native): an index file without its tables, or that can't be opened, is made again
 cb40346ed	apps/ios-native/KoreNativeTests/LivePageActsTests.swift#testTheValueJustReplacedCanBePickedAgain	fix(native): a value just changed from a live page can be picked again
 2b3fae4ab	apps/ios-native/KoreNativeTests/LivePageCheckTests.swift#testAPageWithNothingToSayTodayStands	fix(native): a live page with nothing to say today is kept
 9fc183f6d	build	fix(native): what a live page may do is typed for the main actor
@@ -881,5 +882,9 @@ d7c1f5b26	none	fix(pages): the People page keeps every part of a row when its pa
 272065e1e	apps/ios-native/KoreNativeTests/LongNoteTests.swift#testANoteOpenedOnItsLastLineShowsIt	fix(ios): a note opened on a line is there at once, a page with no style of its own fits the phone
 4870b5d53	apps/macos-native/KoreMacTests/NotePageStackTests.swift#testEveryLineUnderThePropertiesTravelsWithThem	fix(native-mac): the line under the title travels while the properties fold
 d8a6c3274	apps/macos-native/KoreMacTests/NotePageStackTests.swift#testEveryLineUnderThePropertiesTravelsWithThem	fix(native-mac): the line under the title starts with the others
+313d3b9b9	apps/ios-native/KoreNativeTests/VaultIndexTests.swift#testAFileDeletedWhileTheAppIsOpenIsBuiltAgain	fix(native): notes keep their backlinks and Graph when the index file goes away
+5e61c18dc	apps/macos-native/KoreMacTests/AppBuildTests.swift#testTheInstalledKoresKeysAreNeitherReadNorChanged	fix(native-mac): a test build never uses the installed Kore's keys or its Kore Cloud
 b58e75fe1	apps/macos-native/KoreMacTests/LinkPeekTests.swift#testALinksCardComesBackEachTimeThePointerDoes	fix(macos-native): a link's preview shows each time the pointer rests on it
 37d202f1f	apps/macos-native/KoreMacTests/FullScreenCoverTests.swift#testAWindowInFullScreenIsNeverAlone	fix(macos): scrolling stays smooth in full screen on a 120 Hz screen
+98322a772	apps/macos-native/KoreMacUITests/LinkPeekFlowUITests.swift#testTheKeysStayInTheNoteWhileACardIsUp	fix(macos-native): a link's preview leaves the keyboard with the note
+edab164fe	apps/macos-native/KoreMacTests/KeychainOwnerTests.swift#testABuildWithoutATeamNeverReadsTheInstalledAppsSecrets	fix(macos-native): a local build of Kore no longer asks for the login password

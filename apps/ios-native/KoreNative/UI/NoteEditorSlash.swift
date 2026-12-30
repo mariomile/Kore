@@ -15,8 +15,8 @@ extension NoteEditor.Coordinator {
         if let closed = slashClosed, found?.range.location != closed { slashClosed = nil }
         guard let found, found.range.location != slashClosed else { hideSlash(); return }
         if !found.query.isEmpty, slashTemplates == nil { slashTemplates = NoteTemplates.list(in: tools) }
-        let types = (chrome.store?.types ?? []).map { SlashMenu.Command.collection($0.tag, $0.name) }
-        let offered = (SlashMenu.Command.allCases + (slashTemplates ?? []).map { .template($0.path, $0.title) } + types)
+        let types = chrome.store?.types ?? []
+        let offered = (SlashMenu.Command.allCases + SlashCommand.types(types) + (slashTemplates ?? []).map { .template($0.path, $0.title) })
             .filter { outside == nil || ![.image, .file].contains($0) }
         let commands = SlashMenu.Command.found(offered, by: found.query, at: view.selectedRange.location, in: view.textStorage.string as NSString)
         guard !commands.isEmpty else { hideSlash(); return }
@@ -31,7 +31,8 @@ extension NoteEditor.Coordinator {
             slashMenu = menu
             (view as? NoteTextView)?.overlay = menu
         }
-        menu.show(commands)
+        menu.show(commands, of: types)
+        readGlances(for: menu, of: types)
         place(menu, in: view)
         guard appearing else { return }
         menu.alpha = 0
@@ -39,6 +40,17 @@ extension NoteEditor.Coordinator {
         UIView.koreAnimate(springDuration: 0.32, bounce: 0.18) {
             menu.alpha = 1
             menu.transform = .identity
+        }
+    }
+
+    /// Reads what the cards on show draw, a type once while the menu is open.
+    private func readGlances(for menu: SlashMenu, of types: [NoteType]) {
+        guard let store = chrome.store else { return }
+        for part in SlashCommand.parts(menu.commands) {
+            guard case .cards(let slashed, _) = part, menu.glances.byType[slashed.tag] == nil,
+                  let type = types.first(where: { $0.tag == slashed.tag }) else { continue }
+            menu.glances.byType[slashed.tag] = [:]
+            Task { [glances = menu.glances] in glances.byType[slashed.tag] = await store.glances(of: type) }
         }
     }
 
@@ -64,8 +76,9 @@ extension NoteEditor.Coordinator {
             height = max(min(preferred, below), 44 + 2 * (Tokens.space1 + 2))
             y = caret.maxY + Tokens.space2
         }
-        let x = min(max(caret.minX - Tokens.space4, page.minX + Tokens.space3), page.maxX - SlashMenu.width - Tokens.space3)
-        let frame = CGRect(x: x, y: y, width: SlashMenu.width, height: height)
+        let width = menu.width(in: page.width)
+        let x = min(max(caret.minX - Tokens.space4, page.minX + Tokens.space3), page.maxX - width - Tokens.space3)
+        let frame = CGRect(x: x, y: y, width: width, height: height)
         // Resize without the open spring scaling it.
         let transform = menu.transform
         menu.transform = .identity
@@ -92,7 +105,19 @@ extension NoteEditor.Coordinator {
 
     func run(_ command: SlashMenu.Command) {
         guard let view = textView, let slash else { return }
+        if case .type(let type) = command {
+            // Its views, as if its name had been typed.
+            view.edit(slash.range, "/" + type.query)
+            view.selectedRange = NSRange(location: slash.range.location + 1 + (type.query as NSString).length, length: 0)
+            textViewDidChange(view)
+            updateSlash(in: view)
+            return
+        }
         hideSlash()
+        if case .newView(let type) = command {
+            addView(of: type, over: slash.range, in: view)
+            return
+        }
         let today = ((tools.todayPath() as NSString).lastPathComponent as NSString).deletingPathExtension
         if let pick = command.pick(today: today, now: DatePrefs.time(Date())) {
             if case .block(let block) = pick, block.text.hasPrefix("```") { styler.needsFullRestyle = true }
@@ -111,6 +136,21 @@ extension NoteEditor.Coordinator {
         default: break
         }
         textViewDidChange(view)
+    }
+
+    /// "New view of Project": a table of its notes, saved in the type and shown
+    /// here, its options open on its name.
+    private func addView(of slashed: SlashType, over range: NSRange, in view: UITextView) {
+        guard let store = chrome.store, let type = store.types.first(where: { $0.tag == slashed.tag }) else { return }
+        do {
+            let added = try store.addView(SavedView(id: "", name: SavedView.newName, view: .table), to: type)
+            IntentInbox.shared.namingView = added.view.id
+            styler.needsFullRestyle = true
+            press(.pick(SlashCommand.block(of: added.fence), over: range), in: view)
+        } catch {
+            Haptics.notify(.error)
+            IntentInbox.shared.tell("Couldn’t add the view")
+        }
     }
 
     /// `/template`: the template's body at the caret with its placeholders

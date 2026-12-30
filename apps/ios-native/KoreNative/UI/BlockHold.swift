@@ -64,7 +64,7 @@ final class BlockHold: NSObject {
     /// Brings the block back to its place; false when it was there.
     private func correct() -> Bool {
         // A finger scrolling the page wins: the hold never pulls it back.
-        guard let selector, let view = selector.view, let held, CACurrentMediaTime() < until, !view.isDragging, !view.isDecelerating else {
+        guard let selector, let view = selector.view, let held, CACurrentMediaTime() < until, !view.isDragging, !view.isDecelerating, !selector.slide.scrolls else {
             link?.invalidate()
             link = nil
             held = nil

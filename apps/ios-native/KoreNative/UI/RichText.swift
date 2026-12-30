@@ -410,30 +410,21 @@ enum RichText {
     /// `[!kind]` as its title.
     private static func pageLines(_ markdown: String) -> [Line] {
         let all = lines(markdown)
+        let texts = all.map { line -> String in
+            if case .text = line.kind { line.text } else { "" }
+        }
         func text(_ index: Int) -> String? {
             guard index < all.count, case .text = all[index].kind else { return nil }
             return all[index].text
-        }
-        func cells(_ row: String) -> [String] {
-            let ns = row as NSString
-            return EditorSyntax.tableCells(row).cells.map {
-                ns.substring(with: $0).replacingOccurrences(of: "\\|", with: "|").trimmingCharacters(in: .whitespaces)
-            }
         }
         var out: [Line] = []
         var index = 0
         while index < all.count {
             let line = all[index]
             index += 1
-            if let row = text(index - 1), row.hasPrefix("|"), let rule = text(index),
-               rule.range(of: #"^\|\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$"#, options: .regularExpression) != nil {
-                var rows = [cells(row)]
-                index += 1
-                while let next = text(index), next.hasPrefix("|") {
-                    rows.append(cells(next))
-                    index += 1
-                }
-                out.append(Line(kind: .table(rows), depth: 0, text: ""))
+            if let table = EditorSyntax.tableTexts(texts, at: index - 1) {
+                index += table.count - 1
+                out.append(Line(kind: .table(table.rows), depth: 0, text: ""))
             } else if let words = text(index - 1), words.range(of: #"^(-{3,}|\*{3,}|_{3,})\s*$"#, options: .regularExpression) != nil {
                 out.append(Line(kind: .rule, depth: 0, text: ""))
             } else if case .quote = line.kind, let callout = line.text.firstMatch(of: #/^\[!([^\]]+)\][+-]?\s*(.*)$/#) {

@@ -11,7 +11,8 @@ struct AnswerNoteCards: View {
     /// The answer ended in front of the person: its cards come in one by one.
     @State private var arriving: Bool
     @State private var position = ScrollPosition(idType: String.self)
-    @State private var place = CardRowPlace()
+    /// The cards in view, whole.
+    @State private var visible: [String] = []
     @FocusState private var focused: String?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -30,7 +31,7 @@ struct AnswerNoteCards: View {
     }
 
     private func row(_ notes: [AnswerNote]) -> some View {
-        let step = CardStyle.answerCard.width + Self.gap
+        let place = CardRowPlace(notes.map(\.id), visible: visible)
         return ScrollView(.horizontal) {
             LazyHStack(spacing: Self.gap) {
                 ForEach(Array(notes.enumerated()), id: \.element.id) { index, note in
@@ -47,7 +48,8 @@ struct AnswerNoteCards: View {
         .scrollPosition($position)
         // The cards line up with the words and slide out to the page's edge.
         .contentMargins(.horizontal, CardStyle.answerBleed, for: .scrollContent)
-        .onScrollGeometryChange(for: CardRowPlace.self) { CardRowPlace($0, step: step) } action: { _, now in place = now }
+        // Not all of it: a card at rest can be a hair outside.
+        .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.95) { visible = $0 }
         .modifier(CardRowControls(place: place, focused: focused != nil) { way in
             show(notes, at: place.first + way * place.fitting)
         })
@@ -85,19 +87,15 @@ struct CardRowPlace: Equatable {
     /// Cards are hidden on that side.
     var before = false, after = false
 
-    init() {}
-
-    init(_ geometry: ScrollGeometry, step: CGFloat) {
-        self.init(offset: geometry.contentOffset.x + geometry.contentInsets.leading,
-                  room: geometry.containerSize.width - geometry.contentInsets.leading - geometry.contentInsets.trailing,
-                  content: geometry.contentSize.width, step: step)
-    }
-
-    init(offset: CGFloat, room: CGFloat, content: CGFloat, step: CGFloat) {
-        first = max(0, Int((offset / step).rounded()))
-        fitting = max(1, Int(room / step))
-        before = offset > 1
-        after = offset + room < content - 1
+    /// `visible`: the cards of `row` in view, in any order. None yet, or none
+    /// whole in a very narrow row, says nothing of either side.
+    init(_ row: [String], visible: [String]) {
+        let shown = row.indices.filter { visible.contains(row[$0]) }
+        guard let start = shown.first, let end = shown.last else { return }
+        first = start
+        fitting = shown.count
+        before = start > 0
+        after = end < row.count - 1
     }
 }
 

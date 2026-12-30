@@ -48,7 +48,8 @@ private struct ChatLiveLine: View {
 }
 
 /// A small ring that turns while something goes on, in the ink around it.
-private struct WorkingRing: View {
+struct WorkingRing: View {
+    var size: CGFloat = 11
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var turning = false
 
@@ -59,7 +60,7 @@ private struct WorkingRing: View {
                 .rotationEffect(.degrees(turning ? 360 : 0))
                 .animation(reduceMotion ? nil : .linear(duration: 1).repeatForever(autoreverses: false), value: turning)
         }
-        .frame(width: 11, height: 11)
+        .frame(width: size, height: size)
         .onAppear { turning = true }
         .accessibilityHidden(true)
     }

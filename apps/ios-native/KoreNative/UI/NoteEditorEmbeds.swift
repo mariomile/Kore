@@ -19,7 +19,7 @@ extension NoteEditor.Coordinator: UIDropInteractionDelegate {
             return CollectionCard(fence: fence, store: store, open: { [weak self] note in
                 self?.flush()
                 self?.onOpenLink(note.path)
-            }, change: { [weak self] old, new in self?.replaceFence(old, with: new) }, height: height)
+            }, change: { [weak self] old, new, place in self?.replaceFence(old, with: new, near: place) }, height: height)
         }
         web.makeBase = { [weak self] target, name, height in
             guard let self, let store = chrome.store else { return CollectionCard.empty }
@@ -76,11 +76,47 @@ extension NoteEditor.Coordinator: UIDropInteractionDelegate {
 
     // MARK: Collection fences
 
-    /// Writes a collection fence's new body over the fence that reads as
-    /// `old`, or removes the fence (and its line) when `new` is nil.
-    func replaceFence(_ old: CollectionFence, with new: CollectionFence?) {
-        guard let view = textView as? NoteTextView else { return }
+    /// Writes a collection fence's new body over the fence nearest to `place`
+    /// that reads as `old`, or removes the fence (and its line) when `new` is
+    /// nil. Returns the way back; nil when the note holds no such fence.
+    @discardableResult
+    func replaceFence(_ old: CollectionFence, with new: CollectionFence?, near place: Int) -> (() -> Void)? {
+        guard let view = textView as? NoteTextView else { return nil }
         let text = view.textStorage.string as NSString
+        let found = Self.fences(in: text).filter { CollectionFence.parse($0.words) == old }
+        guard let fence = found.min(by: { abs($0.whole.location - place) < abs($1.whole.location - place) }) else { return nil }
+        let before = onDisk(text as String), start = fence.whole.location
+        styler.needsFullRestyle = true
+        let back: (NoteEditor.Coordinator) -> Void
+        if let new {
+            view.edit(fence.body, new.body + "\n")
+            back = { $0.replaceFence(new, with: old, near: start) }
+        } else {
+            let block = text.substring(with: fence.whole)
+            view.edit(fence.whole, "")
+            Haptics.notify(.success)
+            back = { $0.putBack(block, at: start) }
+        }
+        textViewDidChange(view)
+        let after = onDisk(view.textStorage.string), path = path, store = chrome.store
+        return { [weak self] in
+            if let self { return back(self) }
+            // The note was closed meanwhile: its file goes back, if it is still as this change left it.
+            do {
+                guard let store else { throw TypeViewsError.gone }
+                try store.vault.edit(path) { now in
+                    guard now == after else { throw TypeViewsError.gone }
+                    return before
+                }
+                store.noteChangedOnDisk(path)
+            } catch { IntentInbox.shared.tell("Couldn’t undo: the note has changed") }
+        }
+    }
+
+    /// The note's ` ```collection ` fences: each whole on its lines, and the
+    /// lines inside it with what they say.
+    static func fences(in text: NSString) -> [(whole: NSRange, body: NSRange, words: String)] {
+        var found: [(whole: NSRange, body: NSRange, words: String)] = []
         var location = 0
         var opener: NSRange?
         while location < text.length {
@@ -88,18 +124,8 @@ extension NoteEditor.Coordinator: UIDropInteractionDelegate {
             let content = text.substring(with: line).trimmingCharacters(in: .whitespacesAndNewlines)
             if let start = opener {
                 if content.hasPrefix("```") {
-                    let body = text.substring(with: NSRange(location: NSMaxRange(start), length: line.location - NSMaxRange(start)))
-                    if CollectionFence.parse(body) == old {
-                        styler.needsFullRestyle = true
-                        if let new {
-                            view.edit(NSRange(location: NSMaxRange(start), length: line.location - NSMaxRange(start)), new.body + "\n")
-                        } else {
-                            view.edit(NSRange(location: start.location, length: NSMaxRange(line) - start.location), "")
-                            Haptics.notify(.success)
-                        }
-                        textViewDidChange(view)
-                        return
-                    }
+                    let body = NSRange(location: NSMaxRange(start), length: line.location - NSMaxRange(start))
+                    found.append((NSRange(location: start.location, length: NSMaxRange(line) - start.location), body, text.substring(with: body)))
                     opener = nil
                 }
             } else if content == "```collection" {
@@ -117,6 +143,20 @@ extension NoteEditor.Coordinator: UIDropInteractionDelegate {
             }
             location = NSMaxRange(line)
         }
+        return found
+    }
+
+    /// A removed block, whole on lines of its own where it stood, or as near
+    /// as the note still goes.
+    private func putBack(_ block: String, at location: Int) {
+        guard let view = textView as? NoteTextView else { return }
+        let text = view.textStorage.string as NSString
+        let isAtEnd = location >= text.length
+        let place = isAtEnd ? text.length : text.lineRange(for: NSRange(location: location, length: 0)).location
+        let opening = isAtEnd && text.length > 0 && text.character(at: text.length - 1) != 10 ? "\n" : ""
+        styler.needsFullRestyle = true
+        view.edit(NSRange(location: place, length: 0), opening + block + (isAtEnd || block.hasSuffix("\n") ? "" : "\n"))
+        textViewDidChange(view)
     }
 
     // MARK: Taps
@@ -193,7 +233,7 @@ extension NoteEditor.Coordinator: UIDropInteractionDelegate {
     }
 
     private func refusePage(_ why: String) {
-        IntentInbox.shared.notice = why
+        IntentInbox.shared.tell(why)
         Haptics.notify(.error)
     }
 
@@ -346,13 +386,13 @@ extension NoteEditor.Coordinator: UIDropInteractionDelegate {
     /// outside it takes none, and says why.
     func takesFiles() -> Bool {
         guard outside != nil else { return true }
-        IntentInbox.shared.notice = "Add this file to the vault to keep pictures in it"
+        IntentInbox.shared.tell("Add this file to the vault to keep pictures in it")
         return false
     }
 
     /// Saved, then said: a file over Tauri's limit gets the same warning, never a wall.
     func warnIfLarge(_ name: String, bytes: Int) {
-        if let warning = AttachmentSize.warning(name: name, bytes: bytes) { IntentInbox.shared.notice = warning }
+        if let warning = AttachmentSize.warning(name: name, bytes: bytes) { IntentInbox.shared.tell(warning) }
     }
 
     /// A dropped or pasted picture goes to the attachment folder; any other

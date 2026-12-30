@@ -2,14 +2,14 @@ import SwiftUI
 
 /// Agent ink's faces (Tauri's agent-ink/away-card.tsx and the line mark of
 /// line-author-shading.tsx): the "While you were away" card on today's page,
-/// the bar an open mark brings (AgentInkMarks), and the list behind See changes.
+/// and the bar an open mark brings (AgentInkMarks).
 
 /// What agents did since you last worked, one sentence per agent, with the
 /// ways to look, to keep it all, or (for a single run) to undo it. Nothing
 /// when no agent worked since.
 struct AwayCard: View {
     @State private var ink = AgentInk.shared
-    @State private var seeing = false
+    @Environment(\.openNote) private var openNote
     @Environment(VaultStore.self) private var store
 
     var body: some View {
@@ -37,7 +37,7 @@ struct AwayCard: View {
                     .fixedSize(horizontal: false, vertical: true)
                 }
                 HStack(spacing: Tokens.space2) {
-                    InkButton(title: "See changes", look: .filled) { seeing = true }
+                    InkButton(title: "See changes", look: .filled) { openNote.route(.activity) }
                     InkButton(title: "Keep", look: .quiet) {
                         Haptics.selection()
                         withAnimation(.koreSnappy) { ink.keep(away.map(\.id)) }
@@ -59,7 +59,6 @@ struct AwayCard: View {
             .accessibilityElement(children: .contain)
             .accessibilityLabel("While you were away")
             .accessibilityIdentifier("agent-away-card")
-            .sheet(isPresented: $seeing) { InkChanges(runs: away).environment(store).repaintsWithAppearance() }
             .transition(.opacity)
         }
     }
@@ -76,7 +75,7 @@ extension InkUndo {
     /// Says what the Undo did, and what it left alone.
     @MainActor func announce() {
         Haptics.notify(left.isEmpty ? .success : .warning)
-        IntentInbox.shared.notice = words
+        IntentInbox.shared.tell(words)
     }
 }
 
@@ -185,86 +184,5 @@ struct AgentInkBar: View {
             }
         }
         .fixedSize()
-    }
-}
-
-/// See changes: every run since you last worked, its reasons, and the notes
-/// it touched (tap one to open it).
-struct InkChanges: View {
-    let runs: [AgentRun]
-    @Environment(VaultStore.self) private var store
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        NavigationStack {
-            List {
-                ForEach(runs) { run in
-                    Section {
-                        ForEach(run.paths, id: \.self) { path in
-                            Button {
-                                dismiss()
-                                IntentInbox.shared.openPath = path
-                            } label: {
-                                HStack(spacing: Tokens.space3) {
-                                    KoreIcon(name: run.kind(of: path) == .added ? "NotePlus" : "Note", size: 18)
-                                        .foregroundStyle(Color(token: Tokens.textMuted))
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(Self.title(path, in: store))
-                                            .font(.inter(16, .medium))
-                                            .foregroundStyle(Color(token: Tokens.text))
-                                        Text(Self.detail(run, path))
-                                            .font(.inter(13))
-                                            .foregroundStyle(Color(token: Tokens.textMuted))
-                                    }
-                                }
-                                .frame(minHeight: 44)
-                            }
-                            .disabled(run.kind(of: path) == .deleted)
-                        }
-                    } header: {
-                        HStack(spacing: Tokens.space2) {
-                            AgentTile(agent: run.agent.lowercased(), size: 22)
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text("\(run.agent) · \(DatePrefs.time(Date(timeIntervalSince1970: Double(run.startMs) / 1000)))")
-                                    .font(.inter(13, .medium))
-                                    .foregroundStyle(Color(token: Tokens.textSecondary))
-                                if !run.why.isEmpty {
-                                    Text(run.why.joined(separator: " · "))
-                                        .font(.inter(13))
-                                        .foregroundStyle(Color(token: Tokens.textMuted))
-                                }
-                            }
-                        }
-                        .textCase(nil)
-                    }
-                    .listRowBackground(Color(token: Tokens.surface))
-                }
-            }
-            .koreList()
-            .navigationTitle("Changes")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.tint(Color(token: Tokens.controlTint)) }
-            }
-        }
-        .presentationDetents([.medium, .large])
-    }
-
-    /// A daily note by its day ("Thursday, December 10"), others by title.
-    private static func title(_ path: String, in store: VaultStore) -> String {
-        if let day = store.dailyDate(of: path) {
-            return DatePrefs.mobileDayTitle(day)
-        }
-        return store.note(at: path)?.title ?? ((path as NSString).lastPathComponent as NSString).deletingPathExtension
-    }
-
-    private static func detail(_ run: AgentRun, _ path: String) -> String {
-        switch run.kind(of: path) {
-        case .added: return "Added"
-        case .deleted: return "Deleted"
-        case .edited:
-            let added = run.addedLines(path).count
-            return added == 0 ? "Edited" : "Edited · \(added) new line\(added == 1 ? "" : "s")"
-        }
     }
 }

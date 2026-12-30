@@ -44,7 +44,7 @@ private struct Columns: View {
                                 .padding(.bottom, MacTokens.space5)
                                 .id(bar.id)
                                 .transition(MacTokens.reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 8)))
-                        } else if let notice = session.notice {
+                        } else if let notice = session.notice, !session.showsSettings {
                             NoticePill(notice: notice)
                                 .padding(.bottom, MacTokens.space5)
                                 .id(notice.id)
@@ -112,6 +112,7 @@ private struct Columns: View {
         .koreDialog(isPresented: Bindable(session).showsWhatsNew) { WhatsNewSheet() }
         .koreDialog(isPresented: Bindable(session).showsShortcuts) { ShortcutsSheet() }
         .koreDialog(item: Bindable(session).editingType) { MacTypeEditor(editing: $0) }
+        .koreDialog(item: Bindable(session).showing) { ShowInNoteDialog(shown: $0) }
         .koreDialog(isPresented: Bindable(session).opensFromGitHub) { OpenFromGitHubDialog() }
         .koreDialog(isPresented: Bindable(session).namesCanvas) { NewCanvasDialog() }
         .koreDialog(item: Bindable(session).configuringCollection) { ConfigureCollectionDialog(note: $0) }
@@ -610,6 +611,7 @@ struct PageView: View {
         case .tag(let tag): NotesPage(scope: .tag(tag))
         case .canvases: CanvasesPage()
         case .canvas(let path): CanvasPage(path: path).id(path)
+        case .livePages: LivePagesPage()
         case .memory: MemoryPage()
         case .insights: InsightsPage()
         case .activity: ActivityPage()
@@ -631,7 +633,7 @@ private struct TypePage: View {
     @Environment(VaultStore.self) private var store
 
     var body: some View {
-        if let type = store.type(key) { CollectionPage(type: type, route: .type(key)).id(key) } else { NotesPage(scope: .type(key)) }
+        if let type = store.type(key) { CollectionPage(type: type, route: .type(key)).id(key) } else { NotesPage(scope: .tag(key)) }
     }
 }
 

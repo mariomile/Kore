@@ -12,9 +12,8 @@ final class AgentApprovalFlowUITests: KoreFlowTestCase {
         var extra: [String] = []
         if dark { extra += ["-kore.mac.theme", "midnight"] }
         if let key {
-            guard let url = env["KORE_UITEST_CLOUD"], let vault = env["KORE_UITEST_VAULT"] else { throw XCTSkip("no ci/flow-cloud.py") }
-            extra += ["-KoreDemoKoreCloudURL", url, "-KoreDemoKoreCloudKey", "\(key)-\(UUID().uuidString)", "-KoreDemoKoreCloudOwner", "YES",
-                      "-cloud.vault", URL(fileURLWithPath: vault, isDirectory: true).standardizedFileURL.path]
+            guard let url = env["KORE_UITEST_CLOUD"], env["KORE_UITEST_VAULT"] != nil else { throw XCTSkip("no ci/flow-cloud.py") }
+            extra += cloudArguments(url, key: "\(key)-\(UUID().uuidString)")
         }
         return launch(extra)
     }

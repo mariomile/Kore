@@ -9,7 +9,7 @@ import Foundation
 /// found to the text it left, so taking it out keeps what was written since.
 enum NoteUndo {
     /// One write: the note's text before and after it (nil: no note).
-    struct Edit: Equatable, Sendable {
+    struct Edit: Codable, Equatable, Sendable {
         let before: String?
         let after: String?
     }

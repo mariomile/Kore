@@ -1,6 +1,6 @@
 import XCTest
 
-/// Device feedback 2026-12-20 (Mario's daily, dark): a word selected under
+/// Two bugs of the text selection stay fixed: a word selected under
 /// an empty item drew its tint and handles above the word, and a selection
 /// slid down the page while it scrolled instead of staying on its words.
 /// Debug and test builds expose the selection as `editor-selection`: its
@@ -18,19 +18,20 @@ final class SelectionTests: XCTestCase {
     private var scheme: String { env["KORE_SCHEME"] ?? "light" }
     private func p(_ seconds: Double) { Thread.sleep(forTimeInterval: seconds) }
 
-    /// Mario's list: an empty item, then the item with its done tasks, and
+    /// The list: an empty item, then the item with its done tasks, and
     /// a long day after it, so the page lays out what it scrolls to.
-    private static let body = "# Spesa\n\n- \n- spesa\n    - [x] sedano\n    - [x] fagioli Hatta\n    - [x] pastina\n    - [x] patate\n\n"
+    private static let body = "# Party\n\n- \n- party\n    - [x] paper\n    - [x] round lamps\n    - [x] garland\n    - [x] plates\n\n"
         + (1...120).map { "Paragraph \($0): the day goes on, with a line long enough to wrap on a phone and keep the page tall." }.joined(separator: "\n\n") + "\n"
 
-    /// Today's daily page holds the list (Mario's case: the calendar strip
+    /// Today's daily page holds the list (the calendar strip
     /// and the day's title above it), or a note of its own does.
     private func launch(daily: Bool) {
         continueAfterFailure = false
         tag = daily ? "daily" : "note"
         try? FileManager.default.createDirectory(atPath: vault + "/Research", withIntermediateDirectories: true)
-        try? Self.body.dropFirst(daily ? "# Spesa\n\n".count : 0).description.write(toFile: file, atomically: true, encoding: .utf8)
-        app.launchArguments = ["-KoreVaultPath", vault, "-list.openOnFolders", "NO", "-editor.textSize", "17", "-appearance.theme", scheme, "-editor.smoothCaret", "YES"]
+        try? Self.body.dropFirst(daily ? "# Party\n\n".count : 0).description.write(toFile: file, atomically: true, encoding: .utf8)
+        // No calendar: a meeting of today stands between the title and the first line, where these tests tap.
+        app.launchArguments = ["-KoreVaultPath", vault, "-list.openOnFolders", "NO", "-editor.textSize", "17", "-appearance.theme", scheme, "-editor.smoothCaret", "YES", "-kore.calendar.enabled", "NO"]
         app.launch()
         _ = app.buttons["Daily"].firstMatch.waitForExistence(timeout: 10)
         if !daily {
@@ -84,15 +85,15 @@ final class SelectionTests: XCTestCase {
         XCTAssertTrue(drawn.x <= caret.x + 1 && drawn.x >= caret.x - 3, "\(step): the tint and its handle start at the caret (\(selection.value ?? ""))")
     }
 
-    /// The caret on the empty item, then a double tap on "spesa" under it:
+    /// The caret on the empty item, then a double tap on "party" under it:
     /// the empty item folds to its own height as the caret leaves it.
-    private func selectSpesa() {
+    private func selectParty() {
         // The empty item's line: the caret tells where the lines are.
         pt(200, firstLine).tap()
         XCTAssertTrue(caret.waitForExistence(timeout: 3), "no caret after the tap")
         p(1)
         let line = caret.frame
-        // "spesa", one item below wherever the tap landed.
+        // "party", one item below wherever the tap landed.
         var y = line.maxY + line.height * 0.9
         for _ in 0..<3 {
             pt(72, y).doubleTap()
@@ -106,7 +107,7 @@ final class SelectionTests: XCTestCase {
     func testASelectedWordUnderAnEmptyItemDrawsOnTheWord() {
         for daily in [true, false] {
             launch(daily: daily)
-            selectSpesa()
+            selectParty()
             p(0.8)
             assertOnItsWords("word")
             app.terminate()
@@ -116,14 +117,14 @@ final class SelectionTests: XCTestCase {
     func testASelectionStaysOnItsWordsWhileThePageScrolls() {
         for daily in [true, false] {
             launch(daily: daily)
-            selectSpesa()
+            selectParty()
             p(0.8)
             assertOnItsWords("before-scroll")
             scroll()
             // Typed over, the file says which words were still selected.
             app.typeText("Z")
             for _ in 0..<20 where !text.contains("Z") { p(0.25) }
-            XCTAssertTrue(text.contains("- \n- Z\n    - [x] sedano\n"), "\(tag): the same word is selected after the scroll:\n\(text.prefix(160))")
+            XCTAssertTrue(text.contains("- \n- Z\n    - [x] paper\n"), "\(tag): the same word is selected after the scroll:\n\(text.prefix(160))")
             app.terminate()
         }
     }
@@ -161,6 +162,31 @@ final class SelectionTests: XCTestCase {
         flick(from: 330, to: 100, y: 200)
         XCTAssertTrue(isOn(0), "a swipe left off the text goes to the next day")
         XCTAssertEqual(selectedBlocks, 0, "and selects nothing")
+    }
+
+    /// On a day, sliding along the rings selects what it passes and the day
+    /// stays; at the bar over the page's end the page scrolls on and what
+    /// comes in is selected too. Beside the rings the page still scrolls.
+    func testSlidingAlongTheRingsOfADaySelects() {
+        launch(daily: true)
+        let row: CGFloat = 478, ring = app.frame.width - 24
+        swipe(from: 300, to: 150, y: row)
+        p(1)
+        XCTAssertEqual(selectedBlocks, 1, "the swipe selects the block")
+        pt(ring, row).press(forDuration: 0.02, thenDragTo: pt(ring, row + 168), withVelocity: .slow, thenHoldForDuration: 0.1)
+        p(0.8)
+        shot("ring-slide")
+        XCTAssertEqual(selectedBlocks, 3, "the two under it too")
+        XCTAssertTrue(isOn(0), "the day stays")
+        let bar = app.buttons["Turn into"].firstMatch.frame.minY
+        pt(ring, row + 168).press(forDuration: 0.02, thenDragTo: pt(ring, bar - 20), withVelocity: .slow, thenHoldForDuration: 2)
+        p(0.8)
+        shot("ring-slide-edge")
+        let picked = selectedBlocks
+        XCTAssertGreaterThan(picked, 8, "the page went on under the finger")
+        pt(200, 600).press(forDuration: 0.02, thenDragTo: pt(200, 300), withVelocity: .slow, thenHoldForDuration: 0.1)
+        p(0.8)
+        XCTAssertEqual(selectedBlocks, picked, "a drag beside the rings scrolls and selects nothing")
     }
 
     private func swipe(from: CGFloat, to: CGFloat, y: CGFloat) {

@@ -22,7 +22,6 @@ struct AIPage: View {
             Group {
                 AIGroup(part: .answers)
                 AIGroup(part: .prompts)
-                AIGroup(part: .automations)
                 AIGroup(part: .audio)
             }
             .listRowSeparator(.hidden)
@@ -52,6 +51,7 @@ struct AISettingsSheet: View {
                 }
             }
         }
+        .showsNotices()
     }
 }
 
@@ -59,7 +59,7 @@ struct AISettingsSheet: View {
 /// place: who answers with the personalities and your instructions (`ai`), the
 /// prompts, and the voice memos.
 struct AIGroup: View {
-    enum Part { case answers, prompts, automations, audio }
+    enum Part { case answers, prompts, audio }
     let part: Part
 
     @State private var store = AIStore.shared
@@ -80,7 +80,6 @@ struct AIGroup: View {
                 personalities
                 ownInstructions
             case .prompts: prompts
-            case .automations: automations
             case .audio: audioMemos
             }
         }
@@ -122,15 +121,15 @@ struct AIGroup: View {
             .accessibilityIdentifier("personality-plain")
             ForEach(profiles, id: \.slug) { profile in
                 Button { activate(profile) } label: {
-                    personalityRow(name: profile.name, detail: "agents/\(profile.slug)", active: resolvedActive?.slug == profile.slug)
+                    personalityRow(name: profile.name, detail: profile.providerName.map { "On your Mac: \($0)" } ?? profile.folder, active: resolvedActive?.slug == profile.slug)
                 }
                 .contextMenu {
-                    Button { open(profile.soulPath) } label: { Label("Edit soul", image: "Pencil") }
-                    Button { open(profile.memoryPath) } label: { Label("Open memory", image: "Book") }
-                    Button(role: .destructive) { remove(profile) } label: { Label("Delete", image: "Trash") }
+                    Button { open(profile.soulPath) } label: { MenuLabel("Edit soul", icon: "Pencil") }
+                    Button { open(profile.memoryPath) } label: { MenuLabel("Open memory", icon: "Notebook") }
+                    TrashMenuButton { trash(profile) }
                 }
                 .swipeActions {
-                    Button(role: .destructive) { remove(profile) } label: { Label("Delete", image: "Trash") }
+                    Button(role: .destructive) { trash(profile) } label: { Label("Move to Trash", image: "Trash") }
                     Button { open(profile.soulPath) } label: { Label("Soul", image: "Pencil") }
                 }
                 .accessibilityIdentifier("personality-\(profile.slug)")
@@ -186,9 +185,20 @@ struct AIGroup: View {
         open(profile.soulPath)
     }
 
-    private func remove(_ profile: AgentProfile) {
-        AgentProfiles.remove(profile, in: vaultStore.vault)
-        loadPersonalities()
+    private func trash(_ profile: AgentProfile) {
+        let store = vaultStore
+        Task {
+            do {
+                let gone = try await store.trashPersonality(profile)
+                loadPersonalities()
+                IntentInbox.shared.tell("Moved “\(profile.name)” to Trash", icon: "Trash") {
+                    Task {
+                        if await !store.restorePersonality(gone) { Operations.shared.fail("Couldn’t put back “\(profile.name)”", "Look in the vault’s trash folder, on your Mac.") }
+                        loadPersonalities()
+                    }
+                }
+            } catch { Operations.shared.fail("Moving “\(profile.name)” to Trash", error.localizedDescription) }
+        }
     }
 
     /// Soul and memory are plain notes: they open in the editor.
@@ -227,17 +237,6 @@ struct AIGroup: View {
             .accessibilityIdentifier("ai-add-prompt")
         } header: { SectionTitle(text: "Prompts") } footer: {
             Text("Prompts run on text you select in a note, after the built-in set. They stay on this device and aren’t synced.").font(.kore(.secondary))
-        }
-    }
-
-    // MARK: Automations
-
-    /// The Automations card of cards, in a clear list row on the card margin.
-    @ViewBuilder private var automations: some View {
-        Section {
-            AutomationsControls()
-                .listRowInsets(EdgeInsets())
-                .listRowBackground(Color.clear)
         }
     }
 

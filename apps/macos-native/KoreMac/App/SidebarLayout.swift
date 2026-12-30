@@ -3,12 +3,12 @@ import Foundation
 /// A page of the sidebar's top row. The names are the ones Tauri's settings
 /// store (`sidebarNav`); Canvases and the ones after Memory are Kore Native's own.
 enum SidebarPage: String, CaseIterable {
-    case daily, allNotes, tasks, chat, graph, canvases, memory, bases, insights, activity, browser
+    case daily, allNotes, tasks, chat, graph, canvases, memory, livePages, bases, insights, activity, browser
 
     /// It waits in the ••• until the person puts it in the row.
     var startsInMore: Bool {
         switch self {
-        case .bases, .insights, .activity, .browser: true
+        case .livePages, .bases, .insights, .activity, .browser: true
         case .daily, .allNotes, .tasks, .chat, .graph, .canvases, .memory: false
         }
     }
@@ -22,6 +22,7 @@ enum SidebarPage: String, CaseIterable {
         case .graph: "Graph"
         case .canvases: "Canvases"
         case .memory: "Memory"
+        case .livePages: "Live pages"
         case .bases: "Bases"
         case .insights: "Insights"
         case .activity: "Activity"

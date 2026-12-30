@@ -101,7 +101,7 @@ extension OpenNoteAction {
             if FileRoute.opens(path) { callAsFunction(link: link, in: store) } else if let found = OutsideGrant(store.vault.url(for: path)) { route(.outside(found)) }
         } else {
             Haptics.notify(.warning)
-            if !target.isEmpty { IntentInbox.shared.notice = "There is no “\(target)” beside this file or in your vault" }
+            if !target.isEmpty { IntentInbox.shared.tell("There is no “\(target)” beside this file or in your vault") }
         }
     }
 }

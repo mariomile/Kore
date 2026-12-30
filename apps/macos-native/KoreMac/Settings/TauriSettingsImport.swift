@@ -11,7 +11,8 @@ import Carbon.HIToolbox
 /// and an entry of a list already here (same id, or the same provider,
 /// name or label) is not added twice. Keys stay where they are: both apps
 /// file them in the Keychain under the same names, and Keychain copies one
-/// over the first time it is read. Runs before anything reads a setting.
+/// over the first time it is read. Runs before anything reads a setting, and
+/// never in a test build, which has none of those keys (`AppBuild`).
 @MainActor
 enum TauriSettingsImport {
     static let doneKey = "kore.mac.tauriSettingsImported"
@@ -52,7 +53,7 @@ enum TauriSettingsImport {
     static func runOnce(defaults: UserDefaults = .standard) -> Report? {
         let args = ProcessInfo.processInfo.arguments
         let fixture = args.contains(pathArgument)
-        guard fixture || !MacSession.isPreviewRun else { return nil }
+        guard fixture || AppBuild.current.isReleased && !MacSession.isPreviewRun else { return nil }
         guard fixture || defaults.object(forKey: doneKey) == nil,
               let data = try? Data(contentsOf: settingsFile),
               let doc = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }

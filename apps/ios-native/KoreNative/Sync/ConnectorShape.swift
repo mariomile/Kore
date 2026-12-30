@@ -127,7 +127,7 @@ protocol ConnectorShapeStatus: CloudSyncStatus {
     /// Nil from a Worker before the settings, or while nothing is connected.
     var settings: ConnectorShape? { get set }
     var offers: ConnectorOffers? { get }
-    /// Notes the sync has written: what Apply would update.
+    /// Notes the sync keeps, written by it or found in the vault: what Apply would update.
     var notes: Int? { get }
     var applying: ApplyProgress? { get set }
     var lastApplied: ApplyResult? { get set }
@@ -146,6 +146,24 @@ struct ConnectorSource: Sendable {
     let defaultPattern: String
     /// The heading a daily link goes under when it is turned back on; nil when the source never links.
     let dailyHeading: String?
+}
+
+extension ConnectorSource {
+    /// The name of the connected source whose notes are of the type `key`,
+    /// asked of Kore Cloud now; nil with none, or without an answer.
+    @MainActor static func writing(type key: String) async -> String? {
+        async let granola = name(GranolaCloudModel(), writing: key)
+        async let readwise = name(ReadwiseCloudModel(), writing: key)
+        async let bookmarks = name(XBookmarksModel(), writing: key)
+        let found = await [granola, readwise, bookmarks]
+        return found.compactMap(\.self).first
+    }
+
+    @MainActor private static func name<Status: ConnectorShapeStatus>(_ model: CloudSyncModel<Status>, writing key: String) async -> String? {
+        await model.refresh()
+        guard let status = model.status, status.connected, let shape = status.settings, NoteType.fold(shape.type) == key else { return nil }
+        return Status.source.label
+    }
 }
 
 /// The checks the Worker makes, made here first so a bad value is said at once.

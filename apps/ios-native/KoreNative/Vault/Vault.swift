@@ -165,9 +165,16 @@ struct Vault: Sendable {
         return String(decoding: (try? handle.read(upToCount: NoteText.headLength)) ?? Data(), as: UTF8.self)
     }
 
+    /// The folder `path` sits in; `""` for the vault root.
     static func folder(of path: String) -> String {
         guard let slash = path.lastIndex(of: "/") else { return "" }
         return String(path[..<slash])
+    }
+
+    /// What people read for that folder: its last part, or Vault at the root.
+    static func folderName(of path: String) -> String {
+        let folder = folder(of: path)
+        return folder.isEmpty ? "Vault" : (folder.split(separator: "/").last.map(String.init) ?? folder)
     }
 
     /// One note's row, read from its file: for intents and widgets, which

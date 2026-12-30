@@ -177,7 +177,7 @@ enum BlockModel {
     static func atom(at line: NSRange, in text: NSString, fences: [NSRange]? = nil, walks: LazyWalks? = nil) -> NSRange? {
         guard text.length > 0, line.location < text.length else { return nil }
         if let fence = (fences ?? self.fences(in: text)).first(where: { NSLocationInRange(line.location, $0) }) { return fence }
-        return EditorSyntax.table(text, line)?.block ?? EditorSyntax.xCard(text, line, walks: walks)?.item
+        return EditorSyntax.table(text, line, walks: walks)?.block ?? EditorSyntax.xCard(text, line, walks: walks)?.item
     }
 
     /// The block of several lines level with each other that `line` is any
@@ -218,6 +218,17 @@ enum BlockModel {
             cursor = end
         }
         return NSRange(location: line.location, length: end - line.location)
+    }
+
+    /// `blocks` without those another one holds, top to bottom: one inside
+    /// another is that block's, one card and one count.
+    static func outermost(_ blocks: [NSRange]) -> [NSRange] {
+        var kept: [NSRange] = []
+        for block in blocks.sorted(by: { ($0.location, $1.length) < ($1.location, $0.length) }) {
+            if let last = kept.last, block.location == last.location || NSLocationInRange(block.location, last) { continue }
+            kept.append(block)
+        }
+        return kept
     }
 
     /// The blocks `range` covers, top to bottom, each as `block` reads the

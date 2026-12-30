@@ -68,6 +68,14 @@ year, week, _ = datetime.date.today().isocalendar()
 (root / "tags" / "flowtrip.md").write_text("---\nkore: tag\nproperties:\n  - key: stage\n    name: Stage\n    type: select\n    options: [Packed, Away]\nviews:\n  - id: every\n    name: Every trip\n    view: table\n  - id: stages\n    name: By stage\n    view: board\n    group: stage\n---\n")
 (root / "Fjordflow.md").write_text("---\ntags: [flowtrip]\nstage: Packed\n---\n# Fjordflow\n")
 (root / "Duneflow.md").write_text("---\ntags: [flowtrip]\nstage: Away\n---\n# Duneflow\n")
+# A type's views (TypeViewsFlowUITests): the type, its notes, a note per flow, and a block whose type is gone.
+(root / "tags" / "flowplan.md").write_text("---\nkore: tag\nproperties:\n  - key: stage\n    name: Stage\n    type: select\n    options: [Next, Done]\nviews:\n  - id: every\n    name: Every plan\n    view: table\n  - id: board\n    name: By stage\n    view: board\n    group: stage\n---\n")
+for title, stage in (("Boathouse roof", "Next"), ("Lamp oil", "Next"), ("Harbour map", "Done")):
+    (root / f"{title}.md").write_text(f"---\ntags: [flowplan]\nstage: {stage}\n---\n# {title}\n")
+for title in ("Views slash flow", "Views new flow", "Views target flow"):
+    (root / f"{title}.md").write_text(f"# {title}\n\nBefore the view.\n")
+(root / "Views gone flow.md").write_text("# Views gone flow\n\n```collection\ntag: goneflow\n```\n\nThe end.\n")
+(root / "Goneflow note.md").write_text("---\ntags: [goneflow]\n---\n# Goneflow note\n")
 # An HTML fence 60 tall that a click opens to 1,560 (WebEmbedFlowUITests).
 (root / "HTML height flow.md").write_text("# HTML height flow\n\n```embed\n<style>*{margin:0}summary{height:60px;line-height:60px}li{height:50px}ul{padding:0 16px}</style><details><summary>Next days</summary><ul>" + "".join(f"<li>Day {day}</li>" for day in range(1, 31)) + "</ul></details>\n```\n\n" + "".join(f"Line {line} under the widget.\n\n" for line in range(1, 41)))
 # An HTML fence that gets shorter by itself, above another one (WebEmbedFlowUITests).
@@ -144,6 +152,10 @@ for theme in ("light", "dark"):
 (root / "Placeflow plain.md").write_text("---\nstatus: active\nowner: Bruno\n---\nWords under a drawn name.\n")
 (root / "Placeflow long.md").write_text("---\nstatus: active\nowner: Lina\n---\n# Placeflow long\n\n" + "\n\n".join(
     f"Tide line {i} of the harbour log" + ", tide after tide past the old sea wall" * (i % 7) + "." for i in range(1, 161)) + "\n")
+# Items that grow from a few words to half a page, so the height of what is out of sight is guessed wrong.
+(root / "Placeflow growing.md").write_text("---\nstatus: active\nowner: Lina\n---\n# Placeflow growing\n\n" + "\n\n".join(
+    f"## Watch {watch}\n\n" + "\n".join(f"- Swell {watch}.{item}" + ", tide after tide past the old sea wall" * (watch * item % 19) + "." for item in range(1, 9))
+    for watch in range(1, 25)) + "\n")
 # Options wider than their picker (PickerFlowUITests, Mario 2026-12-22).
 (root / "Long option flow.md").write_text("---\nruns:\n  - short\n  - \"2026-12-21T04:09:14Z claude set_properties on every note of the projects folder #1\"\n  - \"2026-12-21T04:09:14Z claude set_properties on every note of the projects folder #2\"\n---\n# Long option flow\n\nLong option body.\n")
 # Block drag (BlockFlowUITests): a note to drop a block into, and one to drag it from.
@@ -380,6 +392,12 @@ week.mkdir(exist_ok=True)
 plan = "# %s\n\nThe launch plan.\n\n- Beta on Friday\n"
 for name in ("Agentwhy flow", "Agentback flow"):
     (week / f"{name}.md").write_text(plan % name)
+# The other ways a table is written: no outer pipes, sides, breaks (NoteTableFlowUITests).
+(root / "Table shapes.md").write_text("# Table shapes\n\nBed | Plant | Water\n--- | --- | ---\n1 | [[Movedflow guide|The mint]] | daily\n2 | Sage | weekly\n\nWhat they cost:\n\n| Plant | Seen | Cost |\n|:---|:---:|---:|\n| Mint | yes | 4.50 |\n| Sage | no | 12.00 |\n\nWhat goes where:\n\n| Bed | Plants | Why |\n|---|---|---:|\n| 1 | mint<br>sage<br>thyme | they like the same water |\n| 2 | roses | the wall keeps the wind away from them all winter, and the morning sun reaches them first |\n\nUnder the tables.\n")
+# More columns than the page holds: it scrolls sideways (NoteTableFlowUITests).
+months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+harvest = lambda name, first: f"| {name} | " + " | ".join(f"{first + 13 * month}.50" for month in range(12)) + " |\n"
+(root / "Harvest table.md").write_text("# Harvest table\n\nBaskets a month.\n\n| Bed | " + " | ".join(months) + " |\n|---|" + "---:|" * 12 + "\n" + "".join(harvest(f"bed {bed}", 112 + 97 * bed) for bed in range(1, 16)) + "\nUnder the table.\n")
 # A table wider than the page, all the agent's: its words wrap inside their columns.
 # Outside the folder: ••• lists the newest three agents there, and it has its three.
 beds = "# Agenttable flow\n\nWhat a season of the garden takes.\n\n%sWater them in the evening.\n"
@@ -404,6 +422,13 @@ for agent, why, name, text in [
 git("mv", "Undo flow.md", "Undo flow moved.md")
 git("commit", "-qm", "Rename", "-m", "Kore-Agent: Flow agent")
 (root / "Undo flow.md").write_text("# Undo flow\n\nA new note at the old name.\n")
+# An agent's lines with the owner's under them, which its undo leaves.
+guests = "# Guests flow\n\n- Ada\n"
+for text, trailers in ((guests, []), (guests + "- Grace\n- Alan\n", ["-m", "Kore-Agent: Guests agent\nKore-Why: Added who said yes"])):
+    (root / "Guests flow.md").write_text(text)
+    git("add", "Guests flow.md")
+    git("commit", "-q", f"--date={int(time.time()) - 3600} +0000", "-m", "Update Guests flow", *trailers)
+(root / "Guests flow.md").write_text(guests + "- Grace\n- Alan\n- Mum, from me\n")
 # Live pages (LivePageFlowUITests): someone met every week until three months
 # ago, the page that shows it, and one whose script fails.
 for back in range(4):
@@ -422,6 +447,16 @@ shutil.copy(pathlib.Path(__file__).resolve().parents[3] / "skills/kore-pages/peo
 # A page that ticks a task and changes a status, and the project it does it to.
 shutil.copy(pathlib.Path(__file__).resolve().parents[2] / "ios-native/ci/live-page-acting.html", root / "Pages" / "Project desk.html")
 (root / "Knowledge" / "Booking flow.md").write_text("---\ntags: [project]\nstatus: Active\n---\n# Booking flow\n\nSold to gyms.\n\n- [ ] Tell Leo the yearly price\n")
+# What a person renames and trashes by hand (FileChangesFlowUITests): a live page, a canvas and the note that links to it.
+(root / "Pages" / "Quietflow.html").write_text("""<!doctype html><meta name="kore:page" content='{"name":"Quietflow","reads":{"types":["project"]}}'><h1>Quietflow</h1>""")
+(root / "Knowledge" / "Quayflow.canvas").write_text(json.dumps({"nodes": [{"id": "1", "type": "text", "text": "Moor here", "x": 0, "y": 0, "width": 240, "height": 80}], "edges": []}))
+(root / "Knowledge" / "Quayflow plan.md").write_text("# Quayflow plan\n\nSee [[Knowledge/Quayflow.canvas]].\n")
+# A personality whose model was written by hand (OwnAgentsFlowUITests), in a vault of its own: its folder would move the sidebar's others.
+quill = root.parent / "personality-vault" / "agents" / "quillflow"
+quill.mkdir(parents=True, exist_ok=True)
+(quill / "soul.md").write_text("---\nprovider: google\nmodel: gemini-3-pro\n---\n\n# Quillflow\n\nYou write.\n")
+(quill / "memory.md").write_text("# Quillflow\n")
+flow_env("KORE_UITEST_PERSONALITY_VAULT", root.parent / "personality-vault")
 # A type with a field of every kind (PropertyRowsFlowUITests), and a note of it per test and theme with only its text filled in.
 (root / "tags").mkdir(exist_ok=True)
 fields = [("quay", "Quay", "text"), ("holder", "Holder", "text"), ("depth", "Depth", "number"), ("until", "Until", "date"),
@@ -536,6 +571,10 @@ for name, words in (("one", "On to [[Chainflow two]]."), ("two", "On to [[Chainf
 (root / "Vesselflow tug.md").write_text("---\ntags: [tugflow]\n---\n# Vesselflow tug\n")
 (root / "tags" / "buoy.md").write_text("---\nkore: tag\nproperties:\n  - key: colour\n    name: Colour\n    type: text\n---\n# buoy\n")
 (root / "Buoyflow red.md").write_text("---\ntags: [buoy]\ncolour: red\n---\n# Buoyflow red\n")
+# A type to remove, and put back (RemoveTypeFlowUITests).
+(root / "tags" / "lantern.md").write_text("---\nkore: tag\nproperties:\n  - key: glow\n    name: Glow\n    type: text\n---\n# lantern\n")
+for name in ("red", "green"):
+    (root / f"Lanternflow {name}.md").write_text(f"---\ntags: [lantern]\nglow: {name}\n---\n# Lanternflow {name}\n")
 (root / "Exportflow page.md").write_text("---\nstatus: Exportflow secret\n---\n# Exportflow page\n\nExportflow words, **bold** too.\n\n| Quay | Boats |\n| --- | --- |\n| North | 3 |\n\n![](attachments/flow-a.png)\n")
 (root / "Morning ferry.md").write_text('---\ntags: [ferry]\nharbour: "North, by the crane"\nseats: 120\n---\n# Morning ferry\n')
 (shelf / "night-ferries.csv").write_text("Title,Harbour,Seats\nNight ferry,Kestrel quay,40\nLate ferry,Gull quay,25\n")

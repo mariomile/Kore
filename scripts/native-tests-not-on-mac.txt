@@ -39,6 +39,7 @@ ReadwiseCloudTests.swift
 SearchQueryTests.swift
 SearchSnippetTests.swift
 SemanticExclusionsTests.swift
+SlidePickTests.swift
 SourceNoteTests.swift
 SpeedRecorderTests.swift
 SubfolderPagesTests.swift

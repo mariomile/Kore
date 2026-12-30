@@ -36,18 +36,35 @@ final class VaultIndex: @unchecked Sendable {
     /// Deletes what was kept of a vault that left this device.
     static func forget(_ root: URL) {
         open.withLock { $0[place(root)] = nil }
-        let file = file(for: root)
-        delete(file)
-        let name = file.deletingPathExtension().lastPathComponent + ".", folder = file.deletingLastPathComponent()
-        for kept in (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [] where kept.hasPrefix(name) {
-            try? FileManager.default.removeItem(at: folder.appendingPathComponent(kept))
-        }
+        for kept in files(for: root) { try? FileManager.default.removeItem(at: kept) }
     }
 
     /// A file of something else worked out from the vault's notes, beside the
     /// index and, like it, this device's alone: it goes when the vault does.
     static func companion(_ name: String, for root: URL) -> URL {
-        file(for: root).deletingPathExtension().appendingPathExtension(name)
+        let stem = stem(for: root)
+        return stem.deletingLastPathComponent().appendingPathComponent("\(stem.lastPathComponent).\(name)")
+    }
+
+    /// Everything kept of a vault.
+    private static func files(for root: URL) -> [URL] {
+        let stem = stem(for: root), folder = stem.deletingLastPathComponent()
+        return ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [])
+            .filter { $0.hasPrefix(stem.lastPathComponent + ".") }
+            .map(folder.appendingPathComponent)
+    }
+
+    /// Named after its tables: two builds of the app can be open on one vault,
+    /// and in one file each would delete the other's.
+    static func file(for root: URL) -> URL { companion("v\(schema).sqlite", for: root) }
+
+    /// Deletes the indexes of builds nobody has used for a week.
+    private static func sweep(_ root: URL) {
+        let ours = file(for: root).lastPathComponent
+        let others = files(for: root).filter { $0.lastPathComponent.contains(".sqlite") && !$0.lastPathComponent.hasPrefix(ours) }
+        let written = others.compactMap { try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate }
+        guard let last = written.max(), last.timeIntervalSinceNow < -7 * 86_400 else { return }
+        for old in others { try? FileManager.default.removeItem(at: old) }
     }
 
     /// One spelling for a path: iOS hands out its folders both with and
@@ -59,12 +76,12 @@ final class VaultIndex: @unchecked Sendable {
     }
 
     /// Named after the vault's place, without the container id iOS changes.
-    private static func file(for root: URL) -> URL {
+    private static func stem(for root: URL) -> URL {
         let place = place(root).replacingOccurrences(
             of: "/Containers/(Data/Application|Shared/AppGroup)/[^/]+", with: "/$1", options: .regularExpression)
         var hash: UInt64 = 0xcbf2_9ce4_8422_2325
         for byte in place.utf8 { hash = (hash ^ UInt64(byte)) &* 0x100_0000_01b3 }
-        return URL.applicationSupportDirectory.appendingPathComponent("Index/\(String(hash, radix: 16)).sqlite")
+        return URL.applicationSupportDirectory.appendingPathComponent("Index/\(String(hash, radix: 16))")
     }
 
     private static func delete(_ file: URL) {
@@ -95,9 +112,14 @@ final class VaultIndex: @unchecked Sendable {
         var isCatchingUp = false
         /// The file is there and as this version writes it.
         var isOpened = false
+        /// The file every connection above, and the writer, is on.
+        var ours: FileNumber?
         var observer: NSObjectProtocol?
 
         var isCurrent: Bool { pending.isEmpty && !needsListing }
+
+        /// Nothing is open on a file that `found` has taken the place of.
+        func holds(_ found: FileNumber?) -> Bool { ours == nil || found == ours }
     }
 
     private let state = OSAllocatedUnfairLock(uncheckedState: State())
@@ -192,8 +214,8 @@ final class VaultIndex: @unchecked Sendable {
 
     /// `repairing`, for work already on `queue`.
     private func catchUpOrStartOver() throws {
-        do { try catchUp() } catch let error as SQLite.Failure where error.isDamage {
-            startOver()
+        do { try catchUp() } catch {
+            try mend(after: error)
             try catchUp()
         }
     }
@@ -217,18 +239,51 @@ final class VaultIndex: @unchecked Sendable {
         }
     }
 
-    /// Drops the file: the notes hold everything in it. On `queue`.
-    private func startOver() {
+    /// Closes the file, for the next question to open or make it. Deleting it
+    /// loses nothing: the notes hold everything in it. On `queue`.
+    private func letGo(deleting: Bool) {
         writer = nil
         // Closed, then deleted, in one hold of the lock: a question asked
         // meanwhile cannot open the old file again.
         state.withLockUnchecked {
-            ($0.reader, $0.searcher, $0.glancer, $0.needsListing, $0.isOpened) = (nil, nil, nil, true, false)
-            Self.delete(file)
+            ($0.reader, $0.searcher, $0.glancer, $0.ours, $0.needsListing, $0.isOpened) = (nil, nil, nil, nil, true, false)
+            if deleting { Self.delete(file) }
         }
     }
 
+    /// Readies the index to be asked again after `error`; throws it when
+    /// asking again would not help. On `queue`.
+    private func mend(after error: Error) throws {
+        guard state.withLockUnchecked({ $0.holds(FileNumber(file)) }) else {
+            // Deleted, or made again by another copy of the app. What is still
+            // open has no name, and the next launch never sees it.
+            return letGo(deleting: false)
+        }
+        let failure = error as? SQLite.Failure
+        if failure?.isDamage == true { return letGo(deleting: true) }
+        if failure?.isCutOff == true { return letGo(deleting: false) }
+        // The tables are not in it, or were not when this was asked.
+        if failure?.isUnknownName == true {
+            if (try? Self.schema(of: SQLite(file, readOnly: true))) != Self.schema { letGo(deleting: true) }
+            return
+        }
+        // Another question mended it while this one waited.
+        if !(error is Replaced) { throw error }
+    }
+
     private struct Unreadable: Error {}
+    /// No file, or not the one the rest of the index is on.
+    private struct Replaced: Error {}
+
+    /// Which file has a name now: one made again under it has another.
+    private struct FileNumber: Equatable {
+        private let disk: UInt64, number: UInt64
+
+        init?(_ url: URL) {
+            guard let found = WriteDesk.status(of: url) else { return nil }
+            (disk, number) = (UInt64(truncatingIfNeeded: found.st_dev), UInt64(found.st_ino))
+        }
+    }
 
     private struct File: Sendable {
         let path: String
@@ -408,7 +463,10 @@ final class VaultIndex: @unchecked Sendable {
     // MARK: The tables
 
     private func opened() throws -> SQLite {
-        if let writer { return writer }
+        if let writer {
+            try state.withLockUnchecked { try hold(&$0) }
+            return writer
+        }
         var folder = file.deletingLastPathComponent()
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         // Rebuilt from the notes, so no backup needs it.
@@ -417,25 +475,35 @@ final class VaultIndex: @unchecked Sendable {
         try folder.setResourceValues(values)
         let db: SQLite
         do { db = try create() } catch where error is OtherSchema || (error as? SQLite.Failure)?.isDamage == true {
-            startOver()
+            letGo(deleting: true)
             db = try create()
         }
+        // Gone again already: the next question starts afresh.
+        try state.withLockUnchecked { try hold(&$0) }
         writer = db
+        Self.sweep(root)
         return db
     }
 
     private struct OtherSchema: Error {}
 
     private func create() throws -> SQLite {
-        let isNew = !FileManager.default.fileExists(atPath: file.path)
         let db = try SQLite(file, readOnly: false)
         try db.script("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL")
-        if isNew {
-            try db.script("BEGIN;" + Self.tables + "PRAGMA user_version = \(Self.schema); COMMIT")
-        } else if try db.rows("PRAGMA user_version", [], { $0.int(0) }).first != Int64(Self.schema) {
-            throw OtherSchema()
+        guard try Self.schema(of: db) != Self.schema else { return db }
+        // Two copies of the app may make it at once: the second to get here
+        // finds it made.
+        try db.script("BEGIN IMMEDIATE")
+        if try Self.schema(of: db) != Self.schema {
+            guard try db.rows("SELECT 1 FROM sqlite_master", [], { _ in }).isEmpty else { throw OtherSchema() }
+            try db.script(Self.tables + "PRAGMA user_version = \(Self.schema)")
         }
+        try db.script("COMMIT")
         return db
+    }
+
+    private static func schema(of db: SQLite) throws -> Int {
+        try db.rows("PRAGMA user_version", [], { Int($0.int(0)) }).first ?? 0
     }
 
     /// Kore's tables and views (crates/index-schema/migrations), without what
@@ -564,10 +632,11 @@ final class VaultIndex: @unchecked Sendable {
         (try? connection(\.glancer).rows(sql, values, read)) ?? []
     }
 
-    /// `ask`, once more on a file made again when the first was damaged.
+    /// `ask`, once more on a file made again when the first was damaged, cannot
+    /// be read or is no longer the one in its place.
     private func repairing<T>(_ ask: () throws -> T) throws -> T {
-        do { return try ask() } catch let error as SQLite.Failure where error.isDamage {
-            queue.sync { startOver() }
+        do { return try ask() } catch {
+            try queue.sync { try mend(after: error) }
             return try ask()
         }
     }
@@ -592,12 +661,18 @@ final class VaultIndex: @unchecked Sendable {
     func cancelSearch() { state.withLockUnchecked { $0.searcher }?.interrupt() }
 
     private func connection(_ which: WritableKeyPath<State, SQLite?>) throws -> SQLite {
-        guard FileManager.default.fileExists(atPath: file.path) else { throw Unreadable() }
-        return try state.withLockUnchecked { state in
+        try state.withLockUnchecked { state in
+            try hold(&state)
             if let open = state[keyPath: which] { return open }
             let db = try SQLite(file, readOnly: true)
             state[keyPath: which] = db
             return db
         }
+    }
+
+    /// Keeps every connection on one file.
+    private func hold(_ state: inout State) throws {
+        guard let found = FileNumber(file), state.holds(found) else { throw Replaced() }
+        state.ours = state.ours ?? found
     }
 }

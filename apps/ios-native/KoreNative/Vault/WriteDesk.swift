@@ -212,7 +212,7 @@ struct WriteDesk {
         status(of: url).map { UInt64(truncatingIfNeeded: $0.st_dev) }
     }
 
-    private static func status(of url: URL) -> stat? {
+    static func status(of url: URL) -> stat? {
         var found = stat()
         return stat(url.path, &found) == 0 ? found : nil
     }

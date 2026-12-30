@@ -15,18 +15,31 @@ import Security
 /// it is needed: macOS asks once ("Always Allow" ends it), and never again,
 /// even when the answer was no.
 ///
+/// A test build takes none from either app (Sync/AppBuild.swift), and one with
+/// no team in its signature is a new app to macOS at every compile
+/// (CodeSignature.swift): it files its secrets under a service of that build
+/// alone, or macOS would ask for the login password at every build.
+///
 /// The iPhone app can also see Kore (Tauri) for iPhone's items, which it
 /// takes over only when asked (TauriKeychain.swift). So every query here
 /// names this app's own access group: one without a group would match, and
 /// rewrite or delete, Tauri's items too.
 enum Keychain {
     #if os(macOS)
-    private static let service = "kore-native"
+    private static let service = serviceName(for: .current, signedAs: .own)
     /// Kore's (Tauri's) items, read once per secret and never written.
     private static let shared = "kore"
     /// The secrets already taken from `shared` or set here, so a shared item
     /// is never read again (and a key removed here never comes back from it).
-    private static let settledKey = "kore.mac.keychainSettled"
+    private static let settledKey = AppBuild.current.own("kore.mac.keychainSettled")
+
+    static func serviceName(for build: AppBuild, signedAs signature: CodeSignature) -> String {
+        let name = build.own("kore-native")
+        return switch signature {
+        case .team: name
+        case .build(let hash): "\(name)-\(hash)"
+        }
+    }
     #else
     private static let service = "kore"
     #endif
@@ -66,7 +79,12 @@ enum Keychain {
     /// Whether a secret is kept here or by Kore, from its attributes alone,
     /// which never asks for the password.
     static func exists(_ account: String) -> Bool {
-        has(account, service) || (!settled.contains(account) && has(account, shared))
+        has(account, service) || canAdopt(account)
+    }
+
+    /// Whether Kore keeps a secret this app may still take over.
+    private static func canAdopt(_ account: String) -> Bool {
+        AppBuild.current.isReleased && !settled.contains(account) && has(account, shared)
     }
 
     private static var settled: Set<String> {
@@ -81,7 +99,7 @@ enum Keychain {
     /// Kore's copy of a secret this app has never had: read once (macOS may
     /// ask, this one time) and filed as this app's own.
     private static func adoptShared(_ account: String) -> String? {
-        guard !settled.contains(account), has(account, shared) else { return nil }
+        guard canAdopt(account) else { return nil }
         // Settled before the read: a "Deny" is an answer, not a question to ask again.
         settle(account)
         guard let value = read(account, shared) else { return nil }

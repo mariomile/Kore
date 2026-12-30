@@ -21,19 +21,19 @@ struct PersonalitiesSettings: View {
             PersonalityRow(name: "Plain assistant", detail: "No soul, the default memory.", isActive: activeSlug == nil,
                            use: { activate(nil) })
             ForEach(profiles) { profile in
-                PersonalityRow(name: profile.name, detail: detail(profile), isActive: activeSlug == profile.slug,
+                PersonalityRow(name: profile.name, detail: profile.folder, isActive: activeSlug == profile.slug,
                                use: { activate(profile) },
-                               soul: { open(profile.soulPath) },
-                               memory: { open(profile.memoryPath) },
-                               remove: { remove(profile) })
+                               own: .init(pinned: profile, pin: { pin($0, to: profile) },
+                                          soul: { open(profile.soulPath) },
+                                          memory: { open(profile.memoryPath) },
+                                          trash: { FileActions.trashPersonality(profile, store: store, session: session) }))
             }
             if naming {
                 SettingsForm {
-                    HStack(spacing: MacTokens.space2) {
+                    ChipFlow(spacing: MacTokens.space2) {
                         SettingsTextField(placeholder: "Name, like Atlas", text: $name, width: 220)
                             .onSubmit(create)
-                        SettingsMenu(selection: $provider, options: [("", "Chat’s current model")] + AIStore.shared.hosts.map { ($0.id, $0.name) }, inForm: true)
-                            .accessibilityLabel("Personality model")
+                        PersonalityModelMenu(provider: provider, inForm: true) { provider = $0 ?? "" }
                             .accessibilityIdentifier("personality.model")
                     }
                     HStack(spacing: MacTokens.space2) {
@@ -45,27 +45,27 @@ struct PersonalitiesSettings: View {
                 SettingsAddRow("New personality", tile: true) { naming = true }
             }
         }
-        .task(id: store.vaultID) { reload() }
-    }
-
-    private func detail(_ profile: AgentProfile) -> String {
-        "agents/\(profile.slug)" + (profile.provider.map { " · \(Self.providerLabel($0))" } ?? "") + (profile.model.map { " · \($0)" } ?? "")
-    }
-
-    static func providerLabel(_ kind: String) -> String {
-        switch kind {
-        case "anthropic": "Anthropic"
-        case "openai": "OpenAI"
-        case "google": "Google"
-        default: HostEngines.find(kind)?.name ?? kind
+        // Again with every change to the notes: a soul edited, trashed or put back.
+        .task(id: "\(store.vaultID)#\(store.revision)") {
+            let vault = store.vault
+            let found = await Task.detached { AgentProfiles.list(in: vault) }.value
+            guard !Task.isCancelled else { return }
+            profiles = found
+            active = AgentProfiles.activeSlug
         }
     }
 
-    private func reload() {
-        let vault = store.vault
-        Task {
-            profiles = await Task.detached { AgentProfiles.list(in: vault) }.value
+    /// The menu on a personality's row: its soul note keeps the pick, and the
+    /// active one answers with it from the next question.
+    private func pin(_ provider: String?, to profile: AgentProfile) {
+        var text = ""
+        let wrote = FileActions.edit(profile.soulPath, store: store, session: session) {
+            text = AgentProfiles.pinning(provider, in: $0)
+            return text
         }
+        guard wrote, let place = profiles.firstIndex(of: profile) else { return }
+        profiles[place] = AgentProfiles.profile(profile.slug, soul: text)
+        if activeSlug == profile.slug { activate(profiles[place]) }
     }
 
     private func activate(_ profile: AgentProfile?) {
@@ -74,6 +74,7 @@ struct PersonalitiesSettings: View {
         // A pinned agent CLI also steers the chat's model, as on the desktop.
         if let kind = profile?.provider, let host = HostEngines.all.first(where: { $0.id == kind }) {
             ChatSettings.model = ChatModelChoice(providerID: host.id, model: host.modelID(profile?.model))
+            session.chat.model = ChatSettings.model
         }
     }
 
@@ -94,48 +95,137 @@ struct PersonalitiesSettings: View {
         provider = ""
     }
 
-    private func remove(_ profile: AgentProfile) {
-        AgentProfiles.remove(profile, in: store.vault)
-        if active == profile.slug { active = nil }
-        profiles.removeAll { $0.slug == profile.slug }
-    }
-
     private func open(_ path: String) {
         session.showsSettings = false
         session.go(.note(path))
     }
 }
 
-/// One personality: its mark, name and folder, its soul, memory and delete,
-/// and the check of the active one or Use.
+/// The model a personality answers with: the chat's own, any engine of this
+/// Mac, or one written by hand in its soul note, there until another is picked.
+private struct PersonalityModelMenu: View {
+    let provider: String
+    var model: String? = nil
+    var inForm = false
+    let pick: (String?) -> Void
+
+    private var host: HostEngine? { HostEngines.find(provider) }
+    /// Not one the menu offers: a provider or a model typed in the soul note.
+    private var byHand: String? {
+        let name = provider.isEmpty ? nil : AgentProfiles.name(ofProvider: provider)
+        if let model { return [name, model].compactMap { $0 }.joined(separator: " · ") }
+        return AIStore.shared.hosts.contains { $0.id == provider } ? nil : name
+    }
+    private var label: String { byHand ?? host?.name ?? Self.chats }
+    private static let chats = "Chat’s current model"
+
+    var body: some View {
+        Menu {
+            option(Self.chats, icon: KoreIcon.asset("Chat", size: 16), isOn: provider.isEmpty && byHand == nil) { pick(nil) }
+            ForEach(AIStore.shared.hosts, id: \.id) { host in
+                option(host.name, icon: host.logo, isOn: provider == host.id && byHand == nil) { pick(host.id) }
+            }
+            if let byHand { option("\(byHand), from its soul note", icon: KoreIcon.asset("Pencil", size: 16), isOn: true) {} }
+        } label: {
+            SettingsMenuLabel(text: label, inForm: inForm) {
+                if let logo = host?.logo { ProviderMark(logo: logo, size: 14, brand: true).foregroundStyle(MacTokens.text) }
+            }
+        }
+        .settingsMenu(inForm: inForm)
+        .accessibilityLabel("Personality model: \(label)")
+    }
+
+    private func option(_ title: String, icon: String?, isOn: Bool, choose: @escaping () -> Void) -> some View {
+        Toggle(isOn: Binding(get: { isOn }, set: { _ in choose() })) {
+            Label { Text(title) } icon: { if let image = icon.flatMap(Self.glyph) { Image(nsImage: image) } }.menuIcon()
+        }
+    }
+
+    /// Logos and icons at one size, in the menu's own ink.
+    private static func glyph(_ asset: String) -> NSImage? {
+        let image = NSImage.tinted(asset, size: 16, color: .black)
+        image?.isTemplate = true
+        return image
+    }
+}
+
+/// One personality: its mark, name and folder, then its model, soul, memory
+/// and trash, and the check of the active one or Use.
 private struct PersonalityRow: View {
     let name: String
     let detail: String
     let isActive: Bool
     let use: () -> Void
-    var soul: (() -> Void)? = nil
-    var memory: (() -> Void)? = nil
-    var remove: (() -> Void)? = nil
+    /// What only a personality with a folder has; the plain assistant doesn't.
+    var own: Own? = nil
+
+    struct Own {
+        let pinned: AgentProfile
+        let pin: (String?) -> Void
+        let soul: () -> Void
+        let memory: () -> Void
+        let trash: () -> Void
+    }
 
     var body: some View {
-        LabeledRow(name, detail, tile: { SettingsTile(icon: "Bot") }) {
-            HStack(spacing: MacTokens.space1) {
-                if let soul, let memory, let remove {
-                    SettingsButton(title: "Soul", kind: .quiet, action: soul)
-                    SettingsButton(title: "Memory", kind: .quiet, action: memory)
-                    StripButton(icon: "Trash", help: "Delete \(name)", action: remove)
+        // In a window too narrow for its words and all its controls, what it
+        // opens and changes stands under them.
+        ViewThatFits(in: .horizontal) {
+            LabeledRow(name, detail, tile: { tile }) {
+                HStack(spacing: MacTokens.space1) {
+                    ownControls
+                    trash
+                    choice
                 }
-                if isActive {
-                    KoreIcon(name: "Check", size: 16, spoken: "Active").foregroundStyle(MacTokens.accent)
-                        .frame(width: 28, height: 28)
-                } else {
-                    SettingsButton(title: "Use", action: use)
+            }
+            VStack(alignment: .leading, spacing: 0) {
+                LabeledRow(name, detail, tile: { tile }) {
+                    HStack(spacing: MacTokens.space1) {
+                        trash
+                        choice
+                    }
+                }
+                if own != nil {
+                    // Its words, not their capsules, stand on the card's margin.
+                    ChipFlow(spacing: MacTokens.space1) { ownControls }
+                        .padding(.horizontal, SettingsMetrics.inset - SettingsMenuInset.value)
+                        .padding(.bottom, MacTokens.space1)
                 }
             }
         }
         // A click anywhere on the row picks it too.
         .contentShape(Rectangle())
         .onTapGesture { if !isActive { use() } }
+    }
+
+    private var tile: some View { SettingsTile(icon: "Bot") }
+
+    @ViewBuilder private var ownControls: some View {
+        if let own {
+            PersonalityModelMenu(provider: own.pinned.provider ?? "", model: own.pinned.model, pick: own.pin)
+                .accessibilityIdentifier("personality.model.\(own.pinned.slug)")
+                // Not at the row's end: its whole capsule stays clear of Soul's.
+                .padding(.trailing, SettingsMenuInset.value)
+            SettingsButton(title: "Soul", kind: .quiet, action: own.soul)
+            SettingsButton(title: "Memory", kind: .quiet, action: own.memory)
+        }
+    }
+
+    @ViewBuilder private var trash: some View {
+        if let own {
+            StripButton(icon: "Trash", help: "Move to Trash", action: own.trash)
+                .accessibilityIdentifier("personality.trash.\(own.pinned.slug)")
+        }
+    }
+
+    /// Whether it is the one in use, or the way to make it so.
+    @ViewBuilder private var choice: some View {
+        if isActive {
+            KoreIcon(name: "Check", size: 16, spoken: "Active").foregroundStyle(MacTokens.accent)
+                .frame(width: 28, height: 28)
+        } else {
+            SettingsButton(title: "Use", action: use)
+        }
     }
 }
 

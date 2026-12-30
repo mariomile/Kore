@@ -29,6 +29,12 @@ final class TableCellsTests: XCTestCase {
         h.view.textStorage.attribute(.koreCard, at: place(h, words), effectiveRange: nil) as? CardPart
     }
 
+    /// The scroll of the note's table, when it is wider than the page.
+    private func scroll(_ h: EditorHarness) -> TableScroll? {
+        let row = (h.text as NSString).range(of: "\n\n").location + 2
+        return (h.view.textStorage.attribute(.koreCard, at: row, effectiveRange: nil) as? CardPart)?.scroll
+    }
+
     /// Where `words` are drawn, in the text view.
     private func rects(_ h: EditorHarness, _ range: NSRange) -> [CGRect] {
         guard let start = h.view.position(from: h.view.beginningOfDocument, offset: range.location),
@@ -247,6 +253,24 @@ final class TableCellsTests: XCTestCase {
         XCTAssertEqual(cell.text.attribute(.backgroundColor, at: (cell.text.string as NSString).range(of: "tomatoes").location, effectiveRange: nil) as? UIColor, .red)
     }
 
+    /// The tables people and agents write, each drawn as a reader expects it.
+    func testEveryTableShowsRight() throws {
+        for sample in TableSample.written + TableSample.made(40, seed: 27) + TableSample.made(20, seed: 5, columns: 5...9) {
+            let h = opened(sample.note)
+            defer { h.tearDown() }
+            let edge = h.view.textContainerInset.left + h.view.textContainer.lineFragmentPadding
+            let scroll = scroll(h)
+            let faults = sample.faults(width: max(h.coordinator.styler.contentWidth, scroll?.total ?? 0)) { place in
+                (h.view.textStorage.attribute(.font, at: place, effectiveRange: nil) as? UIFont)?.pointSize ?? 99 <= 1
+            } lines: { words in
+                // A table wider than the page shows the column first.
+                scroll?.reveal(EditorSyntax.column(at: words.location, in: h.text as NSString))
+                return rects(h, words).map { $0.offsetBy(dx: (scroll?.offset ?? 0) - edge, dy: 0) }
+            }
+            XCTAssertEqual(faults, [], "\(sample.name)\n\(sample.note)")
+        }
+    }
+
     // MARK: Touch
 
     func testATouchOnACellAnswersWithItsWords() throws {
@@ -286,6 +310,19 @@ final class TableCellsTests: XCTestCase {
     private static let long = "| Plant | What it needs | Seen |\n|---|---|---|\n"
         + (0..<600).map { "| plant \($0) | \(words) \($0) | [[Page \($0)\\|bed]] |\n" }.joined() + "\nThe end\n"
 
+    /// Days, web links and tags read as pills, wider or narrower than what is
+    /// written: the next column stands in line past them all.
+    func testAPillKeepsTheNextColumnInLine() throws {
+        let h = opened("Words\n\n| Seen | Bed |\n|---|---|\n| 2019-05-14 | one |\n| [[2019-05-15]] | two |\n| [Seeds](https://example.com/seeds) | three |\n| #garden | four |\n| soon | five |\n\nEnd")
+        defer { h.tearDown() }
+        let words = try ["one", "two", "three", "four", "five"].map { try XCTUnwrap(rects(h, $0).first, $0).minX }
+        XCTAssertLessThan(try XCTUnwrap(words.max()) - (try XCTUnwrap(words.min())), 1, "\(words)")
+        let page = h.coordinator.styler.tablePage(in: h.view.textStorage), first = try XCTUnwrap(rects(h, "soon").first).minX
+        for pill in ["2019-05-14", "[[2019-05-15]]", "[Seeds](https://example.com/seeds)", "#garden"] {
+            XCTAssertLessThan(first + page.measure(pill, false), words[0], pill)
+        }
+    }
+
     /// A key in a cell draws its own row again, not the table.
     func testAKeyRestylesOneRow() throws {
         let h = opened()
@@ -314,8 +351,8 @@ final class TableCellsTests: XCTestCase {
     func testWordsAddedUpAreAsWideAsTheyAreSet() throws {
         let h = opened()
         defer { h.tearDown() }
-        let page = h.coordinator.styler.tablePage
-        for words in ["a sentence of plain words, number 12", "Perché no? “Così” — già", "2026-12-23 at 14:30"] {
+        let page = h.coordinator.styler.tablePage(in: h.view.textStorage)
+        for words in ["a sentence of plain words, number 12", "Perché no? “Così” — già", "12,023 at 14:30"] {
             for heavy in [false, true] {
                 let set = page.measure(words, heavy), added = try XCTUnwrap(page.added(Array(words.utf16)[...], heavy), words)
                 XCTAssertGreaterThanOrEqual(added, set - 1, words)
@@ -329,7 +366,7 @@ final class TableCellsTests: XCTestCase {
     func testMeasuringALongTableDoesNotHoldThePage() {
         let h = opened()
         defer { h.tearDown() }
-        let text = Self.long as NSString, page = h.coordinator.styler.tablePage
+        let text = Self.long as NSString, page = h.coordinator.styler.tablePage(in: h.view.textStorage)
         var layout = EditorSyntax.TableLayout()
         let began = DispatchTime.now().uptimeNanoseconds
         XCTAssertTrue(layout.advance(text, text.lineRange(for: NSRange(location: 0, length: 0)), active: false, on: page))
@@ -439,12 +476,6 @@ final class TableColumnsTests: XCTestCase {
     func testAWordOutOfMeasureLeavesRoomForTheOthers() {
         let table = layout("| Name | Address |\n|---|---|\n| \(sentence) | \(String(repeating: "x", count: 120)) |")
         XCTAssertGreaterThanOrEqual(table.widths[0], 100)
-    }
-
-    func testTooManyColumnsKeepTheirPipes() {
-        let table = layout("|" + String(repeating: "word word|", count: 12) + "\n|" + String(repeating: "---|", count: 12))
-        XCTAssertTrue(table.edges.isEmpty)
-        XCTAssertFalse(table.wraps)
     }
 
     /// Typing measures its own row, and moves the others only when a column moved.

@@ -9,6 +9,40 @@ made by `scripts/whats-new.py stage` gets a page of its own, up to four per
 version; every other line is on the last page. Plain words for the person using
 the app.
 
+## 0.2.63 (2026-12-30)
+
+> A type's views inside your notes, and what each agent did, session by session
+
+### New
+- Put a type's view in a note: type `/` and the type's name, or pick Show in a note from the type page's menu. Change the view in one place and it changes wherever it shows, with Undo; Change only here keeps it apart. Update Kore on your Mac and iPhone before you put views in notes.
+- Views have an order: drag the tabs, and the first one opens with the type. Double click a tab to rename it, and find any view with ⌘K.
+- Remove a type from its menu, with Undo. Its notes, tags and values stay as they are.
+- **[History] What each agent did, and why:** Activity goes session by session, line by line. Undo one session and what you wrote stays; Put back returns it.
+- Live pages have a list of their own, in the sidebar's ••• menu and with ⌘K. Right-click one to rename it, pin it or move it to the Trash, with Undo.
+- Right-click a canvas to rename it, move it or put it in the Trash. Links in your notes follow.
+- A personality can change its model after you made it, and goes to the Trash with its memory, with Undo.
+- Take back the permission of the vault's memory script: Settings > Connect Agents > Advanced, Stop allowing.
+- An agent with its own key either reads, or reads and writes. "Propose changes" is gone, because what it proposed had no place to be accepted: an agent set to it now only reads.
+- **[TableView] Wide tables scroll sideways:** a table with more columns than fit keeps its words whole. Move it with two fingers on the trackpad or with its bar; it follows the caret and Find.
+- Settings say how many Granola meetings are in your vault.
+- The download opens on a night sky with Kore and Applications: drag one onto the other.
+
+### Faster
+- All notes, when it shows cards, and Tasks scroll smoothly.
+
+### Fixed
+- What an agent writes in the open note right after you stop typing always shows.
+- A click low in a long note no longer moves its text away under the page.
+- The formatting bar no longer waits at the top of a note you come back to.
+- Backlinks and the Graph no longer go empty when Kore's own index is deleted while the app is open: Kore builds it again.
+- Tables written without outer pipes, with a named link or with a line break in a cell show as tables in a note too.
+- Columns set to the center or to the right are drawn there.
+- Columns stay in line beside code, days, links and tags.
+- The arrow beside the notes under an answer goes away at the last card.
+- A link's preview no longer shows a blue ring.
+- A heading's arrow comes as soon as you indent something under it.
+- A diagram, a formula, an embed or a view shows as its card with the caret on the line under it, also right after you add it.
+
 ## 0.2.62 (2026-12-29)
 
 > Tasks you share with your agents, and smooth scrolling in full screen

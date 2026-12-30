@@ -40,7 +40,7 @@ extension EditorSession {
         // Many blocks can be taller than the window: their picture is what shows.
         let shown = view.blockFrame(block)?.intersection(view.visibleRect) ?? .zero
         let frame = !shown.isEmpty ? shown : NSRect(origin: grip.frame.origin, size: NSSize(width: 240, height: 24))
-        dragged.setDraggingFrame(frame, contents: NSImage(data: view.dataWithPDF(inside: frame)))
+        dragged.setDraggingFrame(frame, contents: view.picture(of: frame))
         grip.dragSource = path
         grip.landedIn = nil
         grip.onDragOutEnded = { [weak self, weak grip] operation in
@@ -88,6 +88,12 @@ extension EditorSession {
 }
 
 extension MacNoteTextView {
+    /// What `frame` of the page shows, its wide tables as they are scrolled.
+    func picture(of frame: NSRect) -> NSImage? {
+        let drawn = { self.dataWithPDF(inside: frame) }
+        return NSImage(data: wideTables?.stage.posing(for: drawn) ?? drawn())
+    }
+
     /// The rectangle `block`'s lines cover, in this view.
     func blockFrame(_ block: NSRange) -> NSRect? {
         let text = string as NSString

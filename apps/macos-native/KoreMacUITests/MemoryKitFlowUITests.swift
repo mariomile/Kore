@@ -42,6 +42,10 @@ final class MemoryKitFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(allowed.waitForExistence(timeout: 15), "Kore wrote the new script, so it stays allowed")
         reveal(app, allowed)
         shot(app, "memory-kit-settings")
+        element(app, "memoryKit.disallow").click()
+        XCTAssertTrue(element(app, "memoryKit.allow").waitForExistence(timeout: 15), "the permission can be taken back")
+        XCTAssertFalse(allowed.exists)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: vault.appending(path: ".kore/kit-trust.json").path), "nothing on this Mac still allows it")
     }
 }
 

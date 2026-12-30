@@ -34,6 +34,7 @@ struct GranolaRow: View {
 /// the last run, Sync now, the settings block and Disconnect.
 struct GranolaCloudSheet: View {
     let model: GranolaCloudModel
+    @Environment(VaultStore.self) private var store
     private let sync = ConnectorSync.shared
     /// The key this iPhone's own connector holds, read once from the keychain.
     @State private var deviceKey = ConnectorSettingsStore.token(.granola)
@@ -46,7 +47,7 @@ struct GranolaCloudSheet: View {
                               disconnectFooter: "Kore only adds. Meeting notes you edit stay as you left them.") {
                 KoreRow(leading: AnyView(ConnectorLogo(asset: "LogoGranola", size: KoreLayout.glyphSlot)),
                         title: status.scheduleLine,
-                        subtitle: status.notesLine ?? "No meetings yet")
+                        subtitle: status.meetingsLine(in: store))
             } settings: {
                 ConnectorShapeSections(model: model, id: "granola")
             }

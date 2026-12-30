@@ -3,6 +3,9 @@ import UIKit
 
 /// The note and its file: opening it, saving what is typed, and taking in what changed on disk.
 extension NoteEditor.Coordinator {
+    /// The file the text shown is saved as.
+    func onDisk(_ shown: String) -> String { toDisk(saved(shown)) }
+
     private func toDisk(_ text: String) -> String { crlf ? text.replacingOccurrences(of: "\n", with: "\r\n") : text }
 
     private func fromDisk(_ text: String) -> String { text.replacingOccurrences(of: "\r\n", with: "\n") }
@@ -296,7 +299,7 @@ extension NoteEditor.Coordinator {
                     defer { NoteWrites.shared.ended(file, landed: written) }
                     guard let self else { return }
                     guard written else {
-                        IntentInbox.shared.notice = "Couldn\u{2019}t load the other version. Yours is still saved."
+                        IntentInbox.shared.tell("Couldn\u{2019}t load the other version. Yours is still saved.")
                         return
                     }
                     self.tookIn(theirs)
@@ -557,7 +560,7 @@ extension NoteEditor.Coordinator {
                     // Short enough for the toast; the system's reason goes to the log.
                     print("[kore-native] save failed \(path): \(failure?.localizedDescription ?? "-")")
                     let name = ((path as NSString).lastPathComponent as NSString).deletingPathExtension
-                    IntentInbox.shared.notice = "Couldn\u{2019}t save \u{201C}\(name)\u{201D}. Your edits stay here and save on the next try."
+                    IntentInbox.shared.tell("Couldn\u{2019}t save \u{201C}\(name)\u{201D}. Your edits stay here and save on the next try.")
                     return
                 }
                 MainActor.assumeIsolated { AgentInk.shared.ownerWrote() }

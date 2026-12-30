@@ -615,6 +615,112 @@ final class VaultIndexTests: XCTestCase {
         XCTAssertEqual(titles(index), 50)
     }
 
+    private func delete(_ file: URL) {
+        for suffix in ["", "-wal", "-shm"] { try? FileManager.default.removeItem(atPath: file.path + suffix) }
+    }
+
+    /// The index can be deleted while the app is open: by a cleaner, by hand,
+    /// or by another copy of the app. The notes are all still there.
+    func testAFileDeletedWhileTheAppIsOpenIsBuiltAgain() throws {
+        try put("Hub.md", "# Hub\n")
+        try put("a.md", "About [[Hub]] and zebras\n")
+        _ = vault.listNotes()
+        let asked: [(String, () -> [String])] = [
+            ("sources", { self.vault.linkSources(of: "Hub.md") }),
+            ("backlinks", { self.vault.backlinks(to: "Hub.md").map(\.note.path) }),
+            ("graph", { self.vault.surroundings(of: "Hub.md")?.notes.keys.sorted() ?? [] }),
+            ("search", { self.vault.search("zebras").map(\.path) }),
+        ]
+        for (name, ask) in asked {
+            XCTAssertEqual(ask(), ["a.md"], name)
+            delete(VaultIndex.file(for: root))
+            XCTAssertEqual(ask(), ["a.md"], "\(name), deleted")
+        }
+    }
+
+    /// Two notes, an index of them that was read, then its file gone.
+    private func indexWithoutItsFile() throws -> (index: VaultIndex, file: URL) {
+        try put("Hub.md", "# Hub\n")
+        try put("a.md", "About [[Hub]]\n")
+        let file = root.appendingPathComponent(".index-test.sqlite")
+        let index = VaultIndex(root: root, file: file)
+        XCTAssertEqual(linking(index), ["a.md"])
+        delete(file)
+        return (index, file)
+    }
+
+    private func linking(_ index: VaultIndex) -> [String] {
+        index.rows("SELECT source_path FROM backlinks WHERE target_path = 'Hub.md' ORDER BY source_path", [], { $0.text(0) })
+    }
+
+    /// Another copy of the app made the file again: both go on with that one.
+    func testAFileMadeAgainByAnotherCopyOfTheAppIsTheOneRead() throws {
+        let (ours, file) = try indexWithoutItsFile()
+        let theirs = VaultIndex(root: root, file: file)
+        XCTAssertEqual(linking(theirs), ["a.md"])
+        let made = try XCTUnwrap(WriteDesk.status(of: file)?.st_ino)
+        try put("b.md", "[[Hub]] too\n")
+        ours.wrote(["b.md"])
+        XCTAssertEqual(linking(ours), ["a.md", "b.md"])
+        XCTAssertEqual(linking(theirs), ["a.md", "b.md"])
+        XCTAssertEqual(WriteDesk.status(of: file)?.st_ino, made)
+    }
+
+    /// The file is the same, but a part SQLite keeps beside it went: opening
+    /// it for the first search is then a disk error, until all let go of it.
+    func testAPartOfTheFileDeletedWhileTheAppIsOpenStopsNoQuestion() throws {
+        try put("a.md", "All about zebras\n")
+        XCTAssertEqual(vault.listNotes().map(\.path), ["a.md"])
+        try FileManager.default.removeItem(atPath: VaultIndex.file(for: root).path + "-wal")
+        let answer = try newConnectionWithoutTheWal()
+        // CI's plain log keeps the lines that say "error:".
+        print("[kore-native] a new connection without the -wal, error: \(answer)")
+        XCTAssertEqual(vault.search("zebras").map(\.path), ["a.md"], answer)
+        XCTAssertEqual(vault.listNotes().map(\.path), ["a.md"])
+    }
+
+    /// What SQLite itself says then: each system has its own answer.
+    private func newConnectionWithoutTheWal() throws -> String {
+        let file = root.appendingPathComponent(".plain.sqlite")
+        let open = try SQLite(file, readOnly: false)
+        try open.script("PRAGMA journal_mode = WAL; CREATE TABLE notes (path TEXT); INSERT INTO notes VALUES ('a.md')")
+        try FileManager.default.removeItem(atPath: file.path + "-wal")
+        return try withExtendedLifetime(open) {
+            do {
+                return "none, \(try SQLite(file, readOnly: true).rows("SELECT path FROM notes", [], { $0.text(0) }))"
+            } catch let failure as SQLite.Failure { return "\(failure.code) \(failure)" }
+        }
+    }
+
+    /// The tables can still be in the part that went: some systems then find
+    /// the file in its place, sound, with none of them in it.
+    func testAFileThatLostItsTablesIsMadeAgain() throws {
+        try put("a.md", "All about zebras\n")
+        XCTAssertEqual(vault.listNotes().map(\.path), ["a.md"])
+        for (name, ask) in [("search", { self.vault.search("zebras") }), ("list", { self.vault.listNotes() })] {
+            try SQLite(VaultIndex.file(for: root), readOnly: false)
+                .script("DROP VIEW backlinks; DROP VIEW note_keys; DROP TABLE search_fts; DROP TABLE notes; PRAGMA user_version = 0")
+            XCTAssertEqual(ask().map(\.path), ["a.md"], name)
+        }
+    }
+
+    /// Another build of the app, open on the same vault, keeps other tables:
+    /// its index is a file of its own, deleted once nobody has used it for long.
+    func testTheIndexOfAnotherBuildIsLeftToItWhileItIsUsed() throws {
+        try put("a.md", "# Alpha\n")
+        let theirs = VaultIndex.companion("v1.sqlite", for: root)
+        func open() -> [String] {
+            VaultIndex(root: root, file: VaultIndex.file(for: root)).rows("SELECT title FROM notes", [], { $0.text(0) })
+        }
+        try FileManager.default.createDirectory(at: theirs.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("theirs".utf8).write(to: theirs)
+        XCTAssertEqual(open(), ["Alpha"])
+        XCTAssertEqual(try Data(contentsOf: theirs), Data("theirs".utf8))
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -8 * 86_400)], ofItemAtPath: theirs.path)
+        XCTAssertEqual(open(), ["Alpha"])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: theirs.path))
+    }
+
     /// An index that cannot be made says so: "no tasks" would drop every reminder.
     func testAnIndexThatFailsIsNotAnEmptyVault() throws {
         try put("a.md", "- [ ] Call Ada\n")

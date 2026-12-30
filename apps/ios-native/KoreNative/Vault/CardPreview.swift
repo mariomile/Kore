@@ -76,17 +76,10 @@ struct CardPreview: Hashable {
             let images = Self.images(in: line)
             if picture == nil, let first = images.first(where: { !$0.sized }) { picture = first.source }
 
-            if line.hasPrefix("|") {
-                var rows: [[String]] = []
-                var at = index - 1
-                while at < lines.count, lines[at].trimmingCharacters(in: .whitespaces).hasPrefix("|") {
-                    let row = lines[at].trimmingCharacters(in: .whitespaces)
-                    at += 1
-                    if row.range(of: #"^\|[\s:|-]+\|?$"#, options: .regularExpression) != nil { continue }
-                    rows.append(row.trimmingCharacters(in: CharacterSet(charactersIn: "|")).components(separatedBy: "|").map { $0.trimmingCharacters(in: .whitespaces) })
-                }
-                index = at
-                if !rows.isEmpty { blocks.append(.table(rows)); used += rows.joined().joined().count }
+            if let table = EditorSyntax.tableTexts(lines, at: index - 1) {
+                index += table.count - 1
+                blocks.append(.table(table.rows))
+                used += table.rows.joined().joined().count
             } else if let post = Self.post(line) {
                 var words: [String] = []
                 while index < lines.count {

@@ -36,7 +36,12 @@ extension NoteTextView {
             if NSMaxRange(selected) < NSMaxRange(paragraph), selected.location >= paragraph.location {
                 let words = cells.rects(of: NSRange(location: selected.location - paragraph.location, length: selected.length))
                     .map { $0.offsetBy(dx: corner.x + origin.x, dy: corner.y + origin.y) }
-                return words.isEmpty ? rects : words.enumerated().map { DrawnSelectionRect($1, isFirst: $0 == 0, isLast: $0 == words.count - 1) }
+                // An end scrolled off the page has no handle there.
+                let last = selected.length - 1, start = selected.location - paragraph.location
+                let isStartShown = cells.scroll == nil || !cells.rects(of: NSRange(location: start, length: 1)).isEmpty
+                let isEndShown = cells.scroll == nil || !cells.rects(of: NSRange(location: start + last, length: 1)).isEmpty
+                if words.isEmpty { return cells.scroll == nil ? rects : [] }
+                return words.enumerated().map { DrawnSelectionRect($1, isFirst: $0 == 0 && isStartShown, isLast: $0 == words.count - 1 && isEndShown) }
             }
             guard let grid = fragment.gridFrame?.offsetBy(dx: corner.x, dy: corner.y) else { continue }
             folded = folded.drop { rects[$0].rect.midY <= grid.minY }

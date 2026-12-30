@@ -13,7 +13,7 @@ import SwiftUI
         case .allNotes: "\(title)  ⌘⇧A"
         case .tasks: "\(title)  ⌘T"
         case .chat: "\(title)  ⌘J"
-        case .graph, .canvases, .memory, .bases, .insights, .activity, .browser: title
+        case .graph, .canvases, .memory, .livePages, .bases, .insights, .activity, .browser: title
         }
     }
 
@@ -26,6 +26,7 @@ import SwiftUI
         case .graph: .graph
         case .canvases: .canvases
         case .memory: .memory
+        case .livePages: .livePages
         case .bases: .base("", nil)
         case .insights: .insights
         case .activity: .activity

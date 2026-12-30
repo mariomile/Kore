@@ -483,3 +483,54 @@ final class CapitalsTests: XCTestCase {
         XCTAssertEqual(listed, [old])
     }
 }
+
+/// Kore Cloud is told which agent on this device made a write, and only
+/// then: a note the owner wrote in since is theirs.
+final class AgentPushTests: XCTestCase {
+    private var root: URL!
+    private var vault: Vault { Vault(root: root) }
+
+    override func setUpWithError() throws {
+        root = FileManager.default.temporaryDirectory.appending(path: "agent-push-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root.appending(path: ".kore"), withIntermediateDirectories: true)
+    }
+
+    override func tearDown() { try? FileManager.default.removeItem(at: root) }
+
+    private func put(_ path: String, _ text: String, at ms: Int64) throws {
+        let url = root.appending(path: path)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try text.write(to: url, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: Double(ms) / 1000)], ofItemAtPath: url.path)
+    }
+
+    private func journal(_ path: String, at ms: Int64) throws {
+        let url = root.appending(path: ".kore/agent-writes.jsonl")
+        let line = #"{"at":\#(ms),"agent":"Codex","email":"codex@agents.kore","path":"\#(path)","why":"Prepared the review"}"# + "\n"
+        try ((try? String(contentsOf: url, encoding: .utf8)) ?? "" + line).write(to: url, atomically: true, encoding: .utf8)
+    }
+
+    func testAPushNamesTheAgentAndNotTheOwnerAlsoOnceTheBackupReadTheJournal() async throws {
+        let cloud = MoveCloud()
+        let engine = CloudSyncEngine(cloud: cloud, vault: vault, state: CloudSyncState(folder: root.appending(path: ".kore/state")))
+        try put("Theirs.md", "agent\n", at: 1_000)
+        try put("Both.md", "agent\nmine\n", at: 9_000)
+        try put("Mine.md", "mine\n", at: 1_000)
+        try journal("Theirs.md", at: 1_005)
+        try journal("Both.md", at: 1_006)
+        try AgentJournal.clear(1, in: root)
+        _ = try await engine.sync()
+        let sent = await cloud.pushes.joined()
+        XCTAssertEqual(Dictionary(sent.map { ($0.path, $0.author) }) { $1 }, ["Theirs.md": "Codex", "Both.md": nil, "Mine.md": nil])
+        XCTAssertEqual(sent.first { $0.path == "Theirs.md" }?.why, "Prepared the review")
+
+        // The agent moves it: both halves are its own.
+        try put("Work/Theirs.md", "agent\n", at: 1_000)
+        try FileManager.default.removeItem(at: root.appending(path: "Theirs.md"))
+        try journal("Work/Theirs.md", at: 2_000)
+        _ = try await engine.sync()
+        let moved = await cloud.pushes.last ?? []
+        XCTAssertEqual(Set(moved.map(\.path)), ["Theirs.md", "Work/Theirs.md"])
+        XCTAssertEqual(moved.map(\.author), ["Codex", "Codex"])
+    }
+}

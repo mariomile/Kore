@@ -39,7 +39,7 @@ struct SelectedWords {
             let line = BlockModel.line(at: at, in: text)
             if let block = closed.first(where: { NSLocationInRange(line.location, $0) }) {
                 at = NSMaxRange(block)
-            } else if let table = EditorSyntax.table(text, line) {
+            } else if let table = EditorSyntax.table(text, line, walks: walks) {
                 for cell in TableKeys.words(in: table.rows, of: text, touching: selection) {
                     if let words = SelectedWords(selection, of: cell, isInCell: true, in: text), !visit(words) { return }
                 }

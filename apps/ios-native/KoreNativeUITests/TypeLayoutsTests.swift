@@ -50,6 +50,7 @@ final class TypeLayoutsTests: XCTestCase {
             let layout = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
             XCTAssertTrue(layout.waitForExistence(timeout: 3), "no \(name) among the layouts")
             layout.tap()
+            app.nameNewView(name)
         }
         p(1)
     }

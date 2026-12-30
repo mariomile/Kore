@@ -13,6 +13,15 @@ extension XCUIApplication {
         }
     }
 
+    /// Names the view that was just made and closes its sheet, which keeps
+    /// the name. The bar's button is asked for by its place: the keyboard's
+    /// return key is a "Done" too, and that one leaves the sheet open.
+    func nameNewView(_ name: String, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(textFields["view-name"].firstMatch.waitForExistence(timeout: 4), "a new view asks for its name", file: file, line: line)
+        typeText(name)
+        navigationBars.buttons["Done"].firstMatch.tap()
+    }
+
     /// Closes the open sheet with its round Close button.
     func closeSheet() {
         buttons.matching(identifier: "Close").allElementsBoundByIndex.last?.tap()
@@ -24,6 +33,11 @@ extension XCUIElement {
     /// Presses the middle, as a finger would. `tap()` presses a text view in
     /// the top corner of its text: a note got what was typed before its title.
     func tapMiddle() { coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
+
+    /// Presses the switch of a settings row, at the row's trailing end. The
+    /// row is one element; the switch inside it has an empty frame on some
+    /// simulators, where a tap on it fails as not hittable.
+    func flipSwitch() { coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap() }
 
     /// Replaces a text field's text: the caret goes to the end (a tap puts
     /// it where it lands, and these fields are right aligned), the old text

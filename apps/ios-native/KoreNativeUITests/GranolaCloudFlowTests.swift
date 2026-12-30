@@ -3,7 +3,7 @@ import XCTest
 /// Granola on Kore Cloud in Connected apps: with Kore Cloud the row opens
 /// Kore Cloud's sheet (key, then the shared settings block), and this
 /// iPhone's own Granola connector stops. A Debug build started with
-/// `-KoreGranolaCloudFixture off|connected` draws that state with no Kore
+/// `-KoreGranolaCloudFixture off|checking|connected` draws that state with no Kore
 /// Cloud. Screenshots go to `$KORE_SHOTS/granola-cloud-<tag>-<light|dark>.png`.
 final class GranolaCloudFlowTests: XCTestCase {
     let app = XCUIApplication()
@@ -66,10 +66,18 @@ final class GranolaCloudFlowTests: XCTestCase {
         shot("sheet-just-connected")
     }
 
+    func testTheFirstPassSaysItChecksPastMeetings() {
+        launch(fixture: "checking")
+        XCTAssertTrue(openGranola().contains("Checking…"))
+        XCTAssertTrue(app.staticTexts["64 meetings in your vault, 4 new"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.staticTexts["granola-status"].label.hasPrefix("Kore Cloud is checking past meetings"), app.staticTexts["granola-status"].label)
+        shot("sheet-checking")
+    }
+
     func testConnectedShowsTheSettingsBlock() {
         launch(fixture: "connected")
         XCTAssertTrue(openGranola().contains("Every 15 minutes"))
-        XCTAssertTrue(app.staticTexts["86 meetings"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.staticTexts["86 meetings in your vault"].waitForExistence(timeout: 4))
         XCTAssertTrue(app.staticTexts["granola-preview"].label.contains("Granola/2026-11-17 Weekly sync.md"), app.staticTexts["granola-preview"].label)
         shot("sheet-connected")
         let transcript = app.switches["granola-section-transcript"]

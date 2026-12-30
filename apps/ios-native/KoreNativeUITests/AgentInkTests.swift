@@ -94,9 +94,10 @@ final class AgentInkTests: XCTestCase {
         XCTAssertTrue(mark.exists, "and the mark stays")
 
         app.buttons["ink-see-changes"].firstMatch.tap()
-        XCTAssertTrue(app.staticTexts["Project Atlas"].firstMatch.waitForExistence(timeout: 3), "See changes lists the notes")
-        shot("agent-ink-changes")
-        app.buttons["Done"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Activity"].waitForExistence(timeout: 5), "See changes opens Activity")
+        XCTAssertTrue(session("Added the interviews you asked for").waitForExistence(timeout: 5), "with what each agent did")
+        app.buttons["Back"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["ink-keep"].firstMatch.waitForExistence(timeout: 5), "Back is today")
         p(0.8)
 
         // Keep on the card: the card and the marks go.
@@ -105,6 +106,45 @@ final class AgentInkTests: XCTestCase {
         XCTAssertFalse(mark.exists, "kept runs lose their marks")
         XCTAssertFalse(app.staticTexts["ChatGPT edited 1 note. Claude edited 1."].firstMatch.exists, "and the card")
         XCTAssertTrue(read(todayPath).contains("- [ ] Book the dentist"), "Keep changes no text")
+    }
+
+    /// Activity, from an agent's session to its Undo and Put back: the note
+    /// loses the agent's line alone, then has it again in its place.
+    func testASessionIsUndoneAndPutBackFromActivity() {
+        continueAfterFailure = false
+        let atlas = "Projects/Project Atlas.md", line = "- [ ] Interview five customers"
+        XCTAssertTrue(read(atlas).contains(line))
+        launch()
+        app.buttons["Notes"].firstMatch.tap()
+        let page = app.buttons["Activity"].firstMatch
+        XCTAssertTrue(page.waitForExistence(timeout: 10), "the Notes home has an Activity row")
+        page.tap()
+        let row = session("Added the interviews you asked for")
+        XCTAssertTrue(row.waitForExistence(timeout: 5), "a session goes by its reason")
+        p(0.6)
+        shot("activity")
+        row.tap()
+        XCTAssertTrue(app.navigationBars["Session"].waitForExistence(timeout: 5), "it opens")
+        let undo = app.buttons["Undo session"].firstMatch, putBack = app.buttons["Put back"].firstMatch
+        XCTAssertTrue(undo.waitForExistence(timeout: 5))
+        XCTAssertLessThanOrEqual(undo.frame.maxY, app.buttons["Chat"].firstMatch.frame.minY - 4, "Undo stands clear of the tab bar")
+        p(0.6)
+        shot("activity-session")
+
+        undo.tap()
+        XCTAssertTrue(putBack.waitForExistence(timeout: 5), "an undone session can be put back")
+        let without = original[atlas, default: ""].components(separatedBy: "\n").filter { !$0.hasPrefix(line) }.joined(separator: "\n")
+        XCTAssertEqual(read(atlas), without, "only the agent's line goes")
+        shot("activity-undone")
+
+        putBack.tap()
+        XCTAssertTrue(undo.waitForExistence(timeout: 5), "and undone again")
+        XCTAssertEqual(read(atlas), original[atlas], "the line is back in its place")
+    }
+
+    /// A row of Activity, by its title.
+    private func session(_ title: String) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "identifier == 'activity-session' AND label CONTAINS %@", title)).firstMatch
     }
 
     /// An agent that also changed a property, which the page does not show:

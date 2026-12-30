@@ -72,13 +72,15 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
     private var overStrip = false
     /// The finger's offset from the card's centre while over the strip.
     private var grabPoint: CGPoint = .zero
-    /// Held near the top or bottom of the page, it scrolls on its own:
-    /// the finger's height on screen, and the frame clock that scrolls.
-    private var fingerOnScreen: CGFloat?
-    private var edgeScroll: CADisplayLink?
-    /// How close to the page's edge the scroll starts, and its top speed per frame.
-    private static let edgeZone: CGFloat = 56
-    private static let edgeSpeed: CGFloat = 14
+    /// Held near the top or bottom of the page, it scrolls on its own. The
+    /// finger's height counts, not the card's: a post cut by the screen's edge
+    /// stops the card above it, and only the scroll brings the rest of it in.
+    private lazy var edge = EdgeScroll(view) { [weak self] finger in
+        guard let self, let view else { return }
+        // The lines the scroll brings in join the ones that make room.
+        extendUnits(in: view)
+        follow(finger)
+    }
 
     init(view: UITextView, onMoved: @escaping () -> Void) {
         self.view = view
@@ -130,14 +132,14 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
         case .changed:
             if strip(point, in: view) {
                 // Headed for a day: a carry, never the block's menu.
-                stopEdgeScroll()
+                edge.stop()
                 travel = max(travel, Tokens.space2)
                 holdMenu?.cancel()
             } else {
                 travel = max(travel, abs(point.x - liftX))
                 follow(y)
                 // A finger at rest near an edge holds for the menu: only a carry scrolls the page.
-                if travel >= Tokens.space2 { edgeScrollIfNeeded(finger: y, in: view) }
+                if travel >= Tokens.space2, lifted != nil { edge.follow(y) }
             }
         case .ended:
             Self.holding = false
@@ -308,49 +310,7 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
         }
     }
 
-    // MARK: Edge scroll
-
-    /// Starts the frame clock when the finger is near the page's top or bottom.
-    /// The finger itself, not the card: a post cut by the screen's edge stops
-    /// the card above it, and only the scroll brings the rest of it in.
-    private func edgeScrollIfNeeded(finger y: CGFloat, in view: UITextView) {
-        guard lifted != nil else { return }
-        fingerOnScreen = y - view.contentOffset.y
-        guard edgeScroll == nil, edgeSpeed(in: view) != 0 else { return }
-        let link = CADisplayLink(target: self, selector: #selector(edgeTick))
-        link.add(to: .main, forMode: .common)
-        edgeScroll = link
-    }
-
-    private func stopEdgeScroll() {
-        edgeScroll?.invalidate()
-        edgeScroll = nil
-        fingerOnScreen = nil
-    }
-
-    /// Points per frame: up is negative, faster the deeper into the zone.
-    private func edgeSpeed(in view: UITextView) -> CGFloat {
-        guard let finger = fingerOnScreen else { return 0 }
-        let top = view.adjustedContentInset.top + Self.edgeZone
-        let bottom = view.bounds.height - view.adjustedContentInset.bottom - Self.edgeZone
-        if finger < top { return -Self.edgeSpeed * min(1, (top - finger) / Self.edgeZone) }
-        if finger > bottom { return Self.edgeSpeed * min(1, (finger - bottom) / Self.edgeZone) }
-        return 0
-    }
-
-    @objc private func edgeTick() {
-        guard let view, let finger = fingerOnScreen, lifted != nil else { return stopEdgeScroll() }
-        let speed = edgeSpeed(in: view)
-        guard speed != 0 else { return stopEdgeScroll() }
-        let minY = -view.adjustedContentInset.top
-        let maxY = max(minY, view.contentSize.height - view.bounds.height + view.adjustedContentInset.bottom)
-        let y = min(max(view.contentOffset.y + speed, minY), maxY)
-        guard y != view.contentOffset.y else { return }
-        view.contentOffset.y = y
-        // The lines the scroll brings in join the ones that make room.
-        extendUnits(in: view)
-        follow(finger + y)
-    }
+    // MARK: Units
 
     /// `lines` as the blocks a drag moves: the frontmatter left out, and a
     /// fence, a table, a post's card or a callout one piece. A piece the screen cuts
@@ -480,7 +440,7 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
     }
 
     private func drop(in view: UITextView, commit: Bool) {
-        stopEdgeScroll()
+        edge.stop()
         guard let card = lifted else { units = []; return }
         if !commit { slot = startSlot }
         let target = layout()[held] ?? units[held].rect.minY
@@ -647,7 +607,7 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
     }
 
     private func tearDown(in view: UITextView) {
-        stopEdgeScroll()
+        edge.stop()
         if toDay { DayDrop.shared.end() }
         toDay = false
         overStrip = false

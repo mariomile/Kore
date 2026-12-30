@@ -55,6 +55,10 @@ struct NoteListScreen: View {
     @State private var typeKey: String?
     /// The type whose settings sheet is open.
     @State private var editingType: NoteType?
+    /// The type asked about before it is removed.
+    @State private var removing: TypeRemoval?
+    /// The type this page was on until it was removed.
+    @State private var goneType: String?
     /// A write from the page that failed, said at the bottom.
     /// Settings, Notes: the tab opens on the folders instead of the home.
     @AppStorage(AppTab.foldersKey) private var openOnFolders = false
@@ -79,6 +83,8 @@ struct NoteListScreen: View {
     @State private var linkedBy: NoteSummary?
     @State private var linkedFrom: Set<String>?
     @State private var files: [VaultFile] = []
+    /// What was asked of one of them, from its menu.
+    @State private var fileChange: FileChange?
     @State private var preview: URL?
     @State private var picking: Picking?
     /// The View sheet: list or cards, the sort, the filters.
@@ -96,6 +102,8 @@ struct NoteListScreen: View {
     @AppStorage(SubfolderPages.key) private var withSubfolders = ""
     @State private var typeSearching = false
     @State private var typeQuery = ""
+    /// The view of the type on screen: a new note takes what it asks for.
+    @State private var shownView: SavedView?
     @FocusState private var typeSearchFocused: Bool
     /// The last answer to the search field; nil until the first one.
     @State private var found: FoundNotes?
@@ -167,9 +175,14 @@ struct NoteListScreen: View {
     struct Place: Hashable {
         var folder: String?
         var typeKey: String?
+        /// The type's view to open on; its first with nil.
+        var typeView: String?
         var tags: [String] = []
         var query = ""
         var focusSearch = false
+        /// Sets an opening asked for from elsewhere apart from the same page
+        /// already there, which may stand on another view.
+        var request: UUID?
 
         /// The timer its opening runs under (SpeedAction).
         var timer: String {
@@ -294,6 +307,7 @@ struct NoteListScreen: View {
         .navigationTitle(pageTitle)
         .modifier(NotesDestinations(active: isRoot, path: $path, zoom: zoom))
         .quickLookPreview($preview)
+        .changesFiles($fileChange)
         // A new keystroke stops the query in flight inside SQLite, so queries
         // never queue up. Asked again once the first read ends: until then it
         // finds what is read so far.
@@ -399,6 +413,8 @@ struct NoteListScreen: View {
         }
         .asksName($naming)
         .asksTrash($trashing)
+        .removesType($removing)
+        .onChange(of: store.types.map(\.key)) { _, types in withAnimation(.koreSnappy) { follow(types) } }
         .environment(\.writeFailed) { message in Operations.shared.fail(message) }
         .sheet(item: $editingType) { type in
             TypeSettingsSheet(tag: type.tag, saved: {
@@ -505,7 +521,7 @@ struct NoteListScreen: View {
         .padding(.horizontal, Tokens.space4)
         .padding(.top, Tokens.space1)
         .padding(.bottom, Tokens.space4)
-        NotesHomeList(open: openPin, allNotes: { go() }, canvases: { go(FileRoute.canvases) }, memory: { go(FileRoute.memory) }, recentlyDeleted: { go(FileRoute.recentlyDeleted) }, openNote: { path.append($0) })
+        NotesHomeList(open: openPin, allNotes: { go() }, canvases: { go(FileRoute.canvases) }, livePages: { go(FileRoute.livePages) }, memory: { go(FileRoute.memory) }, activity: { go(FileRoute.activity) }, recentlyDeleted: { go(FileRoute.recentlyDeleted) }, openNote: { path.append($0) }, removeType: askToRemove)
             .equatable()
     }
 
@@ -575,11 +591,15 @@ struct NoteListScreen: View {
                 tagSuggestions(for: pending).padding(.bottom, Tokens.space3)
             }
             LivePageRows(pages: foundPages) { go(FileRoute.page($0)) }
+            if !foundViews.isEmpty {
+                ViewHitCard(hits: foundViews) { go(Place(typeKey: $0.type.key, typeView: $0.view.id)) }
+                    .padding(.bottom, Tokens.space4)
+            }
             items(notes, files)
         case .folders:
             FolderTreeView(expanded: $expanded) { go(folder: $0) }
         case .types:
-            TypesListView(expandedTags: $expandedTags) { go(type: $0) } openTag: { go(Place(tags: [$0])) }
+            TypesListView(expandedTags: $expandedTags) { go(type: $0) } openTag: { go(Place(tags: [$0])) } remove: { askToRemove($0) }
         }
     }
 
@@ -701,7 +721,7 @@ struct NoteListScreen: View {
             typeHeader(type)
             typeSearchField(type)
                 .padding(.top, typeSearching ? Tokens.space2 : 0)
-            TypeCollection(type: type, zoom: zoomID, query: typeQuery, open: openRow, openFolder: { go(folder: $0) })
+            TypeCollection(type: type, zoom: zoomID, query: typeQuery, opening: entry?.typeView, open: openRow, openFolder: { go(folder: $0) }) { shownView = $0 }
         } else {
             topBar { EmptyView() }
             EmptyState(title: "No such type", icon: "Sym-widget", message: "Its definition note is gone.")
@@ -756,7 +776,7 @@ struct NoteListScreen: View {
                 Button { go(folder: home) } label: { MenuLabel("Open \((home as NSString).lastPathComponent)", icon: "Folder") }
             }
             Button {
-                if let note = store.newNote(of: type, in: nil) {
+                if let note = store.newNote(of: type, values: shownView.map { TypeLens.starting($0, type.properties) } ?? [:]) {
                     Haptics.impact(.light)
                     path.append(note)
                 }
@@ -768,10 +788,34 @@ struct NoteListScreen: View {
             Button {
                 editingType = type
             } label: { MenuLabel("Edit \(type.name) type", icon: "Sliders") }
+            RemoveTypeButton { askToRemove(type) }
         } label: {
             glassLabel("MoreHorizontal")
         }
         .accessibilityLabel("\(type.name) settings")
+    }
+
+    private func askToRemove(_ type: NoteType) { removing = store.removal(of: type) }
+
+    /// The page of a type that is gone becomes its tag's, however it went;
+    /// once the type is back (Undo) so is its page.
+    private func follow(_ types: [String]) {
+        if let key = typeKey, !types.contains(key) {
+            typeSearching = false
+            typeQuery = ""
+            typeKey = nil
+            goneType = key
+            tags = [key]
+            pageTag = key
+            // Known already: the page never shows every note while it reads.
+            tagged = Set(store.notes(ofType: key, ownOnly: true).map(\.path))
+        } else if let key = goneType, types.contains(key) {
+            goneType = nil
+            guard pageTag == key else { return }
+            tags = []
+            pageTag = nil
+            typeKey = key
+        }
     }
 
     /// The type page's search, first in the toolbar: it opens a field under
@@ -950,7 +994,7 @@ struct NoteListScreen: View {
                     case .note(let note):
                         NoteRowButton(note: note, zoom: zoomID, open: openRow) { NoteCard(note: note, type: store.types(of: note.path).first) }
                     case .file(let file):
-                        FileCard(file: file) { open(file) }
+                        FileCard(file: file, open: { open(file) }, ask: { fileChange = $0 })
                     }
                 }
                 .edgeFade()
@@ -1019,6 +1063,7 @@ struct NoteListScreen: View {
         case .file(let file):
             Button { open(file) } label: { FileRow(file: file, group: group) }
                 .buttonStyle(KorePressStyle())
+                .contextMenu { FileMenu(file: file, open: { open(file) }, ask: { fileChange = $0 }) }
                 .edgeFade()
         }
     }
@@ -1035,9 +1080,12 @@ struct NoteListScreen: View {
     }
 
     /// The live pages named by the words searched in the whole vault.
-    private var foundPages: [LivePageEntry] {
-        folder == nil && filterCount == 0 && searching ? store.pages.named(searchText(query)) : []
-    }
+    private var foundPages: [LivePageEntry] { searchesAll ? store.pages.named(searchText(query)) : [] }
+
+    /// The types' saved views the same words name.
+    private var foundViews: [ViewHit] { searchesAll ? store.types.views(named: searchText(query)) : [] }
+
+    private var searchesAll: Bool { folder == nil && filterCount == 0 && searching }
 
     /// Close in meaning and not already among the matches; they join the
     /// matches, never the rows still waiting for them.
@@ -1286,7 +1334,7 @@ struct NoteListScreen: View {
         guard notes.isEmpty, files.isEmpty else { return nil }
         if answer != nil {
             // No word matches, but notes close in meaning: those show instead.
-            guard relatedShown.isEmpty, foundPages.isEmpty else { return nil }
+            guard relatedShown.isEmpty, foundPages.isEmpty, foundViews.isEmpty else { return nil }
             return EmptyState(title: reading == nil ? "No matches" : "No matches yet", icon: "SearchOff",
                               message: "Nothing in your vault matches “\(typed)”" + (reading == nil ? "." : " yet.")
                                   + (reading.map { keyboard.visible ? "\n" + $0.label : "" } ?? ""))
@@ -1542,7 +1590,7 @@ private struct NotesDestinations: ViewModifier {
                         .navigationTransition(.zoom(sourceID: note.id, in: zoom))
                 }
                 .navigationDestination(for: NoteListScreen.Place.self) { place in
-                    NoteListScreen(path: $path, entry: place, zoom: zoom).pageSurface()
+                    NoteListScreen(path: $path, entry: place, zoom: zoom).id(place).pageSurface()
                 }
         } else {
             content

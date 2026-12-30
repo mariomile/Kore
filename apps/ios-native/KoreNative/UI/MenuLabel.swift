@@ -38,3 +38,14 @@ struct PinMenuButton: View {
         Button(action: toggle) { MenuLabel(pinned ? "Unpin" : "Pin", icon: pinned ? "PinOff" : "Pin") }
     }
 }
+
+/// Move to Trash, last in a menu and apart from the rest.
+struct TrashMenuButton: View {
+    let action: () -> Void
+
+    var body: some View {
+        Section {
+            Button(role: .destructive, action: action) { MenuLabel("Move to Trash", icon: "Trash", destructive: true) }
+        }
+    }
+}

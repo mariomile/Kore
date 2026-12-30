@@ -84,11 +84,16 @@ const holdsOnMac = new Map([
   ['canImport(UIKit)', false],
 ])
 
-/** Swift with its quoted text emptied, text inside `\(…)` first. */
+/** The code a text holds in `\(…)`, itself without text. */
+const INSIDE = /\\\(((?:[^()"]|\((?:[^()"]|\([^()"]*\))*\))*)\)/g
+
+/** Swift with its quoted text emptied: the code inside `\(…)` stays, between two texts. */
 function withoutText(source) {
   const next = source
-    .replaceAll(/"""[\s\S]*?"""/g, '0')
-    .replaceAll(/\\\((?:[^()"]|\((?:[^()"]|\([^()"]*\))*\))*\)/g, '')
+    .replaceAll(/"""[\s\S]*?"""/g, (text) =>
+      ['0', ...[...text.matchAll(INSIDE)].map(([, code]) => `(${code})`)].join(' '),
+    )
+    .replaceAll(INSIDE, '" ($1) "')
     .replaceAll(/"(?:\\[^(]|[^"\\\n])*"/g, '0')
   return next === source ? source : withoutText(next)
 }
@@ -150,7 +155,10 @@ export function twins(code) {
         line,
       )
     if (!member) continue
-    const name = /(?:\bstatic +)?(?:var|let|func|init)\b.*$/.exec(member[0])[0].trim()
+    const name = /(?:\bstatic +)?(?:var|let|func|init)\b.*$/
+      .exec(member[0])[0]
+      .trim()
+      .replace(/\blet\b/, 'var')
     const key = `${parent?.index}${name}`
     if (seen.has(key)) found.push(name)
     seen.add(key)

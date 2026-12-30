@@ -61,6 +61,7 @@ struct KoreCommands: Commands {
             Button("Chat") { session.go(.chat) }.keyboardShortcut("j")
             Button("Graph") { session.go(.graph) }
             Button("Canvases") { session.go(.canvases) }
+            Button("Live Pages") { session.go(.livePages) }
             Button("Bases") { session.go(.base("", nil)) }
             Button("Memory") { session.go(.memory) }
             Button("Insights") { session.go(.insights) }

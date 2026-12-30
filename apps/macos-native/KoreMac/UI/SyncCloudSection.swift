@@ -76,7 +76,7 @@ struct KoreCloudSection: View {
                 }
             } else {
                 LabeledRow("Sync with your iPhone and your agents", "Changes arrive in seconds, even when this Mac is off. Free, in your own Cloudflare account.") {
-                    if !settingUp { SettingsButton(title: "Set up", kind: .primary) { settingUp = true; KoreCloudSetupField.openTokenPage() } }
+                    if !settingUp { SettingsButton(title: "Set up", kind: .primary) { setUp() } }
                 }
                 if settingUp {
                     KoreCloudSetupField(cloud: cloud, onDone: { settingUp = false; koreHasCloud = KoreAppCloud.available }, onCancel: { settingUp = false })
@@ -102,6 +102,15 @@ struct KoreCloudSection: View {
 
     @ViewBuilder private var problemRow: some View {
         if let problem { SettingsProblem(problem) }
+    }
+
+    private func setUp() {
+        do {
+            try KoreCloudSetup.checkCanSetUp()
+            problem = nil
+            settingUp = true
+            KoreCloudSetupField.openTokenPage()
+        } catch { problem = error.localizedDescription }
     }
 
     private func remove(_ device: CloudDevice) {

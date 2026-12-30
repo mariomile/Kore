@@ -46,11 +46,8 @@ final class AgentsTests: XCTestCase {
         p(0.9)
     }
 
-    /// A switch in a list row: the row is one element, the switch inside it takes the tap.
     private func flip(_ label: String) {
-        let row = app.switches[label].firstMatch
-        let inner = row.switches.firstMatch
-        (inner.exists ? inner : row).tap()
+        app.switches[label].firstMatch.flipSwitch()
         p(0.4)
     }
 
@@ -99,7 +96,7 @@ final class AgentsTests: XCTestCase {
         p(1)
         app.buttons["connector-granola"].tap()
         XCTAssertTrue(token.waitForExistence(timeout: 6))
-        app.switches["connector-import"].switches.firstMatch.tap()
+        app.switches["connector-import"].flipSwitch()
         token.tap()
         token.typeText("good-key")
         app.buttons["connector-connect"].tap()

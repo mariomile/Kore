@@ -118,7 +118,7 @@ struct NoticeToast: ViewModifier {
             .overlay(alignment: .bottom) {
                 if let shown = notice {
                     GlassToast(text: shown.text, icon: shown.icon, action: shown.undo.map { undo in
-                        ("Undo", {
+                        (shown.button, {
                             // First, so an undo that fails can say so.
                             notice = nil
                             undo()

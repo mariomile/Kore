@@ -14,20 +14,21 @@ import Security
 @Observable
 final class RemoteAccess {
     static let shared = RemoteAccess()
-    static let enabledKey = "kore.mac.remoteAccessEnabled"
-    static let readOnlyKey = "kore.mac.remoteAccessReadOnly"
+    /// The switches go with the token: on for the installed Kore, they would
+    /// have a test build take its port and refuse its agents.
+    static let enabledKey = AppBuild.current.own("kore.mac.remoteAccessEnabled")
+    static let readOnlyKey = AppBuild.current.own("kore.mac.remoteAccessReadOnly")
     static let port = 8765
     static let tokenSecret = "kore-mcp-token"
     static let agentsSecret = "kore-mcp-agents"
 
     /// What a named agent may do with the tools that write (`kore mcp` reads the same words).
     enum Access: String, Codable, CaseIterable, Identifiable {
-        case read, propose, write
+        case read, write
         var id: String { rawValue }
         var label: String {
             switch self {
             case .read: "Read only"
-            case .propose: "Propose changes"
             case .write: "Read and write"
             }
         }
@@ -43,14 +44,19 @@ final class RemoteAccess {
             self.id = id; self.name = name; self.key = key; self.access = access
         }
 
-        /// Reads `access`, or the older `write` flag the Kore app once kept.
+        /// Reads `access`, or the older `write` flag the Kore app once kept. An
+        /// agent Kore T let propose changes only reads: Kore has no place to
+        /// accept them.
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             id = try c.decode(String.self, forKey: .id)
             name = try c.decode(String.self, forKey: .name)
             key = try c.decode(String.self, forKey: .key)
-            access = try c.decodeIfPresent(Access.self, forKey: .access)
-                ?? ((try c.decodeIfPresent(Bool.self, forKey: .write)) == true ? .write : .read)
+            if let word = try c.decodeIfPresent(String.self, forKey: .access) {
+                access = Access(rawValue: word) ?? .read
+            } else {
+                access = try c.decodeIfPresent(Bool.self, forKey: .write) == true ? .write : .read
+            }
         }
 
         func encode(to encoder: Encoder) throws {

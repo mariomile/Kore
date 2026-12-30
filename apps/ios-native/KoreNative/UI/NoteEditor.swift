@@ -601,8 +601,8 @@ struct NoteEditor: UIViewRepresentable {
             guard let c, let view else { return false }
             // A post's words are open: no block moves under them.
             if view.postWords != nil { return true }
-            // Selecting, a hold on any block carries the selection.
-            if c.blockSelector?.active == true { return false }
+            // Selecting, a hold on any block carries the selection; one on the rings starts a slide.
+            if let selector = c.blockSelector, selector.active { return selector.slide.owns(point) }
             // A post is one block, its links too.
             if c.post(at: point, in: view) != nil { return false }
             // A hold on a task's box offers its states (TaskStateMenu); the words still lift it.

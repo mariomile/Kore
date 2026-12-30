@@ -70,14 +70,22 @@ enum FileActions {
 
     /// A file that is no note, to another folder.
     static func moveFile(_ path: String, to folder: String, store: VaultStore, session: MacSession) {
+        Task {
+            do { session.follow(from: path, to: try await store.moveFile(path, toFolder: folder)) } catch { fail(error, doing: "move the file") }
+        }
+    }
+
+    /// A board takes another name in its folder; the links to it follow.
+    static func renameCanvas(_ path: String, store: VaultStore, session: MacSession) {
         let vault = store.vault
         Task {
-            do {
-                let moved = try await Task.detached(priority: .userInitiated) { try vault.move(path, toFolder: folder) }.value
-                Vault.filesChanged([path])
-                session.follow(from: path, to: moved.path)
-                await store.relinked(moved.relinked)
-            } catch { fail(error, doing: "move the file") }
+            let boards = await Task.detached(priority: .userInitiated) { vault.files().filter { $0.kind == .canvas }.map(\.path) }.value
+            session.show(NameDialog("Rename canvas", initial: CanvasDocument.displayName(path), ok: "Rename", hint: { "Notes that link here are updated too." },
+                                    problem: { CanvasLibrary.problem($0, renaming: path, existing: boards) }) { name in
+                Task {
+                    do { session.follow(from: path, to: try await store.renameCanvas(path, to: name)) } catch { fail(error, doing: "rename the canvas") }
+                }
+            })
         }
     }
 

@@ -133,7 +133,7 @@ struct TypeTable: View {
         Haptics.impact(.light)
         // A base's formula is computed: a note never starts with one.
         let fields = source?.readOnly.contains(property.key) == true ? [:] : TypeBoardLayout.starting(lane, property: property)
-        if let note = source.map({ $0.create(nil, fields) }) ?? store.newNote(of: type, values: fields) {
+        if let note = source.map({ $0.create(nil, fields) }) ?? store.newNote(of: type, values: TypeLens.starting(lens, type.properties).merging(fields) { _, lane in lane }) {
             open(note)
         } else {
             writeFailed("Couldn’t create the note.")
@@ -142,7 +142,7 @@ struct TypeTable: View {
 
     /// The last row's note: it stays in the table, ready for the next one.
     private func addTitled(_ title: String) {
-        let note = source.map { $0.create(title, [:]) } ?? store.newNote(of: type, titled: title)
+        let note = source.map { $0.create(title, [:]) } ?? store.newNote(of: type, titled: title, values: TypeLens.starting(lens, type.properties))
         if note != nil {
             Haptics.notify(.success)
         } else {

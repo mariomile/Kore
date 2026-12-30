@@ -122,6 +122,8 @@ final class LivePageFlowTests: XCTestCase {
 
         app.buttons["back-history"].firstMatch.tap()
         XCTAssertTrue(words("Nadia Flow asked for plan 1").waitForExistence(timeout: 10), "back finds the page as it was left")
+        // Its words are there while the note still slides off, and a page on its way takes no swipe.
+        p(1)
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.005, dy: 0.6)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.6)))
         p(1.5)
         XCTAssertFalse(app.webViews.firstMatch.isHittable, "a swipe from the edge goes back")
@@ -176,9 +178,9 @@ final class LivePageFlowTests: XCTestCase {
         pin.tap()
         XCTAssertTrue(words("Nadia Flow").waitForExistence(timeout: Self.opening), "let in once, it does not ask again")
         app.buttons["Page actions"].firstMatch.tap()
-        app.buttons["Delete"].firstMatch.tap()
-        p(1)
-        app.buttons.matching(identifier: "Delete").allElementsBoundByIndex.last?.tap()
+        app.buttons["Move to Trash"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Cancel"].firstMatch.waitForExistence(timeout: 5), "it asks first")
+        app.buttons["Move to Trash"].firstMatch.tap()
         wait("a deleted page leaves the home") { !pin.exists }
         XCTAssertTrue(FileManager.default.fileExists(atPath: vault + "/.trash/People.html"), "and waits in the vault's trash")
     }

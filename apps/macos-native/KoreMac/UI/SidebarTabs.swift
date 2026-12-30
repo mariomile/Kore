@@ -16,6 +16,7 @@ extension MacRoute {
         case .type: "Layers"
         case .tag: "Hash"
         case .canvases, .canvas: "Layers"
+        case .livePages: "Sym-pulse"
         case .memory: "Notebook"
         case .insights: "Sym-chart"
         case .activity: "History"

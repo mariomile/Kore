@@ -13,22 +13,25 @@ struct SegmentedPicker<Option: Identifiable & RawRepresentable>: View where Opti
     let face: ((Option) -> Font)?
     /// How many things a choice holds, quiet after its word.
     let count: ((Option) -> Int?)?
+    /// An icon in place of the word, which is then its tooltip.
+    let icon: ((Option) -> String)?
     @Namespace private var thumb
 
     init(_ options: [Option], selected: Binding<String>, fills: Bool = false, label: @escaping (Option) -> String, face: ((Option) -> Font)? = nil,
-         count: ((Option) -> Int?)? = nil) {
+         count: ((Option) -> Int?)? = nil, icon: ((Option) -> String)? = nil) {
         self.options = options
         self._selected = selected
         self.fills = fills
         self.label = label
         self.face = face
         self.count = count
+        self.icon = icon
     }
 
     var body: some View {
         HStack(spacing: 0) {
             ForEach(options) { option in
-                Segment(title: label(option), count: count?(option), face: face?(option), lit: option.rawValue == selected, fills: fills, thumb: thumb) {
+                Segment(title: label(option), icon: icon?(option), count: count?(option), face: face?(option), lit: option.rawValue == selected, fills: fills, thumb: thumb) {
                     withAnimation(MacTokens.snappy) { selected = option.rawValue }
                 }
             }
@@ -40,6 +43,7 @@ struct SegmentedPicker<Option: Identifiable & RawRepresentable>: View where Opti
 
     private struct Segment: View {
         let title: String
+        let icon: String?
         let count: Int?
         let face: Font?
         let lit: Bool
@@ -52,13 +56,16 @@ struct SegmentedPicker<Option: Identifiable & RawRepresentable>: View where Opti
         var body: some View {
             Button(action: action) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(title)
-                        .font(face ?? MacTokens.secondary)
-                        .foregroundStyle(lit || hovering ? MacTokens.text : MacTokens.textSecondary)
+                    if let icon {
+                        KoreIcon(name: icon, size: 14).help(title)
+                    } else {
+                        Text(title).font(face ?? MacTokens.secondary)
+                    }
                     if let count {
                         Text("\(count)").font(MacTokens.meta).foregroundStyle(MacTokens.textSecondary).monospacedDigit()
                     }
                 }
+                .foregroundStyle(lit || hovering ? MacTokens.text : MacTokens.textSecondary)
                 .lineLimit(1)
                 .padding(.horizontal, fills ? MacTokens.space1 : MacTokens.space3)
                 .frame(maxWidth: fills ? .infinity : nil)
@@ -74,6 +81,8 @@ struct SegmentedPicker<Option: Identifiable & RawRepresentable>: View where Opti
             }
             .buttonStyle(.korePlain)
             .onPointer { hovering = $0 }
+            // An icon says nothing to VoiceOver, so the button carries its word.
+            .accessibilityLabel(Text(title), isEnabled: icon != nil)
             .accessibilityAddTraits(lit ? .isSelected : [])
         }
     }

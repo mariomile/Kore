@@ -70,12 +70,13 @@ struct DialogText: View {
 /// The small line under a dialog's field; it keeps its room while empty.
 struct DialogHint: View {
     let text: String
-    init(_ text: String) { self.text = text }
+    let isProblem: Bool
+    init(_ text: String, isProblem: Bool = false) { (self.text, self.isProblem) = (text, isProblem) }
 
     var body: some View {
         Text(text)
             .font(MacTokens.secondary)
-            .foregroundStyle(MacTokens.textSecondary)
+            .foregroundStyle(isProblem ? MacTokens.destructive : MacTokens.textSecondary)
             .fixedSize(horizontal: false, vertical: true)
             .frame(minHeight: 18, alignment: .top)
             .padding(.top, MacTokens.space2)
@@ -130,18 +131,25 @@ struct NameDialog: View {
     let ok: String
     /// What else the new name changes, once it is known.
     var hint: (() async -> String?)?
+    /// Why a name can't be taken; nil when it can.
+    var problem: ((String) -> String?)?
+    /// The most characters it keeps.
+    var limit: Int?
     let save: (String) -> Void
     @Environment(\.koreDismiss) private var dismiss
     @State private var name: String
     @State private var said = ""
     @State private var first = FirstPress()
 
-    init(_ title: String, initial: String = "", placeholder: String = "Name", ok: String, hint: (() async -> String?)? = nil, save: @escaping (String) -> Void) {
+    init(_ title: String, initial: String = "", placeholder: String = "Name", ok: String, limit: Int? = nil,
+         hint: (() async -> String?)? = nil, problem: ((String) -> String?)? = nil, save: @escaping (String) -> Void) {
         self.title = title
         self.initial = initial
         self.placeholder = placeholder
         self.ok = ok
+        self.limit = limit
         self.hint = hint
+        self.problem = problem
         self.save = save
         _name = State(initialValue: initial)
     }
@@ -151,19 +159,22 @@ struct NameDialog: View {
         return next.isEmpty || next == initial ? nil : next
     }
 
+    private var refusal: String? { next.flatMap { problem?($0) } }
+
     var body: some View {
         DialogCard(title: title) {
             DialogField(text: $name, placeholder: placeholder, opens: true, submit: commit)
-            if hint != nil { DialogHint(said) }
+            if hint != nil || problem != nil { DialogHint(refusal ?? said, isProblem: refusal != nil) }
         } foot: {
             SettingsButton(title: "Cancel", kind: .soft) { dismiss() }.keyboardShortcut(.cancelAction)
-            SettingsButton(title: ok, kind: .primary, disabled: next == nil, action: commit).keyboardShortcut(.defaultAction)
+            SettingsButton(title: ok, kind: .primary, disabled: next == nil || refusal != nil, action: commit).keyboardShortcut(.defaultAction)
         }
         .task { said = await hint?() ?? "" }
+        .onChange(of: name) { if let limit, name.count > limit { name = String(name.prefix(limit)) } }
     }
 
     private func commit() {
-        guard let next, first() else { return }
+        guard let next, refusal == nil, first() else { return }
         dismiss()
         save(next)
     }

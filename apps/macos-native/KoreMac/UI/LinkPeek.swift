@@ -172,6 +172,9 @@ private struct LinkPeekCard: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.korePlain)
+        // The pointer brought the card up: the keys stay with the note, and
+        // no focus ring is drawn round it.
+        .focusable(false)
     }
 
     private var meta: String {

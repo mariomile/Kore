@@ -106,6 +106,9 @@ struct CloudWrite: Encodable, Sendable {
     /// Why this app wrote it (a restore): Kore Cloud then always keeps the
     /// text it replaces (Worker 0.8.6; older Workers ignore it).
     var why: String? = nil
+    /// The agent on this device that wrote it (Worker 0.26.0; older ones
+    /// ignore it); nil for the owner.
+    var author: String? = nil
 
     func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
@@ -114,9 +117,10 @@ struct CloudWrite: Encodable, Sendable {
         try c.encode(baseVersion, forKey: .baseVersion)
         if purge { try c.encode(true, forKey: .purge) }
         if let why { try c.encode(String(why.prefix(200)), forKey: .why) }
+        try c.encodeIfPresent(author, forKey: .author)
     }
 
-    private enum CodingKeys: String, CodingKey { case path, source, baseVersion, purge, why }
+    private enum CodingKeys: String, CodingKey { case path, source, baseVersion, purge, why, author }
 }
 
 /// What Kore Cloud did with one write.

@@ -149,7 +149,18 @@ enum TableKeys {
             // Without a dash in each cell the line under the header makes no table.
             if index == Self.dashes, !(text.substring(with: cell) as NSString)
                 .replacingCharacters(in: NSRange(location: gone.location - cell.location, length: gone.length), with: "").contains("-") { return stay(gone.location) }
+            if let closed = closing(cell, without: gone) { return closed }
             return gone == range ? nil : Edit(range: gone, text: "", caret: gone.location)
+        }
+
+        /// The delete of the last words in the first or the last cell of a row
+        /// that has no pipe at that end: it gets one, or the cell would go too.
+        private func closing(_ cell: NSRange, without gone: NSRange) -> Edit? {
+            let line = NoteLine(rows[index], in: text)
+            let isOpen = (start: cell.location == line.range.location, end: NSMaxRange(cell) == line.wordsEnd)
+            guard isOpen.start || isOpen.end, (text.substring(with: cell) as NSString)
+                .replacingCharacters(in: NSRange(location: gone.location - cell.location, length: gone.length), with: "").allSatisfy(\.isWhitespace) else { return nil }
+            return Edit(range: cell, text: (isOpen.start ? "|" : "") + "  " + (isOpen.end ? "|" : ""), caret: cell.location + (isOpen.start ? 2 : 1))
         }
     }
 }

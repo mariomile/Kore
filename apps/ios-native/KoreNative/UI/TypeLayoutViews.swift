@@ -71,10 +71,11 @@ struct TypeArranged: View {
         }
     }
 
-    /// A new note of the type with `fields` set, opened to write in.
+    /// A new note of the type with `fields` set and what the view asks for,
+    /// opened to write in.
     private func create(_ fields: [String: FrontmatterValue]) {
         Haptics.impact(.light)
-        if let note = source.map({ $0.create(nil, fields) }) ?? store.newNote(of: type, values: fields) {
+        if let note = source.map({ $0.create(nil, fields) }) ?? store.newNote(of: type, values: TypeLens.starting(lens, type.properties).merging(fields) { _, given in given }) {
             open(note)
         } else {
             writeFailed("Couldn’t create the note.")

@@ -16,8 +16,37 @@ struct AgentProfile: Identifiable, Hashable, Sendable {
     let model: String?
 
     var id: String { slug }
+    var folder: String { "\(AgentProfiles.dir)/\(slug)" }
+    var providerName: String? { provider.map(AgentProfiles.name(ofProvider:)) }
     var soulPath: String { AgentProfiles.soulPath(slug) }
     var memoryPath: String { AgentProfiles.memoryPath(slug) }
+}
+
+/// A personality in the trash: what puts it back, active again if it was.
+struct TrashedPersonality: Sendable {
+    let folder: String
+    let trashed: String
+    fileprivate let active: String?
+}
+
+extension VaultStore {
+    /// Moves a personality to the trash whole, soul, memory and all: the plain
+    /// assistant answers when it was the active one.
+    func trashPersonality(_ profile: AgentProfile) async throws -> TrashedPersonality {
+        let chosen = AgentProfiles.activeSlug
+        let isActive = AgentProfiles.active(vault)?.slug == profile.slug
+        let trashed = try await trashFolder(profile.folder)
+        if isActive { AgentProfiles.activeSlug = nil }
+        return TrashedPersonality(folder: profile.folder, trashed: trashed, active: isActive ? chosen : nil)
+    }
+
+    /// False when it can't go back: another has its folder now.
+    func restorePersonality(_ gone: TrashedPersonality) async -> Bool {
+        guard await restoreFolder(gone.trashed, to: gone.folder) else { return false }
+        // One picked meanwhile stays.
+        if AgentProfiles.activeSlug == nil { AgentProfiles.activeSlug = gone.active }
+        return true
+    }
 }
 
 enum AgentProfiles {
@@ -37,6 +66,13 @@ enum AgentProfiles {
     static var activeSlug: String? {
         get { UserDefaults.standard.string(forKey: activeKey).flatMap { $0.isEmpty ? nil : $0 } }
         set { UserDefaults.standard.set(newValue, forKey: activeKey) }
+    }
+
+    /// A provider kind as a person knows it, also on the iPhone, which has
+    /// none of the Mac's engines.
+    static func name(ofProvider kind: String) -> String {
+        HostEngines.find(kind)?.name ?? ["claude-cli": "Claude Code", "codex-cli": "Codex", "cursor-cli": "Cursor"][kind]
+            ?? AIProviderID(rawValue: kind).map { AICatalog.info($0).label } ?? kind
     }
 
     /// Every `agents/<slug>/soul.md`, A to Z by slug. A private soul hides its profile.
@@ -99,16 +135,10 @@ enum AgentProfiles {
         throw CocoaError(.fileWriteFileExists)
     }
 
-    /// Deletes the soul and memory files (and the folder when it is left empty).
-    static func remove(_ profile: AgentProfile, in vault: Vault) {
-        let fm = FileManager.default
-        for path in [profile.soulPath, profile.memoryPath] {
-            try? fm.removeItem(at: vault.url(for: path))
-            Vault.wrote(vault.url(for: path))
-        }
-        let folder = vault.url(for: "\(dir)/\(profile.slug)")
-        if (try? fm.contentsOfDirectory(atPath: folder.path))?.isEmpty == true { try? fm.removeItem(at: folder) }
-        if activeSlug == profile.slug { activeSlug = nil }
+    /// The soul's text with another pinned provider (nil for the chat's own).
+    /// A model named beside the old one meant nothing to the new.
+    static func pinning(_ provider: String?, in soul: String) -> String {
+        NoteText.settingFrontmatter(NoteText.settingFrontmatter(soul, key: "model", value: nil), key: "provider", value: provider)
     }
 
     // MARK: Prompt

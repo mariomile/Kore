@@ -53,6 +53,48 @@ final class TableCellsTests: XCTestCase {
         XCTAssertGreaterThan(under.minY - above.minY, cells.height)
     }
 
+    /// Out of sight by its size, or clear and with its width given back: the
+    /// pipe that opens a row keeps its height for the caret.
+    private func isHidden(_ place: Int, in view: MacNoteTextView) -> Bool {
+        guard let look = view.textStorage?.attributes(at: place, effectiveRange: nil), let font = look[.font] as? NSFont else { return false }
+        if font.pointSize <= 1 { return true }
+        let width = (view.string as NSString).substring(with: NSRange(location: place, length: 1)).size(withAttributes: [.font: font]).width
+        return look[.foregroundColor] as? NSColor == .clear && abs(width + (look[.kern] as? CGFloat ?? 0)) < 0.5
+    }
+
+    /// The tables people and agents write, each drawn as a reader expects it.
+    func testEveryTableShowsRight() throws {
+        for sample in TableSample.written + TableSample.made(40, seed: 27) + TableSample.made(20, seed: 5, columns: 5...9) {
+            let (view, _, text) = try opened(sample.note)
+            let scroll = view.tableRow(at: text.range(of: "\n\n").location + 2)?.scroll
+            let faults = sample.faults(width: max(360, scroll?.total ?? 0)) { place in
+                self.isHidden(place, in: view)
+            } lines: { words in
+                // A table wider than the column shows the cell first.
+                scroll?.reveal(EditorSyntax.column(at: words.location, in: text))
+                return (view.cellBoxes(for: words) ?? view.glyphRect(for: words).map { [$0] } ?? [])
+                    .filter { $0.width > 1 && $0.height > 1 }.map { $0.offsetBy(dx: scroll?.offset ?? 0, dy: 0) }
+            }
+            XCTAssertEqual(faults, [], "\(sample.name)\n\(sample.note)")
+        }
+    }
+
+    /// Days, web links and tags read as pills, wider or narrower than what is
+    /// written: the next column stands in line past them all, and a link's icon
+    /// is inside its own column.
+    func testAPillKeepsTheNextColumnInLine() throws {
+        let (view, _, _) = try opened("Words\n\n| Seen | Bed |\n|---|---|\n| 2019-05-14 | one |\n| [[2019-05-15]] | two |\n| [Seeds](https://example.com/seeds) | three |\n| #garden | four |\n| soon | five |\n\nEnd\n\n| No. | Shop |\n|---|---|\n| 1 | [Bulbs](https://example.com/bulbs) |\n| 2 | market |\n")
+        let left = { (words: String) in try XCTUnwrap(view.glyphRect(for: (view.string as NSString).range(of: words)), words).minX }
+        let beds = try ["one", "two", "three", "four", "five"].map(left)
+        XCTAssertLessThan((beds.max() ?? 999) - (beds.min() ?? 0), 1, "\(beds)")
+        XCTAssertGreaterThanOrEqual(try left("Seeds") - (try left("soon")), MacMention.lead - 1, "the icon's room")
+        XCTAssertEqual(try left("Bulbs") - (try left("market")), MacMention.lead, accuracy: 1, "in a later column too")
+        for pill in ["2019-05-14", "2019-05-15", "Seeds", "#garden"] {
+            let words = try XCTUnwrap(view.glyphRect(for: (view.string as NSString).range(of: pill)), pill)
+            XCTAssertLessThan(words.maxX, beds[0], pill)
+        }
+    }
+
     func testAPointOnACellsWordsAnswersWithThem() throws {
         let (view, _, text) = try opened()
         for words in ["rake", "tomatoes", "hoe"] {
@@ -116,19 +158,19 @@ final class TableCellsTests: XCTestCase {
         }
     }
 
-    /// With too many columns to wrap, the rows show their pipes at their own
-    /// height, not at the one their cells had.
-    func testRowsBackToTheirPipesKeepNoRoom() throws {
+    /// With more columns than the page holds, the table scrolls: its rows keep
+    /// their cells, and no pipe comes back.
+    func testATableGivenTooManyColumnsScrolls() throws {
         let (view, styler, text) = try opened()
         let storage = try XCTUnwrap(view.textStorage)
         styler.moveCaret(to: storage.length, in: storage)
         let header = "| Tool | Use it when |\n|---|---|\n"
-        storage.replaceCharacters(in: text.range(of: header), with: "|" + String(repeating: " c |", count: 14) + "\n|" + String(repeating: "---|", count: 14) + "\n")
+        storage.replaceCharacters(in: text.range(of: header), with: "|" + String(repeating: " column |", count: 14) + "\n|" + String(repeating: "---|", count: 14) + "\n")
         styler.styleTail(through: storage.length)
         for name in ["rake", "tomatoes", "hoe"] {
             let styled = try XCTUnwrap(row(view, name))
-            XCTAssertNil(styled.cells, "\(name): there is no room for its columns")
-            XCTAssertNil(styled.room, "\(name): its line keeps a room it has no words for")
+            XCTAssertNotNil(styled.cells, "\(name): its words left their columns")
+            XCTAssertGreaterThan(styled.scroll?.farthest ?? 0, 0, "\(name): nothing to scroll")
         }
     }
 

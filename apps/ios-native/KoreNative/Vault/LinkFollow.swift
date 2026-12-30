@@ -34,6 +34,8 @@ struct LinkFollow {
     private let to: String
     private let renaming: LinkRespelling.Renaming?
     private let namesFiles: Bool
+    /// The bare name `![[plan.canvas]]` finds a file by, when it takes another.
+    private let fileName: String?
     /// What the links of each note reach, by where that note was before.
     private var reached: Reached
     /// The names and paths whose links may be touched.
@@ -55,17 +57,18 @@ struct LinkFollow {
         let place = Self.place(from, to)
         let stem = TextRules.stem(from), next = TextRules.stem(to)
         renaming = VaultPath.isNote(from) && stem != next ? .init(old: stem, new: next, target: next) : nil
+        let name = (from as NSString).lastPathComponent
+        fileName = !VaultPath.isNote(from) && name != (to as NSString).lastPathComponent && vault.isFoundByName(from) ? name : nil
         let claims = try index.current("SELECT key FROM note_claims WHERE note_path IN (SELECT value FROM json_each(?1))", [Self.json(moving)]) { $0.text(0) }
         names = Set(claims + moving.map { TextRules.fold(TextRules.stem(place($0))) })
         paths = Set(moving.flatMap { [TextRules.foldPath($0), TextRules.foldPath(place($0))] })
         reached = try Self.links(index, names: names, paths: paths, sources: moving)
-        // A link that shows no picture (`[[Folder/plan.pdf]]`) has no name in
-        // the index, so the notes with any such link are looked at too.
         showing = Set(try index.current("""
-            SELECT note_path FROM attachments WHERE path = ?1 OR substr(path, 1, length(?1) + 1) = ?1 || '/' OR note_path IN (SELECT value FROM json_each(?2))
-            """, [.text(from), Self.json(moving)]) { $0.text(0) })
+            SELECT note_path FROM attachments WHERE path = ?1 OR substr(path, 1, length(?1) + 1) = ?1 || '/' OR lower(path) = lower(?3)
+              OR note_path IN (SELECT value FROM json_each(?2))
+            """, [.text(from), Self.json(moving), .text(fileName ?? from)]) { $0.text(0) })
         if !VaultPath.isNote(from) {
-            showing.formUnion(try index.current("SELECT source_path FROM links WHERE kind = 'wiki' AND target_key = '' AND target_path_key IS NULL") { $0.text(0) })
+            showing.formUnion(try index.notesThatMayLinkFile(named: fileName))
         }
     }
 
@@ -76,6 +79,7 @@ struct LinkFollow {
         guard let index = vault.index else { throw Vault.FileError.unread }
         (self.vault, self.index, from, to, moving, showing) = (vault, index, path, path, [], [])
         namesFiles = vault.naming.byFileName
+        fileName = nil
         let title = try index.current("SELECT title FROM notes WHERE path = ?", [.text(path)]) { $0.text(0) }.first ?? old
         renaming = title == old ? nil : .init(old: old, new: title, target: namesFiles ? TextRules.stem(path) : title)
         let key = TextRules.fold(old)
@@ -159,7 +163,7 @@ struct LinkFollow {
         let links = reached[before] ?? [:]
         let place = Self.place(from, to)
         var edits: [Edit] = note.links.compactMap { link in
-            if link.isWiki, link.key.isEmpty, link.pathKey == nil { return file(link, in: characters, at: source, before: before) }
+            if link.isWiki, link.pathKey == nil, link.key.isEmpty || link.key == fileName.map(TextRules.fold) { return file(link, in: characters, at: source, before: before) }
             guard let target = links[Address(link)] else { return nil }
             return link.isWiki ? wiki(link, in: characters, header: note.frontmatter.bodyOffset, target: target, resolve: resolve)
                 : markdown(link, in: characters, at: source, to: place(target), isMoved: source != before || place(target) != target)
@@ -209,12 +213,15 @@ struct LinkFollow {
 
     /// A picture or another file, named by an embed or a link. Its words and
     /// size stay; only its place is written again. A bare `![[name.png]]` is
-    /// found wherever the file is, so it stays too.
+    /// found wherever the file is, so only a new name changes it.
     private func file(_ link: IndexedNote.Link, in text: NSString, at source: String, before: String) -> Edit? {
         let place = Self.place(from, to)
         if link.isWiki {
             let inner = text.substring(with: NSRange(location: link.from + 2, length: link.to - link.from - 4))
             let written = LinkRespelling.Wiki(inner)
+            if let fileName, written.name.caseInsensitiveCompare(fileName) == .orderedSame {
+                return Edit(from: link.from + 2, to: link.to - 2, text: written.inner(name: (to as NSString).lastPathComponent, words: written.words))
+            }
             guard TextRules.contains(written.name, "/"), let old = NoteReference.embeddedAttachment(written.name), place(old) != old, wasThere(old) else { return nil }
             let name = (written.name.unicodeScalars.first == "/" ? "/" : "") + place(old)
             return Edit(from: link.from + 2, to: link.to - 2, text: written.inner(name: name, words: written.words))
@@ -303,5 +310,23 @@ struct LinkFollow {
 
     private static func json(_ list: some Collection<String>) -> SQLite.Value {
         .text((try? JSONEncoder().encode(Array(list))).map { String(decoding: $0, as: UTF8.self) } ?? "[]")
+    }
+}
+
+extension VaultIndex {
+    /// The notes that may link a file without showing it (`[[Folder/plan.pdf]]`):
+    /// such a link has no path in the index, so each is to be read. `name` is
+    /// the file's, when that alone finds it.
+    func notesThatMayLinkFile(named name: String?) throws -> [String] {
+        try current("SELECT DISTINCT source_path FROM links WHERE kind = 'wiki' AND target_key IN ('', ?) AND target_path_key IS NULL", [.text(TextRules.fold(name ?? ""))]) { $0.text(0) }
+    }
+}
+
+extension Vault {
+    /// Whether `![[name.png]]` with no folder finds this file, not another of
+    /// that name. While the names are still being read, it is taken to.
+    func isFoundByName(_ path: String) -> Bool {
+        guard let found = attachmentURL((path as NSString).lastPathComponent) else { return true }
+        return found.standardizedFileURL.path == url(for: path).standardizedFileURL.path
     }
 }

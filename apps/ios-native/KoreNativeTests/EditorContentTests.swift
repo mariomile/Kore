@@ -815,6 +815,17 @@ final class EditorContentTests: XCTestCase {
         return (icon, title, tap)
     }
 
+    /// A block picked at the note's end leaves the caret on the line under it.
+    func testTheCaretUnderAFenceLeavesItsCard() {
+        let h = opened("intro\n\n```math\nx^2\n```\n")
+        defer { h.tearDown() }
+        func card() -> Any? { h.view.textStorage.attribute(.koreBlock, at: at(h, "```math"), effectiveRange: nil) }
+        h.caret(at(h, "x^2"))
+        XCTAssertNil(card(), "the caret in it shows its source")
+        h.caret((h.text as NSString).length)
+        XCTAssertNotNil(card(), "and on the line under it, its card")
+    }
+
     /// Tauri's embedded-media.tsx: nothing remote in a private note, a lock row instead.
     func testSYN31_aPrivateNoteLocksItsEmbedFences() {
         let h = opened("---\nprivate: true\n---\n# Secret\n\n```embed\n<div>widget</div>\n```\n\n```embed\nhttps://example.com/page\n```\n\nend\n")

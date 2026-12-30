@@ -65,6 +65,9 @@ struct TypePreset: Identifiable, Equatable {
         ]),
     ]
 
+    /// The glyph as a type's definition stores it.
+    var storedIcon: String { "icon:" + (icon.hasPrefix("Sym-") ? String(icon.dropFirst(4)) : icon.lowercased()) }
+
     /// The rows a preset seeds: fresh ids, every option new.
     var seeded: [TypeProperty] {
         properties.map { p in

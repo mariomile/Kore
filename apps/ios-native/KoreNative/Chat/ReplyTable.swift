@@ -3,7 +3,7 @@ import Foundation
 /// A Markdown table in a reply, read for both apps: the header, the rows cut
 /// or filled to its columns, and the side each column hangs from.
 struct ReplyTable: Equatable {
-    enum Side { case leading, center, trailing }
+    typealias Side = EditorSyntax.ColumnSide
 
     var header: [String]
     var rows: [[String]]

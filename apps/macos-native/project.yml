@@ -146,6 +146,10 @@ targets:
       # Whole blocks picked together: how far they reach, and what they move past.
       - path: ../ios-native/KoreNative/EditorCore/BlockReach.swift
         group: Shared
+      - path: ../ios-native/KoreNative/EditorCore/BlockMove.swift
+        group: Shared
+      - path: ../ios-native/KoreNative/EditorCore/BlockWords.swift
+        group: Shared
       - path: ../ios-native/KoreNative/EditorCore/WholeLines.swift
         group: Shared
       - path: ../ios-native/KoreNative/EditorCore/TextChange.swift
@@ -469,6 +473,8 @@ targets:
       - path: ../ios-native/KoreNativeTests/PageBlocksTests.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/BlockReachTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/BlockMoveTests.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/BlockKindTests.swift
         group: Shared

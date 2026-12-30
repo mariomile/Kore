@@ -54,8 +54,19 @@ struct WholeLines {
         string.replacingOccurrences(of: #"\n(?=[^\n])"#, with: "\n" + NSRegularExpression.escapedTemplate(for: lead), options: .regularExpression)
     }
 
+    /// `string`, a copy of whole lines, as it goes on the empty line at `place`:
+    /// as deep as the item right under it, else at the margin the caret is at.
+    /// As it is on any other line.
+    static func landing(_ string: String, at place: Int, in text: NSString) -> String {
+        let line = BlockModel.line(at: place, in: text)
+        guard ImageAtoms.content(of: line, in: text).length == 0 else { return string }
+        let under = NSMaxRange(line) < text.length ? BlockModel.line(at: NSMaxRange(line), in: text) : NSRange(location: text.length, length: 0)
+        let lead = line.length > 0 && BlockOps.isItem(under, in: text) ? String(text.substring(with: under).prefix { $0 == " " || $0 == "\t" }) : ""
+        return lead + set(outdented(string), under: lead)
+    }
+
     /// A nested block brings the depth it had: it takes the one of the place it goes to.
-    private static func outdented(_ string: String) -> String {
+    static func outdented(_ string: String) -> String {
         let indent = string.prefix { $0 == " " || $0 == "\t" }
         guard string.count > 1, !indent.isEmpty else { return string }
         return string.components(separatedBy: "\n").map { line in

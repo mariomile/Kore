@@ -59,42 +59,6 @@ enum BlockOps {
         let replacement: String
         /// Where the caret goes: the same spot in the moved block.
         let caret: Int
-        /// A numbered list's first number, kept through the move (`renumbered`).
-        let firstNumber: Int?
-    }
-
-    // MARK: Move up and down
-
-    /// Whether the block at `caret` has a sibling to swap with that way.
-    static func canMove(at caret: Int, up: Bool, in text: NSString, fences: [NSRange]? = nil) -> Bool {
-        let line = BlockModel.line(at: caret, in: text)
-        return line.length > 0 && BlockModel.sibling(of: line, up: up, in: text, fences: fences) != nil
-    }
-
-    /// The block at `caret` swapped with its sibling above or below. Blank
-    /// lines between the two (a loose list) stay where they are.
-    static func move(at caret: Int, up: Bool, in text: NSString, fences: [NSRange]? = nil) -> Move? {
-        let fences = fences ?? BlockModel.fences(in: text)
-        let line = BlockModel.head(of: BlockModel.line(at: caret, in: text), in: text, fences: fences)
-        guard line.length > 0, let sibling = BlockModel.sibling(of: line, up: up, in: text, fences: fences) else { return nil }
-        let mine = BlockModel.block(at: line, in: text, fences: fences)
-        let first = up ? sibling : mine, second = up ? mine : sibling
-        // Fences that no longer match the text can make the two overlap: no move.
-        guard NSMaxRange(first) <= second.location else { return nil }
-        let whole = NSUnionRange(first, second)
-        let gap = NSRange(location: NSMaxRange(first), length: second.location - NSMaxRange(first))
-        // A numbered list keeps its first number; the items count on by position.
-        let span = text.substring(with: whole)
-        let number = span.range(of: #"^\s*\d+(?=\. )"#, options: .regularExpression)
-            .flatMap { Int(span[$0].trimmingCharacters(in: .whitespaces)) }
-        var a = text.substring(with: first)
-        var b = text.substring(with: second)
-        // The last line of the note may have no newline.
-        // (Asked of UTF-16: to a String, `\r\n` does not end in `\n`.)
-        if b.utf16.last != 10 { b += "\n"; a = a.utf16.last == 10 ? String(a.dropLast()) : a }
-        let between = gap.length == 0 && BlockGaps.runsOn(a, under: b) ? "\n" : text.substring(with: gap)
-        let newStart = up ? first.location : whole.location + (b as NSString).length + (between as NSString).length
-        return Move(range: whole, replacement: b + between + a, caret: newStart + max(0, caret - mine.location), firstNumber: number)
     }
 
     /// `blocks` in text order; an item picked with one that holds it goes
@@ -114,6 +78,50 @@ enum BlockOps {
         let edit: Edit
         let starts: [Int]
         let landed: NSRange
+        /// Where a place that did not move with them is now.
+        let place: (Int) -> Int
+    }
+
+    /// `blocks`, which follow one another, and what is beside them up to
+    /// `place`, each where the other was. The empty lines between the two stay
+    /// between them, so a loose list stays loose and a tight one tight; one that
+    /// stood apart is not set against a new neighbour.
+    static func swapped(_ blocks: [NSRange], to place: Int, in text: NSString) -> Relocation? {
+        guard let first = blocks.first, let last = blocks.last else { return nil }
+        let mine = NSUnionRange(first, last), isUp = place <= mine.location
+        guard isUp || place >= NSMaxRange(mine) else { return nil }
+        let upper = isUp ? BlockModel.trimmed(NSRange(location: place, length: mine.location - place), in: text) : mine
+        var lower = isUp ? mine : NSRange(location: NSMaxRange(mine), length: place - NSMaxRange(mine))
+        while lower.length > 0, let blank = BlockGaps.blankLine(at: lower.location, in: text) {
+            lower = NSRange(location: NSMaxRange(blank), length: max(0, NSMaxRange(lower) - NSMaxRange(blank)))
+        }
+        guard upper.length > 0, lower.length > 0 else { return nil }
+
+        let whole = NSUnionRange(upper, lower), between = NSRange(location: NSMaxRange(upper), length: lower.location - NSMaxRange(upper))
+        let newline = newline(in: text), over = text.substring(to: whole.location), end = NSMaxRange(whole)
+        let above = whole.location <= body(of: text) ? nil : text.substring(with: text.lineRange(for: NSRange(location: whole.location - 1, length: 0)))
+        let below = end < text.length ? text.substring(with: text.lineRange(for: NSRange(location: end, length: 0))) : nil
+        // The last line of a note may have no newline: the one that takes its place has none.
+        let isOpen = text.character(at: end - 1) != 10
+        let rising = text.substring(with: lower) + (isOpen ? newline : ""), sinking = text.substring(with: upper)
+        let top = needsBreak(above, rising, isApart: standsApart(extent(of: lower, in: text), in: text), over: over) ? newline : ""
+        let raised = over + top + rising
+        let middle = between.length > 0 ? text.substring(with: between) : BlockGaps.runsOn(sinking, under: raised) ? newline : ""
+        let bottom = needsBreak(sinking, below, isApart: standsApart(extent(of: upper, in: text), in: text), over: raised + middle + sinking) ? newline : ""
+
+        let length = { (piece: String) in (piece as NSString).length }
+        var written = top + rising + middle + sinking + bottom
+        if isOpen { written = (written as NSString).substring(to: length(written) - length(newline)) }
+        let risen = whole.location + length(top), gap = risen + length(rising), sunk = gap + length(middle), growth = length(written) - whole.length
+        let start = isUp ? risen : sunk, moved = isUp ? length(rising) : upper.length
+        return Relocation(edit: (whole, written), starts: blocks.map { start + $0.location - mine.location },
+                          landed: NSRange(location: start, length: min(moved, text.length + growth - start))) { place in
+            if place < whole.location { return place }
+            if place >= end { return place + growth }
+            if NSLocationInRange(place, mine) { return isUp ? risen : whole.location }
+            if NSLocationInRange(place, between) { return gap + min(place - between.location, length(middle)) }
+            return isUp ? sunk + place - upper.location : risen + place - lower.location
+        }
     }
 
     /// `blocks` taken out and set down together, in order, at the line
@@ -138,25 +146,21 @@ enum BlockOps {
         let gone = removals(of: blocks, in: whole)
         let kept = gone.reversed().reduce(whole) { $0.replacingCharacters(in: $1, with: "") as NSString }
         let at = target - gone.reduce(0) { $0 + max(0, min(target, NSMaxRange($1)) - $1.location) }
-        // Where the text starts, under the properties: nothing moves over them.
-        let body = BlockModel.protectedRanges(whole).frontmatter.map(NSMaxRange) ?? 0
-        let previous = at > body ? kept.substring(with: kept.lineRange(for: NSRange(location: at - 1, length: 0))) : nil
+        let previous = at > body(of: whole) ? kept.substring(with: kept.lineRange(for: NSRange(location: at - 1, length: 0))) : nil
         let next = at < kept.length ? kept.substring(with: kept.lineRange(for: NSRange(location: at, length: 0))) : nil
 
-        let isApart = blocks.contains { block in
-            let isClear = { (location: Int) in location >= whole.length || BlockGaps.blankLine(at: location, in: whole) != nil }
-            return isClear(NSMaxRange(block)) && (block.location <= body || isClear(block.location - 1) || isUnderHeading(block.location, in: whole))
-        }
+        let isApart = blocks.contains { standsApart(extent(of: $0, in: whole), in: whole) }
+        // Right over a title only what stood apart itself does, or in a place with room.
+        let isApartOverTitle = isApart && (previous.map(BlockModel.isBlank) != false || blocks.contains { standsApart($0, in: whole) })
         // Set down where they are, they stand as they stood.
         let isTogether = zip(blocks, blocks.dropFirst()).allSatisfy { NSMaxRange($0) == $1.location }
         let isMoved = !isTogether || target < first.location || target > NSMaxRange(blocks[blocks.count - 1])
         let over = kept.substring(to: at)
         var landed = "", above = previous
+        let newline = newline(in: text)
         // The blank line between two blocks that end up side by side.
         let gap = { (above: String?, below: String?) -> String in
-            guard let above, let below, !BlockModel.isBlank(above), !BlockModel.isBlank(below), !BlockModel.isHeading(above) else { return "" }
-            if isApart, !(BlockModel.isItem(above) && BlockModel.isItem(below)) { return "\n" }
-            return isMoved && BlockGaps.runsOn(below, under: over + landed) ? "\n" : ""
+            needsBreak(above, below, isApart: below.map(BlockModel.isHeading) == true ? isApartOverTitle : isApart, over: isMoved ? over + landed : nil) ? newline : ""
         }
         var starts: [Int] = []
         for block in blocks {
@@ -178,7 +182,45 @@ enum BlockOps {
         let replacement = result.substring(with: NSRange(location: low, length: result.length - (text.length - high) - low))
         guard replacement != text.substring(with: range) else { return nil }
         let top = starts.first ?? at
-        return Relocation(edit: (range, replacement), starts: starts, landed: NSRange(location: top, length: min(end, result.length) - top))
+        return Relocation(edit: (range, replacement), starts: starts, landed: NSRange(location: top, length: min(end, result.length) - top),
+                          place: { [added = (landed as NSString).length] place in
+            let left = place - gone.reduce(0) { $0 + max(0, min(place, NSMaxRange($1)) - $1.location) }
+            return left < at ? left : left + added
+        })
+    }
+
+    /// Whether a blank line goes between two blocks that end up side by side:
+    /// one of them stood apart, or `below` would be taken in by the text `over` it.
+    private static func needsBreak(_ above: String?, _ below: String?, isApart: Bool, over: @autoclosure () -> String?) -> Bool {
+        guard let above, let below, !BlockModel.isBlank(above), !BlockModel.isBlank(below) else { return false }
+        // Of a section the last line, not the title it starts with.
+        guard !BlockModel.isHeading(above.split(whereSeparator: \.isNewline).last.map(String.init) ?? above) else { return false }
+        if isApart, !(BlockModel.isItem(above) && BlockModel.isItem(below)) { return true }
+        return over().map { BlockGaps.runsOn(below, under: $0) } ?? false
+    }
+
+    /// Whether `block` has a blank line, a heading or nothing over it, and a
+    /// blank line or nothing under it.
+    private static func standsApart(_ block: NSRange, in text: NSString) -> Bool {
+        let isClear = { (location: Int) in location >= text.length || BlockGaps.blankLine(at: location, in: text) != nil }
+        return isClear(NSMaxRange(block)) && (block.location <= body(of: text) || isClear(block.location - 1) || isUnderHeading(block.location, in: text))
+    }
+
+    /// Where the text starts, under the properties: nothing moves over them.
+    private static func body(of text: NSString) -> Int { BlockModel.frontmatter(text).map(NSMaxRange) ?? 0 }
+
+    /// How the lines of `text` end.
+    private static func newline(in text: NSString) -> String {
+        let first = text.range(of: "\n", options: .literal).location
+        return first != NSNotFound && first > 0 && text.character(at: first - 1) == 13 ? "\r\n" : "\n"
+    }
+
+    /// What stands apart from its neighbours or not: `block`, of an item all of its list.
+    private static func extent(of block: NSRange, in text: NSString) -> NSRange {
+        guard isItem(text.lineRange(for: NSRange(location: block.location, length: 0)), in: text) else { return block }
+        let list = list(around: block.location, in: text)
+        guard let first = list.first, let last = list.last else { return block }
+        return BlockModel.trimmed(NSUnionRange(NSUnionRange(first, last), block), in: text)
     }
 
     /// A list item takes the depth of where it lands, as Tauri's block move
@@ -233,7 +275,7 @@ enum BlockOps {
         // Lines starting at or before the caret move it with their indent.
         let moved = moved(caret + 1, by: edits) - 1
         let whole = merged(edits, in: text) ?? (NSRange(location: block.location, length: 0), "")
-        return Move(range: whole.range, replacement: whole.replacement, caret: max(block.location, moved), firstNumber: nil)
+        return Move(range: whole.range, replacement: whole.replacement, caret: max(block.location, moved))
     }
 
     /// The list items `lines` reach, each with all that is under it, wherever
@@ -400,14 +442,17 @@ enum BlockOps {
 
     /// Where a copy of `block` goes (right after it) and the text to insert.
     /// A table's or a callout's copy keeps a blank line between: right under
-    /// the first, the second would read as more of it. Ids are not copied
+    /// the first, the second would read as more of it. So does one of a block
+    /// that stands apart, not of an item. Ids are not copied
     /// (`PageBlocks.copied`).
     static func duplicate(_ block: NSRange, in text: NSString) -> (at: Int, text: String) {
         var copy = PageBlocks.copied(text.substring(with: block), in: text)
         let first = text.lineRange(for: NSRange(location: block.location, length: 0))
         let runsOn = EditorSyntax.table(text, first) != nil || EditorSyntax.callout(text, first) != nil
+        let end = NSMaxRange(block), under = BlockGaps.blankLine(at: end, in: text)
+        let isApart = !isItem(first, in: text) && (under != nil || end == text.length && BlockGaps.blankLine(at: block.location - 1, in: text) != nil)
         if !copy.hasSuffix("\n") { copy = "\n" + copy }
-        if runsOn { copy = "\n" + copy }
+        if runsOn || isApart { copy = "\n" + copy }
         return (NSMaxRange(block), copy)
     }
 
@@ -445,9 +490,7 @@ enum BlockOps {
 
     /// The Markdown Copy puts on the clipboard for the selected blocks, in order.
     static func markdown(of blocks: [NSRange], in text: NSString) -> String {
-        blocks.sorted { $0.location < $1.location }
-            .map { text.substring(with: $0) }
-            .joined()
+        WholeLines.outdented(blocks.sorted { $0.location < $1.location }.map { text.substring(with: $0) }.joined())
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
@@ -623,7 +666,7 @@ enum BlockOps {
         if b.utf16.last != 10 { b += "\n"; a = a.utf16.last == 10 ? String(a.dropLast()) : a }
         let whole = NSUnionRange(first, second)
         let caret = up ? first.location : first.location + (b as NSString).length
-        return Move(range: whole, replacement: b + a, caret: caret, firstNumber: nil)
+        return Move(range: whole, replacement: b + a, caret: caret)
     }
 
     // MARK: Numbered lists
@@ -655,15 +698,21 @@ enum BlockOps {
         }
     }
 
+    /// The number the list around `location` starts with, when it has one.
+    static func firstNumber(around location: Int, in text: NSString) -> Int? {
+        list(around: location, in: text).first.flatMap { Int(text.substring(with: $0).drop { $0 == " " || $0 == "\t" }.prefix(while: \.isNumber)) }
+    }
+
     /// The lines of the list `location` is in or right under, none when there is
     /// none: its items and what is set in under them, the blank lines between
     /// included. Words at the margin end it. A code block is one line here.
-    private static func list(around location: Int, in text: NSString) -> [NSRange] {
+    static func list(around location: Int, in text: NSString, fences: [NSRange]? = nil) -> [NSRange] {
         guard text.length > 0 else { return [] }
-        let fences = BlockModel.fences(in: text)
+        let fences = fences ?? BlockModel.fences(in: text)
         let line = { (at: Int) -> NSRange in
             let line = text.lineRange(for: NSRange(location: at, length: 0))
-            return fences.first { NSLocationInRange(line.location, $0) } ?? line
+            // A fence read before the last key may end inside a line: whole lines, or the walk stalls there.
+            return fences.first { NSLocationInRange(line.location, $0) }.map { NSUnionRange($0, line) } ?? line
         }
         let isInList = { (line: NSRange) -> Bool in
             isSetIn(line, in: text) || BlockModel.isItem(text.substring(with: line))

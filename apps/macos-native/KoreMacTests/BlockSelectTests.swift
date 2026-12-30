@@ -154,7 +154,7 @@ final class BlockSelectTests: XCTestCase {
                 view.setSelectedRange(NSRange(location: (note as NSString).range(of: "Two").location + 1, length: 0))
                 view.doCommand(by: takes)
                 XCTAssertEqual(picked(), taken, "one press, over the line out of sight: \(takes)")
-                if moves { XCTAssertTrue(session.moveSelectedBlocks(up: takes == down)) }
+                if moves { XCTAssertTrue(session.moveBlock(up: takes == down)) }
                 view.doCommand(by: gives)
                 XCTAssertEqual(picked(), "Two\n", "\(takes), then \(gives), moved: \(moves)")
                 XCTAssertTrue(session.blockMode, "the block stays picked")
@@ -322,6 +322,85 @@ final class BlockSelectTests: XCTestCase {
             XCTAssertEqual(view.selectedRange(), NSRange(location: word(), length: 0), "\(name), redone")
             view.insertText("z", replacementRange: NSRange(location: NSNotFound, length: 0))
             assertText(of: view, moved.replacingOccurrences(of: "Dry", with: "zDry"), "\(name), then a letter")
+            editors?.close()
+        }
+    }
+
+    /// ↑↓ on a selected block select the one beside it, over a divider too, and stay on the last.
+    func testPlainArrowsSelectTheBlockBeside() throws {
+        let (session, view) = try editor("# Title\n\nOne\n\n---\n\n- two\n", selecting: "One\n")
+        let selected = { (view.string as NSString).substring(with: view.selectedRange()) }
+        for (key, words) in [(#selector(NSResponder.moveDown(_:)), "---\n"), (#selector(NSResponder.moveDown(_:)), "- two\n"), (#selector(NSResponder.moveDown(_:)), "- two\n"),
+                             (#selector(NSResponder.moveUp(_:)), "---\n"), (#selector(NSResponder.moveUp(_:)), "One\n"), (#selector(NSResponder.moveUp(_:)), "One\n")] {
+            view.doCommand(by: key)
+            XCTAssertEqual(selected(), words, "\(key)")
+            XCTAssertTrue(session.blockMode, "\(key)")
+        }
+    }
+
+    /// ⇧← gives back the block ⇧→ took, and goes back to words.
+    func testShiftLeftGivesABlockBack() throws {
+        let (session, view) = try editor(selecting: "One\n")
+        session.blockMode = false
+        view.setSelectedRange(NSRange(location: (note as NSString).range(of: "One").location, length: 0))
+        let right = #selector(NSResponder.moveRightAndModifySelection(_:)), left = #selector(NSResponder.moveLeftAndModifySelection(_:))
+        while !session.blockMode, view.selectedRange().length < 12 { view.doCommand(by: right) }
+        XCTAssertEqual((view.string as NSString).substring(with: view.selectedRange()), "One\n\nTwo\n")
+        view.doCommand(by: left)
+        XCTAssertEqual((view.string as NSString).substring(with: view.selectedRange()), "One\n")
+        view.doCommand(by: left)
+        XCTAssertFalse(session.blockMode)
+        XCTAssertEqual((view.string as NSString).substring(with: view.selectedRange()), "One")
+    }
+
+    /// Read alone, a block's lines are picked and moved with the keys as anywhere, and stay in it.
+    func testEscSelectsABlockInAZoom() throws {
+        let list = "# Title\n\n- a\n  - one\n  - two\n- b\n", (session, view) = try editor(list, selecting: "- b\n")
+        session.blockMode = false
+        session.zoom(into: (list as NSString).range(of: "- a\n  - one\n  - two\n"))
+        view.setSelectedRange(NSRange(location: (list as NSString).range(of: "two").location, length: 0))
+        view.doCommand(by: #selector(NSResponder.cancelOperation(_:)))
+        XCTAssertNotNil(session.styler.zoom)
+        XCTAssertEqual((view.string as NSString).substring(with: view.selectedRange()), "  - two")
+        XCTAssertFalse(session.moveBlock(up: false))
+        XCTAssertTrue(session.moveBlock(up: true))
+        assertText(of: view, "# Title\n\n- a\n  - two\n  - one\n- b\n", "moved")
+        XCTAssertFalse(session.moveBlock(up: true), "the block's own line stays on top")
+        view.doCommand(by: #selector(NSResponder.cancelOperation(_:)))
+        XCTAssertEqual(view.selectedRange().length, 0)
+        XCTAssertNotNil(session.styler.zoom)
+    }
+
+    /// The menu of another block's grip leaves the caret in its words.
+    func testAMenuVerbLeavesTheCaretInItsWords() throws {
+        for (path, left) in [(["Move down"], "# Title\n\nTwo\n\nOne\n\nThree\n\nFour\n"), (["Duplicate"], "# Title\n\nOne\n\nOne\n\nTwo\n\nThree\n\nFour\n"),
+                             (["Delete"], "# Title\n\nTwo\n\nThree\n\nFour\n"), (["Turn into", "Bullet list"], "# Title\n\n- One\n\nTwo\n\nThree\n\nFour\n")] {
+            let (session, view) = try editor(selecting: "Three\n")
+            session.blockMode = false
+            view.setSelectedRange(NSRange(location: (note as NSString).range(of: "Three").location + 2, length: 0))
+            try pick(path, at: "One", session, view)
+            assertText(of: view, left, "\(path)")
+            XCTAssertEqual(view.selectedRange(), NSRange(location: (left as NSString).range(of: "Three").location + 2, length: 0), "\(path)")
+            view.undoManager?.undo()
+            assertText(of: view, note, "\(path), one Undo")
+            editors?.close()
+        }
+    }
+
+    /// A title picked alone takes its section, by the keys, the menu and the grip.
+    func testATitleTakesItsSection() throws {
+        let plan = "# Title\n\n## A\n\na\n\n## B\n\nb\n", swapped = "# Title\n\n## B\n\nb\n\n## A\n\na\n"
+        let ways: [(String, (EditorSession, MacNoteTextView) throws -> Void)] = [
+            ("keys", { session, _ in XCTAssertTrue(session.moveBlock(up: false)) }),
+            ("menu", { session, view in try self.pick(["Move down"], at: "## A", session, view) }),
+            ("grip", { session, view in self.drag("## A", before: nil, session, view) }),
+        ]
+        for (name, move) in ways {
+            let (session, view) = try editor(plan, selecting: "## A\n")
+            try move(session, view)
+            assertText(of: view, swapped, name)
+            view.undoManager?.undo()
+            assertText(of: view, plan, "\(name), one Undo")
             editors?.close()
         }
     }

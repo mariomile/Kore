@@ -140,10 +140,7 @@ final class BlockGapsTests: XCTestCase {
 
     /// The same from the keys that move a block up and down.
     func testWordsMovedPastATableStandApartFromIt() {
-        let text = "# H\nP\n| a |\n|---|\n" as NSString
-        let move = BlockOps.move(at: 4, up: false, in: text)
-        XCTAssertEqual(move.map { text.replacingCharacters(in: $0.range, with: $0.replacement) }, "# H\n| a |\n|---|\n\nP\n")
-        XCTAssertEqual(move?.caret, 17)
+        XCTAssertEqual(moving("P", up: false, in: "# H\nP\n| a |\n|---|\n"), "# H\n| a |\n|---|\n\nP\n")
     }
 
     func testBlocksDraggedTogetherLandInOrder() {

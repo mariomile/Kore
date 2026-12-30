@@ -27,7 +27,7 @@ extension EditorSession {
         guard let view = textView else { return }
         endDrag(in: view)
         let text = view.string as NSString
-        let blocks = blocks(at: min(grip.line.location, max(0, text.length - 1)))
+        let blocks = BlockMove.carried(blocks(at: min(grip.line.location, max(0, text.length - 1))), in: text, fences: styler.fences)
         guard let first = blocks.first else { return }
         let block = blocks.reduce(first, NSUnionRange)
         // The days, or another note, take it from here.

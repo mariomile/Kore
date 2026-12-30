@@ -263,7 +263,8 @@ final class NoteKeysTests: XCTestCase {
                     let mayDelete = key == .backspace || key == .forwardDelete
                     XCTAssertTrue(gone == 0 && note.words == start.words || mayDelete && gone == 1, story)
                     if key == .enter || mayDelete { XCTAssertGreaterThanOrEqual(note.wholeRows, start.wholeRows, story) }
-                    guard key == .tab, note.text != start.text else { continue }
+                    // The row Tab makes in the last cell stays.
+                    guard key == .tab, note.text != start.text, note.wholeRows == start.wholeRows else { continue }
                     note.press(note.text.contains("\t") && !start.text.contains("\t") ? .backspace : .backtab)
                     // Two lists one under the other are one, and count on. A bullet folded shut has opened.
                     let plain = { (note: String) in note.filter { !$0.isNumber }.replacingOccurrences(of: "+ ", with: "- ") }

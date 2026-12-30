@@ -1765,6 +1765,9 @@ final class NoteTextView: HistoryTextView {
                 row.wantsPriorityOverSystemBehavior = true
                 commands.append(row)
             }
+            let all = UIKeyCommand(input: "a", modifierFlags: .command, action: #selector(allPressed))
+            all.wantsPriorityOverSystemBehavior = true
+            commands.append(all)
         }
         guard onCommand != nil else { return commands }
         for (index, shortcut) in Self.shortcuts.enumerated() {
@@ -1789,6 +1792,15 @@ final class NoteTextView: HistoryTextView {
     @objc private func rowPressed(_ sender: UIKeyCommand) {
         keyMoves()
         (delegate as? NoteEditor.Coordinator)?.goToRow(isDown: sender.input == UIKeyCommand.inputDownArrow, in: self)
+    }
+
+    /// ⌘A: the words of the block, then the whole note. The menu's Select All takes the note at once.
+    @objc private func allPressed() {
+        let text = textStorage.string as NSString, words = { NoteLine($0, in: text) }
+        let fences = (delegate as? NoteEditor.Coordinator)?.fences ?? BlockModel.fences(in: text)
+        guard PostBlock.at(selectedRange.location, in: text) == nil,
+              let block = BlockWords.around(selectedRange, in: text, fences: fences, start: { words($0).words }, end: { words($0).wordsEnd }) else { return selectAll(nil) }
+        selectedRange = block
     }
 
     @objc private func shortcutPressed(_ sender: UIKeyCommand) {

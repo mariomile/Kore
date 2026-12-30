@@ -1715,7 +1715,7 @@ final class MacNoteTextView: NSTextView {
             type(nested, in: selection, caret: selection.location + (nested as NSString).length)
             return true
         }
-        guard var pasted = copied else { return false }
+        guard var pasted = own.map({ WholeLines.landing($0, at: selection.location, in: text) }) ?? copied else { return false }
         // Lines pasted into a list item stay in that item.
         let line = MacMarkdownStyler.trimmingNewline(text.paragraphRange(for: NSRange(location: selection.location, length: 0)), text)
         var replaced = selection

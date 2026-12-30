@@ -23,8 +23,8 @@ final class CaretStepsTests: XCTestCase {
         return h
     }
 
-    private func press(_ input: String, in h: EditorHarness) {
-        guard let command = h.view.keyCommands?.last(where: { $0.input == input && $0.modifierFlags.isEmpty }), let action = command.action else { return XCTFail("no such key") }
+    private func press(_ input: String, _ flags: UIKeyModifierFlags = [], in h: EditorHarness) {
+        guard let command = h.view.keyCommands?.last(where: { $0.input == input && $0.modifierFlags == flags }), let action = command.action else { return XCTFail("no such key") }
         h.view.perform(action, with: command)
         EditorHarness.spin(0)
     }
@@ -55,6 +55,29 @@ final class CaretStepsTests: XCTestCase {
             XCTAssertEqual(h.view.selectedRange.length, 0)
             XCTAssertEqual((h.text as NSString).substring(with: (h.text as NSString).lineRange(for: h.view.selectedRange)).trimmingCharacters(in: .newlines), line)
         }
+    }
+
+    /// ⌘A takes the words of the block first, then the note.
+    func testSelectAllTakesTheBlockFirst() {
+        for (note, words) in [("one\n\n- t‸wo\n\nthree", "two"), ("```\na\nb‸\n```\n\nx", "a\nb"), ("| a | b‸b |\n|---|---|\n\nx", "bb"), ("> on‸e\n> two\n\nx", "one\n> two")] {
+            let caret = (note as NSString).range(of: "‸")
+            let h = EditorHarness(raw: note.replacingOccurrences(of: "‸", with: ""), selection: NSRange(location: caret.location, length: 0))
+            defer { h.tearDown() }
+            press("a", .command, in: h)
+            XCTAssertEqual((h.text as NSString).substring(with: h.view.selectedRange), words)
+            press("a", .command, in: h)
+            XCTAssertEqual(h.view.selectedRange.length, (h.text as NSString).length, "\(words), then all")
+        }
+    }
+
+    /// A block opened full size from the keys goes on taking them.
+    func testZoomFromTheKeysKeepsTheKeyboard() {
+        let h = open("- one\n\t- in|\n- two")
+        h.coordinator.run(.zoomIn)
+        XCTAssertTrue(h.view.isFirstResponder)
+        XCTAssertEqual(h.marked, "- one\n\t- in|\n- two")
+        h.coordinator.run(.zoomOut)
+        XCTAssertTrue(h.view.isFirstResponder)
     }
 
     func testDownFromTheLastLineOfCodeGoesUnderIt() {

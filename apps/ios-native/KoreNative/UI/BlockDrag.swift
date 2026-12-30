@@ -38,6 +38,8 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
     /// The selected blocks a hold on `range` carries, the held one among
     /// them, in text order; nil when nothing is selected and it moves alone.
     var group: ((NSRange) -> [NSRange]?)?
+    /// Whether blocks are selected, a quote's lines one by one.
+    var isSelecting: (() -> Bool)?
     /// The carried blocks landed: their new starts, top to bottom.
     var groupMoved: (([Int]) -> Void)?
     /// A hold let go where it started: the held block's start.
@@ -58,6 +60,9 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
     /// they are in the note), and the units on screen that ride under its card.
     private var carried: [NSRange] = []
     private var riders: Set<Int> = []
+    /// What a block held alone takes along once the finger travels: a title has
+    /// its section, which a hold at rest for the menu leaves in place.
+    private var section: NSRange?
     private var travel: CGFloat = 0
     private var liftY: CGFloat = 0
     private var liftX: CGFloat = 0
@@ -189,7 +194,8 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
             return rect.minY < visible.maxY
         }
 
-        var units = Self.whole(lines, in: text, protected)
+        let hold = lines.first { $0.rect.minY <= point.y && point.y < $0.rect.maxY }?.range.location
+        var units = whole(lines, in: text, protected, held: hold)
         guard let index = units.firstIndex(where: { $0.rect.minY <= point.y && point.y < $0.rect.maxY }) else { return false }
         let heldText = text.substring(with: units[index].range)
         guard !heldText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
@@ -219,6 +225,7 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
         liftY = y
         carried = []
         riders = []
+        section = nil
         if let ranges = group?(units[held].range) {
             carried = ranges.sorted { $0.location < $1.location }
             riders = carriedUnits
@@ -263,14 +270,7 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
         // Alone, the block may rest for its menu; a carried selection only moves.
         if carried.isEmpty { holdMenu?.arm(card: card, at: CGPoint(x: liftX, y: y)) }
         grab = y - rect.midY
-        // The other carried blocks gather under the card, the rest close up.
-        if !riders.isEmpty {
-            let positions = layout()
-            UIView.koreAnimate(springDuration: 0.3, bounce: 0.1) {
-                for i in self.riders { self.units[i].snapshot?.alpha = 0 }
-                for i in self.rest { self.units[i].snapshot?.frame.origin.y = positions[i] ?? self.units[i].rect.minY }
-            }
-        }
+        gather()
 
         // Any block goes to a day from Daily, as on Tauri, not only tasks.
         toDay = DayDrop.shared.enabled
@@ -284,12 +284,33 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
         UIView.animate(withDuration: 0.2) { card.height = .overPage }
     }
 
+    /// The other carried blocks gather under the card, the rest close up.
+    private func gather() {
+        guard !riders.isEmpty else { return }
+        let positions = layout()
+        UIView.koreAnimate(springDuration: 0.3, bounce: 0.1) {
+            for i in self.riders { self.units[i].snapshot?.alpha = 0 }
+            for i in self.rest { self.units[i].snapshot?.frame.origin.y = positions[i] ?? self.units[i].rect.minY }
+        }
+    }
+
+    private func takeSection() {
+        guard section == nil, carried.isEmpty, let view else { return }
+        let text = view.textStorage.string as NSString
+        section = BlockMove.carried([units[held].range], in: text, fences: BlockModel.fences(in: text)).first
+        riders = carriedUnits
+        gather()
+    }
+
     private func follow(_ y: CGFloat) {
         guard let card = lifted else { return }
         let area = cover?.frame ?? card.frame
         card.center.y = min(max(y - grab, area.minY), area.maxY)
         travel = max(travel, abs(y - liftY))
-        if travel >= Tokens.space2 { holdMenu?.cancel() }
+        if travel >= Tokens.space2 {
+            holdMenu?.cancel()
+            takeSection()
+        }
         // The slot whose top is nearest the card's top: the gaps between the
         // others as they sit without the held block.
         let others = rest
@@ -314,11 +335,14 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
 
     /// `lines` as the blocks a drag moves: the frontmatter left out, and a
     /// fence, a table, a post's card or a callout one piece. A piece the screen cuts
-    /// stays out: moving around part of it would split it.
-    private static func whole(_ lines: [Unit], in text: NSString, _ protected: (frontmatter: NSRange?, fences: [NSRange])) -> [Unit] {
+    /// stays out: moving around part of it would split it. So is a quote, which
+    /// nothing lands in, but the one whose line at `held` is moved.
+    private func whole(_ lines: [Unit], in text: NSString, _ protected: (frontmatter: NSRange?, fences: [NSRange]), held: Int?) -> [Unit] {
+        let isSelecting = isSelecting?() == true
         var pieces = protected.fences
         for line in lines where !pieces.contains(where: { NSLocationInRange(line.range.location, $0) }) {
             if let piece = BlockModel.whole(at: line.range, in: text, fences: protected.fences) { pieces.append(piece) }
+            else if !isSelecting, let quote = EditorSyntax.quote(text, line.range), held.map({ NSLocationInRange($0, quote) }) != true { pieces.append(quote) }
         }
         var units: [Unit] = []
         for line in lines {
@@ -350,6 +374,7 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
         let inset = view.textContainerInset
         let start = content.documentRange.location
         var above: [Unit] = [], below: [Unit] = []
+        let hold = units.indices.contains(held) ? units[held].range.location : nil
         let first = units[0].range.location, last = NSMaxRange(units[units.count - 1].range)
         let viewport = layout.textViewportLayoutController.viewportRange ?? content.documentRange
         layout.enumerateTextLayoutFragments(from: viewport.location, options: [.ensuresLayout]) { fragment in
@@ -364,8 +389,8 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
             if location >= last { below.append(Unit(range: range, rect: rect)) }
             return rect.minY < visible.maxY
         }
-        above = Self.whole(above, in: text, protected)
-        below = Self.whole(below, in: text, protected)
+        above = whole(above, in: text, protected, held: hold)
+        below = whole(below, in: text, protected, held: hold)
         // Only blocks that touch the units, so the run stays unbroken.
         var joinAbove: [Unit] = []
         for unit in above.reversed() where NSMaxRange(unit.range) == (joinAbove.first?.range.location ?? first) { joinAbove.insert(unit, at: 0) }
@@ -394,7 +419,7 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
 
     /// The units on screen that ride under the held one's card.
     private var carriedUnits: Set<Int> {
-        Set(units.indices.filter { i in i != held && carried.contains { NSLocationInRange(units[i].range.location, $0) } })
+        Set(units.indices.filter { i in i != held && (carried + [section].compactMap { $0 }).contains { NSLocationInRange(units[i].range.location, $0) } })
     }
 
     /// The units that stay where they are: not the held one, not its riders.
@@ -471,8 +496,8 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
         let stay = rest
         guard let last = stay.last else { return }
         let target = slot < stay.count ? units[stay[slot]].range.location : NSMaxRange(units[last].range)
-        let blocks = carried.isEmpty ? [units[held].range] : carried
-        guard let move = BlockOps.relocate(blocks, to: target, in: text, piece: BlockOps.reindented) else { return }
+        let blocks = carried.isEmpty ? [section ?? units[held].range] : carried
+        guard let move = BlockMove(blocks, to: target, in: text) else { return }
         let editing = view.isFirstResponder
         view.edit(move.edit.range, move.edit.replacement)
         if carried.isEmpty, editing, let start = move.starts.first {
@@ -550,7 +575,7 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
             return
         }
         overStrip = false
-        let range = units[held].range
+        let range = section ?? units[held].range
         let text = view.textStorage.string as NSString
         var cut = range
         // The last line has no newline of its own: take the one before it.
@@ -619,6 +644,7 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
         units = []
         carried = []
         riders = []
+        section = nil
         if let tint { view.tintColor = tint }
         tint = nil
         didLand?()

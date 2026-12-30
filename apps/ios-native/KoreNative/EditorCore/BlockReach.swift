@@ -23,17 +23,30 @@ enum BlockReach {
     }
 
     /// The line start the blocks of `selection` move to, past the block above
-    /// or below them, all that is under it included. Nil when there is none:
-    /// items stay under the one that holds them.
-    static func place(past selection: NSRange, up: Bool, in text: NSString, block: (_ line: NSRange) -> NSRange?) -> Int? {
-        let width = { (range: NSRange) in BlockModel.width(of: text.substring(with: text.lineRange(for: NSRange(location: range.location, length: 0)))) }
-        let own = BlockModel.blocks(in: selection, of: text, block: block).map(width).min() ?? 0
+    /// or below them, all that is under it included. Words pass a whole list,
+    /// never into it. Nil when there is none: items stay under the one that
+    /// holds them.
+    static func place(past selection: NSRange, up: Bool, in text: NSString, fences: [NSRange]? = nil, block: (_ line: NSRange) -> NSRange?) -> Int? {
+        guard var (beyond, isPassingList) = beside(selection, up: up, in: text, block: block) else { return nil }
+        if isPassingList {
+            let list = BlockOps.list(around: beyond.location, in: text, fences: fences)
+            if let first = list.first, let last = list.last { beyond = NSUnionRange(first, last) }
+        }
+        return up ? BlockModel.line(at: beyond.location, in: text).location : NSMaxRange(beyond)
+    }
+
+    /// The block they pass, and whether its whole list goes with it.
+    static func beside(_ selection: NSRange, up: Bool, in text: NSString, block: (_ line: NSRange) -> NSRange?) -> (block: NSRange, isPassingList: Bool)? {
+        let line = { (range: NSRange) in text.lineRange(for: NSRange(location: range.location, length: 0)) }
+        let width = { (range: NSRange) in BlockModel.width(of: text.substring(with: line(range))) }
+        let blocks = BlockModel.blocks(in: selection, of: text, block: block), own = blocks.map(width).min() ?? 0
         guard var beyond = closest(to: up ? selection.location : NSMaxRange(selection), up: up, in: text, block: block) else { return nil }
-        while up, width(beyond) > own, let holder = BlockModel.item(over: text.lineRange(for: NSRange(location: beyond.location, length: 0)), in: text), let all = block(holder) {
+        while up, width(beyond) > own, let holder = BlockModel.item(over: line(beyond), in: text), let all = block(holder) {
             beyond = all
         }
-        if up { return NSMaxRange(beyond) > selection.location ? nil : text.lineRange(for: NSRange(location: beyond.location, length: 0)).location }
-        return width(beyond) < own ? nil : NSMaxRange(beyond)
+        guard up ? NSMaxRange(beyond) <= selection.location : width(beyond) >= own else { return nil }
+        let isItem = { (range: NSRange) in BlockOps.isItem(line(range), in: text) }
+        return (beyond, own == 0 && width(beyond) == 0 && isItem(beyond) && !blocks.contains(where: isItem))
     }
 
     /// The closest block above or below `edge`, over empty lines only.

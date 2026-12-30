@@ -78,8 +78,7 @@ final class CalloutBlockTests: XCTestCase {
         for needle in ["[!NOTE]", "one", "two"] {
             XCTAssertEqual(text.substring(with: BlockModel.whole(at: text.lineRange(for: text.range(of: needle)), in: text) ?? NSRange()), "> [!NOTE]\n> one\n> two\n")
         }
-        let move = BlockOps.move(at: text.range(of: "one").location, up: true, in: text)
-        XCTAssertEqual(move.map { text.replacingCharacters(in: $0.range, with: $0.replacement) }, "> [!NOTE]\n> one\n> two\n\nUp\n\nDown\n")
+        XCTAssertEqual(moving("one", up: true, in: text as String), "> [!NOTE]\n> one\n> two\n\nUp\n\nDown\n")
         let copy = BlockOps.duplicate(block("one", in: text), in: text)
         XCTAssertEqual(copy.text, "\n> [!NOTE]\n> one\n> two\n", "two callouts that touch would read as one")
     }
@@ -162,12 +161,9 @@ final class CalloutBlockTests: XCTestCase {
     }
 
     /// A block moved in a list with text between its items: the numbers go by place.
-    func testAMoveCountsOverAnItemsText() throws {
-        let text = "1. a\n\n   text\n\n2. b\n\n   more\n\n3. c\n" as NSString
-        let move = try XCTUnwrap(BlockOps.move(at: text.range(of: "b").location, up: true, in: text))
-        let moved = text.replacingCharacters(in: move.range, with: move.replacement) as NSString
-        let numbers = BlockOps.renumbered(around: move.range.location, in: moved, start: move.firstNumber)
-        XCTAssertEqual(applied(numbers.map { ($0.range, $0.number) }, to: moved as String), "1. b\n\n   more\n\n2. a\n\n   text\n\n3. c\n")
+    func testAMoveCountsOverAnItemsText() {
+        let text = "1. a\n\n   text\n\n2. b\n\n   more\n\n3. c\n"
+        XCTAssertEqual(moving("b", up: true, in: text), "1. b\n\n   more\n\n2. a\n\n   text\n\n3. c\n")
     }
 
     /// A link to a callout names its last line: an id on its head would be its title.

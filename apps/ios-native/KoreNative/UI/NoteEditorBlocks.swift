@@ -24,11 +24,37 @@ extension NoteEditor.Coordinator: BlockEditing {
         return BlockModel.whole(at: text.lineRange(for: NSRange(location: min(location, text.length - 1), length: 0)), in: text, fences: styler.fences(in: text))
     }
 
-    func canMoveBlock(at location: Int, up: Bool) -> Bool {
-        guard let view = textView else { return false }
+    /// The blocks the selection reaches, or the caret's.
+    func blocksAtCaret(in view: UITextView) -> [NSRange] {
         let text = view.textStorage.string as NSString
-        guard text.length > 0 else { return false }
-        return BlockOps.canMove(at: min(location, text.length - 1), up: up, in: text, fences: styler.fences(in: text))
+        return BlockModel.blocks(in: text.lineRange(for: view.selectedRange), of: text, block: BlockModel.reader(of: text, fences: fences))
+    }
+
+    func canMove(_ blocks: [NSRange], up: Bool) -> Bool {
+        guard let text = textView.map({ $0.textStorage.string as NSString }) else { return false }
+        let fences = self.fences, runs = BlockMove.runs(of: blocks, in: text)
+        guard let leading = up ? runs.first : runs.last else { return false }
+        return BlockMove.hasPlace(for: leading, up: up, within: styler.zoom, in: text, fences: fences, block: BlockModel.reader(of: text, fences: fences, picked: blocks))
+    }
+
+    func move(_ blocks: [NSRange], up: Bool) -> [Int]? {
+        guard let view = textView else { return nil }
+        // Blocks with others between them go one place each, the leading ones first.
+        var runs = BlockMove.runs(of: blocks, in: view.textStorage.string as NSString).map { $0.map(\.location) }, hasMoved = false
+        for index in up ? Array(runs.indices) : runs.indices.reversed() {
+            let text = view.textStorage.string as NSString, fences = self.fences
+            let run = hasMoved ? blockRanges(at: runs[index]) : BlockMove.runs(of: blocks, in: text)[index]
+            guard let move = BlockMove(run, up: up, within: styler.zoom, in: text, fences: fences, block: BlockModel.reader(of: text, fences: fences, picked: run)) else { break }
+            let selection = move.place(view.selectedRange)
+            freely {
+                view.edit(move.edit.range, move.edit.replacement)
+                view.selectedRange = selection
+            }
+            styler.needsFullRestyle = true
+            for other in runs.indices { runs[other] = other == index ? move.starts : runs[other].map { move.place(NSRange(location: $0, length: 0)).location } }
+            hasMoved = true
+        }
+        return hasMoved ? runs.flatMap { $0 } : nil
     }
 
     func runOnBlock(_ action: FormatBar.Action, at location: Int) -> Int {

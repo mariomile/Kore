@@ -78,7 +78,7 @@ import XCTest
             session.fold(at: at("Trip", view), open: isOpen)
             session.blockMode = true
             view.setSelectedRange((note as NSString).range(of: "- A\n- B\n"))
-            XCTAssertTrue(session.moveSelectedBlocks(up: true))
+            XCTAssertTrue(session.moveBlock(up: true))
             XCTAssertEqual(view.string.debugDescription, "- x\n- A\n- B\n- Trip ^page-tr1p01\n  - Hotel\n  - Room\n".debugDescription, "open: \(isOpen)")
             session.fold(at: at("Trip", view), open: false)
             editors?.close()
@@ -88,8 +88,8 @@ import XCTest
         session.blockMode = true
         view.setSelectedRange((note as NSString).range(of: "  - Hotel\n  - Room\n"))
         for up in [true, false] {
-            XCTAssertNil(session.placeForSelected(up: up, in: note as NSString))
-            XCTAssertFalse(session.moveSelectedBlocks(up: up))
+            XCTAssertFalse(session.canMove(session.selectedBlocks(), up: up, in: note as NSString))
+            XCTAssertFalse(session.moveBlock(up: up))
         }
         XCTAssertEqual(view.string.debugDescription, note.debugDescription)
     }

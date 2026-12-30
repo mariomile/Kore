@@ -11,11 +11,16 @@ the app.
 
 ## 0.2.64 (2026-12-31)
 
-> A table you click stays a table
+> Tables stay tables, and blocks move the way you see them
 
 ### Fixed
 - The arrows select a picture, a diagram, a formula, a view or a note in the page whole, instead of opening what is written under it. Return opens it, Esc lets it go, and letters go under it.
 - A table you click stays a table. Its pipes and marks no longer come back on the row you write in: the caret goes among the words of each cell, line by line, also in a table that scrolls sideways.
+- Move, drag or duplicate a title and everything under it goes along. It passes the whole section beside it.
+- A block moves up and down past a whole list, and the first and last item can leave theirs. The empty lines between blocks stay as they were.
+- What you pick in a block's menu leaves the caret where you were writing.
+- With a block selected, the up and down arrows go to the one beside it, and Shift with left or right gives one back. Esc selects a block also in one opened full size: ⌘⇧, goes back out.
+- Tab in a table's last cell makes a row, and copied items paste at the depth of the line they land on.
 
 ## 0.2.63 (2026-12-30)
 

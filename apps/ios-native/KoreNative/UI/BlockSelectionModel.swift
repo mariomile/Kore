@@ -13,7 +13,10 @@ import UIKit
     var shut: [NSRange] { get }
     /// The table, code block, post card or callout `location` is anywhere in.
     func wholeBlock(at location: Int) -> NSRange?
-    func canMoveBlock(at location: Int, up: Bool) -> Bool
+    func canMove(_ blocks: [NSRange], up: Bool) -> Bool
+    /// Takes `blocks` together past the block above or below them; where each
+    /// starts then, nil when they stay.
+    func move(_ blocks: [NSRange], up: Bool) -> [Int]?
     /// Runs a keyboard-toolbar action on the block at `location`; the block's start after it.
     func runOnBlock(_ action: FormatBar.Action, at location: Int) -> Int
     /// Moves the text at `ranges` (branches, in text order) to the end of `note`, in that order.

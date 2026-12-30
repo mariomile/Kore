@@ -2,8 +2,8 @@ import AppKit
 
 // Whole-block selection, as Notion (Mario 2026-12-19): a selection that
 // crosses from one block into another takes both blocks whole; Esc selects
-// the caret's block. With blocks selected, ⇧↑↓ takes one block more or gives
-// one back, Tab / ⇧Tab nest them, ⌥⇧↑↓ moves them past the block beside them,
+// the caret's block. With blocks selected, ↑↓ go to the block beside, ⇧ and an
+// arrow takes one block more or gives one back, Tab / ⇧Tab nest them, ⌥⇧↑↓ moves them past the block beside them,
 // ⌘⇧D duplicates them; Delete and ⌘X take them out with no empty line left,
 // ⌘C works on them as on any selection. The block rule is the iPhone's (BlockModel).
 extension EditorSession {
@@ -93,11 +93,18 @@ extension EditorSession {
                 view.setSelectedRange(NSRange(location: view.movingEnd ?? NSMaxRange(sel), length: 0))
                 return true
             }
-            // A zoom steps out first.
-            guard styler.zoom == nil, let block = block(at: sel.location, in: text) else { return false }
+            guard let block = block(at: sel.location, in: text) else { return false }
             blockMode = true
             view.setSelectedRange(block)
             leftCaret = (block, sel.location)
+            return true
+        case #selector(NSResponder.moveUp(_:)), #selector(NSResponder.moveDown(_:)):
+            return stepBlock(up: command == #selector(NSResponder.moveUp(_:)))
+        case #selector(NSResponder.moveLeftAndModifySelection(_:)), #selector(NSResponder.moveRightAndModifySelection(_:)),
+             #selector(NSResponder.moveWordLeftAndModifySelection(_:)), #selector(NSResponder.moveWordRightAndModifySelection(_:)):
+            // One block alone gives letters back, as words do.
+            guard selectedBlocks().count > 1 else { return false }
+            reachBlocks(up: NSStringFromSelector(command).contains("Left"))
             return true
         case #selector(NSResponder.insertNewline(_:)):
             // Return on one block goes back to writing in it, as on a card of Notion's.
@@ -119,6 +126,22 @@ extension EditorSession {
         }
     }
 
+    /// ↑↓ on selected blocks: the one above or below them is selected instead,
+    /// none past the first and the last one shown. A thing the caret stops on
+    /// is left as the caret leaves it, unless these keys came to it.
+    private func stepBlock(up: Bool) -> Bool {
+        guard blockMode, let view = textView else { return false }
+        let picked = view.selectedRange(), text = view.string as NSString
+        let isThing = view.selectedSolid != nil || view.selectedPost != nil || view.selectedPicture != nil || styler.pages.contains { $0.block == picked }
+        guard !isThing || leftCaret?.block == picked else { return false }
+        guard let beside = BlockReach.closest(to: up ? picked.location : NSMaxRange(picked), up: up, in: text, block: { styler.gripBlock(at: $0, in: text) }),
+              styler.zoom.map({ beside.location > $0.location && NSMaxRange(beside) <= NSMaxRange($0) }) != false else { return true }
+        view.setSelectedRange(beside)
+        leftCaret = (beside, view.wordsEnd(of: BlockModel.line(at: beside.location, in: text)))
+        view.scrollRangeToVisible(beside)
+        return true
+    }
+
     /// From the selected blocks to the words: the caret where Esc found it, or
     /// at the end of the first block's own line.
     private func backIntoBlock() {
@@ -136,93 +159,18 @@ extension EditorSession {
     func nestSelectedBlocks(by step: Int) {
         guard let view = textView, view.isEditable else { return }
         let text = view.string as NSString, blocks = selectedBlocks()
-        // One item alone nests only under one above it.
-        let line = text.lineRange(for: NSRange(location: blocks.first?.location ?? 0, length: 0))
-        guard step < 0 || blocks.count != 1 || !BlockModel.isItem(text.substring(with: line)) || BlockModel.canIndent(line, in: text) else { NSSound.beep(); return }
-        view.undoManager?.beginUndoGrouping()
-        defer { view.undoManager?.endUndoGrouping() }
-        guard let kept = nest(blocks, by: step, keeping: view.selectedRange(), isWhole: true) else { NSSound.beep(); return }
-        reselect(kept)
-    }
-
-    /// Blocks just changed stay selected at `blocks`, after a Redo too.
-    private func reselect(_ blocks: NSRange) {
-        blockMode = true
-        textView?.setSelectedRange(blocks)
-        textView?.keepBlocksOnUndo()
-    }
-
-    /// Where the selected blocks go past the block above or below; nil when they stay.
-    func placeForSelected(up: Bool, in text: NSString) -> Int? {
-        guard let selection = textView?.selectedRange(),
-              let place = BlockReach.place(past: selection, up: up, in: text, block: { styler.gripBlock(at: $0, in: text) }) else { return nil }
-        // Under the first line of what is read alone, never over it.
-        return styler.zoom.map { place > $0.location && place <= NSMaxRange($0) } == false ? nil : place
-    }
-
-    /// ⌥⇧↑↓ on selected blocks: they move together past the block above or
-    /// below, one undo step, and stay selected.
-    @discardableResult func moveSelectedBlocks(up: Bool) -> Bool {
-        guard let view = textView else { return false }
-        let text = view.string as NSString
-        let sel = view.selectedRange()
-        guard let target = placeForSelected(up: up, in: text), let move = BlockOps.relocate([sel], to: target, in: text),
-              editStaysInZoom(move.edit.range) else { return false }
-        view.undoManager?.beginUndoGrouping()
-        defer { view.undoManager?.endUndoGrouping() }
-        view.keepBlocksOnUndo()
-        guard replace(move.edit.range, with: move.edit.replacement) else { return false }
-        let kept = recount(around: move.starts, after: .moved, keeping: move.landed)
-        reselect(kept)
-        return true
+        if !canNest(blocks, by: step, in: text) || !nest(blocks, by: step) { NSSound.beep() }
     }
 
     /// Delete, Backspace and ⌘X on selected blocks: they go as with their
-    /// menu's Delete, one undo step. False with no block selected.
+    /// menu's Delete. False with no block selected.
     func removeSelectedBlocks() -> Bool {
         let blocks = selectedBlocks()
-        guard let view = textView, view.isEditable, !blocks.isEmpty else { return false }
-        view.undoManager?.beginUndoGrouping()
-        defer { view.undoManager?.endUndoGrouping() }
+        guard let view = textView, !blocks.isEmpty else { return false }
         var isGone = false
         // Each removal is the app's own, whatever delete key asked for it.
-        view.asOwnEdit { withoutCaretRules { isGone = remove(blocks, in: view.string as NSString) } }
-        guard isGone else { return false }
-        keepInPage()
-        placeCaret(view.selectedRange().location)
-        view.keepBlocksOnUndo()
-        return true
-    }
-
-    /// Takes `blocks` out, all or none, and leaves the caret where they were.
-    @discardableResult func remove(_ blocks: [NSRange], in text: NSString) -> Bool {
-        let edits = PostBlock.removals(of: blocks, in: text)
-        guard let view = textView, let first = edits.first, edits.allSatisfy({ editStaysInZoom($0.range) }) else { return false }
-        if blockMode { view.keepBlocksOnUndo() }
-        for edit in edits.reversed() { replace(edit.range, with: edit.replacement) }
-        let now = view.string as NSString
-        let caret = first.replacement.isEmpty ? BlockGaps.caret(afterRemovalAt: first.range.location, in: now) : first.range.location
-        blockMode = false
-        view.setSelectedRange(NSRange(location: caret, length: 0))
-        if now.length > 0 { renumber(around: min(caret, now.length - 1)) }
-        return true
-    }
-
-    /// ⌘⇧D on selected blocks: a copy of them right under them, selected.
-    func duplicateSelectedBlocks() {
-        guard let view = textView else { return }
-        let text = view.string as NSString
-        let sel = view.selectedRange()
-        let copy = BlockOps.duplicate(sel, in: text)
-        view.undoManager?.beginUndoGrouping()
-        defer { view.undoManager?.endUndoGrouping() }
-        view.keepBlocksOnUndo()
-        guard replace(NSRange(location: copy.at, length: 0), with: copy.text) else { return }
-        let lead = copy.text.hasPrefix("\n") ? 1 : 0
-        renumber(around: copy.at + lead)
-        // A copy's line ids may be shorter than the original's.
-        let length = (copy.text as NSString).length - lead
-        reselect(NSRange(location: copy.at + lead, length: min(length, (view.string as NSString).length - copy.at - lead)))
+        view.asOwnEdit { isGone = delete(blocks) }
+        return isGone
     }
 
     /// The whole blocks a block-mode selection covers, top to bottom.

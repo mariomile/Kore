@@ -140,36 +140,31 @@ final class BlockModelTests: XCTestCase {
 
     func testMoveItemDownCarriesBlankLinedChild() {
         let text = "- a\n  first\n\n  after\n- b\n"
-        let t = text as NSString
-        XCTAssertEqual(apply(BlockOps.move(at: 0, up: false, in: t), to: text), "- b\n- a\n  first\n\n  after\n")
+        XCTAssertEqual(moving("- a", up: false, in: text), "- b\n- a\n  first\n\n  after\n")
     }
 
     func testMoveSkipsTableWhole() {
         let text = "Top\n| A |\n|---|\n| 1 |\nBottom\n"
-        let t = text as NSString
-        let moved = apply(BlockOps.move(at: t.range(of: "Bottom").location, up: true, in: t), to: text)
+        let moved = moving("Bottom", up: true, in: text)
         XCTAssertEqual(moved, "Top\nBottom\n| A |\n|---|\n| 1 |\n")
     }
 
     /// Words right under a table would be a row of it: an empty line keeps them apart.
     func testMoveFromInsideTableMovesTheTable() {
         let text = "Top\n| A |\n|---|\n| 1 |\n"
-        let t = text as NSString
-        XCTAssertEqual(apply(BlockOps.move(at: t.range(of: "| 1").location, up: true, in: t), to: text), "| A |\n|---|\n| 1 |\n\nTop\n")
+        XCTAssertEqual(moving("| 1", up: true, in: text), "| A |\n|---|\n| 1 |\n\nTop\n")
     }
 
     func testLooseListItemsSwapAndKeepTheirGap() {
         let text = "- a\n\n- b\n"
-        let t = text as NSString
-        XCTAssertEqual(apply(BlockOps.move(at: t.range(of: "- b").location, up: true, in: t), to: text), "- b\n\n- a\n")
-        XCTAssertEqual(apply(BlockOps.move(at: 0, up: false, in: t), to: text), "- b\n\n- a\n")
+        XCTAssertEqual(moving("- b", up: true, in: text), "- b\n\n- a\n")
+        XCTAssertEqual(moving("- a", up: false, in: text), "- b\n\n- a\n")
     }
 
     /// As on Tauri: "steps any block over the block next to it".
     func testTopLevelBlocksStepOverEachOtherAcrossABlankLine() {
         let moved = { (text: String, word: String, up: Bool) -> String? in
-            let t = text as NSString
-            return BlockOps.move(at: t.range(of: word).location, up: up, in: t).map { self.apply($0, to: text) }
+            moving(word, up: up, in: text)
         }
         XCTAssertEqual(moved("One\n\nTwo\n", "Two", true), "Two\n\nOne\n")
         XCTAssertEqual(moved("One\n\nTwo", "One", false), "Two\n\nOne")
@@ -179,14 +174,13 @@ final class BlockModelTests: XCTestCase {
         XCTAssertNil(moved("# T\n\nOne\n", "One", true))
         XCTAssertNil(moved("# T\n\nOne\n", "# T", false))
         XCTAssertNil(moved("---\nid: 1\n---\n\nOne\n", "One", true))
-        // Never where the swap would run a block into its new neighbour.
-        XCTAssertNil(moved("- a\n- b\n\nOne\n", "- b", false))
-        XCTAssertNil(moved("- a\n- b\n\nOne\n", "One", true))
-        XCTAssertNil(moved("One\n\nTwo\nTwo more\n", "One", false))
-        // A loose list stays whole: no item leaves it, nothing lands inside it.
-        XCTAssertNil(moved("- a\n\n- b\n\nOne\n", "- b", false))
-        XCTAssertNil(moved("1. a\n\n2. b\n\nOne\n", "One", true))
-        XCTAssertNil(moved("One\n\n- a\n\n- b\n", "One", false))
+        // Every line is a block, and what lands beside it stands apart from it.
+        XCTAssertEqual(moved("One\n\nTwo\nTwo more\n", "One", false), "Two\n\nOne\n\nTwo more\n")
+        // Words pass a whole list, never into it; its last item leaves it.
+        XCTAssertEqual(moved("- a\n- b\n\nOne\n", "One", true), "One\n\n- a\n- b\n")
+        XCTAssertEqual(moved("1. a\n\n2. b\n\nOne\n", "One", true), "One\n\n1. a\n\n2. b\n")
+        XCTAssertEqual(moved("One\n\n- a\n\n- b\n", "One", false), "- a\n\n- b\n\nOne\n")
+        XCTAssertEqual(moved("- a\n- b\n\nOne\n", "- b", false), "- a\n\nOne\n\n- b\n")
         // Windows line ends: no line is added.
         XCTAssertEqual(moved("One\r\n\r\nTwo\r\n", "One", false), "Two\r\n\r\nOne\r\n")
     }
@@ -195,8 +189,7 @@ final class BlockModelTests: XCTestCase {
     /// swapped with the fence it became a property, gone from the page.
     func testALineStopsUnderThePropertiesAndTheTitle() {
         let moved = { (text: String, word: String) -> String? in
-            let note = text as NSString
-            return BlockOps.move(at: note.range(of: word).location, up: true, in: note).map { self.apply($0, to: text) }
+            moving(word, up: true, in: text)
         }
         let fields = "---\nstatus: active\n---\n"
         XCTAssertNil(moved(fields + "Words\nMore\n", "Words"))
@@ -205,22 +198,8 @@ final class BlockModelTests: XCTestCase {
         XCTAssertEqual(moved("---\n\nWords\nMore\n", "More"), "---\n\nMore\nWords\n")
     }
 
-    func testItemNeverLeavesItsList() {
-        let t = "Text\n- a\n" as NSString
-        XCTAssertNil(BlockOps.move(at: t.range(of: "- a").location, up: true, in: t))
-    }
-
-    func testMoveKeepsCaretInBlockAndFirstNumber() {
-        let text = "3. a\n4. b\n"
-        let t = text as NSString
-        let move = BlockOps.move(at: t.range(of: "b").location, up: true, in: t)
-        XCTAssertEqual(move?.firstNumber, 3)
-        XCTAssertEqual(move?.caret, 3)
-    }
-
     func testLastLineWithoutNewline() {
-        let text = "- a\n- b"
-        XCTAssertEqual(apply(BlockOps.move(at: 0, up: false, in: text as NSString), to: text), "- b\n- a")
+        XCTAssertEqual(moving("- a", up: false, in: "- a\n- b"), "- b\n- a")
     }
 
     // MARK: Indent, duplicate, copy, delete
@@ -364,7 +343,7 @@ final class BlockModelTests: XCTestCase {
             inside(BlockModel.branch(at: line, in: t, fences: fences), t, "branch")
             for up in [true, false] {
                 if let sibling = BlockModel.sibling(of: line, up: up, in: t, fences: fences) { inside(sibling, t, "sibling") }
-                if let move = BlockOps.move(at: caret, up: up, in: t, fences: fences) { inside(move.range, t, "move") }
+                if let move = BlockMove([block], up: up, in: t, fences: fences, block: BlockModel.reader(of: t, fences: fences)) { inside(move.edit.range, t, "move") }
             }
             for step in [1, -1] { inside(BlockOps.indent(block, by: step, unit: "\t", caret: caret, in: t).range, t, "indent") }
             inside(BlockOps.removal(of: block, in: t), t, "removal")

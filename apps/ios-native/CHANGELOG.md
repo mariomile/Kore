@@ -29,6 +29,10 @@ words for the person using the app: what they can now do, what works better.
 
 ### Fixed
 - A table you tap stays a table. Its pipes and marks no longer come back on the row you write in: the caret goes among the words of each cell, line by line, also in a table that scrolls sideways.
+- Move, drag or duplicate a title and everything under it goes along. It passes the whole section beside it.
+- A block moves up and down past a whole list, and the first and last item can leave theirs. Blocks picked one after the other move together, with one Undo, and the numbers count on. The empty lines between blocks stay as they were.
+- With a keyboard, ⌘A takes the block first and the whole note on the second press, Tab in a table's last cell makes a row, and opening a block full size keeps the keyboard.
+- Copied items paste at the depth of the line they land on.
 - Double tap a word on any line and that word is selected, also beside bold, links and titles.
 - Tap past the end of a line and the caret goes to its end, also after a link or a highlight.
 - Backspace beside a divider or a picture selects it first, and what you type at its end goes under it.

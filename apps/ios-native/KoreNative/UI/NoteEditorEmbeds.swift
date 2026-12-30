@@ -258,6 +258,15 @@ extension NoteEditor.Coordinator: UIDropInteractionDelegate {
         zoom(into: range)
     }
 
+    /// A zoom asked with a key: the next letter goes where the caret was.
+    func writingOn(in view: UITextView, _ zoom: () -> Void) {
+        let selection = view.selectedRange, isWriting = view.isFirstResponder
+        zoom()
+        guard isWriting, !view.isFirstResponder, view.becomeFirstResponder() else { return }
+        view.selectedRange = selection
+        (view as? NoteTextView)?.revealCaret()
+    }
+
     func zoom(into range: NSRange) {
         guard let view = textView as? NoteTextView else { return }
         if beforeZoom == nil { beforeZoom = view.place() }

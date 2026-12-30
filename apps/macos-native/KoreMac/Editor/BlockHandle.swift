@@ -349,25 +349,19 @@ extension EditorSession {
     func dragBlock(from line: NSRange, to point: NSPoint?, event: NSEvent) {
         guard let view = textView else { return }
         let text = view.string as NSString
-        let carried = { line.location < text.length ? self.blocks(at: line.location) : [] }
+        let carried = { line.location < text.length ? BlockMove.carried(self.blocks(at: line.location), in: text, fences: self.styler.fences) : [] }
         guard let point else {
             let target = dropTarget, blocks = carried()
             endDrag(in: view)
-            guard let target, let first = blocks.first, let last = blocks.last, let move = BlockOps.relocate(blocks, to: target, in: text, piece: BlockOps.reindented),
-                  editStaysInZoom(move.edit.range) else { return }
-            let isOne = blocks.count == 1, selection = view.selectedRange()
-            onBlock(line) { _, _ in
-                if isOne { rest(at: first.location) } else { view.setSelectedRange(selection) }
-                _ = moving(move.edit.range, to: move.edit.replacement) {
-                    MainActor.assumeIsolated { MacAppearance.knock(.alignment) }
-                    // The list they left counts on too.
-                    let left = target > first.location ? first.location : NSMaxRange(last) + BlockOps.gain(move.edit)
-                    let places = (move.starts + [left]).filter { $0 < (view.string as NSString).length }.sorted()
-                    let kept = recount(around: places, after: .moved, keeping: move.landed)
-                    if isOne { rest(at: kept.location) } else { view.setSelectedRange(kept) }
-                }
+            guard let target, let first = blocks.first, let move = BlockMove(blocks, to: target, in: text) else { return }
+            view.window?.makeFirstResponder(view)
+            // A block carried alone has the caret where it lands.
+            if self.blocks(at: line.location) != selectedBlocks() {
+                blockMode = false
+                rest(at: first.location)
             }
-            if !isOne { selectAsBlocks() }
+            if carryOut(move) { MainActor.assumeIsolated { MacAppearance.knock(.alignment) } }
+            view.hideGrip()
             return
         }
         if !view.gripDragging {

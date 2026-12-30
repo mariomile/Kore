@@ -91,6 +91,8 @@ final class KeptNotesFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(first.waitForExistence(timeout: 5), "and the note asks again")
         first.click()
         XCTAssertTrue(first.waitForNonExistence(timeout: 5), "the note is open to write again")
+        // ⌘Z left the caret where it was, at the note's start: the words go at its end.
+        app.typeKey(.downArrow, modifierFlags: .command)
         app.typeText("Qz")
         element(app, "notice.undo").click()
         XCTAssertTrue(waitForFile { $0.contains("January 14") && $0.contains("Qz") && $0.components(separatedBy: "# Conflict flow").count == 2 },

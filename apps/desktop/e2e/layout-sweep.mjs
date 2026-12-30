@@ -134,8 +134,29 @@ function layDragStrip() {
   document.body.prepend(strip)
 }
 
+/**
+ * The day the pages open on. The demo notes follow today, so the Daily shows
+ * other rows from one weekday to the next, and the known problems with them.
+ */
+const DAY = '2026-12-29T10:00:00'
+
+/** The page's dates start from `day` and go on from there; its timers are the real ones. */
+function openOn(day) {
+  const { now } = Date
+  const shift = new Date(day).getTime() - now()
+  globalThis.Date = class extends Date {
+    constructor(...parts) {
+      super(...(parts.length > 0 ? parts : [now() + shift]))
+    }
+    static now() {
+      return now() + shift
+    }
+  }
+}
+
 /** The app opened in `page`, and its navigation. */
 async function openApp(page, app) {
+  await page.addInitScript(openOn, DAY)
   await page.goto(app === 'iphone' ? `${BASE}?platform=ios` : BASE)
   const nav = page.getByRole('navigation').first()
   await nav.waitFor({ timeout: 60_000 })

@@ -28,7 +28,7 @@ struct BacklinksFooter: View {
                 BacklinksOptions(sort: sort, pick: pick) { fold(links.map(\.id), !$0) }
             } rows: {
                 VStack(alignment: .leading, spacing: 0) {
-                    BatchedRows(items: shown) { link in
+                    BatchedRows(items: shown, lines: { folded.contains($0.id) ? 0 : FootRow.shown(of: $0.quotes.count) }) { link in
                         SourceRow(link: link, model: model, isOpen: !folded.contains(link.id), field: field) {
                             fold([link.id], !folded.contains(link.id))
                         }

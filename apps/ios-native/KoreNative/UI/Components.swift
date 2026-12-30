@@ -1,6 +1,5 @@
 import AppIntents
 import SwiftUI
-import UIKit
 
 // Shared pieces, so every screen speaks the same language: Kore's tokens and
 // icons on Apple's own materials and motion (Liquid Glass, springs).
@@ -10,60 +9,6 @@ extension View {
     /// from `symbolEffect`, for Kore's own icons. Still under Reduce Motion.
     func pop<T: Equatable>(on trigger: T) -> some View {
         modifier(Pop(trigger: trigger))
-    }
-
-    /// A field for a key or a token, kept as it is typed. iOS takes a hidden
-    /// field for a sign-in and asks "Save Password?" over the page that opens
-    /// next; a code that works once is never offered for saving.
-    func secretField() -> some View {
-        textContentType(.oneTimeCode)
-            .textInputAutocapitalization(.never)
-            .autocorrectionDisabled()
-            .background(SecretGuard())
-    }
-}
-
-/// EXPERIMENT, never to be merged: which way of emptying a secure field stops "Save Password?".
-enum SecretCure { static let mode = UserDefaults.standard.string(forKey: "secretCure") ?? "now" }
-
-struct SecretGuard: UIViewControllerRepresentable {
-    func makeUIViewController(context: Context) -> Controller { Controller() }
-    func updateUIViewController(_ controller: Controller, context: Context) {}
-
-    final class Controller: UIViewController {
-        override func loadView() { view = Probe() }
-
-        override func viewWillDisappear(_ animated: Bool) {
-            super.viewWillDisappear(animated)
-            if SecretCure.mode == "disappear" { (view as? Probe)?.empty() }
-        }
-    }
-
-    final class Probe: UIView {
-        override func willMove(toWindow newWindow: UIWindow?) {
-            if newWindow == nil, SecretCure.mode == "window" { empty() }
-            super.willMove(toWindow: newWindow)
-        }
-
-        func empty() {
-            var host = superview
-            while let view = host {
-                if let field = Self.secureField(in: view) {
-                    NSLog("secretCure %@ emptied a field, in a window: %d", SecretCure.mode, field.window == nil ? 0 : 1)
-                    field.text = nil
-                    field.isSecureTextEntry = false
-                    return
-                }
-                host = view.superview
-            }
-            NSLog("secretCure %@ found no field", SecretCure.mode)
-        }
-
-        private static func secureField(in view: UIView) -> UITextField? {
-            if let field = view as? UITextField, field.isSecureTextEntry { return field }
-            for child in view.subviews { if let found = secureField(in: child) { return found } }
-            return nil
-        }
     }
 }
 

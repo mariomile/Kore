@@ -243,56 +243,9 @@ final class VaultTests: XCTestCase {
         // The app is there under the first run all along: the sheet leaving says the vault is open.
         XCTAssertTrue(repo.waitForNonExistence(timeout: 30), "the sheet closes once the vault is downloaded")
         wait(daily, "the app on the downloaded vault")
-        // iOS asked "Save Password?" about five seconds after the sheet left, over the gear.
-        p(10)
-        shot("github-daily")
+        p(2)
         openSettings()
         wait(app.buttons.containing(NSPredicate(format: "label CONTAINS 'atlas' AND label CONTAINS 'on this iPhone'")).firstMatch, "the card: atlas, on this iPhone")
         shot("github-opened")
     }
-
-    // MARK: EXPERIMENT: does iOS ask "Save Password?" after each way out of the sheet
-
-    private enum Exit: String { case opens, close, swipe }
-
-    /// Red when iOS asked, green when it did not within 15 seconds.
-    private func secretSheet(_ mode: String, _ exit: Exit) {
-        launch(["-secretCure", mode])
-        wait(text(containing: "Welcome to Kore"), "onboarding")
-        app.buttons["Open from GitHub"].tap()
-        let repo = app.textFields["Repository"]
-        wait(repo, "the repository field")
-        type("kore/atlas", in: repo)
-        type("ghp_mocktoken", in: app.secureTextFields["Token"])
-        shot("secret-\(mode)-\(exit)-typed")
-        switch exit {
-        case .opens: app.buttons["Open"].firstMatch.tap()
-        case .close: app.buttons["Close"].firstMatch.tap()
-        case .swipe:
-            let bar = app.navigationBars["Open from GitHub"].firstMatch
-            bar.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
-                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98)))
-        }
-        XCTAssertTrue(repo.waitForNonExistence(timeout: 30), "the sheet closes")
-        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        let deadline = Date().addingTimeInterval(15)
-        var asked = false
-        while !asked, Date() < deadline {
-            asked = app.buttons["Not Now"].exists || springboard.buttons["Not Now"].exists
-            if !asked { p(0.5) }
-        }
-        shot("secret-\(mode)-\(exit)-after")
-        XCTAssertFalse(asked, "iOS asked to save: \(mode), \(exit)")
-    }
-
-    func testSecret01NowOpens() { secretSheet("now", .opens) }
-    func testSecret02BlankOpens() { secretSheet("blank", .opens) }
-    func testSecret03WindowOpens() { secretSheet("window", .opens) }
-    func testSecret04DisappearOpens() { secretSheet("disappear", .opens) }
-    func testSecret05NowClose() { secretSheet("now", .close) }
-    func testSecret06WindowClose() { secretSheet("window", .close) }
-    func testSecret07DisappearClose() { secretSheet("disappear", .close) }
-    func testSecret08NowSwipe() { secretSheet("now", .swipe) }
-    func testSecret09WindowSwipe() { secretSheet("window", .swipe) }
-    func testSecret10DisappearSwipe() { secretSheet("disappear", .swipe) }
 }

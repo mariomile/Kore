@@ -90,12 +90,31 @@ struct Bench {
         // `-KoreBenchProfile YES`, where its time goes too).
         // `-KoreBenchFocus map`: only the Graph: the whole vault moved, zoomed
         // and brought back, then typing in a note beside it.
+        // `-KoreBenchFocus reading`: only pages scrolled the moment they
+        // open, a long and a short note scrolled whole, the pointer over their
+        // lines and quick open typed over them, without and with an accessibility
+        // client (ci/seed-long-note.py makes the notes).
+        // `-KoreBenchFocus quick`: of those, only quick open typed over a short
+        // and a long note, no pointer moved (with `-KoreBenchProfile YES`,
+        // where its time goes too).
+        // `-KoreBenchFocus outside`: only another app's writes while a hub note
+        // is open and Kore idle (ci/seed-hub-note.py makes the hub).
+        // `-KoreBenchFocus lists`: only All notes as cards and Tasks scrolled
+        // at a hand's speed, over rows never shown and back (ci/seed-tasks.py
+        // makes the tasks), and All notes as a list to compare with.
+        // `-KoreBenchFocus startup`: only the launch, short enough for the many
+        // runs its spread needs (one build reads 700 to 1,800 ms).
         // `-KoreBenchFocus ink`: only a week of agents' writes to one long note.
         let focus = UserDefaults.standard.string(forKey: "KoreBenchFocus")
         switch focus {
+        case "startup": return
         case "store": return await storeWork(profiled: true)
         case "ink": return await ink()
         case "map": return await map()
+        case "reading": return await reading()
+        case "quick": return await quickOpen()
+        case "outside": return await outsideWrites()
+        case "lists": return await lists()
         case "hub": return await hub(profiled: UserDefaults.standard.bool(forKey: "KoreBenchProfile"))
         default: break
         }
@@ -539,6 +558,447 @@ struct Bench {
         record("inkHistoryBlock", await longestBlock(for: 20) { ink.setHistory(week, ownerMs: 0) })
         ink.open(store.vault.root)
     }
+
+    /// Scrolling a note and typing over it in quick open: first with no
+    /// accessibility client, then once the window's tree was asked for, then
+    /// with a client that asks every second, as a launcher or a screen reader
+    /// does. `…Main` is the main thread's own processor time.
+    private mutating func reading() async {
+        guard FileManager.default.fileExists(atPath: store.vault.url(for: "Long/Harbour log.md").path) else { return }
+        if UserDefaults.standard.bool(forKey: "KoreBenchProfile") { return await profileReading() }
+        let walk = { @MainActor [window] in
+            let t0 = CACurrentMediaTime(), count = window.contentView.map { Self.nodes(in: $0) } ?? 0
+            print("[kore-bench] tree of \(count) nodes walked in \(((CACurrentMediaTime() - t0) * 1000).rounded()) ms")
+        }
+        for state in ["Clean", "TreeOn", "TreeAsked"] {
+            if state != "Clean" { walk(); await settle() }
+            let asking = state == "TreeAsked" ? Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in MainActor.assumeIsolated(walk) } : nil
+            defer { asking?.invalidate() }
+            if state != "TreeOn" { await scrollRightAfter(state) }
+            for (name, path) in [("short", "Long/Short note.md"), ("long", "Long/Harbour log.md")] {
+                for open in [false, true] {
+                    session.backlinksOpen = open
+                    _ = await timeToShow(snippet(of: path)) { session.go(.note(path)) }
+                    await settle()
+                    let label = "\(name)\(open ? "BacklinksOpen" : "")\(state)"
+                    await readThrough(label)
+                    guard !open else { continue }
+                    await typeInQuickOpen(label)
+                }
+            }
+        }
+    }
+
+    private mutating func quickOpen() async {
+        let profiled = UserDefaults.standard.bool(forKey: "KoreBenchProfile")
+        for (name, path) in [("short", "Long/Short note.md"), ("long", "Long/Harbour log.md")] where FileManager.default.fileExists(atPath: store.vault.url(for: path).path) {
+            _ = await timeToShow(snippet(of: path)) { session.go(.note(path)) }
+            await settle()
+            let sampler = profiled ? Self.startSample(seconds: 8) : nil
+            if profiled { try? await Task.sleep(for: .milliseconds(800)) }
+            for _ in 0..<(profiled ? 2 : 5) { await typeInQuickOpen(name) }
+            if let sampler { Self.printMain(await Self.finish(sampler), label: "quick open typed over \(name)", minimum: 5) }
+        }
+    }
+
+    /// Another app writes in the vault while a hub note is open and nobody
+    /// touches Kore: 200 new notes 50 ms apart, ten more 3 s apart, some a
+    /// second apart with other tabs kept, then a change to the open note. `outsideIdle…` is the same page left alone.
+    private mutating func outsideWrites() async {
+        let hub = "Hub/Lantern.md"
+        let file = store.vault.url(for: hub), folder = store.vault.url(for: "Outside")
+        guard let text = try? String(contentsOf: file, encoding: .utf8) else { return print("[kore-bench] outside: no \(hub), run ci/seed-hub-note.py") }
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        // The next run starts from the same vault: these two are this bench's own.
+        defer {
+            do {
+                try text.write(to: file, atomically: true, encoding: .utf8)
+                try FileManager.default.removeItem(at: folder)
+            } catch { print("[kore-bench] outside: the vault stays changed, \(error.localizedDescription)") }
+        }
+        _ = await timeToShow(snippet(of: hub)) { session.go(.note(hub)) }
+        await settle()
+        try? await Task.sleep(for: .seconds(3))
+        await outside("Idle") { try? await Task.sleep(for: .seconds(5)) }
+        let profiled = UserDefaults.standard.bool(forKey: "KoreBenchProfile")
+        let sampler = profiled ? Self.startSample(seconds: 12) : nil
+        if profiled { try? await Task.sleep(for: .milliseconds(800)) }
+        await outside("Burst") {
+            await Self.writeElsewhere(200, named: "Burst", in: folder, every: 0.05)
+            try? await Task.sleep(for: .seconds(3))
+        }
+        if let sampler { Self.printMain(await Self.finish(sampler), label: "notes written by another app", minimum: 5) }
+        await outside("Single") { await Self.writeElsewhere(10, named: "Single", in: folder, every: 3) }
+        // The same at an agent's own pace, with one page kept behind the note
+        // and then with all of them: which one hears the change, and at what cost.
+        let front = session.tabs[session.active].id
+        await outside("Paced") { await Self.writeElsewhere(10, named: "Paced", in: folder, every: 1) }
+        var kept: [(name: String, route: MacRoute)] = [("Notes", .allNotes), ("Tasks", .tasks)]
+        if let collectionKey { kept.append(("Type", .type(collectionKey))) }
+        for (name, route) in kept {
+            session.newTab(route)
+            let tab = session.tabs[session.active].id
+            await settle()
+            session.select(front)
+            await settle()
+            await outside("Behind\(name)") { await Self.writeElsewhere(10, named: "Behind \(name)", in: folder, every: 1) }
+            session.close(tab)
+            await settle()
+        }
+        for (_, route) in kept {
+            session.newTab(route)
+            await settle()
+        }
+        session.select(front)
+        await settle()
+        let behind = profiled ? Self.startSample(seconds: 12) : nil
+        await outside("Tabs") { await Self.writeElsewhere(20, named: "Tabs", in: folder, every: 1) }
+        if let behind { Self.printMain(await Self.finish(behind), label: "notes written with pages kept", minimum: 3) }
+        let added = "Written elsewhere."
+        let t0 = CACurrentMediaTime()
+        await Self.shell(#"printf '\n%s\n' "$2" >> "$1""#, [file.path, added])
+        while !visibleTextViews().contains(where: { $0.string.contains(added) }), CACurrentMediaTime() - t0 < 10 { await nextFrame() }
+        record("outsideOpenNoteShows", (CACurrentMediaTime() - t0) * 1000)
+    }
+
+    private mutating func outside(_ label: String, _ writes: () async -> Void) async {
+        let watch = StallWatch(), revision = store.revision
+        await writes()
+        let spent = watch.stop()
+        record("outside\(label)Stalls", Double(watch.stalls))
+        record("outside\(label)Longest", watch.longest)
+        record("outside\(label)Main", spent.main)
+        record("outside\(label)Revisions", Double(store.revision - revision))
+    }
+
+    /// Notes that link to the hub, `seconds` apart.
+    private static func writeElsewhere(_ count: Int, named name: String, in folder: URL, every seconds: Double) async {
+        await shell(#"i=0; while [ $i -lt $3 ]; do i=$((i+1)); printf '# %s %s\n\nThe lantern was lit, see [[Lantern]].\n' "$2" $i > "$1/$2 $i.md"; sleep $4; done"#,
+                    [folder.path, name, String(count), String(seconds)])
+    }
+
+    /// Runs `script` in a process of its own: macOS marks what this app writes, and the watcher skips it.
+    private static func shell(_ script: String, _ arguments: [String]) async {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/sh")
+        process.arguments = ["-c", script, "sh"] + arguments
+        guard (try? process.run()) != nil else { return print("[kore-bench] outside: /bin/sh did not start") }
+        await Task.detached { process.waitUntilExit() }.value
+    }
+
+    /// Where quick open's typing and a wheeled cards page spend the main
+    /// thread, under `sample`: their times in such a run are not to be read.
+    private mutating func profileReading() async {
+        let layout = UserDefaults.standard.string(forKey: "kore.mac.notesLayout")
+        defer { UserDefaults.standard.set(layout, forKey: "kore.mac.notesLayout") }
+        UserDefaults.standard.set("cards", forKey: "kore.mac.notesLayout")
+        session.go(.note("Long/Harbour log.md"))
+        await settle()
+        let typing = Self.startSample(seconds: 6)
+        try? await Task.sleep(for: .milliseconds(800))
+        for _ in 0..<2 { await typeInQuickOpen("profiled") }
+        Self.printMain(await Self.finish(typing), label: "quick open typed", minimum: 10)
+        session.go(.allNotes)
+        await settle()
+        let scrolling = Self.startSample(seconds: 9)
+        try? await Task.sleep(for: .milliseconds(800))
+        await wheeling("profiled")
+        Self.printMain(await Self.finish(scrolling), label: "all notes as cards, wheeled", minimum: 10)
+    }
+
+    /// A page scrolled the moment it is asked for, twice each: built, then
+    /// kept. `…Stall` is the milliseconds a second spent in main-thread turns
+    /// too long for a frame to wait for (`MainThreadWatch`), `…Main` all of its work.
+    private mutating func scrollRightAfter(_ state: String) async {
+        let layout = UserDefaults.standard.string(forKey: "kore.mac.notesLayout")
+        defer { UserDefaults.standard.set(layout, forKey: "kore.mac.notesLayout") }
+        let long = "Long/Harbour log.md", session = session
+        session.go(.note(long))
+        await settle()
+        await scrolling("noteAtRest\(state)") {}
+        await wheeling("note\(state)")
+        for (name, value) in [("Cards", "cards"), ("List", "list")] {
+            UserDefaults.standard.set(value, forKey: "kore.mac.notesLayout")
+            await settle()
+            for visit in ["First", "Again"] {
+                await scrolling("allNotes\(name)\(visit)\(state)") { session.go(.allNotes) }
+                if visit == "Again" { await wheeling("allNotes\(name)\(state)") }
+                await scrolling("noteAfter\(name)\(visit)\(state)") { session.go(.note(long)) }
+            }
+        }
+        if let collectionKey {
+            for visit in ["First", "Again"] {
+                await scrolling("type\(visit)\(state)") { session.go(.type(collectionKey)) }
+                if visit == "Again" { await wheeling("type\(state)") }
+                await scrolling("noteAfterType\(visit)\(state)") { session.go(.note(long)) }
+            }
+        }
+        UserDefaults.standard.set("cards", forKey: "kore.mac.notesLayout")
+        let note = session.tabs[session.active].id
+        session.newTab(.allNotes)
+        let cards = session.tabs[session.active].id
+        await settle()
+        for _ in 0..<2 {
+            await scrolling("tabToNote\(state)") { session.select(note) }
+            await scrolling("tabToCards\(state)") { session.select(cards) }
+        }
+        session.close(cards)
+        session.select(note)
+        await settle()
+        await pointing(state)
+    }
+
+    /// All notes as cards and every open task, each in a new tab for each
+    /// round so no page is kept from the one before.
+    private mutating func lists() async {
+        let defaults = UserDefaults.standard
+        let kept = ["kore.mac.notesLayout", "kore.mac.tasksView", "kore.mac.tasksLayout"].map { ($0, defaults.object(forKey: $0)) }
+        defer { for (key, value) in kept { defaults.set(value, forKey: key) } }
+        defaults.set("cards", forKey: "kore.mac.notesLayout")
+        defaults.set(TaskView.all.rawValue, forKey: "kore.mac.tasksView")
+        defaults.set("list", forKey: "kore.mac.tasksLayout")
+        if defaults.bool(forKey: "KoreBenchProfile") {
+            for (name, route) in [("cards", MacRoute.allNotes), ("tasks", .tasks)] { await sweep(name, route, profiled: true) }
+            return
+        }
+        await sweep("cards", .allNotes)
+        // The rows AppKit draws, to compare with.
+        defaults.set("list", forKey: "kore.mac.notesLayout")
+        await sweep("notes", .allNotes)
+        await sweep("tasks", .tasks)
+    }
+
+    /// Three seconds down rows never shown, then the same way back up: 40 pt
+    /// every 8 ms, a quick scroll of the hand.
+    private mutating func sweep(_ label: String, _ route: MacRoute, profiled: Bool = false) async {
+        session.newTab(route)
+        let tab = session.tabs[session.active].id
+        // The looks of the cards further down are read by now, as in real use.
+        try? await Task.sleep(for: .seconds(5))
+        defer { session.close(tab) }
+        for (way, step) in [("New", 40.0), ("Seen", -40.0)] {
+            guard let scroll = Self.longest(in: window) else { return }
+            let clip = scroll.contentView, from = clip.bounds.minY
+            let sampler = profiled ? Self.startSample(seconds: 5) : nil
+            if profiled { try? await Task.sleep(for: .milliseconds(800)) }
+            let watch = StallWatch()
+            var steps = 0
+            while watch.seconds < 3 {
+                try? await Task.sleep(for: .milliseconds(8))
+                let end = max(0, (scroll.documentView?.frame.height ?? 0) - clip.bounds.height)
+                clip.scroll(to: NSPoint(x: clip.bounds.minX, y: min(end, max(0, clip.bounds.minY + step))))
+                scroll.reflectScrolledClipView(clip)
+                steps += 1
+            }
+            let travelled = abs(clip.bounds.minY - from), spent = watch.stop()
+            // The way is not the same for a slow page and a fast one: the cost
+            // of a screenful (1,000 pt) is what compares them.
+            if travelled > 0 {
+                record("\(label)\(way)", spent, steps: steps)
+                record("\(label)\(way)MainPerScreen", spent.main * watch.seconds / travelled * 1000)
+                record("\(label)\(way)Stalls", Double(watch.stalls))
+                record("\(label)\(way)Longest", watch.longest)
+            }
+            print("[kore-bench] \(label)\(way): moved \(Int(travelled)) pt")
+            if let sampler { Self.printMain(await Self.finish(sampler), label: "\(label) \(way)", minimum: 8) }
+            await settle()
+        }
+    }
+
+    /// `action`, then two seconds of the front page scrolled down and up.
+    private mutating func scrolling(_ label: String, after action: () -> Void) async {
+        let watch = StallWatch(), window = window
+        action()
+        var steps = 0
+        while watch.seconds < 2 {
+            try? await Task.sleep(for: .milliseconds(8))
+            guard let scroll = Self.longest(in: window) else { continue }
+            let clip = scroll.contentView, end = max(0, (scroll.documentView?.frame.height ?? 0) - clip.bounds.height)
+            let to = clip.bounds.minY + (steps / 40 % 2 == 0 ? 60 : -60)
+            clip.scroll(to: NSPoint(x: clip.bounds.minX, y: min(end, max(0, to))))
+            scroll.reflectScrolledClipView(clip)
+            steps += 1
+        }
+        record(label, watch.stop(), steps: steps)
+        await settle()
+    }
+
+    /// Two seconds of wheel events sent to the window as the system sends
+    /// them: with the pointer resting on the page, where rows pass under it,
+    /// and with it in the screen's corner.
+    private mutating func wheeling(_ label: String) async {
+        guard let page = Self.longest(in: window)?.contentView, let top = NSScreen.screens.first?.frame.maxY else { return }
+        let middle = window.convertPoint(toScreen: page.convert(NSPoint(x: page.bounds.midX, y: page.bounds.midY), to: nil))
+        let onPage = CGPoint(x: middle.x, y: top - middle.y)
+        let held = UserDefaults.standard.object(forKey: "KoreLiveScrollHold")
+        defer { UserDefaults.standard.set(held, forKey: "KoreLiveScrollHold") }
+        // "Held": the same with hover and hit tests waiting for the scroll to end (LiveScroll).
+        for (name, pointer, holds) in [("PointerOn", onPage, false), ("PointerHeld", onPage, true), ("PointerAway", CGPoint(x: 1, y: top - 1), false)] {
+            UserDefaults.standard.set(holds, forKey: "KoreLiveScrollHold")
+            CGWarpMouseCursorPosition(pointer)
+            await settle()
+            // Said with the times: a hover that never lit or a hold that never
+            // took would read as a fast one.
+            var steps = 0, travelled = 0.0, answered = 0, last = page.bounds.minY
+            let lit = Tally()
+            for sensor in Self.all(PointerSense.Sensor.self, in: window.contentView) {
+                let told = sensor.change
+                sensor.change = { told?($0); lit.count += 1 }
+            }
+            let watch = StallWatch()
+            while watch.seconds < 2 {
+                try? await Task.sleep(for: .milliseconds(8))
+                guard let wheel = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: steps / 40 % 2 == 0 ? -60 : 60, wheel2: 0, wheel3: 0) else { continue }
+                wheel.location = onPage
+                // 51 has no public name: the window AppKit takes the event for.
+                for field in [CGEventField.mouseEventWindowUnderMousePointer, .mouseEventWindowUnderMousePointerThatCanHandleThisEvent, CGEventField(rawValue: 51)].compactMap(\.self) {
+                    wheel.setIntegerValueField(field, value: Int64(window.windowNumber))
+                }
+                guard let event = NSEvent(cgEvent: wheel), event.window === window else {
+                    print("[kore-bench] \(label): the wheel event has no window"); break
+                }
+                window.sendEvent(event)
+                steps += 1
+                travelled += abs(page.bounds.minY - last)
+                last = page.bounds.minY
+                if steps % 20 == 0, let content = window.contentView, content.hitTest(content.superview?.convert(event.locationInWindow, from: nil) ?? event.locationInWindow) === page.documentView { answered += 1 }
+            }
+            let spent = watch.stop()
+            // No number for a page that stayed still: it would read as a fast one.
+            if travelled > 0 { record("\(label)Wheel\(name)", spent, steps: steps) }
+            print("[kore-bench] \(label)Wheel\(name): moved \(Int(travelled)) pt, hover changed \(lit.count) times, the scroll view answered \(answered) of \(steps / 20), active \(NSApp.isActive), pointer at \(NSEvent.mouseLocation)")
+        }
+        await settle()
+    }
+
+    private mutating func record(_ label: String, _ spent: (stall: Double, main: Double), steps: Int) {
+        record("\(label)Stall", spent.stall)
+        record("\(label)Main", spent.main)
+        print("[kore-bench] \(label): \(steps) steps")
+    }
+
+    private final class Tally { var count = 0 }
+
+    /// The tallest scroll view on screen: the page's own.
+    private static func longest(in window: NSWindow) -> NSScrollView? {
+        all(NSScrollView.self, in: window.contentView).filter { !$0.isHiddenOrHasHiddenAncestor }
+            .max { ($0.documentView?.frame.height ?? 0) < ($1.documentView?.frame.height ?? 0) }
+    }
+
+    /// The main thread from now until `stop`, in milliseconds a second: turns
+    /// over `SpeedRecorder.stall`, and all of its own processor time.
+    @MainActor private final class StallWatch {
+        private let start = CACurrentMediaTime(), cpu = Bench.mainSeconds(), told = MainThreadWatch.shared.onStretch
+        private var stalled = 0.0
+        /// The turns over `SpeedRecorder.stall`, and the longest turn of all.
+        private(set) var stalls = 0, longest = 0.0
+
+        init() {
+            MainThreadWatch.shared.onStretch = { [weak self, told] at, ms in
+                told?(at, ms)
+                guard let self else { return }
+                longest = max(longest, ms)
+                if ms > SpeedRecorder.stall { stalled += ms; stalls += 1 }
+            }
+        }
+
+        var seconds: Double { CACurrentMediaTime() - start }
+
+        func stop() -> (stall: Double, main: Double) {
+            MainThreadWatch.shared.onStretch = told
+            return (stalled / seconds, (Bench.mainSeconds() - cpu) * 1000 / seconds)
+        }
+    }
+
+    /// The pointer drawn over the note's lines: the main thread's work for one move.
+    private mutating func pointing(_ state: String) async {
+        guard let text = visibleTextViews().first as? MacNoteTextView else { return }
+        let shown = text.visibleRect, cpu = Self.mainSeconds()
+        let moves = 200
+        for step in 0..<moves {
+            let place = NSPoint(x: shown.midX + CGFloat(step % 50) * 3, y: shown.minY + 40 + CGFloat(step) / CGFloat(moves) * (shown.height - 80))
+            guard let event = NSEvent.mouseEvent(with: .mouseMoved, location: text.convert(place, to: nil), modifierFlags: [],
+                                                 timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                                 context: nil, eventNumber: 0, clickCount: 0, pressure: 0) else { return }
+            text.mouseMoved(with: event)
+            await nextFrame()
+        }
+        record("pointerMove\(state)Main", (Self.mainSeconds() - cpu) * 1000 / Double(moves))
+    }
+
+    private static func nodes(in element: Any, depth: Int = 0) -> Int {
+        guard depth < 60, let node = element as? NSAccessibilityProtocol else { return 0 }
+        _ = (node.accessibilityRole(), node.accessibilityLabel(), node.accessibilityFrame(), node.accessibilityValue())
+        var children = node.accessibilityChildren() ?? []
+        if children.isEmpty, let view = element as? NSView { children = view.subviews }
+        return 1 + children.reduce(0) { $0 + nodes(in: $1, depth: depth + 1) }
+    }
+
+    /// Top to bottom and back, 120 pt a step.
+    private mutating func readThrough(_ label: String) async {
+        guard let text = visibleTextViews().first as? MacNoteTextView, let scroll = text.enclosingScrollView else { return }
+        let clip = scroll.contentView, told = text.onColumnWidth
+        var columns = 0, heights = 0, height = text.frame.height
+        text.onColumnWidth = { width in columns += 1; told?(width) }
+        defer { text.onColumnWidth = told }
+        for down in [true, false] {
+            var frames: [Double] = []
+            let cpu = Self.mainSeconds()
+            while frames.count < 400 {
+                let end = max(0, text.frame.height - clip.bounds.height), from = clip.bounds.minY
+                let to = min(end, max(0, from + (down ? 120 : -120)))
+                guard abs(to - from) > 0.5 else { break }
+                let t0 = CACurrentMediaTime()
+                clip.scroll(to: NSPoint(x: clip.bounds.minX, y: to))
+                scroll.reflectScrolledClipView(clip)
+                await nextFrame()
+                frames.append((CACurrentMediaTime() - t0) * 1000)
+                try? await Task.sleep(for: .milliseconds(8))
+                if abs(text.frame.height - height) > 0.5 { heights += 1; height = text.frame.height }
+            }
+            record("\(label)ScrollP95", Self.percentile(frames, 0.95))
+            record("\(label)ScrollMain", (Self.mainSeconds() - cpu) * 1000 / Double(max(1, frames.count)))
+            print("[kore-bench] \(label) \(down ? "down" : "up"): \(frames.count) steps, \(columns) column layouts, \(heights) new heights")
+        }
+    }
+
+    /// Eight letters typed in quick open's own field, as the keyboard does.
+    private mutating func typeInQuickOpen(_ label: String) async {
+        session.showsQuickOpen = true
+        await settle()
+        guard let editor = window.firstResponder as? NSTextView, !(editor is MacNoteTextView) else {
+            print("[kore-bench] \(label): quick open's field has no keyboard"); session.showsQuickOpen = false; return
+        }
+        var keys: [Double] = []
+        let cpu = Self.mainSeconds(), typing = StallWatch()
+        for letter in "harbour " {
+            let t0 = CACurrentMediaTime()
+            editor.insertText(String(letter), replacementRange: editor.selectedRange())
+            await nextFrame()
+            keys.append((CACurrentMediaTime() - t0) * 1000)
+            try? await Task.sleep(for: .milliseconds(120))
+        }
+        record("\(label)QuickKey", Self.median(keys))
+        record("\(label)QuickKeyP95", Self.percentile(keys, 0.95))
+        record("\(label)QuickKeyMain", (Self.mainSeconds() - cpu) * 1000 / Double(keys.count))
+        // What waits for the typing to rest stops the main thread too.
+        try? await Task.sleep(for: .milliseconds(500))
+        _ = typing.stop()
+        record("\(label)QuickTypingStalls", Double(typing.stalls))
+        record("\(label)QuickTypingLongest", typing.longest)
+        let stepping = StallWatch()
+        for _ in 0..<5 {
+            editor.doCommand(by: #selector(NSResponder.moveDown(_:)))
+            try? await Task.sleep(for: .milliseconds(150))
+        }
+        _ = stepping.stop()
+        record("\(label)QuickArrowsStalls", Double(stepping.stalls))
+        record("\(label)QuickArrowsLongest", stepping.longest)
+        session.showsQuickOpen = false
+        await settle()
+    }
+
+    fileprivate static func mainSeconds() -> Double { Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)) / 1e9 }
 
     /// ⌘K opened on a word: its own `search_results`, to the frame that has them.
     private mutating func quickSearch(_ metric: String) async {

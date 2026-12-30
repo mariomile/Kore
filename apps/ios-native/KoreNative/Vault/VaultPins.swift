@@ -145,15 +145,18 @@ extension VaultStore {
     /// the Notes home asks for each type on every redraw. An empty key asks
     /// for the notes with no type.
     func noteCount(ofType key: String) -> Int {
-        // Read both, so a view asking is redrawn when either changes.
-        let (notes, noteTags, known) = (notes, noteTags, Set(types.map(\.key)))
+        // Read them all, so a view asking is redrawn when any changes.
+        let (notes, noteTags, types) = (notes, noteTags, types)
         if let typeCounts { return typeCounts[key] ?? 0 }
         var counts: [String: Int] = [:]
-        let bases = types.bases
-        for note in notes {
-            let own = (noteTags[note.path] ?? []).flatMap(TagCount.prefixes)
-            for type in Set(own + own.flatMap { bases[$0] ?? [] }) { counts[type, default: 0] += 1 }
-            if noteTags[note.path]?.contains(where: known.contains) != true { counts["", default: 0] += 1 }
+        let bases = types.bases, known = Set(types.map(\.key))
+        // Many notes carry the same tags: what those count for is worked out once.
+        var alike: [[String]: Int] = [:]
+        for note in notes { alike[noteTags[note.path] ?? [], default: 0] += 1 }
+        for (tags, many) in alike {
+            let own = tags.flatMap(TagCount.prefixes)
+            for type in Set(own + own.flatMap { bases[$0] ?? [] }) { counts[type, default: 0] += many }
+            if !tags.contains(where: known.contains) { counts["", default: 0] += many }
         }
         typeCounts = counts
         return counts[key] ?? 0

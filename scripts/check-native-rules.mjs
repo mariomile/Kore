@@ -126,13 +126,6 @@ function storelessPreviews(code) {
     .map((match) => match.index)
 }
 
-/** A hidden field on the iPhone that iOS takes for a sign-in. */
-function savedSecrets(code) {
-  return [...code.matchAll(/\bSecureField\(/g)]
-    .filter((match) => !/\.secretField\(\)/.test(modifiers(code, match.index)))
-    .map((match) => match.index)
-}
-
 /** The names of the classes that `sources` declare. */
 export function classNames(sources) {
   return new Set(
@@ -380,13 +373,6 @@ export const RULES = {
     find: namelessIcons,
     homes: [],
     instead: 'VoiceOver and the flows find a button by its name: add `.accessibilityLabel`.',
-  },
-  'saved-secret': {
-    find: savedSecrets,
-    // The Mac's fields: the sheet was only seen on the iPhone.
-    homes: ['SettingsControls.swift'],
-    instead:
-      'iOS asks "Save Password?" over the page that opens after a hidden field: add `.secretField()`.',
   },
 }
 

@@ -9,15 +9,20 @@ import SwiftUI
     private(set) var phases: [String: FootLink.Phase] = [:]
     /// The sources that have just come up from the mentions.
     private(set) var fresh: Set<String> = []
+    /// The page and the vault's revision these were read at, and when.
+    @ObservationIgnored private(set) var read: (path: String, revision: Int, at: Date)?
+    /// When a change in the vault last asked for them again.
+    @ObservationIgnored private var asked: Date?
 
     func load(_ note: NoteSummary, from store: VaultStore, session: MacSession) async {
+        let revision = store.revision
         // Not called once a newer revision or another note took over.
         await store.backlinks(to: note) { found in
             // Only a mention being linked needs a pass over the incoming sources.
             var arrived = Set(phases.compactMap { id, phase in phase == .linking ? id : nil })
             if !arrived.isEmpty { arrived.formIntersection(found.lazy.map(\.id)) }
             if arrived.isEmpty {
-                incoming = found
+                if incoming != found { incoming = found }
             } else {
                 welcome(arrived, among: found, session: session)
             }
@@ -25,8 +30,26 @@ import SwiftUI
         guard !Task.isCancelled else { return }
         let named = await store.unlinkedMentions(to: note)
         guard !Task.isCancelled else { return }
-        mentions = named
+        // Setting them draws every row again.
+        if mentions != named { mentions = named }
+        read = (note.path, revision, Date())
         if !phases.isEmpty { phases = phases.filter { id, _ in named.contains { $0.id == id } } }
+    }
+
+    /// The first change is read at once; one soon after another waits for
+    /// the run to end, as when another app writes note after note.
+    func waitForQuiet() async {
+        let now = Date(), before = asked ?? .distantPast, last = read?.at ?? .distantPast
+        asked = now
+        guard Self.waits(sinceAsked: now.timeIntervalSince(before), sinceRead: now.timeIntervalSince(last),
+                         linking: phases.values.contains(.linking)) else { return }
+        try? await Task.sleep(for: .seconds(2))
+    }
+
+    /// A run that goes on for hours is still read every ten seconds, and a
+    /// mention being linked never waits to come up.
+    static func waits(sinceAsked: TimeInterval, sinceRead: TimeInterval, linking: Bool) -> Bool {
+        sinceAsked < 2 && sinceRead < 10 && !linking
     }
 
     /// Makes a mention a `[[link]]`. Its row waits for the index to find the
@@ -49,6 +72,32 @@ import SwiftUI
         Task {
             try? await Task.sleep(for: .seconds(1.5))
             fresh.subtract(arrived)
+        }
+    }
+}
+
+/// Reads a page's links as it opens and after a change in the vault, once for
+/// a run of changes. A page out of sight reads when it is back.
+struct ReadsNoteLinks: ViewModifier {
+    let note: NoteSummary
+    let links: NoteLinks
+    @Environment(MacSession.self) private var session
+    @Environment(VaultStore.self) private var store
+    @Environment(\.pageVisibility) private var visibility
+
+    private struct Asked: Equatable {
+        let path: String
+        let revision: Int?
+    }
+
+    func body(content: Content) -> some View {
+        content.task(id: Asked(path: note.path, revision: visibility.front ? store.revision : nil)) {
+            if let read = links.read, read.path == note.path {
+                guard visibility.front, read.revision != store.revision else { return }
+                await links.waitForQuiet()
+                guard !Task.isCancelled else { return }
+            }
+            await links.load(note, from: store, session: session)
         }
     }
 }

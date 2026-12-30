@@ -896,3 +896,5 @@ e2a2069ef	apps/ios-native/KoreNativeTests/SharedTaskTests.swift#testOnlyTheStepT
 e2a2069ef	apps/ios-native/KoreNativeTests/WriteUndoTests.swift#testABatchTakenBackLeavesWhatCameInBetween	fix(native): Undo of a batch leaves another writer's line
 e2a2069ef	apps/macos-native/KoreMacTests/TaskListingTests.swift#testProjectsGatherTheirFoldersAndTheTasksThatLinkThem	fix(macos-native): the Projects view of Tasks shows projects
 fa45231c7	apps/ios-native/KoreNativeTests/EditorUIRowsBTests.swift#testSYN03_everyMarkFollowsTheSameRevealRule	fix(ios-native): == and ~~ inside inline code stay as written
+6194a3fb4	apps/ios-native/KoreNativeTests/PrivateRenameTests.swift#testMadePrivateHereAndDeletedThereLeavesNothing	fix(native): a note made private after another device deleted it leaves nothing in Kore Cloud
+6194a3fb4	apps/ios-native/KoreNativeTests/SpellingTwinTests.swift#testAPrivateNoteRenamedLeavesKoreCloudWithItsTwin	fix(native): a note renamed as it was made private leaves no second copy in Kore Cloud

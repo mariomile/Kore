@@ -50,6 +50,9 @@ struct NoteType: Identifiable, Hashable, Sendable {
         return last.prefix(1).uppercased() + last.dropFirst()
     }
 
+    /// What a note of it is: its description, or "An expedition.".
+    var about: String { summary ?? "\(name.lowercased().withArticle)." }
+
     /// One note per folder (`Active/Projects/{title}`).
     var isFolderNoteHome: Bool { folder?.split(separator: "/").last == Substring(Self.titleSegment) }
 
@@ -510,4 +513,9 @@ extension [NoteType] {
         }
         return bases
     }
+}
+
+extension String {
+    /// "A fact", "An idea": the word as a sentence starts with it.
+    var withArticle: String { "\(first.map { "aeiou".contains($0) } == true ? "An" : "A") \(self)" }
 }

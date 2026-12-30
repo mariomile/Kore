@@ -17,7 +17,7 @@ extension NoteEditor.Coordinator {
               NoteNaming.fold(title) != NoteNaming.fold(titleAtOpen ?? "") else { return }
         let old = titleAtOpen
         // After the save in flight: the queue is serial.
-        io.async { DispatchQueue.main.async { onTitleSettled(title, old) } }
+        io.async { [path] in DispatchQueue.main.async { onTitleSettled(path, title, old) } }
     }
 
     /// The page goes on from what the file holds. A title written elsewhere
@@ -51,13 +51,13 @@ extension NoteEditor.Coordinator {
         readPrivacy(disk)
         crlf = disk.contains("\r\n")
         let stored = fromDisk(disk)
-        seedText = stored.isEmpty ? seedProvider?() : nil
+        seedText = stored.isEmpty ? draft ?? seedProvider?() : nil
         let text = seedText ?? opened(stored)
         // Decided on load, never per keystroke: typing a new title would
         // otherwise flash the old name above it until the rename settles.
-        let naming = vault.naming
-        let summary = NoteText.summarize(head: String(stored.prefix(NoteText.headLength)), path: path, naming: naming) { stored }
-        var inlineName = naming.inlineTitle(text: stored, name: summary.title, path: path)
+        let naming = vault.naming, held = stored.isEmpty ? draft ?? "" : stored
+        let summary = NoteText.summarize(head: String(held.prefix(NoteText.headLength)), path: path, naming: naming) { held }
+        var inlineName = naming.inlineTitle(text: held, name: summary.title, path: path)
         // A daily note opened as a page (from its folder, a search) has
         // no Daily header above it: its date is its title, as on Tauri.
         if inlineName == nil, chrome.isPage, let day = naming.daily.date(of: path) {
@@ -202,7 +202,7 @@ extension NoteEditor.Coordinator {
         // system may suspend or kill it before the timer fires.
         observe(UIApplication.didEnterBackgroundNotification) { [weak self] _ in
             CaretMemory.flush()
-            self?.closePostWords()
+            self?.settleWords()
             guard let self, self.pendingSave != nil else { return }
             let task = UIApplication.shared.beginBackgroundTask(withName: "kore.save")
             self.flush()
@@ -222,9 +222,7 @@ extension NoteEditor.Coordinator {
                 return
             }
             guard !self.retired else { return }
-            // A word still being composed is kept as it stands: there is no later save.
-            if self.textView?.markedTextRange != nil { self.textView?.unmarkText() }
-            self.closePostWords()
+            self.settleWords()
             self.flush()
             self.retiredBy = taken
             // The file is written under another name now: the app fills the card in there.
@@ -325,14 +323,18 @@ extension NoteEditor.Coordinator {
     /// Whether the text may change under the reader now; when not, the change
     /// waits (`diskChangeWaiting`). Never under marked text (Japanese,
     /// Chinese, dictation): reloading or merging there broke the composition.
-    /// Nor under a lifted block, which lands where the text was read.
     private func canTakeIn(_ view: UITextView) -> Bool {
-        diskChangeWaiting = view.markedTextRange != nil || blockDrag?.isLifted == true
+        diskChangeWaiting = view.markedTextRange != nil
         return !diskChangeWaiting
     }
 
     func diskChanged() {
         guard let view = self.textView else { return }
+        // Another note took the name kept for this one.
+        if draft != nil {
+            if Vault.present(vault.url(for: path)) { _ = chrome.store?.renameDraft(path) }
+            return
+        }
         guard canTakeIn(view) else { return }
         // Sync and the lists say a note changed when its file was only
         // touched, or rewritten with what this page already shows (a
@@ -535,8 +537,12 @@ extension NoteEditor.Coordinator {
         let lf = saved(shown)
         let text = toDisk(lf)
         guard remade || text != base else { return }
+        // Another note took this name meanwhile: `noteMoved` saves this one under the next.
+        if draft != nil, Vault.present(vault.url(for: path)), chrome.store?.renameDraft(path) == true { return }
         // The note has a file from here on: the seed is its text, not a stand-in.
         seedText = nil
+        let started = draft
+        draft = nil
         refreshProperties(lf)
         readLink(lf)
         if let view = textView { guardWritingTools(lf, in: view) }
@@ -562,6 +568,8 @@ extension NoteEditor.Coordinator {
                     // next save compares against that and retries,
                     // instead of sending the typing to a conflict copy.
                     if self?.base == text { self?.base = chain.kept ?? base }
+                    // A new note still has no file: its name may be taken before the next try.
+                    if chain.kept == nil { self?.draft = started }
                     // Said, as Tauri's note pane says it, never silent.
                     // Short enough for the toast; the system's reason goes to the log.
                     print("[kore-native] save failed \(path): \(failure?.localizedDescription ?? "-")")
@@ -570,6 +578,8 @@ extension NoteEditor.Coordinator {
                     return
                 }
                 MainActor.assumeIsolated { AgentInk.shared.ownerWrote() }
+                self?.draft = nil
+                store?.draftLanded(path)
                 if let copy = chain.takeCleared() { store?.noteRemovedOnDisk(copy) }
                 switch outcome {
                 case .saved:

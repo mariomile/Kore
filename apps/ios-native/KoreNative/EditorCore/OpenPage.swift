@@ -26,6 +26,8 @@ struct OpenPage {
         self.zoom = zoom
         self.note = note
         item = ZoomedItem(zoom, in: note)
+        // A page without its title's marker is none.
+        if let item, item.title(in: note).location > NSMaxRange(zoom) { return nil }
         (text, lines) = Self.read(note, zoom, item)
     }
 

@@ -9,9 +9,9 @@ import SwiftUI
     let fronts = Dictionary(AppTab.allCases.map { ($0, TabFront()) }, uniquingKeysWith: { first, _ in first })
     /// The note on screen, if there is one.
     var note: String? { fronts[tab]?.note }
-    /// Heterogeneous: Settings pushes onto Daily beside its notes.
+    /// Heterogeneous: notes and week pages.
     var daily = NavigationPath()
-    /// The Notes tab: its notes, and its pages (All notes, a folder, a type).
+    /// The Notes tab: its notes, its pages (All notes, a folder, a type) and Settings.
     var all = NavigationPath()
     var tasks = NavigationPath()
     /// Bumped by New, Daily: brings the Daily tab back to today.

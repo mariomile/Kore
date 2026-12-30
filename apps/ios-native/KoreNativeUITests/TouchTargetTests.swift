@@ -2,8 +2,8 @@ import XCTest
 
 /// Tauri #967 on the iPhone: every control takes a tap at least 44pt each
 /// way, whatever it draws. Measures the daily header, the Tasks view chips,
-/// the chat composer and the sync pill (shown through the harness's
-/// `-KoreDemoSyncStatus`).
+/// the chat composer and the Notes home, with its sync row (shown through
+/// the harness's `-KoreDemoSyncStatus`).
 ///
 ///     KORE_VAULT=<vault> KORE_SCHEME=light xcodebuild test-without-building \
 ///       -only-testing:KoreNativeUITests/TouchTargetTests
@@ -33,23 +33,24 @@ final class TouchTargetTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(frame.height, 44, "\(name) is \(frame.height)pt tall", file: file, line: line)
     }
 
-    func testDailyHeaderAndSyncPill() {
-        assertTarget(button("Settings"), "Settings")
+    func testDailyHeader() {
+        assertTarget(button("Record for today"), "the mic")
         assertTarget(button("Pick a day", prefix: true), "the month title")
         assertTarget(button("Open week", prefix: true), "the week pill")
-        // The pill draws a 34pt glass circle (its accessibility element); its
-        // button takes 44pt, so a tap 4pt outside the circle still opens sync.
-        let pill = app.buttons["sync-status-pill"].firstMatch
-        XCTAssertTrue(pill.waitForExistence(timeout: 4), "the sync pill is on screen")
-        let edge = pill.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)).withOffset(CGVector(dx: -4, dy: 0))
-        edge.tap()
-        XCTAssertTrue(app.descendants(matching: .any)["sync-headline"].firstMatch.waitForExistence(timeout: 4), "a tap beside the pill's circle opens sync")
-        app.swipeDown(velocity: .fast)
-        Thread.sleep(forTimeInterval: 1)
         // Away from today the Today pill appears beside the week.
         app.swipeRight()
         Thread.sleep(forTimeInterval: 1)
         assertTarget(button("Today"), "Today")
+    }
+
+    func testNotesHome() {
+        button("Notes").tap()
+        for label in ["Settings", "Search notes", "New note"] { assertTarget(button(label), label) }
+        assertTarget(button("All notes, ", prefix: true), "All notes")
+        let sync = app.buttons["sync-status-row"].firstMatch
+        assertTarget(sync, "the sync row")
+        sync.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["sync-headline"].firstMatch.waitForExistence(timeout: 4), "it opens Sync")
     }
 
     func testTaskViewChips() {

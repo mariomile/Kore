@@ -68,6 +68,49 @@ enum SearchPage: Hashable, NamedPage {
     }
 }
 
+/// A folder that global search opens by name.
+struct FolderHit: Identifiable, NamedPage {
+    let path: String
+    var id: String { path }
+    var title: String { (path as NSString).lastPathComponent }
+    let keywords: [String] = []
+
+    /// Every folder that holds one of `notes`, at any depth, those nearest the top first.
+    static func all(of notes: [NoteSummary]) -> [FolderHit] {
+        var paths = Set<String>()
+        for note in notes {
+            var folder = note.folder
+            while !folder.isEmpty, paths.insert(folder).inserted { folder = Vault.folder(of: folder) }
+        }
+        return paths.sorted { ($0.count { $0 == "/" }, $0) < ($1.count { $0 == "/" }, $1) }.map { FolderHit(path: $0) }
+    }
+}
+
+/// The folders a search names, in a card over the notes it finds.
+struct SearchFolderCard: View {
+    let folders: [FolderHit]
+    let open: (FolderHit) -> Void
+    @Environment(VaultStore.self) private var store
+
+    var body: some View {
+        if !folders.isEmpty {
+            VStack(alignment: .leading, spacing: 0) {
+                SectionLabel(text: "Folders")
+                    .padding(.horizontal, Tokens.sectionInset)
+                    .padding(.bottom, Tokens.space1)
+                Card {
+                    ForEach(folders) { folder in
+                        PlaceRow(icon: store.folderIcon(folder.path), glyph: store.type(homedIn: folder.path)?.glyph, title: folder.title,
+                                 count: store.noteCount(in: folder.path)) { open(folder) }
+                    }
+                }
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("search-folders")
+        }
+    }
+}
+
 /// The pages a search names, in a card over the notes it finds.
 struct SearchPageCard: View {
     let pages: [SearchPage]

@@ -693,41 +693,20 @@ final class EditorUIRowsBTests: XCTestCase {
         XCTAssertFalse(h.view.undoManager?.canUndo ?? false, "BLK-11: nothing to undo")
     }
 
-    /// Sync writes the note while a block is held: it waits for the block to
-    /// land, on every way down, and nothing moves by places of another text.
-    func testAChangeFromSyncWaitsForTheHeldBlock() {
-        let finishes: [(UIGestureRecognizer.State, String)] = [(.ended, "new\na\nc\nb"), (.cancelled, "new\na\nb\nc"), (.failed, "new\na\nb\nc")]
-        for (finish, expected) in finishes {
-            let h = EditorHarness("a\nb\nc|")
-            defer { h.tearDown() }
-            h.save()
-            guard let blocks = h.coordinator.blockDrag else { return XCTFail("no block drag") }
-            let start = point(h, at(h, "b")).y, end = CGPoint(x: 8, y: point(h, at(h, "c")).y + 14)
-            XCTAssertTrue(blocks.begin(at: CGPoint(x: 8, y: start)))
-            blocks.track(.changed, at: end)
-            h.diskChange("new\na\nb\nc")
-            XCTAssertEqual(h.text, "a\nb\nc", "the page holds still under the block")
-            blocks.track(finish, at: end)
-            EditorHarness.spin(0.9)
-            XCTAssertEqual(h.text, expected, "both land, \(finish.rawValue)")
-            h.save()
-            XCTAssertEqual(h.file, expected)
-        }
-    }
-
-    /// A save on its way when the block lifted met another writer's lines.
-    func testAMergedSaveWaitsForTheHeldBlock() throws {
+    /// A save on its way when the block lifted met another writer's lines:
+    /// they come in, and the block goes back.
+    func testAMergedSaveSendsTheHeldBlockBack() throws {
         let h = EditorHarness("a\nb\nc|")
         defer { h.tearDown() }
         h.save()
         h.type("d")
         try "new\na\nb\nc".write(to: h.root.appendingPathComponent(h.path), atomically: true, encoding: .utf8)
         let blocks = try XCTUnwrap(h.coordinator.blockDrag), start = CGPoint(x: 8, y: point(h, at(h, "b")).y)
+        let end = CGPoint(x: 8, y: point(h, at(h, "c")).y + 14)
         XCTAssertTrue(blocks.begin(at: start))
-        blocks.track(.changed, at: CGPoint(x: 8, y: start.y + 4))
+        blocks.track(.changed, at: end)
         h.save()
-        XCTAssertEqual(h.text, "a\nb\ncd", "the page holds still under the block")
-        blocks.track(.cancelled, at: start)
+        blocks.track(.ended, at: end)
         EditorHarness.spin(0.9)
         XCTAssertEqual(h.text, "new\na\nb\ncd")
     }

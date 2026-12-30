@@ -428,6 +428,8 @@ final class VaultStore {
     @ObservationIgnored var onFileMove: ((_ from: String, _ to: String) -> Void)?
     /// The notes and folders being moved right now.
     @ObservationIgnored private var moving: [String] = []
+    /// The new notes open with nothing written yet, by the path kept for each.
+    var drafts: [String: NoteDraft] = [:]
 
     /// Where the note that was at `path` is now, after the moves from
     /// `since` on (a count of `fileMoves`) and any still under way: in
@@ -488,11 +490,20 @@ final class VaultStore {
         let vault = self.vault
         for departure in left {
             guard let new = departure.movedTo, Vault.present(vault.url(for: new)) else { continue }
-            moving.append(departure.path)
-            defer { moved(departure.path) }
-            NotificationCenter.default.post(name: .koreNoteMoved, object: departure)
-            guard await NoteWrites.shared.settled(vault.url(for: new)), vault.root == self.vault.root else { continue }
-            fileMoves.append((departure.path, new))
+            await pagesFollow(from: departure.path, to: new).value
+        }
+    }
+
+    /// What is open on `path` goes on at `new`: the words first, then the pages.
+    @discardableResult
+    func pagesFollow(from path: String, to new: String) -> Task<Void, Never> {
+        let vault = self.vault
+        moving.append(path)
+        NotificationCenter.default.post(name: .koreNoteMoved, object: Departure(path: path, movedTo: new))
+        return Task {
+            defer { moved(path) }
+            guard await NoteWrites.shared.settled(vault.url(for: new)), vault.root == self.vault.root else { return }
+            fileMoves.append((path, new))
             revision += 1
         }
     }
@@ -702,7 +713,7 @@ final class VaultStore {
     }
 
     func newNote(in folder: String = "") -> NoteSummary? {
-        guard let path = try? vault.createNote(in: folder) else { return nil }
+        guard let path = try? vault.createNote(in: folder, besides: draftPaths) else { return nil }
         let note = NoteSummary(path: path, title: "Untitled", preview: "", modified: Date(), folder: folder)
         notes.insert(note, at: 0)
         onLocalChange?([path])
@@ -712,7 +723,7 @@ final class VaultStore {
     /// A new note of `type`, in its home (or `folder`), already carrying the type.
     /// `values` are fields it starts with (a board lane's, a calendar day's).
     func newNote(of type: NoteType, titled title: String = "Untitled", in folder: String? = nil, values: [String: FrontmatterValue] = [:]) -> NoteSummary? {
-        guard let path = try? vault.createNote(of: type, titled: title, in: folder, members: members(of: type.key), values: values) else { return nil }
+        guard let path = try? vault.createNote(of: type, titled: title, in: folder, members: members(of: type.key), values: values, besides: draftPaths) else { return nil }
         let note = NoteSummary(path: path, title: title, preview: "", modified: Date(), folder: (path as NSString).deletingLastPathComponent)
         notes.insert(note, at: 0)
         noteTags[path] = [type.key]
@@ -727,7 +738,7 @@ final class VaultStore {
         if !tags.isEmpty { all["tags"] = .list(tags) }
         // One write with the values in: a failed second write could leave a
         // note outside the view it was made in, reported as made.
-        guard let path = try? vault.createNote(named: title, in: folder, properties: all.sorted { $0.key < $1.key }.map { ($0.key, $0.value) }) else { return nil }
+        guard let path = try? vault.createNote(named: title, in: folder, properties: all.sorted { $0.key < $1.key }.map { ($0.key, $0.value) }, besides: draftPaths) else { return nil }
         let note = NoteSummary(path: path, title: title, preview: "", modified: Date(), folder: (path as NSString).deletingLastPathComponent)
         notes.insert(note, at: 0)
         if !tags.isEmpty { noteTags[path] = tags.map(NoteType.fold) }

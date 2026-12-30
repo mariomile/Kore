@@ -64,3 +64,4 @@ VaultPathTests.swift
 VaultPinsTests.swift
 VaultSwitchSyncTests.swift
 WireLinesTests.swift
+ZoomMoveTests.swift

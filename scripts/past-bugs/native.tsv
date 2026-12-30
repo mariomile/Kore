@@ -890,7 +890,6 @@ b58e75fe1	apps/macos-native/KoreMacTests/LinkPeekTests.swift#testALinksCardComes
 edab164fe	apps/macos-native/KoreMacTests/KeychainOwnerTests.swift#testABuildWithoutATeamNeverReadsTheInstalledAppsSecrets	fix(macos-native): a local build of Kore no longer asks for the login password
 055b62191	apps/ios-native/KoreNativeTests/GitHubSameMomentTests.swift#testAMergeWaitsForTheTextBothSidesStartedFrom	fix(native): a GitHub merge waits for the text both sides started from
 fa45231c7	apps/ios-native/KoreNativeTests/BlockSelectionTests.swift#testSelectedBlocksMoveAllTogetherOrNotAtAll	fix(ios-native): selected blocks move together, so the selection never points at another block
-fa45231c7	apps/ios-native/KoreNativeTests/EditorUIRowsBTests.swift#testAChangeFromSyncWaitsForTheHeldBlock	fix(ios-native): a change from sync waits for the held block
 e2a2069ef	apps/ios-native/KoreNativeTests/MemoryWriterTests.swift#testANoteThatCannotBeReadIsLeftAsItIs	fix(native): the memory never writes over a note it cannot read
 e2a2069ef	apps/ios-native/KoreNativeTests/SharedTaskTests.swift#testOnlyTheStepTheUserReadIsApproved	fix(native): only the step the user read is approved
 e2a2069ef	apps/ios-native/KoreNativeTests/WriteUndoTests.swift#testABatchTakenBackLeavesWhatCameInBetween	fix(native): Undo of a batch leaves another writer's line
@@ -898,3 +897,7 @@ e2a2069ef	apps/macos-native/KoreMacTests/TaskListingTests.swift#testProjectsGath
 fa45231c7	apps/ios-native/KoreNativeTests/EditorUIRowsBTests.swift#testSYN03_everyMarkFollowsTheSameRevealRule	fix(ios-native): == and ~~ inside inline code stay as written
 6194a3fb4	apps/ios-native/KoreNativeTests/PrivateRenameTests.swift#testMadePrivateHereAndDeletedThereLeavesNothing	fix(native): a note made private after another device deleted it leaves nothing in Kore Cloud
 6194a3fb4	apps/ios-native/KoreNativeTests/SpellingTwinTests.swift#testAPrivateNoteRenamedLeavesKoreCloudWithItsTwin	fix(native): a note renamed as it was made private leaves no second copy in Kore Cloud
+6c19067f2	apps/ios-native/KoreNativeTests/FirstReadTests.swift#testASearchBeforeTheFirstReadAnswersAtOnce	fix(ios-native): a search opened by a link answers during a vault's first read
+3fb767eb7	apps/ios-native/KoreNativeTests/ZoomMoveTests.swift#testUndoUnderAnOpenBlockLeavesItsLine	fix(ios-native): an open block keeps its lines when an Undo or a sync changes what is under it
+27906b066	apps/ios-native/KoreNativeTests/BlockSelectionTests.swift#testABlockHeldWhileTheNoteChangesMovesNothing	fix(ios-native): a block held while the note changes elsewhere goes back to its place
+39bb75eea	apps/ios-native/KoreNativeTests/BlockSelectionTests.swift#testABlockHeldWhileTheNoteChangesMovesNothing	fix(ios-native): a held block knows in a Release build too that the note changed

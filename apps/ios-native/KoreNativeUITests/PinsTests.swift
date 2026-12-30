@@ -1,7 +1,7 @@
 import XCTest
 
 /// The Pinned card on the Notes home, its Add folder or type sheet, the
-/// home search handing off to All notes, and Pin in a folder's actions
+/// home's search, and Pin in a folder's actions
 /// (bench/screenshots/v27-*). Pins write `.kore.json`, so run it on a copy
 /// of bench/make-types-vault.py's vault.
 ///
@@ -63,19 +63,16 @@ final class PinsTests: XCTestCase {
         tap("Done")
     }
 
-    func testSearchOpensAllNotesAndSwipesBack() {
+    func testSearchOpensAndCancelIsTheHomeAgain() {
         tap("Search notes", 1.5)
         let field = app.textFields.matching(NSPredicate(format: "hasKeyboardFocus == true")).firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 3), "search is focused")
         app.typeText("Atlas")
         p(1)
-        shot("v27-all-notes-search")
-        app.typeText("\n")
-        p(0.5)
-        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5))
-        start.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5)))
-        p(1.2)
-        XCTAssertTrue(app.staticTexts["Pinned"].firstMatch.waitForExistence(timeout: 3), "swipe back lands on the home")
+        shot("v27-home-search")
+        app.buttons["Cancel"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Cancel"].firstMatch.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Pinned"].firstMatch.isHittable, "Cancel is the home again")
     }
 
     func testFolderActionsPin() {

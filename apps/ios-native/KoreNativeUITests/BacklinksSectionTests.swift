@@ -44,10 +44,9 @@ final class BacklinksSectionTests: XCTestCase {
     private func button(_ label: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label == %@", label)).firstMatch }
     private func line(_ words: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch }
 
-    /// `line` is over the tab bar, and over the page's fade that starts 40
-    /// points above its New button.
+    /// `line` is over the tab bar and the page's fade above it.
     private func expectClearOfTheBar(_ line: XCUIElement, _ what: String) {
-        XCTAssertLessThanOrEqual(line.frame.maxY, button("New").frame.minY - 40, "\(what) is clear of the bar")
+        XCTAssertLessThanOrEqual(line.frame.maxY, app.barFadeTop, "\(what) is clear of the bar")
     }
 
     private func open(_ note: String) {

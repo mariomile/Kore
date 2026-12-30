@@ -292,6 +292,11 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         // Before the whole note restyles too: the zoom and a post's open words
         // are not read from the text again, they only move with it.
         shiftBlocks(at: editedRange.location, removed: editedRange.length - delta, by: delta, in: text)
+        if let zoomed = zoom {
+            let moved = BlockModel.moved(zoomed, replacing: NSRange(location: editedRange.location, length: editedRange.length - delta), by: delta, in: text)
+            zoom = moved.zoom
+            if moved.elsewhere { whole = true }
+        }
         columns.move(editedRange, replaced: editedRange.length - delta)
         if let from = tail, editedRange.location < from { tail = max(editedRange.location, from + delta) }
         if !laterRows.isEmpty {
@@ -674,10 +679,6 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         if let open = openWords {
             openWords = OpenWords(post: open.post >= location ? open.post + delta : open.post,
                                   fields: open.fields.map { (shift($0.range), $0.height) })
-        }
-        // What is written at the zoom's very start (a marker) or end (its last line may have no newline) grows it.
-        if let z = zoom {
-            zoom = z.location == location || NSMaxRange(z) == location ? NSRange(location: z.location, length: max(0, z.length + delta)) : shift(z)
         }
     }
 

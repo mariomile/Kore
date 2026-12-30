@@ -453,6 +453,11 @@ struct NoteEditor: UIViewRepresentable {
                 c.revealAnchor(in: view)
             }
         }
+        // Words said while + is held go into this note.
+        c.observe(.koreSpeakIn) { [weak c, weak view] note in
+            let target = note.object as? String
+            MainActor.assumeIsolated { if let view, target == c?.path { SpokenNote.shared.join(view) } }
+        }
         NotificationCenter.default.addObserver(c, selector: #selector(Coordinator.previewArrived), name: LinkPreviews.changed, object: nil)
         view.onTextWidth = { [weak c] width in c?.textWidthChanged(width) }
         view.onFullEdit = { [weak c] in c?.styler.needsFullRestyle = true }
@@ -647,6 +652,7 @@ struct NoteEditor: UIViewRepresentable {
         PerfBench.lap("view_built")
         c.open()
         c.observeDiskChanges()
+        if SpokenNote.shared.path == path { SpokenNote.shared.join(view) }
         return view
     }
 

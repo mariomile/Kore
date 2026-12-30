@@ -416,7 +416,7 @@ struct KoreNativeApp: App {
     }
 
     private func tabBar(vertical: Bool, chatZoom: Namespace.ID) -> some View {
-        KoreTabBar(tab: $tabs.tab, reselect: popToRoot, doubleTap: doubleTap, chat: { openChat(.new) }, new: { showCapture = true },
+        KoreTabBar(tab: $tabs.tab, reselect: popToRoot, doubleTap: doubleTap, chat: { openChat(.new) }, new: { showCapture = true }, showToday: { tabs.openToday() },
                    quick: quickItems, recentChats: recentChats.map { chat in
                        QuickItem(id: chat.id.uuidString, title: chat.title, icon: "Chat") { openChat(.conversation(chat.id)) }
                    }, vertical: vertical, chatZoom: chatZoom, openSync: { settingsPage = .sync })

@@ -165,6 +165,8 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
 
     /// The height of a line of plain text.
     static var lineHeight: CGFloat { Tokens.lineHeight(Tokens.leadingRelaxed * Tokens.bodySize) }
+    /// Between a paragraph and the block under it.
+    static var blockGap: CGFloat { (0.4 * Tokens.prose(Tokens.bodySize).pointSize).rounded() }
 
     /// The body size's own spacing, worked out again when the size moves.
     private func measure() {
@@ -172,7 +174,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         body = Tokens.prose(Tokens.bodySize)
         letters = Self.letterWidths()
         lineMultiple = Self.lineHeight / body.lineHeight
-        blockGap = (0.4 * body.pointSize).rounded()
+        blockGap = Self.blockGap
         listStep = (Tokens.leadingRelaxed * body.pointSize).rounded()
         numberWidths = [:]
         columnSizes = ListColumns.Sizes(step: listStep, digit: numberWidth("0"), tail: numberWidth(".") + Tokens.space2)

@@ -71,6 +71,8 @@ struct KoreTabBar: View {
     var doubleTap: (AppTab) -> Void = { _ in }
     let chat: () -> Void
     let new: () -> Void
+    /// Holding + speaks into today's note, which comes on screen.
+    let showToday: () -> Void
     /// What holding a tab offers (recent days, recent notes); empty for none.
     var quick: (AppTab) -> [QuickItem] = { _ in [] }
     /// Holding Chat: the latest chats.
@@ -136,15 +138,7 @@ struct KoreTabBar: View {
                     .accessibilityLabel("Chat")
                     .accessibilityHint("Hold for recent chats")
                     .tabHoldSlot(.chat, items: recentChats)
-                    Button(action: new) {
-                        KoreIcon(name: "Plus", size: 26)
-                            .foregroundStyle(Color(token: Tokens.surface))
-                            .frame(width: 48, height: 48)
-                            .background(Circle().fill(Color(token: Tokens.text)))
-                            .contentShape(Circle())
-                    }
-                    .buttonStyle(PressScaleStyle())
-                    .accessibilityLabel("New")
+                    NewButton(new: new, showToday: showToday)
                 }
                 .padding(Tokens.space1)
                 .glassEffect(.regular.interactive(), in: .capsule)

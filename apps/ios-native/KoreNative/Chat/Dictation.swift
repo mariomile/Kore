@@ -21,6 +21,43 @@ final class Dictation {
     /// `finish()` waiting for the recognizer's last words.
     @ObservationIgnored private var finalWaiter: CheckedContinuation<Void, Never>?
 
+    enum Access { case unknown, granted, refused }
+
+    /// Whether Kore may listen and write down what it hears.
+    static var access: Access {
+        if script != nil { return .granted }
+        let speech = SFSpeechRecognizer.authorizationStatus(), microphone = AVAudioApplication.shared.recordPermission
+        if speech == .authorized, microphone == .granted { return .granted }
+        return speech == .denied || speech == .restricted || microphone == .denied ? .refused : .unknown
+    }
+
+    /// Asks for what is still missing. False when either was refused.
+    static func askAccess() async -> Bool {
+        let speech = await withCheckedContinuation { done in SFSpeechRecognizer.requestAuthorization { done.resume(returning: $0) } }
+        guard speech == .authorized else { return false }
+        return await AVAudioApplication.requestRecordPermission()
+    }
+
+    /// What is said never leaves the device: its language is understood here.
+    static var staysOnDevice: Bool { script != nil || SFSpeechRecognizer()?.supportsOnDeviceRecognition == true }
+
+    /// Words heard in place of the microphone's, one by one: a simulator has no voice.
+    private static var script: String? { UserDefaults.standard.string(forKey: "KoreDictationScript").flatMap { $0.isEmpty ? nil : $0 } }
+
+    private func play(_ script: String) {
+        listening = true
+        Task {
+            let words = script.split(separator: " ")
+            for count in 1...words.count {
+                guard listening else { return }
+                text = words.prefix(count).joined(separator: " ")
+                level = [0.7, 0.35, 0.9, 0.5][count % 4]
+                try? await Task.sleep(for: .milliseconds(170))
+            }
+            level = 0
+        }
+    }
+
     func toggle() async {
         if listening { stop() } else { await start() }
     }
@@ -28,9 +65,8 @@ final class Dictation {
     func start() async {
         guard !listening else { return }
         text = ""
-        let speech = await withCheckedContinuation { c in SFSpeechRecognizer.requestAuthorization { c.resume(returning: $0) } }
-        let mic = await AVAudioApplication.requestRecordPermission()
-        guard speech == .authorized, mic, let recognizer = SFSpeechRecognizer(), recognizer.isAvailable else {
+        if let script = Self.script { return play(script) }
+        guard await Self.askAccess(), let recognizer = SFSpeechRecognizer(), recognizer.isAvailable else {
             denied = true
             return
         }
@@ -75,6 +111,11 @@ final class Dictation {
     /// words, which arrive after the audio stops; then returns the text.
     func finish() async -> String {
         guard listening else { return text }
+        guard request != nil else {
+            listening = false
+            level = 0
+            return text
+        }
         engine.stop()
         engine.inputNode.removeTap(onBus: 0)
         request?.endAudio()

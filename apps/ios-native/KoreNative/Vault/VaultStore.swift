@@ -863,21 +863,14 @@ final class VaultStore {
 
     func newNote(in folder: String = "") -> NoteSummary? {
         guard let path = try? vault.createNote(in: folder) else { return nil }
-        let note = NoteSummary(path: path, title: "Untitled", preview: "", modified: Date(), folder: folder)
-        notes.insert(note, at: 0)
-        onLocalChange?([path])
-        return note
+        return made(path, titled: "Untitled")
     }
 
     /// A new note of `type`, in its home (or `folder`), already carrying the type.
     /// `values` are fields it starts with (a board lane's, a calendar day's).
     func newNote(of type: NoteType, titled title: String = "Untitled", in folder: String? = nil, values: [String: FrontmatterValue] = [:]) -> NoteSummary? {
         guard let path = try? vault.createNote(of: type, titled: title, in: folder, members: members(of: type.key), values: values) else { return nil }
-        let note = NoteSummary(path: path, title: title, preview: "", modified: Date(), folder: (path as NSString).deletingLastPathComponent)
-        notes.insert(note, at: 0)
-        noteTags[path] = [type.key]
-        onLocalChange?([path])
-        return note
+        return made(path, titled: title, tags: [type.key])
     }
 
     /// A note made from a base's view (new-note.ts): in the view's folder,
@@ -888,20 +881,23 @@ final class VaultStore {
         // One write with the values in: a failed second write could leave a
         // note outside the view it was made in, reported as made.
         guard let path = try? vault.createNote(named: title, in: folder, properties: all.sorted { $0.key < $1.key }.map { ($0.key, $0.value) }) else { return nil }
-        let note = NoteSummary(path: path, title: title, preview: "", modified: Date(), folder: (path as NSString).deletingLastPathComponent)
-        notes.insert(note, at: 0)
-        if !tags.isEmpty { noteTags[path] = tags.map(NoteType.fold) }
-        onLocalChange?([path])
-        return note
+        return made(path, titled: title, tags: tags.map(NoteType.fold))
     }
 
     /// The note a `[[link]]` names when there is none yet, at Tauri's path.
     func createLinkedNote(_ title: String) -> NoteSummary? {
         guard let path = try? vault.createLinkedNote(titled: title) else { return nil }
-        let note = NoteSummary(path: path, title: title, preview: "", modified: Date(), folder: (path as NSString).deletingLastPathComponent)
-        notes.insert(note, at: 0)
         // Pages that show links to it as missing read them again.
         revision += 1
+        return made(path, titled: title)
+    }
+
+    /// The row of a note just written at `path`, first in the list.
+    private func made(_ path: String, titled title: String, tags: [String] = []) -> NoteSummary {
+        stamp([path])
+        let note = NoteSummary(path: path, title: title, preview: "", modified: Date(), folder: Vault.folder(of: path))
+        notes.insert(note, at: 0)
+        if !tags.isEmpty { noteTags[path] = tags }
         onLocalChange?([path])
         return note
     }
@@ -919,23 +915,24 @@ final class VaultStore {
 
     /// What sync wrote, in one step: the rows are read off the main thread and
     /// the list changes once, however many notes came down. `row` is the
-    /// index's own; tests hold one back to change the list meanwhile.
+    /// index's own; tests hold one back to change the list meanwhile. A
+    /// `removed` note with a file again by then has its row, as in `tookIn`.
     func notesChangedOnDisk(_ changed: [String], removed: [String], row: @escaping @Sendable (Vault, String) -> (note: NoteSummary, tags: [String])? = { $0.indexed($1) }) async {
         let vault = self.vault
-        let gone = Set(removed).union(changed)
+        let gone = Set(removed).union(changed), taken = Set(removed).subtracting(changed)
         await Task.detached(priority: .userInitiated) { vault.index?.wrote(changed + removed) }.value
-        var asked: Int, read: [(note: NoteSummary, tags: [String])], next: [NoteSummary], nextDays: [NoteSummary]
-        // Merged off the main thread too, and again when the list changed
-        // meanwhile: the answer is older than it.
+        var asked: Int, saves: Int, read: [(note: NoteSummary, tags: [String])], next: [NoteSummary], nextDays: [NoteSummary]
+        // Merged off the main thread too, and again when the list changed or
+        // one of these was saved meanwhile: the answer is older than that.
         repeat {
-            asked = notesVersion
+            (asked, saves) = (notesVersion, writes)
             let listed = notes, listedDays = days
             (read, next, nextDays) = await Task.detached(priority: .userInitiated) {
-                let read = changed.compactMap { row(vault, $0) }
+                let read = (changed + vault.listed(among: taken)).compactMap { row(vault, $0) }
                 return (read, listed.replacing(gone, with: read.map(\.note)),
                         listedDays.replacing(gone, with: vault.days().filter { gone.contains($0.path) }))
             }.value
-        } while asked != notesVersion
+        } while asked != notesVersion || gone.contains(where: { (written[$0] ?? 0) > saves })
         let rows = read
         forget(where: gone.contains)
         var tags = noteTags
@@ -969,26 +966,29 @@ final class VaultStore {
 
     /// Notes another device or app wrote or removed, already so on disk: the
     /// files are read off the main thread, without waiting for the index, and
-    /// the list changes once for all of them.
+    /// the list changes once for all of them. A `removed` note may have been
+    /// saved again since, even before this call: only its file tells.
     func tookIn(_ changed: [String], removed: [String]) async {
         let vault = self.vault, layout = self.layout
-        vault.index?.wrote(changed + removed)
-        stamp(changed + removed)
-        let taken = writes
-        var read: [String: IndexedNote] = [:], left = changed
+        let taken = Set(removed).subtracting(changed), paths = changed + taken
+        vault.index?.wrote(paths)
+        stamp(paths)
+        var read: [String: IndexedNote] = [:], left = paths
         // Again the ones written meanwhile, whose text here may be older.
         repeat {
-            let asked = writes, paths = left
+            let asked = writes, now = left
             let found = await Task.detached(priority: .userInitiated) {
-                paths.map { path in (try? vault.read(path)).map { IndexedNote(path: path, source: $0, layout: layout) } }
+                let absent = taken.subtracting(vault.listed(among: taken))
+                return now.map { path -> IndexedNote? in
+                    absent.contains(path) ? nil : (try? vault.read(path)).map { IndexedNote(path: path, source: $0, layout: layout) }
+                }
             }.value
-            for (path, note) in zip(paths, found) { read[path] = note }
-            left = changed.filter { max(written[$0] ?? 0, lastGone) > asked }
+            for (path, note) in zip(now, found) { read[path] = note }
+            left = paths.filter { max(written[$0] ?? 0, lastGone) > asked }
         } while !left.isEmpty
-        for path in changed { readings.removeValue(forKey: path)?.cancel() }
-        // A note saved again since it was taken away is no longer gone.
-        show(changed.compactMap { read[$0] }, gone: Set(removed.filter { written[$0] == taken }))
-        if (changed + removed).contains(where: { $0.hasPrefix("tags/") }) { await reloadTypes() }
+        for path in paths { readings.removeValue(forKey: path)?.cancel() }
+        show(paths.compactMap { read[$0] }, gone: Set(removed.filter { read[$0] == nil }))
+        if paths.contains(where: { $0.hasPrefix("tags/") }) { await reloadTypes() }
     }
 
     private func stamp(_ paths: [String]) {

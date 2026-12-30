@@ -53,7 +53,7 @@ final class TaskListingTests: XCTestCase {
 
     func testTheListNarrowsToOnePersonAndNeverHidesAMatch() throws {
         let day = TaskDates.iso.string(from: Date())
-        let note = "- [?] Proposal @ada ^t7k2m1\n" + (2...4).map { "- [ ] Report \($0) @bo [[\(day)]] ^t7k2m\($0)\n" }.joined() + "- [ ] bare\n"
+        let note = "- [?] Proposal @ada ^t7k2m1\n" + ["pier", "quay", "dock"].map { "- [ ] Report on the \($0) @bo [[\(day)]] ^\($0)\n" }.joined() + "- [ ] bare\n"
         let tasks = TaskText.extract(note, path: "Plan.md", title: "Plan", modified: Date(), openOnly: true)
         let listing = TaskListing()
         listing.update(source(), open: tasks, done: [], layout: layout, now: Date()) { [] }
@@ -62,7 +62,7 @@ final class TaskListingTests: XCTestCase {
         let today = try XCTUnwrap(listing.byView[.today])
         XCTAssertEqual(today.map(\.id), ["approve", "today"])
         XCTAssertEqual(today.last?.folded.count, 3)
-        let found = TaskListing.narrowed(today, .init(view: .today, text: "report 3"))
+        let found = TaskListing.narrowed(today, .init(view: .today, text: "report quay"))
         XCTAssertEqual(found.flatMap(\.tasks).count, 1, "found though its row was folded")
         listing.update(source(person: .you), open: tasks, done: [], layout: layout, now: Date()) { [] }
         XCTAssertEqual(listing.open, 1, "what waits for an ok is the user's")

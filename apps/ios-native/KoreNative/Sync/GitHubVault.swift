@@ -46,12 +46,12 @@ enum GitHubVault {
     static func download(_ repo: GitHubRepoRef, token: String, allowPublic: Bool, into root: URL) async throws {
         struct Info: Decodable { let `private`: Bool; let full_name: String }
         do {
-            let (data, response) = try await GitHubHTTP.session.data(for: request("repos/\(repo.owner)/\(repo.name)", token: token))
+            let (data, response) = try await URLSession.shared.data(for: request("repos/\(repo.owner)/\(repo.name)", token: token))
             try check(response, repo: repo)
             let info = try JSONDecoder().decode(Info.self, from: data)
             if !info.private, !allowPublic { throw PublicRepo(fullName: info.full_name) }
 
-            let (file, tarball) = try await GitHubHTTP.session.download(for: request("repos/\(repo.owner)/\(repo.name)/tarball", token: token))
+            let (file, tarball) = try await URLSession.shared.download(for: request("repos/\(repo.owner)/\(repo.name)/tarball", token: token))
             defer { try? FileManager.default.removeItem(at: file) }
             try check(tarball, repo: repo)
             try await Task.detached(priority: .userInitiated) { try untar(file, into: root) }.value

@@ -346,8 +346,7 @@ struct NoteListScreen: View {
         .task(id: IntentInbox.shared.search) {
             guard isRoot, let words = IntentInbox.shared.search else { return }
             IntentInbox.shared.search = nil
-            path = NavigationPath()
-            go(Place(query: words))
+            go(Place(query: words), alone: true)
         }
         // The Notes tab tapped while on its root: back to the home.
         .onReceive(NotificationCenter.default.publisher(for: .koreNotesHome)) { _ in
@@ -461,20 +460,27 @@ struct NoteListScreen: View {
 
     // MARK: Places
 
-    /// Opens a page of the tab as a pushed card, with Back and swipe back.
-    private func go(_ place: Place) {
-        PerfBench.untilNextFrame(place.timer)
-        path.append(place)
+    /// Puts a page over this one, on the turn after the tap: in the same one,
+    /// soon after a change of tab, the stack now and then took the page and
+    /// never showed it. `timer` counts from there to the frame that shows it;
+    /// `alone` closes what is open in the tab first.
+    private func push(_ page: some Hashable, timer: String? = nil, alone: Bool = false) {
+        Task {
+            if let timer { PerfBench.untilNextFrame(timer) }
+            var pages = alone ? NavigationPath() : path
+            pages.append(page)
+            path = pages
+        }
     }
+
+    /// Opens a page of the tab as a pushed card, with Back and swipe back.
+    private func go(_ place: Place, alone: Bool = false) { push(place, timer: place.timer, alone: alone) }
 
     private func go(folder toFolder: String? = nil, type toType: String? = nil) {
         go(Place(folder: toFolder, typeKey: toType))
     }
 
-    private func go(_ route: FileRoute) {
-        PerfBench.untilNextFrame("action.open.file")
-        path.append(route)
-    }
+    private func go(_ route: FileRoute) { push(route, timer: "action.open.file") }
 
     private func back() {
         if isRoot {
@@ -493,8 +499,7 @@ struct NoteListScreen: View {
     }
 
     private func openTag(_ tag: String) {
-        path = NavigationPath()
-        go(Place(tags: [tag]))
+        go(Place(tags: [tag]), alone: true)
     }
 
     // MARK: Home
@@ -511,19 +516,14 @@ struct NoteListScreen: View {
         case .memory: go(FileRoute.memory)
         case .activity: go(FileRoute.activity)
         case .recentlyDeleted: go(FileRoute.recentlyDeleted)
-        case .settings:
-            PerfBench.untilNextFrame("action.settingsOpen")
-            path.append(SettingsRoute())
+        case .settings: push(SettingsRoute(), timer: "action.settingsOpen")
         }
     }
 
     /// A new note where this page is, opened over it.
     private func create(values: [String: FrontmatterValue] = [:]) {
         Haptics.impact(.light)
-        let draft = store.newDraft(at: place, values: values)
-        // On the turn after the tap: in the same one, soon after a change of
-        // tab, the stack now and then took the note and never showed it.
-        Task { path.append(draft) }
+        push(store.newDraft(at: place, values: values))
     }
 
     /// The folder or the type this page is of.
@@ -780,7 +780,7 @@ struct NoteListScreen: View {
             Button {
                 if let definition = store.note(at: type.path) ?? store.vault.summary(of: type.path) {
                     Perf.shared.begin("note_open")
-                    path.append(definition)
+                    push(definition)
                 }
             } label: { MenuLabel("Open its note", icon: "Note") }
             if let home = type.homeFolder {
@@ -1034,7 +1034,7 @@ struct NoteListScreen: View {
 
     /// A row opens its note, and a daily note's row its day.
     private func openRow(_ note: NoteSummary) {
-        if let day = store.dailyDate(of: note.path) { NotificationCenter.default.post(name: .koreOpenDay, object: day) } else { path.append(note) }
+        if let day = store.dailyDate(of: note.path) { NotificationCenter.default.post(name: .koreOpenDay, object: day) } else { push(note) }
     }
 
     /// The rows in groups of days while the newest or the oldest lead; one

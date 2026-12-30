@@ -84,6 +84,8 @@ final class TabBarFlowTests: KoreFlowTestCase {
         shot("notes-home")
         let card = app.scrollViews["recent-notes"].buttons.matching(NSPredicate(format: "label BEGINSWITH 'Lisbon'")).firstMatch
         XCTAssertTrue(card.waitForExistence(timeout: 5), "a note is a card")
+        // Four notes written in the same second come in any order: its card may be further along.
+        for _ in 0..<3 where !card.isHittable { app.scrollViews["recent-notes"].firstMatch.swipeLeft() }
         card.tap()
         XCTAssertTrue(app.buttons["Note actions"].firstMatch.waitForExistence(timeout: 8), "it opens its note")
         app.buttons["back-history"].firstMatch.tap()

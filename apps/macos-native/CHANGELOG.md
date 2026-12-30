@@ -11,17 +11,22 @@ the app.
 
 ## 0.2.64 (2026-12-31)
 
-> Kore stays quick while your agents write many notes, and views in a note end with their cards
+> A note never goes blank while agents or sync write in it, and Kore stays quick when they write many
 
 ### Faster
 - Kore stays quick while your agents, another app or sync write many notes at once, even with Tasks or All notes open in other tabs.
 
 ### Fixed
+- A note no longer goes blank when sync or an agent writes in it while you read its end, and the line you are reading stays where it is.
+- Clicking beside a saved X post selects the post, and the caret no longer lands far from the click.
+- The caret stays on its line while the page scrolls.
+- Changing a property of a long note, or undoing it, leaves the page and the caret where they are.
+- macOS's spelling suggestions never go into a note by themselves.
 - A board, calendar or timeline in a note ends with its cards, with no empty room under them, and the text below it stays put when the note opens.
 - An open note shows what an agent or sync wrote in it, also when many notes change at once.
 - A note saved again right after sync took it away keeps its place in your lists.
 - Undo of what an agent renamed gives the note its old name back and leaves no copy in the Trash. Put back leaves none either.
-- An open block keeps showing its own lines when an Undo or sync changes the text around it.
+- An open block stays the one you opened, also when an Undo or sync changes the text around it or another block starts with the same words.
 - A block you drag stays where it was if the note changed meanwhile, and one dragged to another note never ends up in both.
 - Settings pages open at their top, and Connect Agents > Advanced fits a small window.
 - The menu of a view in a note has a name for VoiceOver.

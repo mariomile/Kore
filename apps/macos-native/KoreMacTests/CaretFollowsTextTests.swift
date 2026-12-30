@@ -48,6 +48,12 @@ import XCTest
         try await LiveWindow.live(0.2)
         view.setSelectedRange(NSRange(location: place, length: 0))
         try await LiveWindow.live(0.4)
+        // The first scroll goes by guessed heights, and can stop short of the line.
+        for _ in 0..<10 where !isOnScreen(view) {
+            view.scrollRangeToVisible(NSRange(location: place, length: 0))
+            try await LiveWindow.live(0.1)
+        }
+        XCTAssertTrue(isOnScreen(view), "the caret's line is on screen to begin with")
         return view
     }
 
@@ -67,14 +73,17 @@ import XCTest
     }
 
     /// How far the caret a person sees stands from its row: the bar, or AppKit's
-    /// own with the bar off. Nil when none is seen.
+    /// own with the bar off, unless the bar stands in for it. Nil when none is seen.
     private func away(_ view: MacNoteTextView) throws -> CGFloat? {
         let bar = try XCTUnwrap(view.smoothCaret)
-        guard bar.glides else {
-            guard view.insertionPointColor != .clear, let system = bar.system else { return nil }
-            return try abs(view.convert(system.frame, from: system.superview).midY - row(in: view).midY)
-        }
-        return try bar.isHidden ? nil : abs(bar.frame.midY - row(in: view).midY)
+        if !bar.isHidden { return try abs(bar.frame.midY - row(in: view).midY) }
+        guard !bar.glides, view.insertionPointColor != .clear, let system = bar.system else { return nil }
+        return try abs(view.convert(system.frame, from: system.superview).midY - row(in: view).midY)
+    }
+
+    /// What `away` read, for a caret that is not seen.
+    private func state(_ view: MacNoteTextView) -> String {
+        "caret \(view.selectedRange()), on screen \(view.embedRange.map { "\($0)" } ?? "none"), AppKit's \(view.smoothCaret?.system == nil ? "not found" : "found"), \(view.insertionPointColor == .clear ? "clear" : "drawn"), key window \(view.window?.isKeyWindow == true)"
     }
 
     /// Scrolls a frame at a time, and in each one asks for the caret on its row
@@ -101,7 +110,7 @@ import XCTest
         for glides in [true, false] {
             for words in ["Answer 80.", nil] {
                 let view = try await editor(caret: words, glides: glides), name = "\(words ?? "the end"), \(glides ? "the bar" : "AppKit's")"
-                XCTAssertLessThan(try XCTUnwrap(away(view), name), 2, "\(name): placed")
+                XCTAssertLessThan(try XCTUnwrap(away(view), "\(name): \(state(view))"), 2, "\(name): placed")
                 try await scroll(view, by: -120, frames: 50, "\(name): on the way up")
                 XCTAssertFalse(isOnScreen(view), "\(name): scrolled away from it")
                 XCTAssertNil(try away(view), "\(name): no caret among other lines")

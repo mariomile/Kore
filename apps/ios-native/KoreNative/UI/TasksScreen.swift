@@ -21,6 +21,13 @@ struct TasksScreen: View, Equatable {
     /// Archived: left the list but still in the last load (`Self.key`): dropped once a
     /// load no longer lists them, so a task opened again elsewhere shows.
     @State private var hidden: Set<String> = []
+    /// Given another day here, by id, as they were: such a row leaves at once,
+    /// and shows again where it belongs once the list has read its note.
+    @State private var moved: [String: TaskItem] = [:]
+    /// On their way there: shown nowhere until they land.
+    @State private var flying: Set<String> = []
+    @State private var drag = PostponeDrag()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var done = 0
     @State private var stale = 0
     /// Group order while the screen is on: a tick saves the note, which
@@ -42,6 +49,7 @@ struct TasksScreen: View, Equatable {
     private struct ShownKey: Equatable {
         let board: TaskBoard.Source, pinned: Set<String>, typed: String, view: TaskView, filters: TaskFilters, person: TaskPerson
         let ticked: [String: TaskItem], above: [String: String?], hidden: Set<String>, order: [String: Int]
+        let moved: [String: TaskItem], flying: Set<String>
     }
     @State private var shownOnce = Once<ShownKey, [TaskGroup]>()
     @State private var showFilters = false
@@ -58,7 +66,7 @@ struct TasksScreen: View, Equatable {
         let typed = query.trimmingCharacters(in: .whitespaces)
         let key = ShownKey(
             board: board.source, pinned: shownPins, typed: typed, view: view, filters: filters, person: person,
-            ticked: ticked, above: above, hidden: hidden, order: order)
+            ticked: ticked, above: above, hidden: hidden, order: order, moved: moved, flying: flying)
         let shown = shownOnce(key) {
             groups(of: rows.filter { typed.isEmpty || $0.text.localizedStandardContains(typed) || $0.noteTitle.localizedStandardContains(typed) })
         }
@@ -105,6 +113,7 @@ struct TasksScreen: View, Equatable {
                             TaskViewChip(title: item.title, count: board.counts[item] ?? 0, active: view == item) {
                                 withAnimation(.koreSnappy) { view = item }
                             }
+                            .receivesTasks(.view(item), in: drag)
                         }
                     }
                     .padding(.horizontal, KoreLayout.margin)
@@ -131,6 +140,7 @@ struct TasksScreen: View, Equatable {
                 }
             }
         }
+        .showsPostponed(drag)
         .overlay(alignment: .bottom) {
             if let notice {
                 GlassToast(text: notice.text, icon: notice.icon, action: ("Undo", { takeBack(notice) })).id(notice.id)
@@ -143,7 +153,7 @@ struct TasksScreen: View, Equatable {
         .sheet(item: $opened, onDismiss: { focusEdit = false }) { opened in
             let task = opened.task
             if opened.editing {
-                TaskEditSheet(task: task, noteTitle: task.noteTitle, completed: (ticked[task.id] != nil) != task.checked, autoFocus: focusEdit) { text, due, time, priority in
+                TaskEditSheet(task: task, noteTitle: task.noteTitle, completed: (ticked[task.id] != nil) != task.checked, autoFocus: focusEdit, picksDay: opened.picksDay) { text, due, time, priority in
                     Task {
                         // The first time a time is set, ask to notify at it.
                         if time != nil, time != task.dueTime { await TaskReminders.requestIfNeeded() }
@@ -213,6 +223,7 @@ struct TasksScreen: View, Equatable {
         .onChange(of: board.source) {
             if order.isEmpty { rerank() }
             if !hidden.isEmpty { hidden.formIntersection(((board.open ?? []) + (board.done ?? [])).map(Self.key)) }
+            if !moved.isEmpty { moved = moved.filter { id, task in board.open?.contains { $0.id == id && $0.raw == task.raw } == true } }
         }
     }
 
@@ -226,14 +237,23 @@ struct TasksScreen: View, Equatable {
         } open: {
             opened = OpenedTask(task: task, editing: !task.isDiscussed)
         }
-        .contextMenu { menu(for: task) }
+        .postpones(task, with: drag, isEnabled: canPostpone(task)) { postpone(task, to: $0, in: group.id) }
+        .contextMenu { menu(for: task, in: group) }
         .listRowInsets(EdgeInsets(top: 0, leading: Tokens.cardInset, bottom: 0, trailing: Tokens.cardInset))
         .listRowSeparator(.hidden)
         .listRowBackground(Color.clear)
     }
 
-    @ViewBuilder private func menu(for task: TaskItem) -> some View {
+    @ViewBuilder private func menu(for task: TaskItem, in group: TaskGroup) -> some View {
         Button { opened = OpenedTask(task: task, editing: true) } label: { MenuLabel("Edit", icon: "Pencil") }
+        if canPostpone(task) {
+            // The days a drag to the right offers.
+            Menu {
+                ForEach(TaskPostpone.stops(due: task.due, time: task.dueTime)) { stop in
+                    Button(stop.title) { postpone(task, to: stop, in: group.id) }
+                }
+            } label: { MenuLabel("Move to", icon: "CalendarDays") }
+        }
         // Inline, the current level checked (Tauri's hold menu).
         Picker("Priority", selection: Binding(get: { task.priority }, set: { level in
             if level != task.priority { setPriority(level, of: task) }
@@ -287,6 +307,7 @@ struct TasksScreen: View, Equatable {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .receivesTasks(.group(group.id), in: drag)
             Spacer(minLength: 0)
             // Adds to today, that day or that note, like Kore's "+".
             if view != .done, let target = addTarget(group) {
@@ -327,7 +348,7 @@ struct TasksScreen: View, Equatable {
             }
             if waiting.count == before { rows += waiting; break }
         }
-        return rows.filter { !hidden.contains(Self.key($0)) }
+        return rows.filter { !hidden.contains(Self.key($0)) && !flying.contains($0.id) && moved[$0.id]?.raw != $0.raw }
     }
 
     private static func key(_ task: TaskItem) -> String { "\(task.id)|\(task.checked ? "done" : "open")" }
@@ -421,14 +442,62 @@ struct TasksScreen: View, Equatable {
         let batch = await store.take(step, on: task)
         guard batch.failed == 0 else { refused("Changing task"); return false }
         acted += 1
-        guard let text = step.outcome(for: task, in: thread) else { return true }
-        let made = TaskNotice(text: text, icon: step.icon, rewrites: batch.rewrites)
+        if let text = step.outcome(for: task, in: thread) { say(text, icon: step.icon, undoing: batch.rewrites) }
+        return true
+    }
+
+    /// Says what was done, with an Undo, for a while.
+    private func say(_ text: String, icon: String, undoing rewrites: [NoteRewrite]) {
+        let made = TaskNotice(text: text, icon: icon, rewrites: rewrites)
         withAnimation(.koreSnappy) { notice = made }
         Task {
             try? await Task.sleep(for: .seconds(5))
             if notice?.id == made.id { withAnimation(.koreSnappy) { notice = nil } }
         }
-        return true
+    }
+
+    /// One that waits for an ok is approved first, one just ticked is done.
+    private func canPostpone(_ task: TaskItem) -> Bool {
+        !task.checked && ticked[task.id] == nil && !task.waitsForApproval
+    }
+
+    /// Gives a task the day its row was let go on. The row flies to where that
+    /// day is listed, while its note is written; a day still to pick opens the
+    /// task on the calendar.
+    private func postpone(_ task: TaskItem, to stop: TaskPostpone, in group: String) {
+        guard let day = stop.day else {
+            drag.settle()
+            opened = OpenedTask(task: task, editing: true, picksDay: true)
+            return
+        }
+        let time = stop.time ?? task.dueTime
+        let home = TaskPostpone.home(of: day, in: view)
+        let leaves = home != .here && home != .group(group)
+        if leaves {
+            withAnimation(.koreSnappy) {
+                moved[task.id] = task
+                flying.insert(task.id)
+            }
+            Task {
+                await drag.fly(to: home, from: view, still: reduceMotion)
+                withAnimation(.koreSnappy) { _ = flying.remove(task.id) }
+            }
+        } else {
+            drag.settle()
+        }
+        Task {
+            let batch = await store.changeTasks([task]) {
+                _ = try $0.updateTask($1, text: $1.editableWords, due: day, time: time, priority: $1.priority)
+            }
+            guard batch.failed == 0 else {
+                withAnimation(.koreSnappy) { moved[task.id] = nil }
+                refused("Moving task")
+                return
+            }
+            acted += 1
+            say(stop.outcome, icon: "CalendarDays", undoing: batch.rewrites)
+            if time != nil, time != task.dueTime { await TaskReminders.requestIfNeeded() }
+        }
     }
 
     private func takeBack(_ made: TaskNotice) {
@@ -642,9 +711,9 @@ struct TaskEditSheet: View {
     @State private var pickingTime = false
     @State private var priority: Int
     @State private var repeatRule: TaskRepeat?
-    @State private var picking = false
+    @State private var picking: Bool
 
-    init(task: TaskItem?, noteTitle: String, completed: Bool, autoFocus: Bool = false, save: @escaping (String, Date?, String?, Int) -> Void,
+    init(task: TaskItem?, noteTitle: String, completed: Bool, autoFocus: Bool = false, picksDay: Bool = false, save: @escaping (String, Date?, String?, Int) -> Void,
          openNote: (() -> Void)?, complete: (() -> Void)?, convert: (() -> Void)?, remove: (() -> Void)?, discuss: (() -> Void)?) {
         self.task = task
         self.noteTitle = noteTitle
@@ -661,6 +730,7 @@ struct TaskEditSheet: View {
         _due = State(initialValue: task?.due)
         _time = State(initialValue: task?.dueTime)
         _priority = State(initialValue: task?.priority ?? 0)
+        _picking = State(initialValue: picksDay)
     }
 
     var body: some View {
@@ -876,6 +946,8 @@ private struct TasksUpkeep: ViewModifier {
 struct OpenedTask: Identifiable {
     let task: TaskItem
     let editing: Bool
+    /// Edited for its day: the calendar is open.
+    var picksDay = false
     var id: String { task.id + (editing ? "|edit" : "") }
 }
 

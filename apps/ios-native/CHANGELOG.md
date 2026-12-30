@@ -33,6 +33,7 @@ words for the person using the app: what they can now do, what works better.
 - Put your types in order: Edit beside Types, then drag one by its handle.
 - Every table in a note shows its rows and columns, the empty ones too, and `/table` starts with three rows.
 - Hold a cell and pick Table to sort by its column, move the row or the column, and line a column up left, center or right.
+- Drag a task to the right to give it another day: tonight, tomorrow, Monday or any other. It flies to where that day is, and Undo brings it back.
 
 ### Fixed
 - A `|` typed in a cell stays in it, and adding rows or columns keeps a table's alignment, its indent and the spaces in its cells.

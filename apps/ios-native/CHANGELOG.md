@@ -31,8 +31,11 @@ words for the person using the app: what they can now do, what works better.
 - Pinch a picture in a note to resize it. It rests at a third, half and all of the page.
 - Change a tag's view and the titles go to their new place, so you never lose the note you were looking at.
 - Put your types in order: Edit beside Types, then drag one by its handle.
+- Every table in a note shows its rows and columns, the empty ones too, and `/table` starts with three rows.
+- Hold a cell and pick Table to sort by its column, move the row or the column, and line a column up left, center or right.
 
 ### Fixed
+- A `|` typed in a cell stays in it, and adding rows or columns keeps a table's alignment, its indent and the spaces in its cells.
 - A table you tap stays a table. Its pipes and marks no longer come back on the row you write in: the caret goes among the words of each cell, line by line, also in a table that scrolls sideways.
 - Move, drag or duplicate a title and everything under it goes along. It passes the whole section beside it.
 - A block moves up and down past a whole list, and the first and last item can leave theirs. Blocks picked one after the other move together, with one Undo, and the numbers count on. The empty lines between blocks stay as they were.

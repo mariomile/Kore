@@ -21,6 +21,9 @@ the app.
 - Change a tag's view and the titles go to their new place, so you never lose the note you were looking at. From a table to a grid it opens where you were. `⇧⌘]` and `⇧⌘[` go through the views.
 - Drag the types in the sidebar into the order you want. It is the vault's, beside your pins.
 - Close a folder or a tag in the sidebar with the arrow that shows on its icon, or with ← and → from the keyboard.
+- Every table in a note shows its rows and columns, the empty ones too, and `/table` starts with three rows.
+- Point at a table to change it by hand: click the mark in a header to sort by that column, drag a row or a column to its place, press + to add one, pull the corner to make the table bigger or smaller. Words are never pulled away, and each is one Undo.
+- Tables have a menu too: right-click in a cell, or Format > Table. `⌥⇧↑` and `⌥⇧↓` move the row, `⌥⇧⌘←` and `⌥⇧⌘→` the column.
 
 ### Fixed
 - The arrows select a picture, a diagram, a formula, a view or a note in the page whole, instead of opening what is written under it. Return opens it, Esc lets it go, and letters go under it.
@@ -29,6 +32,7 @@ the app.
 - A block moves up and down past a whole list, and the first and last item can leave theirs. The empty lines between blocks stay as they were.
 - What you pick in a block's menu leaves the caret where you were writing.
 - With a block selected, the up and down arrows go to the one beside it, and Shift with left or right gives one back. Esc selects a block also in one opened full size: ⌘⇧, goes back out.
+- A `|` typed in a cell stays in it, and what changes a table keeps its alignment, its indent and the spaces in its cells.
 - Tab in a table's last cell makes a row, and copied items paste at the depth of the line they land on.
 - When an answer stops, the chat says why and what to do next. What the model wrote is under the pointer.
 

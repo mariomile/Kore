@@ -318,6 +318,10 @@ private struct Draft {
     mutating func type(_ typed: String) -> Bool {
         let isOnThing = !typed.isEmpty && goesUnderThing()
         guard selection.length == 0 else { return overwrite(with: typed) }
+        if typed == "|", TableKeys.isInCell(caret, in: text) {
+            write("\\|", over: selection)
+            return true
+        }
         if isOnThing || keepsThingsWhole && DrawnLine.writesUnder(caret, typing: typed, in: text) {
             // (A marker Return may carry on goes with the letters, as after any Return.)
             _ = enter()

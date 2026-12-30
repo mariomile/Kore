@@ -189,7 +189,7 @@ extension SlashCommand {
         case .code: .block(.init(text: "```\n\n```", caret: .at(4), isApart: false))
         // The caret on its body line, as Tauri's formatCalloutBlock.
         case .callout(let kind): .block(.init(text: "> [!\(kind.uppercased())]\n> ", caret: .at(kind.count + 8), isApart: false))
-        case .table: .block(.init(text: "| Column 1 | Column 2 |\n| --- | --- |\n|  |  |", caret: .selecting(NSRange(location: 2, length: 8))))
+        case .table: .block(.init(text: "| Column 1 | Column 2 |\n| --- | --- |\n|  |  |\n|  |  |\n|  |  |", caret: .selecting(NSRange(location: 2, length: 8))))
         case .divider: .block(.init(text: "---", caret: .under))
         case .embedLink: .block(.init(text: EmbedSyntax.urlFence, caret: .at(17), isCard: true))
         case .embedHTML: .block(.init(text: EmbedSyntax.htmlFence, caret: .at(22), isCard: true))

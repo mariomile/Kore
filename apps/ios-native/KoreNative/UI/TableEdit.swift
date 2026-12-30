@@ -1,38 +1,63 @@
 import Foundation
 
-/// Row and column commands on a GFM table (the table handle's Insert and
-/// Delete in Kore's editor): the table's text rewritten, one row per line,
-/// cells kept as written, and where the caret goes.
+/// What can be done to a row or a column of a table, from its menus and keys.
+/// The change itself is `TableText`'s.
 enum TableEdit: CaseIterable {
-    case rowAbove, rowBelow, columnLeft, columnRight, deleteRow, deleteColumn
+    case rowAbove, rowBelow, rowUp, rowDown
+    case sortAscending, sortDescending, columnLeft, columnRight, moveLeft, moveRight, alignLeft, alignCenter, alignRight
+    case deleteRow, deleteColumn
 
     var title: String {
         switch self {
         case .rowAbove: "Add row above"
         case .rowBelow: "Add row below"
+        case .rowUp: "Move row up"
+        case .rowDown: "Move row down"
+        case .sortAscending: "Sort ascending"
+        case .sortDescending: "Sort descending"
         case .columnLeft: "Add column left"
         case .columnRight: "Add column right"
+        case .moveLeft: "Move column left"
+        case .moveRight: "Move column right"
+        case .alignLeft: "Align left"
+        case .alignCenter: "Align center"
+        case .alignRight: "Align right"
         case .deleteRow: "Delete row"
         case .deleteColumn: "Delete column"
         }
     }
 
-    var icon: String {
+    /// Nil for how a column lines up: the words say it.
+    var icon: String? {
         switch self {
         case .rowAbove, .rowBelow, .columnLeft, .columnRight: "Plus"
+        case .rowUp, .sortAscending: "ArrowUp"
+        case .rowDown, .sortDescending: "ArrowDown"
+        case .moveLeft: "ArrowLeft"
+        case .moveRight: "ArrowRight"
+        case .alignLeft, .alignCenter, .alignRight: nil
         case .deleteRow, .deleteColumn: "Trash"
         }
     }
 
-    /// The commands that make sense on `row` (0 header, 1 separator) of a
-    /// table with `columns` columns.
-    static func available(row: Int, columns: Int) -> [TableEdit] {
-        var out: [TableEdit] = []
-        if row >= 2 { out.append(.rowAbove) }
-        out += [.rowBelow, .columnLeft, .columnRight]
-        if row >= 2 { out.append(.deleteRow) }
-        if columns > 1 { out.append(.deleteColumn) }
-        return out
+    /// Makes a cell to write in.
+    var isAdd: Bool { [.rowAbove, .rowBelow, .columnLeft, .columnRight].contains(self) }
+    var isDelete: Bool { self == .deleteRow || self == .deleteColumn }
+    var isAlign: Bool { self == .alignLeft || self == .alignCenter || self == .alignRight }
+
+    /// What can be done to a row (0 the header, 1 its dashes) of `table`.
+    static func forRow(_ row: Int, of table: TableText) -> [TableEdit] {
+        let isBody = table.bodyRows.contains(row)
+        return (isBody ? [.rowAbove] : []) + [.rowBelow]
+            + (isBody && row > TableText.firstBodyRow ? [.rowUp] : []) + (isBody && row < table.count - 1 ? [.rowDown] : [])
+            + (isBody ? [.deleteRow] : [])
+    }
+
+    /// What can be done to a column of `table`.
+    static func forColumn(_ column: Int, of table: TableText) -> [TableEdit] {
+        (table.bodyRows.count > 1 ? [.sortAscending, .sortDescending] : []) + [.columnLeft, .columnRight]
+            + (column > 0 ? [.moveLeft] : []) + (column < table.width - 1 ? [.moveRight] : [])
+            + [.alignLeft, .alignCenter, .alignRight] + (table.width > 1 ? [.deleteColumn] : [])
     }
 
     /// The table's rows as cells, trimmed; nil when a row is not a table row.
@@ -43,50 +68,53 @@ enum TableEdit: CaseIterable {
         }
     }
 
-    /// The column the caret at `offset` of `row` (a row's own text) sits in.
-    static func column(in row: String, at offset: Int) -> Int {
-        let pipes = EditorSyntax.tableCells(row).pipes
-        let before = pipes.filter { $0 < offset }.count
-        // No leading pipe: the first cell starts the row.
-        let leading = row.trimmingCharacters(in: .whitespaces).hasPrefix("|")
-        return max(0, leading ? before - 1 : before)
+    /// `table` with the command applied at `row`, `column`: what to write and
+    /// where the caret goes. Nil when it does not apply.
+    func apply(to table: TableText, row: Int, column: Int) -> BlockGaps.Edit? {
+        var table = table
+        return change(&table, row: row, column: column).flatMap { table.edit(caretIn: $0.row, $0.column) }
     }
 
-    /// `table` with the command applied at `row`, `column`; the new text and
-    /// the offset, in it, of the cell the caret lands in. Nil when it does
-    /// not apply.
-    func apply(to table: String, row: Int, column: Int) -> (text: String, caret: Int)? {
-        var rows = Self.cells(table)
-        guard rows.count >= 2, row < rows.count else { return nil }
-        let width = rows.map(\.count).max() ?? 0
-        rows = rows.map { $0 + Array(repeating: "", count: width - $0.count) }
-        let col = min(column, width - 1)
-        var target = (row: row, column: col)
+    /// Carries the command out on `table` at `row`, `column`, and says which
+    /// cell it is about then: the new one, the one that moved, the one in the
+    /// place of what went. Nil when it does not apply.
+    func change(_ table: inout TableText, row: Int, column: Int) -> (row: Int, column: Int)? {
+        guard row < table.count else { return nil }
+        let column = min(column, table.width - 1), inBody = max(TableText.firstBodyRow, row), named = row == 1 ? 0 : row
         switch self {
-        case .rowAbove, .rowBelow:
-            let at = self == .rowAbove ? max(2, row) : max(2, row + 1)
-            rows.insert(Array(repeating: "", count: width), at: at)
-            target = (at, col)
-        case .deleteRow:
-            guard row >= 2 else { return nil }
-            rows.remove(at: row)
-            // The row that took its place, the one above at the end, the header with none left.
-            target = (rows.count > 2 ? min(row, rows.count - 1) : 0, col)
+        case .rowAbove:
+            table.addRow(at: inBody)
+            return (inBody, column)
+        case .rowBelow:
+            table.addRow(at: max(TableText.firstBodyRow, row + 1))
+            return (max(TableText.firstBodyRow, row + 1), column)
+        case .rowUp, .rowDown:
+            let target = row + (self == .rowUp ? -1 : 1)
+            table.moveRow(row, to: target)
+            return (target, column)
         case .columnLeft, .columnRight:
-            let at = self == .columnLeft ? col : col + 1
-            for i in rows.indices { rows[i].insert(i == 1 ? "---" : "", at: at) }
-            target = (row == 1 ? 0 : row, at)
+            let at = self == .columnLeft ? column : column + 1
+            table.addColumn(at: at)
+            return (named, at)
+        case .moveLeft, .moveRight:
+            let target = column + (self == .moveLeft ? -1 : 1)
+            table.moveColumn(column, to: target)
+            return (named, target)
+        case .sortAscending, .sortDescending:
+            table.sort(by: column, ascending: self == .sortAscending)
+            return (0, column)
+        case .alignLeft, .alignCenter, .alignRight:
+            table.align(column, to: self == .alignLeft ? .leading : self == .alignCenter ? .center : .trailing)
+            return (named, column)
+        case .deleteRow:
+            guard table.bodyRows.contains(row) else { return nil }
+            table.removeRow(row)
+            // The row that took its place, the one above at the end, the header with none left.
+            return (table.bodyRows.isEmpty ? 0 : min(row, table.count - 1), column)
         case .deleteColumn:
-            guard width > 1 else { return nil }
-            for i in rows.indices { rows[i].remove(at: col) }
-            target = (row == 1 ? 0 : row, min(col, width - 2))
+            guard table.width > 1 else { return nil }
+            table.removeColumn(column)
+            return (named, min(column, table.width - 1))
         }
-        let lines = rows.map { "| " + $0.map { $0.isEmpty ? " " : $0 }.joined(separator: " | ") + " |" }
-        let text = lines.joined(separator: "\n") + (table.hasSuffix("\n") ? "\n" : "")
-        // The caret: after "| " and the cells before it, in the target row.
-        var caret = lines.prefix(target.row).reduce(0) { $0 + ($1 as NSString).length + 1 }
-        let cells = rows[target.row]
-        caret += 2 + cells.prefix(target.column).reduce(0) { $0 + (($1.isEmpty ? " " : $1) as NSString).length + 3 }
-        return (text, caret)
     }
 }

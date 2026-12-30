@@ -1024,8 +1024,8 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     private func scroll(of table: EditorSyntax.TableLayout) -> TableScroll? { marks == .show ? nil : table.scroll }
 
     /// A row of a GFM table (Tauri's table, the iPhone's styleTableLine):
-    /// the columns lined up, each cell padded, the header on a surface tone
-    /// and the rows apart by space alone (no grid lines, the Craft rule),
+    /// the columns lined up, each cell padded, the header on a surface tone,
+    /// a line under every row and between the columns (`TableGrid`),
     /// the separator row out of sight but while it is written, as a block
     /// break. The caret's row is drawn as the others are: only a note that
     /// always shows its Markdown (`shown`) has it here too. In a table wider
@@ -1042,7 +1042,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         p.paragraphSpacingBefore = table.above
         p.paragraphSpacing = table.below
         s.addAttribute(.paragraphStyle, value: p, range: line)
-        s.addAttribute(.macTable, value: MacTableRow(first: table.row == 0, last: table.last, scroll: scroll(of: table)), range: line)
+        s.addAttribute(.macTable, value: MacTableRow(first: table.row == 0, last: table.last, columns: shown || table.row == 1 ? [] : table.edges, scroll: scroll(of: table)), range: line)
         let lineText = text.substring(with: content)
         let at = { (r: NSRange) in NSRange(location: content.location + r.location, length: r.length) }
         let (cells, pipes) = EditorSyntax.tableCells(lineText)
@@ -1118,7 +1118,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         folded.paragraphSpacingBefore = table.above + row.height
         folded.paragraphSpacing = table.below
         s.addAttribute(.paragraphStyle, value: folded, range: line)
-        s.addAttribute(.macTable, value: MacTableRow(first: table.row == 0, last: table.last, cells: row, scroll: table.scroll), range: line)
+        s.addAttribute(.macTable, value: MacTableRow(first: table.row == 0, last: table.last, columns: table.edges, cells: row, scroll: table.scroll), range: line)
     }
 
     /// Makes the words of a cell a paragraph of their own.
@@ -2278,8 +2278,11 @@ final class MacTableRow: NSObject {
     fileprivate(set) var cells: TableCells?
     /// How far a table wider than the page is scrolled; nil when it fits.
     let scroll: TableScroll?
-    init(first: Bool, last: Bool, cells: TableCells? = nil, scroll: TableScroll? = nil) {
-        self.first = first; self.last = last; self.cells = cells; self.scroll = scroll
+    /// The columns' edges from the text column's left; empty where the row
+    /// shows its Markdown.
+    let columns: [CGFloat]
+    init(first: Bool, last: Bool, columns: [CGFloat], cells: TableCells? = nil, scroll: TableScroll? = nil) {
+        self.first = first; self.last = last; self.columns = columns; self.cells = cells; self.scroll = scroll
     }
 }
 

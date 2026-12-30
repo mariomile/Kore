@@ -243,17 +243,6 @@ final class BlockModelTests: XCTestCase {
         XCTAssertEqual(BlockOps.removal(of: NSRange(location: 2, length: 1), in: t), NSRange(location: 1, length: 2))
     }
 
-    // MARK: Table rows
-
-    func testTableRowsReorderInsideTheTable() {
-        let text = "| A |\n|---|\n| 1 |\n| 2 |\n"
-        let t = text as NSString
-        XCTAssertEqual(apply(BlockOps.moveRow(at: line(t, "| 2"), up: true, in: t), to: text), "| A |\n|---|\n| 2 |\n| 1 |\n")
-        XCTAssertNil(BlockOps.moveRow(at: line(t, "| 1"), up: true, in: t), "a row never goes above the separator")
-        XCTAssertNil(BlockOps.moveRow(at: line(t, "| A"), up: false, in: t), "the header stays")
-        XCTAssertNil(BlockOps.moveRow(at: line(t, "| 2"), up: false, in: t))
-    }
-
     // MARK: Copy link
 
     func testCopyLinkAddsAnIdOnce() {

@@ -47,48 +47,31 @@ extension NoteEditor.Coordinator {
     /// The Table submenu for a caret inside a table, or nil.
     private func tableMenu(at location: Int, in view: UITextView) -> UIMenu? {
         let text = view.textStorage.string as NSString
-        guard location <= text.length, text.length > 0 else { return nil }
-        let line = text.lineRange(for: NSRange(location: min(location, text.length - 1), length: 0))
-        guard let table = EditorSyntax.table(text, line) else { return nil }
-        let rowText = text.substring(with: line).trimmingCharacters(in: .newlines)
-        let column = TableEdit.column(in: rowText, at: location - line.location)
-        let columns = TableEdit.cells(text.substring(with: table.block)).map(\.count).max() ?? 1
-        let actions = TableEdit.available(row: table.row, columns: columns).map { command in
-            UIAction(title: command.title, image: UIImage.kore(command.icon, size: 20), attributes: command == .deleteRow || command == .deleteColumn ? .destructive : []) { [weak self, weak view] _ in
-                guard let self, let view else { return }
-                self.edit(table: table.block, command, row: table.row, column: column, in: view)
+        guard location <= text.length, let found = EditorSyntax.table(text, BlockModel.line(at: location, in: text)),
+              let table = TableText(at: location, in: text) else { return nil }
+        let column = EditorSyntax.column(at: location, in: text)
+        let actions = { (commands: [TableEdit]) in
+            commands.map { command in
+                UIAction(title: command.title, image: command.icon.flatMap { UIImage.kore($0, size: 20) }, attributes: command.isDelete ? .destructive : []) { [weak self, weak view] _ in
+                    guard let self, let view else { return }
+                    self.edit(command, row: found.row, column: column, ofTableAt: found.block.location, in: view)
+                }
             }
         }
-        // Rows move inside their table (the table itself moves as one block).
-        let moves = [(true, "Move row up", "ArrowUp"), (false, "Move row down", "ArrowDown")].compactMap { up, title, icon -> UIAction? in
-            guard BlockOps.moveRow(at: line, up: up, in: text) != nil else { return nil }
-            return UIAction(title: title, image: UIImage.kore(icon, size: 20)) { [weak self, weak view] _ in
-                guard let self, let view else { return }
-                self.moveRow(at: line.location, up: up, in: view)
-            }
-        }
-        return UIMenu(title: "Table", image: UIImage.kore("TableView", size: 20), children: moves + actions)
-    }
-
-    /// Swaps the table row at `location` with the one above or below, the caret riding along.
-    private func moveRow(at location: Int, up: Bool, in view: UITextView) {
-        let text = view.textStorage.string as NSString
-        guard location < text.length,
-              let move = BlockOps.moveRow(at: text.lineRange(for: NSRange(location: location, length: 0)), up: up, in: text) else { return }
-        view.edit(move.range, move.replacement)
-        view.selectedRange = NSRange(location: move.caret, length: 0)
-        styler.needsFullRestyle = true
-        Haptics.selection()
-        textViewDidChange(view)
+        let commands = TableEdit.forColumn(column, of: table)
+        let sides = UIMenu(title: "Align column", children: actions(commands.filter(\.isAlign)))
+        return UIMenu(title: "Table", image: UIImage.kore("TableView", size: 20), children: [
+            UIMenu(options: .displayInline, children: actions(TableEdit.forRow(found.row, of: table))),
+            UIMenu(options: .displayInline, children: actions(commands.filter { !$0.isAlign && !$0.isDelete }) + [sides] + actions(commands.filter(\.isDelete))),
+        ])
     }
 
     /// One table command as one undoable edit, the caret in its cell.
-    func edit(table block: NSRange, _ command: TableEdit, row: Int, column: Int, in view: UITextView) {
-        let text = view.textStorage.string as NSString
-        guard NSMaxRange(block) <= text.length,
-              let (rewritten, caret) = command.apply(to: text.substring(with: block), row: row, column: column) else { return }
-        view.edit(block, rewritten)
-        view.selectedRange = NSRange(location: block.location + caret, length: 0)
+    func edit(_ command: TableEdit, row: Int, column: Int, ofTableAt place: Int, in view: UITextView) {
+        guard let table = TableText(at: place, in: view.textStorage.string as NSString),
+              let edit = command.apply(to: table, row: row, column: column) else { return }
+        view.edit(edit.range, edit.text)
+        view.selectedRange = NSRange(location: edit.caret, length: 0)
         styler.needsFullRestyle = true
         Haptics.selection()
         textViewDidChange(view)

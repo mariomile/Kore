@@ -756,21 +756,6 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         return true
     }
 
-    /// ⌥⇧↑↓ in a table's body row: the row swaps with its neighbour, the
-    /// caret keeping its column. Nil when `caret` is not in a body row.
-    func moveTableRow(at caret: Int, up: Bool) -> Bool? {
-        guard let view = textView else { return nil }
-        let text = view.string as NSString
-        guard caret < text.length else { return nil }
-        let line = text.lineRange(for: NSRange(location: caret, length: 0))
-        guard let row = BlockOps.moveRow(at: line, up: up, in: text) else { return nil }
-        guard editStaysInZoom(row.range) else { return false }
-        return moving(row.range, to: row.replacement) {
-            let moved = (view.string as NSString).lineRange(for: NSRange(location: row.caret, length: 0))
-            view.setSelectedRange(NSRange(location: row.caret + min(caret - line.location, max(0, moved.length - 1)), length: 0))
-        }
-    }
-
     /// A click on a task's box: an open task (to do, in progress, deferred)
     /// is done, a done or cancelled one is open again.
     func toggleTask(lineStart: Int) {

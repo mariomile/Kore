@@ -55,6 +55,17 @@ enum TableKeys {
         return place < NSMaxRange(words) ? text.rangeOfComposedCharacterSequence(at: place).location : place
     }
 
+    /// Whether a pipe typed at `caret` would cut a cell in two: between two of
+    /// the row's own pipes, not in a link, where it starts the words shown, nor
+    /// after a backslash. A row still being written by hand has none after it.
+    static func isInCell(_ caret: Int, in text: NSString) -> Bool {
+        let line = NoteLine(at: caret, in: text)
+        guard caret == 0 || text.character(at: caret - 1) != 92, let table = EditorSyntax.table(text, line.range), table.row != Row.dashes, !line.isLiteral else { return false }
+        let row = text.substring(with: line.range) as NSString, at = caret - line.range.location, pipes = EditorSyntax.tableCells(row as String).pipes
+        // One more pipe there is one more that cuts, unless a link holds it.
+        return pipes.contains { $0 >= at } && EditorSyntax.tableCells(row.replacingCharacters(in: NSRange(location: at, length: 0), with: "|")).pipes.count > pipes.count
+    }
+
     // MARK: Over several cells
 
     /// What goes of a `selection` that reaches over the edge of a cell, with

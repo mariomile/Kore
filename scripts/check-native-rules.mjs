@@ -81,7 +81,22 @@ function modifiers(code, start) {
   return code.slice(start, end)
 }
 
-/** A button or a menu whose whole label is an icon that VoiceOver can't name. */
+/** Whether the closure that ends right before `index` is a `Menu`'s items. */
+function endsMenu(code, index) {
+  let depth = 0
+  for (let at = code.lastIndexOf('}', index); at >= 0; at -= 1) {
+    if (code[at] === '}') depth += 1
+    if (code[at] === '{') depth -= 1
+    if (depth === 0) return /\bMenu\s*$/.test(code.slice(0, at))
+  }
+  return false
+}
+
+/**
+ * A button or a menu whose whole label is an icon that VoiceOver can't name.
+ * A Mac menu is left out of what VoiceOver reads when its label says nothing,
+ * whatever name the menu itself has: there the icon speaks.
+ */
 function namelessIcons(code) {
   const found = []
   for (const label of code.matchAll(/\blabel: \{\s*KoreIcon\(/g)) {
@@ -89,7 +104,10 @@ function namelessIcons(code) {
     const end = closing(code, open)
     const body = code.slice(open, end)
     if (/\bspoken:|\bText\(|\bLabel\(|accessibilityLabel/.test(body)) continue
-    if (/accessibilityLabel|accessibilityHidden|\.iconHelp\(/.test(modifiers(code, end))) continue
+    const named = modifiers(code, end)
+    if (/accessibilityHidden/.test(named)) continue
+    const isMacMenu = /\.iconHelp\(/.test(named) && endsMenu(code, label.index)
+    if (!isMacMenu && /accessibilityLabel|\.iconHelp\(/.test(named)) continue
     found.push(label.index)
   }
   return found

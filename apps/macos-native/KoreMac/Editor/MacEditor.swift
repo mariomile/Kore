@@ -120,7 +120,15 @@ struct MacEditor<Header: View>: NSViewRepresentable {
                 switch block.kind {
                 case .collection(let fence):
                     guard let current = MacSession.current, let store = current.store else { return NSView() }
-                    return NSHostingView(rootView: CollectionEmbedCard(written: fence, actions: actions, onHeight: keep).environment(store).environment(current))
+                    weak var made: NSView?
+                    // A block above the window's top changes its room under a line being read, which stays.
+                    let settle: (CGFloat) -> Void = { [weak text] height in
+                        guard let text, let made else { return keep(height) }
+                        text.keepingPlace(under: made.frame) { keep(height) }
+                    }
+                    let card = NSHostingView(rootView: CollectionEmbedCard(written: fence, actions: actions, onHeight: settle).environment(store).environment(current))
+                    made = card
+                    return card
                 case .note(let embed):
                     guard let current = MacSession.current, let store = current.store, let session else { return NSView() }
                     // The line keeps the room the card laid itself out in.

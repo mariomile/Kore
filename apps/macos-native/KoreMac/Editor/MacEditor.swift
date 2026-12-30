@@ -806,7 +806,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         guard let storage = textView?.textStorage else { return }
         let text = storage.string as NSString
         let line = text.paragraphRange(for: NSRange(location: min(lineStart, text.length), length: 0))
-        guard let state = ListItem.parse(text.substring(with: MacMarkdownStyler.trimmingNewline(line, text)))?.kind.task else { return }
+        guard let state = NoteLine.onPage(line, in: text).item?.task else { return }
         setTask(lineStart: lineStart, to: state.toggled)
     }
 
@@ -820,8 +820,8 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         let text = storage.string as NSString
         let line = text.paragraphRange(for: NSRange(location: min(lineStart, text.length), length: 0))
         let raw = text.substring(with: line) as NSString
-        guard let item = ListItem.parse(raw as String), let current = item.kind.task, current != state else { return }
-        let r = raw.range(of: "[", options: [], range: NSRange(location: 0, length: item.markerLength))
+        guard let item = NoteLine.onPage(raw as String).item, let current = item.task, current != state else { return }
+        let r = raw.range(of: "[", options: [], range: NSRange(location: 0, length: item.marker.length))
         guard r.location != NSNotFound else { return }
         if state == .done, current == .waiting, (try? vault.read(path)) != base,
            !vault.stillSays(of: line.location + r.location, in: storage.string, path) {

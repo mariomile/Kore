@@ -38,7 +38,7 @@ extension MacMarkdownStyler {
     static func bulletFolds(in text: NSString, fences: [NSRange], from start: Int = 0) -> [FoldSection] {
         lines(with: "+ ", in: text, fences: fences, from: start).compactMap { line in
             let raw = text.substring(with: trimmingNewline(line, text))
-            guard isFoldedBullet(raw), ListItem.parse(raw)?.kind == .bullet else { return nil }
+            guard BlockModel.isFoldedBullet(raw), NoteLine.onPage(raw).item?.kind == .bullet else { return nil }
             let block = BlockModel.block(at: line, in: text, fences: fences)
             return FoldSection(line: line, body: NSRange(location: NSMaxRange(line), length: max(0, NSMaxRange(block) - NSMaxRange(line))),
                                key: "list:", startsFolded: true)

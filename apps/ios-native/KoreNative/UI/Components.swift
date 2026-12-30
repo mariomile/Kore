@@ -10,6 +10,15 @@ extension View {
     func pop<T: Equatable>(on trigger: T) -> some View {
         modifier(Pop(trigger: trigger))
     }
+
+    /// A field for a key or a token, kept as it is typed. iOS takes a hidden
+    /// field for a sign-in and asks "Save Password?" over the page that opens
+    /// next; a code that works once is never offered for saving.
+    func secretField() -> some View {
+        textContentType(.oneTimeCode)
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
+    }
 }
 
 private struct Pop<T: Equatable>: ViewModifier {

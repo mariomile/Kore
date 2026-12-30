@@ -109,7 +109,7 @@ final class TableCaretTests: XCTestCase {
         // An empty cell has it at the start of its column.
         let empty = range("| hoe |  |", in: view).location + 8
         put(empty, in: view)
-        XCTAssertEqual(try caret(view, at: empty).minX, try XCTUnwrap(view.glyphRect(for: range("the", in: view))).minX, accuracy: 1.5)
+        XCTAssertEqual(try caret(view, at: empty).minX, try XCTUnwrap(view.glyphRect(for: range("the **", in: view))).minX, accuracy: 1.5)
         XCTAssertGreaterThan(try caret(view, at: empty).height, 15)
     }
 
@@ -230,11 +230,13 @@ final class TableCaretTests: XCTestCase {
     }
 
     func testComposedWordsMoveNothingElse() throws {
-        let view = try opened(Self.fitting), one = try XCTUnwrap(view.glyphRect(for: range("one", in: view)))
+        let view = try opened(Self.fitting)
         put(NSMaxRange(range("rake", in: view)), in: view)
-        view.setMarkedText("日本", selectedRange: NSRange(location: 2, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
-        RunLoop.main.run(until: Date())
-        XCTAssertEqual(try XCTUnwrap(view.glyphRect(for: range("one", in: view))).minX, one.minX, accuracy: 1.5)
+        for words in ["日", "日本", "日本語"] {
+            view.setMarkedText(words, selectedRange: NSRange(location: (words as NSString).length, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
+            RunLoop.main.run(until: Date())
+            XCTAssertEqual(try XCTUnwrap(view.glyphRect(for: range("one", in: view))).minX, try XCTUnwrap(view.glyphRect(for: range("Bed", in: view))).minX, accuracy: 1.5, words)
+        }
     }
 
     /// A row with fewer cells than the header is filled where it is clicked.

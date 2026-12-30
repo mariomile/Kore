@@ -15,6 +15,9 @@ import AppKit
 final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     /// The caret's offset; its line shows its Markdown. Nil: the note reads clean.
     var caret: Int?
+    /// Where words just typed at the caret end: it stands there, but is told
+    /// after the line is drawn.
+    private var typedTo: Int?
     /// The note's first `# ` line is its title, drawn at `--text-subject`.
     var titleFromFirstHeading = true
     /// Room under the title heading for the note's properties (Tauri's
@@ -286,7 +289,8 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         composedTable = composing?() == true ? composedTable ?? tables : nil
         let tableChange = tables.edit(text, lines, delta: delta, on: tablePage(in: textStorage))
         let touched = text.substring(with: lines)
-        typedTo = delta > 0 && caret == editedRange.location ? NSMaxRange(editedRange) : nil
+        // AppKit can tell of letters after the caret as edited too: only `delta` is new.
+        typedTo = delta > 0 && caret == editedRange.location ? editedRange.location + delta : nil
         if let old = caret, old > editedRange.location { caret = max(editedRange.location, old + delta) }
         // An equal embed typed or pasted above another shifts which is which.
         let twinned = touched.components(separatedBy: "\n").contains {

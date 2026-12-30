@@ -170,6 +170,11 @@ final class NoteEditors {
             view.textLayoutManager?.delegate = session.layout
             session.layout.host = view
             view.textStorage?.delegate = session.styler
+            // Tables and pictures are measured for the page's own width.
+            view.onColumnWidth = { [weak session, weak view] width in
+                guard let session, let storage = view?.textStorage else { return }
+                session.styler.setColumnWidth(width, in: storage)
+            }
             window.contentView?.addSubview(view)
             session.load()
         }

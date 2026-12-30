@@ -66,7 +66,7 @@ extension MacNoteTextView {
     /// and down keep, else at the end it came to first.
     func place(on stop: CaretMap.Stop, forward: Bool) -> Int {
         let edge = forward ? stop.range.location : NSMaxRange(stop.range)
-        guard stop.range.length > 0, let column = arrow?.column else { return edge }
+        guard stop.range.length > 0, let column = arrow?.column else { return placeInWords(edge, forward: forward) }
         return place(at: column, edge)
     }
 

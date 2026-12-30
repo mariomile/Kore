@@ -45,15 +45,13 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
     /// The block's menu, for a hold that rests (`BlockHoldMenu`); a move sends it away.
     var holdMenu: BlockHoldMenu?
 
-    /// A block is off the page, until it is back on it: nobody else changes
-    /// the text the ranges here were read from.
-    var isLifted: Bool { lifted != nil }
-
     /// The movable lines on screen, top to bottom, the held one included.
     private var units: [Unit] = []
-    /// The text their ranges were read from.
-    private var read = ""
     private var held = 0
+    /// The note as it was when the block lifted: the units' places are in it.
+    /// A `String`, not an `NSString`: a Release build keeps the storage's own
+    /// text in that one, which changes with the note.
+    private var liftedFrom = ""
     /// The held block's last lines are below the screen: it goes up from here,
     /// never down past its own end.
     private var runsOn = false
@@ -135,7 +133,7 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
         let y = point.y
         switch state {
         case .began:
-            guard isAsRead(view) else { units = []; return }
+            guard isAsLifted(view) else { units = []; return }
             Self.holding = true
             liftX = point.x
             lift(at: y, in: view)
@@ -152,8 +150,10 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
                 if travel >= Tokens.space2, lifted != nil { edge.follow(y) }
             }
         case .ended:
+            // The note changed under the held block (a sync, an agent): it goes back, nothing moves.
+            guard isAsLifted(view) else { return track(.cancelled, at: point) }
             Self.holding = false
-            let still = lifted != nil && !overStrip && travel < Tokens.space2 && carried.isEmpty && isAsRead(view)
+            let still = lifted != nil && !overStrip && travel < Tokens.space2 && carried.isEmpty
             if still {
                 // Selected now, once, not when the card has settled: the menu
                 // takes taps from this moment and may move or delete the block.
@@ -180,7 +180,6 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
         guard lifted == nil, let layout = view.textLayoutManager, let content = layout.textContentManager else { return false }
         let text = view.textStorage.string as NSString
         guard text.length > 0 else { return false }
-        read = view.textStorage.string
         let protected = BlockModel.protectedRanges(text)
         let visible = CGRect(origin: view.contentOffset, size: view.bounds.size)
         let inset = view.textContainerInset
@@ -217,6 +216,7 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
                           rect: units[index].rect.union(units[end - 1].rect))
         units.replaceSubrange(index..<end, with: [merged])
         self.units = units
+        liftedFrom = view.textStorage.string
         held = index
         slot = index
         return true
@@ -401,7 +401,7 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
         startSlot += stayAbove
     }
 
-    private func isAsRead(_ view: UITextView) -> Bool { view.textStorage.string == read }
+    private func isAsLifted(_ view: UITextView) -> Bool { view.textStorage.string == liftedFrom }
 
     private func isOnPage(_ location: Int) -> Bool { zoom?().map { NSLocationInRange(location, $0) } ?? true }
 
@@ -455,7 +455,6 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
     private func drop(in view: UITextView, commit: Bool) {
         edge.stop()
         guard let card = lifted else { units = []; return }
-        let commit = commit && isAsRead(view)
         if !commit { slot = startSlot }
         let target = layout()[held] ?? units[held].rect.minY
         let others = units.indices.filter { $0 != held }
@@ -470,7 +469,8 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
             }
         }, completion: { _ in
             let moved = commit && self.slot != self.startSlot
-            if moved { self.apply(in: view) }
+            // Also when it changed while the card came down.
+            if moved, self.isAsLifted(view) { self.apply(in: view) }
             // Let the new text lay out under the snapshots before they go.
             DispatchQueue.main.async { self.tearDown(in: view) }
         })
@@ -481,7 +481,6 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
     /// Sets the held block, or every carried one together, down where it
     /// landed: one edit, so one Undo puts them back.
     private func apply(in view: UITextView) {
-        guard isAsRead(view) else { return }
         let text = view.textStorage.string as NSString
         let stay = rest
         guard let last = stay.last else { return }
@@ -559,7 +558,7 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
     private func land(in view: UITextView) {
         let drop = DayDrop.shared
         guard let card = lifted, let day = drop.hover, let target = drop.hoverRect,
-              day != drop.source, let move = drop.move, isAsRead(view) else {
+              day != drop.source, let move = drop.move else {
             leaveStrip(in: view)
             self.drop(in: view, commit: false)
             return
@@ -632,6 +631,7 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
         cover = nil
         for unit in units { unit.snapshot?.removeFromSuperview() }
         units = []
+        liftedFrom = ""
         carried = []
         riders = []
         if let tint { view.tintColor = tint }

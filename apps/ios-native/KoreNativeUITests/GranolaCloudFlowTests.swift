@@ -26,9 +26,7 @@ final class GranolaCloudFlowTests: XCTestCase {
     }
 
     private func openGranola() -> String {
-        let width = app.frame.width
-        app.buttons.matching(identifier: "Settings").allElementsBoundByIndex.first { $0.exists && $0.frame.minX >= 0 && $0.frame.minX < width }?.tap()
-        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
+        app.openSettings()
         let apps = app.buttons["Connected apps"].firstMatch
         for _ in 0..<5 where !(apps.exists && apps.isHittable) { app.swipeUp(); p(0.3) }
         apps.tap()

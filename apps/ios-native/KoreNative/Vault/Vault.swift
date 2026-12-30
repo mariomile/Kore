@@ -441,11 +441,11 @@ struct Vault: Sendable {
     /// taken name gets " 2", " 3"… `properties` are set in the frontmatter in
     /// order, in the same single write. Returns the vault path.
     func createNote(named title: String = "Untitled", body: String = "", in folder: String = "", pinned: Bool = false,
-                    properties: [(key: String, value: FrontmatterValue)] = []) throws -> String {
+                    properties: [(key: String, value: FrontmatterValue)] = [], besides reserved: Set<String> = []) throws -> String {
         let text = properties.reduce(Self.newNoteText(title: title, body: body, pinned: pinned)) {
             NoteText.settingProperty($0, key: $1.key, value: $1.value)
         }
-        return try writeNewNote(text, named: title, in: folder)
+        return try writeNewNote(text, named: title, in: folder, besides: reserved)
     }
 
     /// The text `createNote(named:)` starts a note with.
@@ -456,31 +456,55 @@ struct Vault: Sendable {
         return text
     }
 
-    /// Writes a whole new note (or another text file, by its `ending`) once,
-    /// under the first free name for `title` in `folder`, never over a file
-    /// there. Nothing is written when it fails.
-    func writeNewNote(_ text: String, named title: String, in folder: String, ending: String = ".md") throws -> String {
+    /// A note not written yet: its text, and the name and folder it is meant for.
+    struct NewNote {
+        let text: String, name: String, folder: String
+    }
+
+    /// The first free name for a note called `title` in `folder`: no file has
+    /// it, nor any of `reserved`, the notes still without one.
+    func freePath(for title: String, in folder: String, besides reserved: Set<String>) -> String {
+        let name = Self.names(for: title, in: folder, ending: ".md")
+        var copy = 1
+        while reserved.contains(name(copy)) || Vault.present(url(for: name(copy))) { copy += 1 }
+        return name(copy)
+    }
+
+    /// The paths a note called `title` can take in `folder`: its own name,
+    /// then with 2, 3…
+    private static func names(for title: String, in folder: String, ending: String) -> (_ copy: Int) -> String {
         let stem = title.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
             // No link could name a file with one.
             .replacingOccurrences(of: "#", with: "")
             .trimmingCharacters(in: .whitespacesAndNewlines)
         // A line turned into a note can be long.
-        let base = stem.isEmpty ? "Untitled" : String(stem.prefix(Self.longestStem)).trimmingCharacters(in: .whitespaces)
-        let dir = folder.isEmpty ? "" : folder + "/"
-        return try writeNew(text) { dir + base + ($0 > 1 ? " \($0)" : "") + ending }
+        let base = stem.isEmpty ? "Untitled" : String(stem.prefix(longestStem)).trimmingCharacters(in: .whitespaces)
+        let start = (folder.isEmpty ? "" : folder + "/") + base
+        return { copy in start + (copy > 1 ? " \(copy)" : "") + ending }
+    }
+
+    /// Writes a whole new note (or another text file, by its `ending`) once,
+    /// under the first free name for `title` in `folder`, never over a file
+    /// there nor on one of `reserved`, the notes still without a file.
+    /// Nothing is written when it fails.
+    func writeNewNote(_ text: String, named title: String, in folder: String, ending: String = ".md", besides reserved: Set<String> = []) throws -> String {
+        try writeNew(text, besides: reserved, at: Self.names(for: title, in: folder, ending: ending))
     }
 
     /// Writes `text` as a new note at the first free path of `path(1)`,
-    /// `path(2)`…, never over a file there. Returns the path it took.
-    func writeNew(_ text: String, at path: (_ copy: Int) -> String) throws -> String {
+    /// `path(2)`…, never over a file there nor on one of `reserved`. Returns
+    /// the path it took.
+    func writeNew(_ text: String, besides reserved: Set<String> = [], at path: (_ copy: Int) -> String) throws -> String {
         var copy = 1
         while true {
             let path = path(copy), target = url(for: path)
+            copy += 1
+            if reserved.contains(path) { continue }
             do {
                 try Self.put(text, at: target, over: nil)
                 Vault.wrote(target)
                 return path
-            } catch is WrittenMeanwhile { copy += 1 }
+            } catch is WrittenMeanwhile {}
         }
     }
 

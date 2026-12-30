@@ -903,3 +903,4 @@ c22e246ac	apps/ios-native/KoreNativeTests/SaveShapeTests.swift#testNotesFromOuts
 c475d6361	apps/ios-native/KoreNativeTests/TypeDefinitionTests.swift#testATypeSaysWhatItsNotesAre	fix(ios-native): a type's move bar says "An expedition", not "A expedition"
 4602bcc69	apps/ios-native/KoreNativeTests/TextChangeTests.swift#testABlockIsFoundWhileItsOwnLinesStand	fix(macos-native): a block dragged to another note leaves its own even when that one changed meanwhile
 94d80cb49	apps/ios-native/KoreNativeTests/ActivityModelTests.swift#testARenamedNoteGoesBackAndForthWithItsWords	fix(native): undoing an agent's rename moves the note back and leaves no copy in the trash
+d0e305fdc	apps/macos-native/KoreMacTests/VaultWatcherTests.swift#testAnOpenNoteShowsWhatABigBatchWrote	fix(macos-native): an open note shows what a big batch from outside wrote

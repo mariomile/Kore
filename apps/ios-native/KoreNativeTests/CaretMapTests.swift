@@ -93,10 +93,11 @@ final class CaretMapTests: XCTestCase {
         XCTAssertEqual(map(note, shown: shown).stop(at: shown.length, from: NSRange(location: 4, length: 0), forward: true)?.range, note.range(of: "- in"))
     }
 
+    /// The empty line after the last newline is no part of the fold.
     func testAFoldThatEndsTheNoteTurnsBack() {
-        for note in ["## A\n\nin", "## A\n\nin\n"] as [NSString] {
+        for (note, end) in [("## A\n\nin", NSRange(location: 0, length: 4)), ("## A\n\nin\n", NSRange(location: 9, length: 0))] as [(NSString, NSRange)] {
             let map = map(note, fold: NSRange(location: 5, length: note.length - 5))
-            XCTAssertEqual(map.stop(at: 5, from: NSRange(location: 4, length: 0), forward: true)?.range, note.range(of: "## A"))
+            XCTAssertEqual(map.stop(at: 5, from: NSRange(location: 4, length: 0), forward: true)?.range, end)
             XCTAssertEqual(map.stop(pressedAt: 7)?.range, note.range(of: "## A"))
         }
     }

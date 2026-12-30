@@ -116,13 +116,9 @@ extension MacNoteTextView {
     /// out of sight, the way it goes and in its column, and out of a marker.
     private func shown(_ proposed: Int, from moving: Int) -> Int {
         guard proposed != moving else { return proposed }
-        let back = proposed < moving
-        var end = pastFolds(proposed, back: back)
-        while let line = unseenLine(at: NSRange(location: end, length: 0)) {
-            let next = back ? line.location - 1 : NSMaxRange(line)
-            guard next >= 0, next != end else { break }
-            end = pastFolds(arrow?.column.map { place(at: $0, next) } ?? next, back: back)
-        }
+        let isForward = proposed > moving, map = caretMap
+        let next = map?.line(at: proposed) == .unseen ? map?.stop(at: proposed, from: NSRange(), forward: isForward) : nil
+        let end = next.map { place(on: $0, forward: isForward) } ?? proposed
         return firstWord(after: end) ?? end
     }
 

@@ -978,8 +978,8 @@ import XCTest
         for (text, from, key, gone) in [
             (head + row + "\nEnd", 30, right, [31, 32, 33, 34, 37, 38, 39, 40, 50].map { NSRange(location: $0, length: 0) }),
             (head + row + picture, 40, right, [NSRange(location: 49, length: 10)]),
-            // The end of the drawing's words, not of the line that closes them.
-            (drawing + head, 26, left, [NSRange(location: 19, length: 0)]),
+            // The drawing is taken whole, as the picture is.
+            (drawing + head, 26, left, [NSRange(location: 0, length: 24)]),
         ] {
             let view = try page(text).text
             view.setSelectedRange(NSRange(location: from, length: 0))
@@ -1249,9 +1249,9 @@ import XCTest
             }
             // A caret already there keeps its line.
             view.setSelectedRange(NSRange(location: at, length: 0))
-            XCTAssertEqual(view.outOfBreak(view.selectedRange()).location, at)
+            XCTAssertEqual(view.pressed(view.selectedRange()).location, at)
             view.setSelectedRange(NSRange(location: 0, length: 0))
-            XCTAssertEqual(view.outOfBreak(NSRange(location: at, length: 0)).location, at - 1)
+            XCTAssertEqual(view.pressed(NSRange(location: at, length: 0)).location, at - 1)
         }
     }
 

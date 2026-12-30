@@ -119,6 +119,8 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNative/EditorCore/DrawnLine.swift
         group: Shared
+      - path: ../ios-native/KoreNative/EditorCore/CaretMap.swift
+        group: Shared
       - path: ../ios-native/KoreNative/EditorCore/NoteHeading.swift
         group: Shared
       - path: ../ios-native/KoreNative/EditorCore/NoteLine.swift
@@ -458,6 +460,8 @@ targets:
       - path: ../ios-native/KoreNativeTests/NoteKeysTests.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/DrawnLineTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/CaretMapTests.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/OpenPageTests.swift
         group: Shared

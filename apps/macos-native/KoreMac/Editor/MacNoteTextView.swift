@@ -1000,12 +1000,16 @@ final class MacNoteTextView: NSTextView {
 
     /// Puts the caret on the fence's first field, which shows it as typed.
     private func editEmbed(_ place: EmbedPlace) {
-        guard let start = start(of: place) else { return }
+        start(of: place).map(editEmbed(startingAt:))
+    }
+
+    func editEmbed(startingAt start: Int) {
+        let isLine = (textStorage?.attribute(.macEmbed, at: start, effectiveRange: nil) as? MacEmbedBlock)?.isLine ?? false
         let text = string as NSString
         let opener = text.paragraphRange(for: NSRange(location: start, length: 0))
         // A fence's caret goes inside it, on the line after its opener; a
         // line's own to its end.
-        let at = place.block.isLine ? NSMaxRange(MacMarkdownStyler.trimmingNewline(opener, text)) : NSMaxRange(opener)
+        let at = isLine ? NSMaxRange(MacMarkdownStyler.trimmingNewline(opener, text)) : NSMaxRange(opener)
         window?.makeFirstResponder(self)
         setSelectedRange(NSRange(location: min(at, text.length), length: 0))
     }
@@ -1878,8 +1882,7 @@ final class MacNoteTextView: NSTextView {
         var ranges = ranges
         let before = selectedRange()
         if ranges.count == 1, let extending { ranges = [NSValue(range: extending(ranges[0].rangeValue))] }
-        if ranges.count == 1, isPressing { ranges = [NSValue(range: outOfBreak(ranges[0].rangeValue))] }
-        if ranges.count == 1, isPressing || arrow != nil { ranges = [NSValue(range: ontoSolid(outOfCloser(outOfFolds(outOfMarker(ranges[0].rangeValue)))))] }
+        if ranges.count == 1, isPressing || arrow != nil { ranges = [NSValue(range: outOfMarker(goneOn(ranges[0].rangeValue)))] }
         // A post is a closed block (PostBlock), before its own pictures: a
         // caret set on one of them passes over the post, not onto the picture.
         if ranges.count == 1, closesPosts { ranges = [outOfPosts(ranges[0])] }
@@ -1969,17 +1972,18 @@ final class MacNoteTextView: NSTextView {
         let extends = name.hasSuffix("AndModifySelection:")
         let start: Int? = switch selector {
         case #selector(moveUp(_:)): before.location
-        case #selector(moveDown(_:)): selectedSolid == nil ? NSMaxRange(before) : before.location
+        case #selector(moveDown(_:)): selectedSolid == nil && selectedPicture == nil ? NSMaxRange(before) : before.location
         case #selector(moveUpAndModifySelection(_:)), #selector(moveDownAndModifySelection(_:)): movingEnd
         default: nil
         }
         let column = start.flatMap(columnForArrows)
         arrowColumn = nil
-        arrow = name.hasPrefix("move") ? Arrow(column: column, extends: extends) : nil
+        arrow = Arrow(name, from: before, column: column, isRightToLeft: isRightToLeft(at: before.location))
         defer { arrow = nil }
         if takeMarks(toDelete: name) { return }
         whileDeleting(name.hasPrefix("delete")) { super.doCommand(by: selector) }
-        if name.hasPrefix("move") { passUnseenLines(from: before, column: column) }
+        goOnPastPages(from: before)
+        keepColumnInTable(from: before)
         if name.hasPrefix("move"), selectedRange() != before { keepRoom(around: extends ? movingEnd ?? selectedRange().location : selectedRange().location) }
         if let column { arrowColumn = (extends ? movingEnd ?? selectedRange().location : selectedRange().location, column) }
     }
@@ -1987,8 +1991,13 @@ final class MacNoteTextView: NSTextView {
     /// A key that moves the caret is being carried out: up and down keep
     /// `column`, and with Shift it `extends` the selection.
     struct Arrow {
+        /// The selection it found.
+        let start: NSRange
         let column: CGFloat?
         let extends: Bool
+        let isForward: Bool
+        /// A letter, a word or a row, not to the end of something.
+        let isStep: Bool
     }
     private(set) var arrow: Arrow?
 

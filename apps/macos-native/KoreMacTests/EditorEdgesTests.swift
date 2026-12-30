@@ -76,6 +76,49 @@ final class EditorEdgesTests: XCTestCase {
         ])
     }
 
+    func testAPictureIsTakenWholeByEveryArrow() throws {
+        let two = "one\n\n![[a.png]]![[b.png]]\n\ntwo"
+        try run([
+            Case("↓ onto it", "one‸\n\n![[a.png]]\n\ntwo", .down, gives: "one\n\n⟦![[a.png]]⟧\n\ntwo"),
+            Case("↓ past it, ↑ back, in the column", "one‸\n\n![[a.png]]\n\ntwo", .down, .down, .up, .up, gives: "one‸\n\n![[a.png]]\n\ntwo"),
+            Case("→ and ← past it", "one‸\n\n![[a.png]]\n\ntwo", .right, .right, .left, gives: "one\n\n⟦![[a.png]]⟧\n\ntwo"),
+            Case("one after the other", two.replacingOccurrences(of: "one", with: "one‸"), .down, .down, gives: "one\n\n![[a.png]]⟦![[b.png]]⟧\n\ntwo"),
+            Case("and back up", two.replacingOccurrences(of: "two", with: "‸two"), .up, .up, gives: "one\n\n⟦![[a.png]]⟧![[b.png]]\n\ntwo"),
+            Case("⌥↓ onto it stays on it", "one‸\n\n![[a.png]]\n\ntwo", .paragraphDown, gives: "one\n\n⟦![[a.png]]⟧\n\ntwo"),
+        ])
+    }
+
+    func testACardInThePageIsTakenWhole() throws {
+        for card in ["```mermaid\ngraph TD\nA-->B\n```", "```math\nx^2\n```", "![[Another note]]"] {
+            try run([
+                Case("↓ onto \(card)", "one‸\n\n\(card)\n\ntwo", .down, gives: "one\n\n⟦\(card)\n⟧\ntwo"),
+                Case("↓ past \(card)", "one‸\n\n\(card)\n\ntwo", .down, .down, gives: "one\n\n\(card)\n\ntwo‸"),
+                Case("↑ onto \(card)", "one\n\n\(card)\n\ntwo‸", .up, gives: "one\n\n⟦\(card)\n⟧\ntwo"),
+                Case("← onto \(card)", "one\n\n\(card)\n\n‸two", .left, gives: "one\n\n⟦\(card)\n⟧\ntwo"),
+                Case("letters on \(card)", "one‸\n\n\(card)\n\ntwo", .down, .type("x"), gives: "one\n\n\(card)\n\nx‸\n\ntwo"),
+                Case("Esc on \(card)", "one‸\n\n\(card)\n\ntwo", .down, .escape, gives: "one\n\n\(card)\n\n‸two"),
+                Case("Backspace under \(card)", "one\n\n\(card)\n\n‸two", .back, gives: "one\n\n⟦\(card)\n⟧\ntwo"),
+            ])
+        }
+        try run([
+            Case("Return opens a diagram", "one‸\n\n```mermaid\ngraph TD\n```\n\ntwo", .down, .enter, gives: "one\n\n```mermaid\n‸graph TD\n```\n\ntwo"),
+            Case("a link's fence too", "one‸\n\n```embed\nhttps://example.com/page\n```\n\ntwo", .down, .enter, gives: "one\n\n```embed\n‸https://example.com/page\n```\n\ntwo"),
+            Case("and a note's line", "one‸\n\n![[Another note]]\n\ntwo", .down, .enter, gives: "one\n\n![[Another note]]‸\n\ntwo"),
+        ])
+    }
+
+    func testUpAndDownPassWhatIsOutOfSight() throws {
+        try run([
+            Case("the room between blocks", "on‸e\n\ntwo\n\nthree", .down, .down, gives: "one\n\ntwo\n\nthr‸ee"),
+            Case("an empty line of its own is a place", "one‸\n\n\n\ntwo", .down, gives: "one\n\n‸\n\ntwo"),
+            Case("the end of code", "```\nx‸\n```\n\nafter", .down, .up, gives: "```\nx‸\n```\n\nafter"),
+            Case("a table's dashes", "| a‸ | b |\n| --- | --- |\n| c | d |", .down, gives: "| a | b |\n| --- | --- |\n| c‸ | d |"),
+            Case("and back up", "one\n\n| a | b |\n| --- | --- |\n| c‸ | d |\n\ntwo", .up, .up, .down, gives: "one\n\n| a‸ | b |\n| --- | --- |\n| c | d |\n\ntwo"),
+            Case("the note's last line", "one\n\ntw‸o", .down, gives: "one\n\ntwo‸"),
+            Case("Esc past two dividers", "one‸\n\n---\n\n---\n\ntwo", .down, .escape, gives: "one\n\n---\n\n---\n\n‸two"),
+        ])
+    }
+
     /// An accent or a word of an input method is composed on the line under, too.
     func testAComposedWordStaysOffTheDividerAndTheCode() throws {
         for start in ["above\n\n---‸", "above\n\n```\nx\n```‸"] {

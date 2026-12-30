@@ -891,6 +891,9 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         return sections(text).filter { !NSLocationInRange(zoom.location, $0.whole) }
     }
 
+    /// The folded lines around `place`, out of sight now.
+    func fold(hiding place: Int) -> NSRange? { drawnFolds.hidden.first { NSLocationInRange(place, $0) } }
+
     /// Whether the lines of `section` are out of sight now.
     func isShut(_ section: HeadingFolds.Section) -> Bool { drawnFolds.hidden.contains(section.body) }
 

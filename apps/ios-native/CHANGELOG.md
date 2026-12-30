@@ -32,6 +32,7 @@ words for the person using the app: what they can now do, what works better.
 - Tap past the end of a line and the caret goes to its end, also after a link or a highlight.
 - Backspace beside a divider or a picture selects it first, and what you type at its end goes under it.
 - The arrows go from a table's header straight to its first row.
+- With a keyboard, up and down go row by row and keep their place across, never on an empty line out of sight. A divider, a picture or a card is selected whole, and the next arrow goes past it.
 - Return picks the first command of the `/` menu.
 - Backlinks and the Graph no longer go empty when Kore's own index is deleted while the app is open: Kore builds it again.
 - Tables written without outer pipes, with a named link or with a line break in a cell show as tables in a note too.

@@ -9,6 +9,13 @@ made by `scripts/whats-new.py stage` gets a page of its own, up to four per
 version; every other line is on the last page. Plain words for the person using
 the app.
 
+## 0.2.64 (2026-12-31)
+
+> The arrows move through the page as you see it
+
+### Fixed
+- The arrows select a picture, a diagram, a formula, a view or a note in the page whole, instead of opening what is written under it. Return opens it, Esc lets it go, and letters go under it.
+
 ## 0.2.63 (2026-12-30)
 
 > A type's views inside your notes, and what each agent did, session by session

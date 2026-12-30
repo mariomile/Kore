@@ -15,6 +15,14 @@ enum DrawnLine {
         return line.isLiteral ? nil : thing
     }
 
+    /// Whether `selection` is such a thing, or one of a row of pictures.
+    static func holds(_ selection: NSRange, in text: NSString) -> Bool {
+        guard selection.length > 0 else { return false }
+        let line = text.lineRange(for: NSRange(location: selection.location, length: 0))
+        guard NSMaxRange(selection) <= NSMaxRange(line), case .things(let things) = CaretMap.Line.drawn(line, in: text) else { return false }
+        return (things.contains(selection) || ImageAtoms.content(of: line, in: text) == selection) && !NoteLine(at: selection.location, in: text).isLiteral
+    }
+
     /// Whether letters typed at `caret` go under its line: at the end of a
     /// divider, a row of pictures or a code block, where they would undo it.
     /// More of the marks a divider or a fence is made of go on with it, and

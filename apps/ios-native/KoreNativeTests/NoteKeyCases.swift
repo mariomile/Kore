@@ -86,7 +86,7 @@ struct NoteKeyCase {
 
     private static let table = "| a | b |\n|---|---|\n| 1 | 2 |"
 
-    static let all = [enter, leaving, backspace, besideTables, itemText, numbers, tab, typing, over, quotes, ids, code, windows, picks].flatMap { $0 }
+    static let all = [enter, leaving, backspace, besideTables, overCells, itemText, numbers, tab, typing, over, quotes, ids, code, windows, picks].flatMap { $0 }
 
     static let enter = [
         NoteKeyCase("RET-01", "abc‸", .enter, gives: "abc\n‸"),
@@ -257,6 +257,25 @@ struct NoteKeyCase {
         NoteKeyCase("BSP-33 the note's empty first line", "‸\n\(table)", .forwardDelete, gives: "| ‸a | b |\n|---|---|\n| 1 | 2 |"),
         NoteKeyCase("BSP-33 an empty line in an item", "- x\n\n  y\n\n\n  ‸\n  | a |\n  |---|", .forwardDelete, gives: "- x\n\n  y\n\n\n  | ‸a |\n  |---|"),
         NoteKeyCase("BSP-33 over a table, words with an id", "x‸ ^ab12cd\n\n| a |\n|---|", .forwardDelete, .forwardDelete, gives: "x‸ ^ab12cd\n\n| a |\n|---|"),
+    ]
+
+    /// A selection over the edge of a cell: its words go, no pipe and no row does.
+    static let overCells: [NoteKeyCase] = [
+        NoteKeyCase("BSP-34 over two cells", "| al⟦pha | be⟧ta | c |\n|---|---|---|", .backspace, gives: "| al‸ | ta | c |\n|---|---|---|"),
+        NoteKeyCase("BSP-34 typed over", "| al⟦pha | be⟧ta | c |\n|---|---|---|", .type("x"), gives: "| alx‸ | ta | c |\n|---|---|---|"),
+        NoteKeyCase("BSP-34 a cell in between", "| a⟦b | c | d⟧e |\n|---|---|---|", .backspace, gives: "| a‸ |  | e |\n|---|---|---|"),
+        NoteKeyCase("BSP-34 marks go with their last word", "| a⟦b | **c** d⟧e |\n|---|---|", .backspace, gives: "| a‸ | e |\n|---|---|"),
+        NoteKeyCase("BSP-34 half of a bold word", "| **a⟦b** | c⟧d |\n|---|---|", .backspace, gives: "| **a**‸ | d |\n|---|---|"),
+        NoteKeyCase("BSP-34 a pipe that is a letter", "| a⟦\\| | b⟧c |\n|---|---|", .backspace, gives: "| a‸ | c |\n|---|---|"),
+        NoteKeyCase("BSP-34 over rows", "| a | b |\n|---|---|\n| 1⟦2 | 34 |\n| 5⟧6 | 78 |", .backspace, gives: "| a | b |\n|---|---|\n| 1‸ |  |\n| 6 | 78 |"),
+        NoteKeyCase("BSP-34 from the header down", "| a⟦b | c |\n|---|---|\n| 1⟧2 | 3 |", .backspace, gives: "| a‸ |  |\n|---|---|\n| 2 | 3 |"),
+        NoteKeyCase("BSP-34 with no outer pipes", "a | b\n--|--\n⟦12 | 3⟧4", .backspace, gives: "a | b\n--|--\n| ‸ | 4"),
+        NoteKeyCase("BSP-34 only the pipe", "| a⟦ | ⟧b |\n|---|---|", .type("x"), gives: "| ax‸ | b |\n|---|---|"),
+        NoteKeyCase("BSP-34 the header, whole", "⟦| a | b |\n⟧|---|---|\n| 1 | 2 |", .backspace, gives: "| ‸ |  |\n|---|---|\n| 1 | 2 |"),
+        NoteKeyCase("BSP-34 typed over a row", "| a | b |\n|---|---|\n⟦| 1 | 2 |\n⟧| 3 | 4 |", .type("x"), gives: "| a | b |\n|---|---|\n| x‸ |  |\n| 3 | 4 |"),
+        NoteKeyCase("BSP-34 from the words over it", "on⟦e\n\n| a⟧b | c |\n|---|---|", .backspace, gives: "on‸\n\n| b | c |\n|---|---|"),
+        NoteKeyCase("BSP-34 into the words under it", "| a | b |\n|---|---|\n| 1 | 2⟦3 |\n\ntw⟧o", .backspace, gives: "| a | b |\n|---|---|\n| 1 | 2‸ |\n\no"),
+        NoteKeyCase("BSP-34 in code", "```\n| a⟦b | c⟧d |\n|---|---|\n```", .type("x"), .type("y"), gives: "```\n| axy‸d |\n|---|---|\n```"),
     ]
 
     private static let inLastCell = "| a | b |\n|---|---|\n| 1 | 2‸ |"

@@ -190,7 +190,9 @@ extension MacNoteTextView {
     /// where the first letter will be, and always in the column. AppKit takes
     /// its caret away and puts it back around a key, at times a turn late, and
     /// may then have no input rect either: a note's empty last line needs none.
-    func caretRect() -> NSRect? { systemCaretRect().map(place) ?? emptyLastLineStart() }
+    /// Among the words of a table's cell it stands on them, where AppKit knows
+    /// only the row's folded line (`caretInCells`).
+    func caretRect() -> NSRect? { caretInCells() ?? systemCaretRect().map(place) ?? emptyLastLineStart() }
 
     private func place(_ rect: NSRect) -> NSRect { inColumn(besideItsLetter(afterItsMark(onEmptyLine(rect)))) }
 

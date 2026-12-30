@@ -1,8 +1,8 @@
 import AppKit
 
 /// A table row whose words wrap inside their columns (`TableCells`): TextKit
-/// knows only the folded line under them, so a click, a link's frame and the
-/// selection's tone find them here.
+/// knows only the folded line under them, so a click, a link's frame, the
+/// caret and the selection's tone find them here.
 extension MacNoteTextView {
     /// The row's fragment at `point`, and where its cells start in this view.
     private func cells(at point: NSPoint) -> (row: TableCells, start: Int, origin: CGPoint)? {
@@ -31,16 +31,62 @@ extension MacNoteTextView {
 
     /// The row holding `range`, when it is drawn in cells.
     private func cells(holding range: NSRange) -> (row: TableCells, start: Int, origin: CGPoint)? {
-        guard tableCells(at: range.location) != nil,
+        guard range.location <= (string as NSString).length else { return nil }
+        // A caret at the end of the note's last line is on it too.
+        let start = BlockModel.line(at: range.location, in: string as NSString).location
+        guard tableCells(at: start) != nil,
               let layout = textLayoutManager, let content = layout.textContentManager,
-              let place = content.location(content.documentRange.location, offsetBy: range.location) else { return nil }
+              let place = content.location(content.documentRange.location, offsetBy: start) else { return nil }
         layout.ensureLayout(for: NSTextRange(location: place))
         guard let line = layout.textLayoutFragment(for: place) as? MacMarkerFragment else { return nil }
         return cells(of: line)
     }
 
-    /// A box for each line of the words in `range`, when they are drawn in a cell.
+    /// A caret at `offset` among words drawn in a cell, with no width; at the
+    /// page's edge when its table is scrolled away from it.
+    private func cellCaret(at offset: Int) -> (rect: NSRect, isInSight: Bool)? {
+        guard let (row, start, origin) = cells(holding: NSRange(location: offset, length: 0)) else { return nil }
+        var caret = row.caret(at: offset - start), isInSight = true
+        if let scroll = row.scroll {
+            let left = caret.minX - scroll.offset
+            isInSight = left > -1 && left < scroll.width + 1
+            caret.origin.x = min(max(0, left), scroll.width)
+        }
+        return (caret.offsetBy(dx: origin.x, dy: origin.y), isInSight)
+    }
+
+    /// The caret among words drawn in a cell: with no height where its table is
+    /// scrolled away from it, for no caret to show.
+    func caretInCells() -> NSRect? {
+        guard let (rect, isInSight) = cellCaret(at: selectedRange().location) else { return nil }
+        return NSRect(x: rect.minX, y: rect.minY, width: 1, height: isInSight ? rect.height : 0)
+    }
+
+    /// The place a line over or under the one at `offset`, inside its own cell.
+    func placeInCell(from offset: Int, isDown: Bool, at column: CGFloat) -> Int? {
+        guard let (row, start, origin) = cells(holding: NSRange(location: offset, length: 0)) else { return nil }
+        return row.place(from: offset - start, isDown: isDown, at: column - origin.x).map { start + $0 }
+    }
+
+    /// The place nearest to `column` on the last line of the cells of the row
+    /// ending at `edge`, or on the first line of those of the one starting there.
+    func placeInCells(at column: CGFloat, _ edge: Int) -> Int? {
+        guard let (row, start, origin) = cells(holding: NSRange(location: edge, length: 0)) else { return nil }
+        return row.offset(at: CGPoint(x: column - origin.x, y: edge == start ? 0 : row.height)).map { start + $0 }
+    }
+
+    /// Where an input method's window, the bar over a selection and AppKit's
+    /// own caret look for the words.
+    override func firstRect(forCharacterRange range: NSRange, actualRange: NSRangePointer?) -> NSRect {
+        guard let window, let rect = cellRects(for: range).first else { return super.firstRect(forCharacterRange: range, actualRange: actualRange) }
+        actualRange?.pointee = range
+        return window.convertToScreen(convert(rect, to: nil))
+    }
+
+    /// A box for each line of the words in `range`, when they are drawn in a
+    /// cell; the caret's place when it holds none.
     func cellRects(for range: NSRange) -> [NSRect] {
+        if range.length == 0 { return cellCaret(at: range.location).map { [$0.rect] } ?? [] }
         guard let (row, start, origin) = cells(holding: range) else { return [] }
         return row.rects(of: NSRange(location: range.location - start, length: range.length)).map { $0.offsetBy(dx: origin.x, dy: origin.y) }
     }

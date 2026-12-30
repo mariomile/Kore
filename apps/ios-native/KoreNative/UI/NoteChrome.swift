@@ -724,6 +724,10 @@ final class NoteTextView: HistoryTextView {
 
     override func setMarkedText(_ markedText: String?, selectedRange: NSRange) {
         willInsert?()
+        // Words composed over several cells take the place of theirs, and leave the pipes.
+        if markedTextRange == nil, let cleared = TableKeys.clearing(self.selectedRange, in: textStorage.mutableString) {
+            edit(cleared.range, cleared.text, selecting: NSRange(location: cleared.caret, length: 0))
+        }
         super.setMarkedText(markedText, selectedRange: selectedRange)
     }
 
@@ -998,6 +1002,7 @@ final class NoteTextView: HistoryTextView {
         // On a table row whose words wrap, the words drawn there.
         if let cell = placeInCells(at: point) { return cell }
         let position = super.closestPosition(to: point)
+        if let position, let cell = placeInRow(position, at: point) { return cell }
         guard let position, let near = nearestRow(to: point.y) else { return position }
         let answer = offset(from: beginningOfDocument, to: position)
         let atEnd = answer == textStorage.length && near.distance > 0
@@ -1050,12 +1055,15 @@ final class NoteTextView: HistoryTextView {
                           underNote: nearest.distance > 0 && y > nearest.row && range.endLocation.compare(layout.documentRange.endLocation) == .orderedSame)
     }
 
+    override func firstRect(for range: UITextRange) -> CGRect { firstRectInCells(range) ?? super.firstRect(for: range) }
+
     /// The caret is the text's height, as WebKit draws it on Tauri: a line
     /// taller than its font (the 1.5 prose line) keeps its extra room above
     /// the glyphs, out of the caret.
     override func caretRect(for position: UITextPosition) -> CGRect {
         var rect = super.caretRect(for: position)
         let offset = self.offset(from: beginningOfDocument, to: position)
+        if let inCell = caretInCells(at: offset, width: rect.width) { return inCell }
         // The empty line after the final newline: TextKit draws it with the
         // last paragraph's look (a list's indent, or a collapsed blank line's
         // height), but what is typed there is plain text (the typing attributes
@@ -1077,7 +1085,9 @@ final class NoteTextView: HistoryTextView {
         // before it. A collapsed marker's kern is minus its width, which put
         // the caret on the first letter: it belongs where that letter starts.
         if offset > 0, offset <= textStorage.length,
-           let kern = textStorage.attribute(.kern, at: offset - 1, effectiveRange: nil) as? CGFloat, kern < -1 {
+           let kern = textStorage.attribute(.kern, at: offset - 1, effectiveRange: nil) as? CGFloat, abs(kern) > 1,
+           // A table's hidden pipe has the room up to the next cell.
+           kern < 0 || tableLine(at: offset) != nil && (textStorage.attribute(.font, at: offset - 1, effectiveRange: nil) as? UIFont)?.pointSize ?? 99 <= 1 {
             rect.origin.x += kern / 2
         }
         return rect
@@ -1100,7 +1110,8 @@ final class NoteTextView: HistoryTextView {
                 tallest = font
             }
         }
-        return tallest ?? next.flatMap { $0.pointSize > 1 ? $0 : nil } ?? typingAttributes[.font] as? UIFont
+        let typed = typingAttributes[.font] as? UIFont
+        return tallest ?? [next, typed].compactMap { $0 }.first { $0.pointSize > 1 } ?? typed.map { _ in Tokens.prose(Tokens.bodySize) }
     }
 
     /// The tint and handles of a selection start and end where the caret
@@ -1201,6 +1212,16 @@ final class NoteTextView: HistoryTextView {
         return words
     }
 
+    /// The place in the cell a finger came down on, when `place` is in none of
+    /// its words: UIKit goes to a word's edge, and past a pipe out of sight is
+    /// another cell's. Nil elsewhere.
+    private func backToTappedCell(_ place: UITextPosition) -> UITextPosition? {
+        guard let touch, isTapped, let found = closestPosition(to: touch.point) else { return nil }
+        let from = offset(from: beginningOfDocument, to: found), to = offset(from: beginningOfDocument, to: place)
+        guard let line = tableLine(at: from), let words = cellsOnLine(line, caret: nil)?.last(where: { $0.cell.location <= from })?.words else { return nil }
+        return to >= words.location && to <= NSMaxRange(words) ? position(from: beginningOfDocument, offset: outOfMarks(to)) : found
+    }
+
     /// The note took the focus and no finger came down since. Once focused,
     /// TextKit finds every point at the end of the note until it lays its
     /// viewport out again: a double tap whose second touch came before that
@@ -1258,7 +1279,7 @@ final class NoteTextView: HistoryTextView {
         set {
             if let newValue, newValue.isEmpty {
                 if holdsCaret { return }
-                if touch != nil, let words = backToTappedLine(newValue.start) ?? outOfMarker(newValue.start) {
+                if touch != nil, let words = backToTappedCell(newValue.start) ?? backToTappedLine(newValue.start) ?? outOfMarker(newValue.start) {
                     super.selectedTextRange = textRange(from: words, to: words)
                     return
                 }

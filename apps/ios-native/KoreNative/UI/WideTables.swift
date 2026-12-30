@@ -12,8 +12,8 @@ final class WideTables {
         self.view = view
         let look = TableStage.Look(grid: Tokens.border, bar: Tokens.text.withAlphaComponent(0.35), barHeight: 4, barDrop: -7)
         stage = TableStage(over: view, look: look) { [weak view] in
-            // What is selected moves with its words.
-            if let view, view.isFirstResponder, view.selectedRange.length > 0 { view.selectionDisplay.selectionChanged() }
+            // What is selected moves with its words, and so does the caret.
+            if let view, view.isFirstResponder { view.selectionDisplay.selectionChanged() }
         }
         drag = TableDrag(view)
     }
@@ -29,7 +29,7 @@ final class WideTables {
                   let card = fragment.card, let scroll = card.scroll, let grid = fragment.gridFrame else { return nil }
             let corner = CGPoint(x: fragment.layoutFragmentFrame.minX + view.textContainerInset.left, y: fragment.layoutFragmentFrame.minY + view.textContainerInset.top)
             let top = snap(corner.y + grid.minY), foot = snap(corner.y + grid.maxY)
-            return TableStage.Row(styled: card, scroll: scroll, cells: card.cells, isFirst: card.first, isLast: card.last,
+            return TableStage.Row(styled: card.cells ?? card, scroll: scroll, cells: card.cells, isFirst: card.first, isLast: card.last,
                                   frame: CGRect(x: corner.x + grid.minX, y: top, width: scroll.width, height: foot - top),
                                   cellsTop: corner.y + (fragment.cellsOrigin?.y ?? 0) - top) { card.cells?.lent(to: fragment) ?? [] }
         }
@@ -120,9 +120,10 @@ extension NoteTextView {
         let text = textStorage.string as NSString
         guard place <= text.length else { return }
         let row = text.lineRange(for: NSRange(location: place, length: 0))
-        guard let scroll = MarkdownStyler.tableRow(at: row.location, in: textStorage)?.scroll else { return }
+        guard let card = MarkdownStyler.tableRow(at: row.location, in: textStorage), let scroll = card.scroll else { return }
         wideTables?.stopDrag()
         scroll.reveal(EditorSyntax.column(at: place, in: text), isCaret: isCaret)
+        if isCaret, let cells = card.cells { scroll.show(cells.caret(at: place - row.location).minX) }
     }
 
     /// The wide tables on screen, made with the first one the note shows.

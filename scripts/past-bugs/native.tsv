@@ -640,7 +640,7 @@ f595fb9f9	scripts/check-native-targets.test.mjs#a listed path that is gone is fo
 73b8a6df5	apps/ios-native/KoreNativeTests/SyncSafetyTests.swift#testAPrivateOrOutsizedNoteStaysOnTheDevice	fix(mac): moving a private note to Trash says where it goes
 b1755fced	apps/ios-native/KoreNativeTests/ChangelogTests.swift#testTheAnnouncementLeadsWithTheFirstHighlight	fix(mac): dialogs act once, menus keep one name for each action
 646bf572e	apps/macos-native/KoreMacTests/PasteTests.swift#testCopyAndCutWithNothingSelectedKeepWhatWasCopied	fix(macos-native): copy and cut with nothing selected keep what was copied
-91e48fd18	apps/ios-native/KoreNativeTests/TableCellsTests.swift#testTheCaretsRowShowsItsMarkdownAndTheOthersStay	fix(macos-native): the caret shows in a table's row with no words
+91e48fd18	apps/macos-native/KoreMacTests/CaretHeightTests.swift#testTheCaretStaysInARowWhoseCellsAreEmptied	fix(macos-native): the caret shows in a table's row with no words
 967980bff	apps/ios-native/KoreNativeTests/OnThisDayCoreTests.swift#testWhatWasMadeSaysWhen	fix(native): On this day says what a note's date is in whole words
 390e53869	none	fix(macos-native): undoing a change to an embed never leaves the old card over the text
 b2afdeaad	build	fix(macos-native): the outside header takes its file's vault path first

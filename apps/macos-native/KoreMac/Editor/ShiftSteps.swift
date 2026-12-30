@@ -76,6 +76,10 @@ extension MacNoteTextView {
                 return select(settled(held(next, by: reach, at: fixed, from: moving), from: moving, fixed: fixed), back: next < fixed)
             }
         }
+        if direction == .up || direction == .down, let map = caretMap, let row = rowStep(from: moving, on: map) {
+            let end = direction == .up ? row.location : NSMaxRange(row)
+            return select(settled(end, from: moving, fixed: fixed), back: end < fixed)
+        }
         // Past the marks beside it: a step that ends among them shows nothing.
         let start = direction == .up || direction == .down ? moving : isForward(direction, at: moving) ? afterMarks(moving) : beforeMarks(moving)
         func ownStep() -> Int { held(step(direction, by: reach, from: start), by: reach, at: fixed, from: moving) }

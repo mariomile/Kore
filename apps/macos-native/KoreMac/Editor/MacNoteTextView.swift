@@ -295,7 +295,7 @@ final class MacMarkerFragment: NSTextLayoutFragment, MacImageWaiter {
             if row.scroll != nil, let cells = row.cells, !isPicture {
                 // The words of a table wider than the page are laid over the text.
                 let lent = cells.lent(to: self)
-                MainActor.assumeIsolated { (host as? MacNoteTextView)?.wideTables?.stage.redraw(row, lent: lent) }
+                MainActor.assumeIsolated { (host as? MacNoteTextView)?.wideTables?.stage.redraw(cells, lent: lent) }
                 return
             }
             drawTable(row, at: point, in: context)

@@ -55,6 +55,57 @@ enum TableKeys {
         return place < NSMaxRange(words) ? text.rangeOfComposedCharacterSequence(at: place).location : place
     }
 
+    // MARK: Over several cells
+
+    /// What goes of a `selection` that reaches over the edge of a cell, with
+    /// `typed` in its place: its words, and every pipe and row stays. Nil when
+    /// all of it goes, as anywhere: in one cell, over whole rows under the
+    /// header, over a whole table and away from one.
+    static func clearing(_ selection: NSRange, typing typed: String = "", in text: NSString) -> Edit? {
+        guard selection.length > 0 else { return nil }
+        let first = reached(at: selection.location, by: selection, in: text), last = reached(at: NSMaxRange(selection) - 1, by: selection, in: text)
+        guard let table = first ?? last else { return nil }
+        if first?.location == last?.location, isPlain(selection, in: table.rows, typing: typed, of: text) { return nil }
+        var edits = first.map { cleared($0.rows, by: selection, in: text) } ?? []
+        // Of the lines before and after, the newlines that hold the table apart stay.
+        var start = first.map { NSMaxRange($0.rows[$0.rows.count - 1]) } ?? selection.location, end = last?.location ?? NSMaxRange(selection)
+        let isNewline = { (place: Int) in [10, 13].contains(text.character(at: place)) }
+        if first != nil { while start < end, isNewline(start) { start += 1 } }
+        if last != nil { while start < end, isNewline(end - 1) { end -= 1 } }
+        if start < end { edits.append(Edit(range: NSRange(location: start, length: end - start), text: "", caret: start)) }
+        if let last, last.location != first?.location { edits += cleared(last.rows, by: selection, in: text) }
+        // Only pipes and spaces: a letter goes after the words before them.
+        let head = edits.first ?? stay(Row(BlockModel.line(at: selection.location, in: text), in: text)
+            .map { EditorSyntax.place(selection.location, among: $0.cells.map(\.words), forward: false) } ?? selection.location)
+        let into = head.caret - head.range.location, letters = head.text as NSString
+        let written = Edit(range: head.range, text: letters.substring(to: into) + typed + letters.substring(from: into), caret: head.caret + (typed as NSString).length)
+        guard let whole = BlockOps.merged(([written] + edits.dropFirst()).map { ($0.range, $0.text) }, in: text) else { return nil }
+        return Edit(range: whole.range, text: whole.replacement, caret: written.caret)
+    }
+
+    /// The rows of the table at `place`, unless `selection` takes all of them.
+    private static func reached(at place: Int, by selection: NSRange, in text: NSString) -> (location: Int, rows: [NSRange])? {
+        let line = BlockModel.line(at: place, in: text)
+        guard let table = EditorSyntax.table(text, line), !NoteLine(line, in: text).isLiteral,
+              let first = Row(0, of: table.rows, in: text)?.cells.first?.cell, let last = Row(table.rows.count - 1, of: table.rows, in: text)?.cells.last?.cell else { return nil }
+        let isWhole = selection.location <= max(table.block.location, first.location - 1)
+            && (NSMaxRange(selection) > NSMaxRange(last) || NSMaxRange(selection) >= NoteLine(table.rows[table.rows.count - 1], in: text).wordsEnd)
+        return isWhole ? nil : (table.block.location, table.rows)
+    }
+
+    /// Whether `selection` stays in one cell's words, or a delete takes whole rows under the header.
+    private static func isPlain(_ selection: NSRange, in rows: [NSRange], typing typed: String, of text: NSString) -> Bool {
+        let held = rows.indices.filter { NSIntersectionRange(rows[$0], selection).length > 0 }
+        guard let first = held.first, let last = held.last else { return false }
+        if first == last, Row(first, of: rows, in: text)?.cells.contains(where: { $0.words.holds(selection) }) == true { return true }
+        return typed.isEmpty && first > Row.dashes && selection.location == rows[first].location && NSMaxRange(selection) == NSMaxRange(rows[last])
+    }
+
+    private static func cleared(_ rows: [NSRange], by selection: NSRange, in text: NSString) -> [Edit] {
+        rows.indices.filter { $0 != Row.dashes && NSIntersectionRange(rows[$0], selection).length > 0 }
+            .flatMap { Row($0, of: rows, in: text)?.clearing(selection) ?? [] }
+    }
+
     // MARK: Beside a table
 
     /// At the start of `line`: the caret goes up into the last cell of a table
@@ -155,11 +206,31 @@ enum TableKeys {
             return cut(from: start, to: min(max(NSMaxRange(range), letter), NSMaxRange(words)), of: cell, asked: range)
         }
 
-        /// The delete of what `cell` gives of `range`, nil when it is all of
-        /// it. A pipe that is a letter goes with its backslash, and none is
-        /// left that would take the cell's own pipe for a letter.
+        /// The words in `range` go, cell by cell, each mark with the last of its own.
+        func clearing(_ range: NSRange) -> [Edit] {
+            cells.compactMap { cell, words -> Edit? in
+                let asked = NSIntersectionRange(range, words)
+                guard asked.length > 0 else { return nil }
+                let edit = CellPairs(in: cell, of: text).deleting(whole(asked, of: cell), in: text)
+                return edit.text.isEmpty ? closing(cell, without: edit.range) ?? edit : edit
+            }
+        }
+
+        /// The delete of what `cell` gives of `range`, nil when it is all of it.
         private func cut(from start: Int, to end: Int, of cell: NSRange, asked range: NSRange) -> Edit? {
-            var gone = NSRange(location: start, length: end - start), at = cell.location
+            let gone = whole(NSRange(location: start, length: end - start), of: cell)
+            // Without a dash in each cell the line under the header makes no table.
+            if index == Self.dashes, !(text.substring(with: cell) as NSString)
+                .replacingCharacters(in: NSRange(location: gone.location - cell.location, length: gone.length), with: "").contains("-") { return stay(gone.location) }
+            if let closed = closing(cell, without: gone) { return closed }
+            return gone == range ? nil : Edit(range: gone, text: "", caret: gone.location)
+        }
+
+        /// `range` of `cell` for a delete: a pipe that is a letter goes with
+        /// its backslash, and none is left that would take the cell's own pipe
+        /// for a letter.
+        private func whole(_ range: NSRange, of cell: NSRange) -> NSRange {
+            var gone = range, at = cell.location
             while at < NSMaxRange(cell) - 1 {
                 guard text.character(at: at) == 92 else { at += 1; continue }
                 let pair = NSRange(location: at, length: 2)
@@ -171,11 +242,7 @@ enum TableKeys {
                 while first > cell.location, text.character(at: first - 1) == 92 { first -= 1 }
                 if !(gone.location - first).isMultiple(of: 2) { gone = NSRange(location: gone.location - 1, length: gone.length + 1) }
             }
-            // Without a dash in each cell the line under the header makes no table.
-            if index == Self.dashes, !(text.substring(with: cell) as NSString)
-                .replacingCharacters(in: NSRange(location: gone.location - cell.location, length: gone.length), with: "").contains("-") { return stay(gone.location) }
-            if let closed = closing(cell, without: gone) { return closed }
-            return gone == range ? nil : Edit(range: gone, text: "", caret: gone.location)
+            return gone
         }
 
         /// The delete of the last words in the first or the last cell of a row

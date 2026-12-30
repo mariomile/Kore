@@ -178,7 +178,7 @@ import XCTest
         view.setSelectedRange((view.string as NSString).range(of: "1 | 2 "))
         view.deleteBackward(nil)
         try await LiveWindow.live(0.3)
-        XCTAssertEqual(view.string, "| a | b |\n|---|---|\n| |")
+        XCTAssertEqual(view.string, "| a | b |\n|---|---|\n|  |  |")
         let empty = try caret(in: view, "the row emptied")
         XCTAssertEqual(empty.height, full.height, accuracy: 1)
         XCTAssertEqual(empty.minY, full.minY, accuracy: 1)

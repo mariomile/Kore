@@ -20,9 +20,19 @@ final class MarkPair: NSObject {
 /// them looks the same: it has one place there, whichever side it comes from
 /// (`seenPlace`), and one press goes over the run with a letter.
 extension MacNoteTextView {
+    /// Whether the marks around `offset` stay out of sight with the caret
+    /// there: a table's always do, unless the syntax always shows.
+    func hidesMarks(at offset: Int) -> Bool {
+        switch styler?.marks {
+        case .hide: true
+        case .hybrid: tableRow(at: BlockModel.line(at: offset, in: string as NSString).location) != nil
+        default: false
+        }
+    }
+
     /// The run of marks out of sight around the character at `offset`.
     private func marks(at offset: Int) -> NSRange? {
-        guard styler?.marks == .hide, let textStorage, offset >= 0, offset < textStorage.length else { return nil }
+        guard let textStorage, offset >= 0, offset < textStorage.length, hidesMarks(at: offset) else { return nil }
         let line = (string as NSString).lineRange(for: NSRange(location: offset, length: 0))
         var run = NSRange()
         guard textStorage.attribute(.macHiddenMark, at: offset, longestEffectiveRange: &run, in: line) != nil else { return nil }
@@ -110,7 +120,7 @@ extension MacNoteTextView {
     /// AppKit, which steps by what is drawn, may stop inside them. A step over
     /// anything else out of sight, as between a table's cells, is AppKit's.
     func passesMarks(from offset: Int, to next: Int?) -> Bool {
-        guard styler?.marks == .hide, let textStorage else { return false }
+        guard hidesMarks(at: offset), let textStorage else { return false }
         let end = next ?? offset, passed = NSRange(location: min(offset, end), length: abs(end - offset))
         guard marks(at: passed.location - 1) != nil || marks(at: NSMaxRange(passed)) != nil || holdsMarks(passed) || turnsBesideMarks(offset) else { return false }
         // A line's `^id` belongs to its end, as its newline does, and a marker to its start.

@@ -109,7 +109,8 @@ extension NoteEditor.Coordinator {
             let previous = movedEnd ? NSMaxRange(last) : last.location
             // The same over the mark a page's line ends with.
             let isHiding = { (run: NSRange) in edge > run.location && edge < NSMaxRange(run) }
-            if let run = hiddenLead(around: edge, in: textView).flatMap({ isHiding($0) ? $0 : nil }) ?? pageMark(around: edge, in: textView), isHiding(run) {
+            if let run = hiddenLead(around: edge, in: textView).flatMap({ isHiding($0) ? $0 : nil }) ?? pageMark(around: edge, in: textView)
+                ?? (textView as? NoteTextView)?.gapBetweenCells(around: edge), isHiding(run) {
                 let snapped = edge >= previous ? NSMaxRange(run) : run.location
                 let next = movedEnd
                     ? NSRange(location: selection.location, length: snapped - selection.location)
@@ -143,6 +144,11 @@ extension NoteEditor.Coordinator {
             return
         }
         moveCaret(to: textView.selectedRange.location, in: textView)
+        // In an empty cell the caret has only what is out of sight beside it.
+        if (textView.typingAttributes[.font] as? UIFont)?.pointSize ?? 99 <= 1, let note = textView as? NoteTextView,
+           note.tableLine(at: selection.location) != nil, note.rowInCells(at: selection.location) == nil {
+            textView.typingAttributes = styler.baseAttributes
+        }
         // A table wider than the page follows the caret, or the end that moved.
         let edge = selection.movedEnd(since: lastSelection)
         (textView as? NoteTextView)?.revealCell(at: edge, isCaret: selection.length == 0)

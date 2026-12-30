@@ -1,16 +1,89 @@
 import UIKit
 
 extension NoteTextView {
+    /// A table row drawn as cells: where it starts in the text, and its cells'
+    /// top-left in this view.
+    struct RowInCells {
+        let cells: TableCells
+        let start: Int
+        let origin: CGPoint
+    }
+
+    /// The row that holds a caret at `offset`, when its words wrap.
+    func rowInCells(at offset: Int) -> RowInCells? {
+        guard let line = tableLine(at: offset), MarkdownStyler.tableRow(at: line.location, in: textStorage)?.cells != nil,
+              let manager = textLayoutManager, let place = manager.location(manager.documentRange.location, offsetBy: line.location) else { return nil }
+        return (manager.textLayoutFragment(for: place) as? MarkerFragment).flatMap(rowInCells)
+    }
+
+    private func rowInCells(_ fragment: MarkerFragment) -> RowInCells? {
+        guard let manager = textLayoutManager, let cells = fragment.card?.cells, let origin = fragment.cellsOrigin else { return nil }
+        let frame = fragment.layoutFragmentFrame
+        return RowInCells(cells: cells, start: manager.offset(from: manager.documentRange.location, to: fragment.rangeInElement.location),
+                          origin: CGPoint(x: textContainerInset.left + frame.minX + origin.x, y: textContainerInset.top + frame.minY + origin.y))
+    }
+
+    /// The table row whose line holds a caret at `offset`.
+    func tableLine(at offset: Int) -> NSRange? {
+        let text = textStorage.mutableString
+        // At the end of a note with no last newline the caret is on its last line.
+        let isAtEnd = offset == text.length && offset > 0 && text.character(at: offset - 1) != 10
+        let place = isAtEnd ? offset - 1 : offset
+        guard place >= 0, MarkdownStyler.tableRow(at: place, in: textStorage) != nil else { return nil }
+        return text.paragraphRange(for: NSRange(location: place, length: 0))
+    }
+
+    /// The caret at `offset` of a row whose words wrap, on the words drawn
+    /// there; with no width when its table is scrolled away from it.
+    func caretInCells(at offset: Int, width: CGFloat) -> CGRect? {
+        guard let row = rowInCells(at: offset) else { return nil }
+        var caret = row.cells.caret(at: offset - row.start)
+        caret.size.width = width
+        if let scroll = row.cells.scroll {
+            caret.origin.x -= scroll.offset
+            if caret.minX < -1 || caret.minX > scroll.width + 1 {
+                caret.origin.x = min(max(0, caret.minX), scroll.width)
+                caret.size.width = 0
+            }
+        }
+        return caret.offsetBy(dx: row.origin.x, dy: row.origin.y)
+    }
+
+    /// The first line of the words in `range`, drawn in a cell, for the bars
+    /// and the input methods that stand beside them.
+    func firstRectInCells(_ range: UITextRange) -> CGRect? {
+        let start = offset(from: beginningOfDocument, to: range.start), length = offset(from: range.start, to: range.end)
+        guard length > 0 else { return caretInCells(at: start, width: 0) }
+        guard let row = rowInCells(at: start) else { return nil }
+        return row.cells.rects(of: NSRange(location: start - row.start, length: length)).first?.offsetBy(dx: row.origin.x, dy: row.origin.y)
+    }
+
     /// The place in the text of what is drawn at `point` in a table row whose
     /// words wrap; nil anywhere else.
     func placeInCells(at point: CGPoint) -> UITextPosition? {
         guard let manager = textLayoutManager else { return nil }
         let inText = CGPoint(x: point.x - textContainerInset.left, y: point.y - textContainerInset.top)
-        guard let fragment = manager.textLayoutFragment(for: inText) as? MarkerFragment, let cells = fragment.card?.cells, let origin = fragment.cellsOrigin else { return nil }
+        guard let fragment = manager.textLayoutFragment(for: inText) as? MarkerFragment, let row = rowInCells(fragment) else { return nil }
         let frame = fragment.layoutFragmentFrame
         guard inText.y >= frame.minY, inText.y < frame.maxY,
-              let offset = cells.offset(at: CGPoint(x: inText.x - frame.minX - origin.x, y: inText.y - frame.minY - origin.y)) else { return nil }
-        return position(from: beginningOfDocument, offset: manager.offset(from: manager.documentRange.location, to: fragment.rangeInElement.location) + offset)
+              let offset = row.cells.offset(at: CGPoint(x: point.x - row.origin.x, y: point.y - row.origin.y)) else { return nil }
+        return position(from: beginningOfDocument, offset: outOfMarks(row.start + offset))
+    }
+
+    /// `position`, found at `point`, among the words of the cell that `point`
+    /// is in: a row whose cells fit on one line is text, with the pipes and the
+    /// spaces of its cells out of sight. Nil anywhere else.
+    func placeInRow(_ position: UITextPosition, at point: CGPoint) -> UITextPosition? {
+        let offset = offset(from: beginningOfDocument, to: position)
+        guard let line = tableLine(at: offset), let card = MarkdownStyler.tableRow(at: line.location, in: textStorage), card.cells == nil,
+              let cells = cellsOnLine(line, caret: nil), !card.columns.isEmpty else { return nil }
+        let x = point.x - textContainerInset.left - textContainer.lineFragmentPadding
+        let column = card.columns.dropLast().lastIndex { $0 <= x } ?? 0
+        // In a column the row has no cell for, past its last pipe: a letter opens one there.
+        let end = NSMaxRange(cells[cells.count - 1].cell), text = textStorage.mutableString
+        if column >= cells.count, end < NSMaxRange(line), text.character(at: end) == 124 { return self.position(from: beginningOfDocument, offset: end + 1) }
+        let words = cells[min(column, cells.count - 1)].words
+        return self.position(from: beginningOfDocument, offset: outOfMarks(min(max(offset, words.location), NSMaxRange(words))))
     }
 
     /// `rects` with the table rows whose words wrap: words inside one row

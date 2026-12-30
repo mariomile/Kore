@@ -225,6 +225,8 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
     /// The columns of the table styled last, kept from one pass to the next:
     /// a long table fills in over many, and each would measure all of it.
     private var tables = EditorSyntax.TableLayout()
+    /// The table's columns as they were drawn before words being composed in it.
+    private var composedTable: EditorSyntax.TableLayout?
     /// The table rows being styled, as they were before.
     private var drawnRows = DrawnRows()
     private var letters = MarkdownStyler.letterWidths()
@@ -463,6 +465,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         let text = textStorage.string as NSString
         history?.changed(to: text, edited: editedRange, delta: delta)
         let lines = text.paragraphRange(for: editedRange)
+        composedTable = composing ? composedTable ?? tables : nil
         let tableChange = tables.edit(text, lines, delta: delta, on: tablePage(in: textStorage))
         // Typing in a line's words leaves the note's shape as it was: it is
         // moved, not read again, on every key of a long note.
@@ -511,6 +514,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             editedLine = nil
             needsRestyleAfterComposing = true
             blocks.shift(at: editedRange.location, by: delta)
+            composeCells(textStorage, text, editedRange)
             return
         }
         if needsRestyleAfterComposing { needsRestyleAfterComposing = false; needsFullRestyle = true }
@@ -528,7 +532,8 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             // Inside the edit when TextKit reports the key's whole paragraph:
             // the caret went on by what was typed. Put at the edit's end, it
             // opened the next line's syntax on every key.
-            else if old > editedRange.location { caret = min(max(old + delta, editedRange.location), NSMaxRange(editedRange)) }
+            // It can name the letter after the caret as edited too.
+            else if old > editedRange.location || old == editedRange.location && delta > 0 { caret = min(max(old + delta, editedRange.location), NSMaxRange(editedRange)) }
         }
         if needsFullRestyle || editedRange.length > Self.slice * 2 || touched.contains("```") || shape == .unknown && isCodeReshaped(text, editedRange, by: delta) || inWidget || inFrontmatter || opensFrontmatter {
             needsFullRestyle = false
@@ -909,8 +914,8 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         // The text holds still for the pass: lazy list walks are shared.
         walks = LazyWalks()
         defer { walks = nil }
-        drawnRows = DrawnRows(in: range, of: storage, text, key: .koreCard, column: contentWidth, textSize: Tokens.bodySize) { value in
-            (value as? CardPart).flatMap { $0.grid ? ($0.room, $0.scroll) : nil }
+        drawnRows = DrawnRows(in: range, of: storage, text, key: .koreCard) { value in
+            (value as? CardPart).flatMap { $0.grid ? .init(scroll: $0.scroll) : nil }
         }
         defer { drawnRows = DrawnRows() }
         Self.timed("base") { storage.setAttributes(baseAttributes, range: range) }
@@ -971,7 +976,7 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
                 if let section {
                     storage.addAttribute(.koreFold, value: FoldMark(key: section.key, folded: shut), range: line)
                 }
-            } else if tables.advance(text, line, active: active, on: tablePage(in: storage)) {
+            } else if tables.advance(text, line, active: false, on: tablePage(in: storage)) {
                 styleTableLine(storage, text, content, line, tables, active: active)
             } else if BlockGaps.isBlank(text, line) {
                 if !active, BlockGaps.isBreak(line, in: text) {
@@ -1167,9 +1172,10 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
 
     /// A row of a GFM table: the table one soft card, its columns lined up
     /// (pipes hidden, each cell padded to its column's width), the header
-    /// row semibold, the `|---|` row folded away. On the caret's line the
-    /// row shows its Markdown. In a table wider than the page the words wrap
-    /// inside their columns; one with too many columns for that scrolls sideways.
+    /// row semibold, the `|---|` row folded away but while it is written. The
+    /// caret's row is drawn as the others are: its Markdown never shows. In a
+    /// table wider than the page the words wrap inside their columns; one with
+    /// too many columns for that scrolls sideways.
     private func styleTableLine(_ s: NSTextStorage, _ text: NSString, _ content: NSRange, _ line: NSRange, _ table: EditorSyntax.TableLayout, active: Bool) {
         // Tauri's table: full width, a 1pt grid, each cell padded.
         let pad = Tokens.space3
@@ -1198,60 +1204,70 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             return
         }
         if table.row == 0 { s.addAttribute(.font, value: Tokens.prose(Tokens.bodySize, .semibold), range: content) }
-        styleInline(s, lineText, content, active: active)
-        let muted = { pipes.forEach { s.addAttribute(.foregroundColor, value: Tokens.textMuted, range: at(NSRange(location: $0, length: 1))) } }
-        guard !active else { muted(); keepRoom(s, content, line, table, style: p); return }
-
-        guard !table.edges.isEmpty else { muted(); return }
-        if table.wraps { wrapCells(s, text, content, line, table, cells); return }
+        styleInline(s, lineText, content, active: false)
+        let caret = active ? caret : nil
+        if table.wraps { wrapCells(s, text, content, line, table, cells, caret: caret); return }
         s.addAttribute(.koreCard, value: part(table.edges), range: line)
         if let lead = lineText.range(of: #"^[ \t]*"#, options: .regularExpression), !lead.isEmpty {
             s.addAttributes(hidden, range: at(NSRange(lead, in: lineText)))
         }
         for pipe in pipes { s.addAttributes(hidden, range: at(NSRange(location: pipe, length: 1))) }
         let widths = cells.map { cell in
-            let whole = at(cell), words = EditorSyntax.words(ofCell: whole, in: text)
+            let whole = at(cell), words = EditorSyntax.words(ofCell: whole, in: text, caret: caret)
             // The cell's own spaces take no room; the padding does it.
             s.addAttributes(hidden, range: NSRange(whole.location..<words.location))
             s.addAttributes(hidden, range: NSRange(NSMaxRange(words)..<NSMaxRange(whole)))
             return s.wordsWidth(words)
         }
         p.firstLineHeadIndent += table.lead(of: widths.first ?? 0, in: 0)
+        // With no words in any cell nothing else keeps the row's height.
+        if !widths.contains(where: { $0 > 0 }) { p.minimumLineHeight = body.lineHeight * p.lineHeightMultiple }
         // The columns take the whole line, to the point.
         p.tailIndent = 0
         s.addAttribute(.paragraphStyle, value: p, range: line)
-        for (column, cell) in cells.enumerated() {
-            // The last cell needs no padding: nothing lines up after it.
-            guard column < cells.count - 1, column < table.widths.count else { continue }
-            let room = table.widths[column] - widths[column] - table.lead(of: widths[column], in: column)
-                + 2 * pad + table.lead(of: widths[column + 1], in: column + 1)
-            // The padding rides on the hidden pipe that closes the cell.
-            let closer = pipes.first { $0 >= NSMaxRange(cell) } ?? (NSMaxRange(cell) - 1)
-            s.addAttribute(.kern, value: max(0, room), range: at(NSRange(location: closer, length: 1)))
-        }
+        padCells(s, content, table, cells, pipes, widths)
     }
 
-    /// The caret's row in a table that wraps is no lower than its cells were:
-    /// the rows under it stay where they are. Not with a picture in it, which
-    /// has its own room.
-    private func keepRoom(_ s: NSTextStorage, _ content: NSRange, _ line: NSRange, _ table: EditorSyntax.TableLayout, style p: NSMutableParagraphStyle) {
-        guard let room = drawnRows.rooms[line.location], table.wraps || table.edges.isEmpty,
-              s.attribute(.koreImages, at: line.location, effectiveRange: nil) == nil else { return }
-        let markdown = NSMutableAttributedString(attributedString: s.attributedSubstring(from: content))
-        markdown.removeAttribute(.koreCard, range: NSRange(location: 0, length: markdown.length))
-        let spare = TableCells.spare(in: room, under: markdown, style: p)
-        p.paragraphSpacing = table.below + spare
-        s.addAttribute(.paragraphStyle, value: p, range: line)
-        s.addAttribute(.koreCard, value: CardPart(first: table.row == 0, last: table.last, grid: true, room: room, spare: spare, scroll: table.scroll), range: line)
+    /// Lines up the columns of a row whose cells fit on their line: the
+    /// padding rides on the hidden pipe that closes each cell.
+    private func padCells(_ s: NSTextStorage, _ content: NSRange, _ table: EditorSyntax.TableLayout, _ cells: [NSRange], _ pipes: [Int], _ widths: [CGFloat]) {
+        let hasSpace = { (place: Int) in s.mutableString.character(at: content.location + place) == 32 }
+        let isHidden = { (place: Int) in (s.attribute(.font, at: content.location + place, effectiveRange: nil) as? UIFont)?.pointSize ?? 99 <= 1 }
+        for (cell, room) in zip(cells, table.rooms(after: widths)) {
+            guard var closer = pipes.first(where: { $0 >= NSMaxRange(cell) }) else { continue }
+            // TextKit places what is right after a kern halfway through it, the
+            // caret past the row's last pipe too: the space before has it then.
+            if cell.length > 1, hasSpace(closer - 1), isHidden(closer - 1), closer + 1 >= content.length || !hasSpace(closer + 1) { closer -= 1 }
+            s.addAttribute(.kern, value: room, range: NSRange(location: content.location + closer, length: 1))
+        }
     }
 
     /// A row whose words wrap inside their columns: each cell taken as it is
     /// styled, the line itself folded away under the room they need (`TableCells`).
-    private func wrapCells(_ s: NSTextStorage, _ text: NSString, _ content: NSRange, _ line: NSRange, _ table: EditorSyntax.TableLayout, _ cells: [NSRange]) {
+    private func wrapCells(_ s: NSTextStorage, _ text: NSString, _ content: NSRange, _ line: NSRange, _ table: EditorSyntax.TableLayout, _ cells: [NSRange], caret: Int?) {
         wash(s, text, content)
         let images = s.attribute(.koreImages, at: line.location, effectiveRange: nil) as? EmbedImages
-        let chips = (s.attribute(.koreChips, at: line.location, effectiveRange: nil) as? DateChips)?.chips ?? []
-        let row = TableCells(cells, of: content, in: s, text, table: table, least: (body.lineHeight * 1.15).rounded(.up)) { shown, range in
+        let row = TableCells(cells, of: content, in: s, text, table: table, caret: caret, least: (body.lineHeight * 1.15).rounded(.up), prepare: Self.cellParagraph(in: s, at: line.location))
+        for key in [NSAttributedString.Key.koreChips, .koreImages, .backgroundColor, .strikethroughStyle, .underlineStyle] { s.removeAttribute(key, range: line) }
+        s.addAttributes(hidden, range: line)
+        let p = collapsedParagraph.mutableCopy() as! NSMutableParagraphStyle
+        p.paragraphSpacingBefore = table.above + row.height
+        p.paragraphSpacing = table.below
+        // Pictures with no size of their own stand above the row, as on any line.
+        if let blocks = images?.blocks, !blocks.isEmpty {
+            p.paragraphSpacingBefore += blocks.reduce(Tokens.space1) { $0 + $1.size.height + Tokens.space2 }
+            s.addAttribute(.koreImages, value: EmbedImages(blocks, inline: [], indent: Tokens.space3), range: line)
+        }
+        s.addAttribute(.paragraphStyle, value: p, range: line)
+        s.addAttribute(.koreCard, value: CardPart(first: table.row == 0, last: table.last, grid: true, columns: table.edges, cells: row, scroll: table.scroll), range: line)
+    }
+
+    /// Makes the words of a cell a paragraph of their own, with the chips and
+    /// the pictures that the row at `start` of `s` draws among them.
+    private static func cellParagraph(in s: NSTextStorage, at start: Int) -> (NSMutableAttributedString, NSRange) -> Void {
+        let images = s.attribute(.koreImages, at: start, effectiveRange: nil) as? EmbedImages
+        let chips = (s.attribute(.koreChips, at: start, effectiveRange: nil) as? DateChips)?.chips ?? []
+        return { shown, range in
             let whole = NSRange(location: 0, length: shown.length)
             let inline = (images?.inline ?? []).filter { NSLocationInRange($0.index, range) }
             let p = NSMutableParagraphStyle()
@@ -1264,19 +1280,37 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             if !own.isEmpty { shown.addAttribute(.koreChips, value: DateChips(own), range: whole) }
             if !inline.isEmpty { shown.addAttribute(.koreImages, value: EmbedImages([], inline: inline.map { $0.moved(by: -range.location) }, indent: 0), range: whole) }
         }
-        for key in [NSAttributedString.Key.koreChips, .koreImages, .backgroundColor, .strikethroughStyle, .underlineStyle] { s.removeAttribute(key, range: line) }
-        s.addAttributes(hidden, range: line)
-        let p = collapsedParagraph.mutableCopy() as! NSMutableParagraphStyle
-        p.paragraphSpacingBefore = table.above + row.height
-        p.paragraphSpacing = table.below
-        // Pictures with no size of their own stand above the row, as on any line.
-        if let blocks = images?.blocks, !blocks.isEmpty {
-            p.paragraphSpacingBefore += blocks.reduce(Tokens.space1) { $0 + $1.size.height + Tokens.space2 }
-            s.addAttribute(.koreImages, value: EmbedImages(blocks, inline: [], indent: Tokens.space3), range: line)
+    }
+
+    /// Words being composed in a table: the text keeps its look until they are
+    /// committed. The cells drawn are set again from a copy, and in a row that
+    /// fits on its line the next columns stay in their place.
+    private func composeCells(_ storage: NSTextStorage, _ text: NSString, _ edited: NSRange) {
+        let line = text.lineRange(for: NSRange(location: edited.location, length: 0)), content = Self.trimmedLine(text, line)
+        guard content.length > 0, let row = Self.tableRow(at: line.location, in: storage) else { return }
+        guard let cells = row.cells else {
+            guard !row.columns.isEmpty, let table = composedTable, table.rows.contains(where: { $0.location == line.location }) else { return }
+            let widths = EditorSyntax.cellWords(in: content, of: text, caret: NSMaxRange(edited)).map { storage.wordsWidth($0.words) }
+            let (cells, pipes) = EditorSyntax.tableCells(text.substring(with: content))
+            return padCells(storage, content, table, cells, pipes, widths)
         }
-        s.addAttribute(.paragraphStyle, value: p, range: line)
-        s.addAttribute(.koreCard, value: CardPart(first: table.row == 0, last: table.last, grid: true, columns: table.edges, cells: row,
-                                                    room: TableRowRoom(height: row.height, column: contentWidth, textSize: Tokens.bodySize), scroll: table.scroll), range: line)
+        var face = baseAttributes
+        if row.first { face[.font] = Tokens.prose(Tokens.bodySize, .semibold) }
+        let words = text.substring(with: content), whole = NSRange(location: 0, length: content.length)
+        let copy = NSTextStorage(string: words, attributes: face)
+        styleInline(copy, words, whole, active: false)
+        // What the keyboard marks the words with.
+        storage.enumerateAttributes(in: NSIntersectionRange(edited, content)) { attributes, run, _ in
+            let marks = attributes.filter { [.underlineStyle, .underlineColor, .backgroundColor].contains($0.key) }
+            copy.addAttributes(marks, range: NSRange(location: run.location - content.location, length: run.length))
+        }
+        row.cells = cells.with(EditorSyntax.tableCells(words).cells, of: whole, in: copy, words as NSString, caret: NSMaxRange(edited) - content.location,
+                               prepare: Self.cellParagraph(in: copy, at: 0))
+        // A line more in a cell takes its room from the page at once.
+        guard let grown = row.cells?.height, grown != cells.height,
+              let p = (storage.attribute(.paragraphStyle, at: line.location, effectiveRange: nil) as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle else { return }
+        p.paragraphSpacingBefore += grown - cells.height
+        storage.addAttribute(.paragraphStyle, value: p, range: line)
     }
 
     /// What a mention's pill adds to its words: the site's icon and the ends.
@@ -2467,14 +2501,11 @@ final class CardPart: NSObject {
     /// A table row: drawn as Tauri's bordered grid, not a filled card.
     let grid: Bool
     /// A table row's column edges inside the grid, from the text column's
-    /// left edge (empty while the row shows its raw pipes).
+    /// left edge (empty in the row of dashes).
     let columns: [CGFloat]
-    /// A table row's cells, drawn above its folded line when they wrap.
-    let cells: TableCells?
-    /// The room those cells take, or took before the caret came to the row.
-    let room: TableRowRoom?
-    /// What the row's Markdown leaves empty of that room.
-    let spare: CGFloat
+    /// A table row's cells, drawn above its folded line when they wrap: set
+    /// again under words being composed, which keep the line's look.
+    fileprivate(set) var cells: TableCells?
     /// How far a table wider than the page is scrolled; nil when it fits.
     let scroll: TableScroll?
     /// How far in from the text column's left edge the card starts.
@@ -2486,7 +2517,7 @@ final class CardPart: NSObject {
     /// A card with a ground of its own, not a table's grid.
     var filled: Bool { !grid }
 
-    init(first: Bool, last: Bool, tone: UIColor? = nil, icon: String? = nil, label: String? = nil, grid: Bool = false, columns: [CGFloat] = [], cells: TableCells? = nil, room: TableRowRoom? = nil, spare: CGFloat = 0, scroll: TableScroll? = nil, inset: CGFloat = 0, marginAbove: CGFloat = 0, dimmed: Bool = false) {
+    init(first: Bool, last: Bool, tone: UIColor? = nil, icon: String? = nil, label: String? = nil, grid: Bool = false, columns: [CGFloat] = [], cells: TableCells? = nil, scroll: TableScroll? = nil, inset: CGFloat = 0, marginAbove: CGFloat = 0, dimmed: Bool = false) {
         self.first = first
         self.last = last
         self.tone = tone
@@ -2495,8 +2526,6 @@ final class CardPart: NSObject {
         self.grid = grid
         self.columns = columns
         self.cells = cells
-        self.room = room
-        self.spare = spare
         self.scroll = scroll
         self.inset = inset
         self.marginAbove = marginAbove
@@ -2800,7 +2829,7 @@ final class MarkerFragment: NSTextLayoutFragment {
             if card.scroll != nil {
                 // The words and lines of a table wider than the page are laid over the text.
                 let lent = card.cells?.lent(to: self) ?? []
-                MainActor.assumeIsolated { (host as? NoteTextView)?.wideTables?.stage.redraw(card, lent: lent) }
+                MainActor.assumeIsolated { (host as? NoteTextView)?.wideTables?.stage.redraw(card.cells ?? card, lent: lent) }
             } else {
                 drawCard(card, at: point)
                 if let cells = card.cells, let origin = cellsOrigin {
@@ -2997,7 +3026,7 @@ final class MarkerFragment: NSTextLayoutFragment {
         // frame, or no room at all after it with no final newline: a card
         // ends its padding under its last line either way.
         guard card.last, let line = ownLines.last else { return layoutFragmentFrame.height }
-        if card.grid { return line.typographicBounds.maxY + card.spare + Tokens.space3 + Tokens.space2 }
+        if card.grid { return line.typographicBounds.maxY + Tokens.space3 + Tokens.space2 }
         return line.typographicBounds.maxY + (card.tone == nil ? Tokens.space4 : MarkdownStyler.blockMargin)
     }
 

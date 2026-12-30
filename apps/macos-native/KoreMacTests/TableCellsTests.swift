@@ -128,7 +128,7 @@ final class TableCellsTests: XCTestCase {
         let place = text.range(of: "for a plain").location + 3
         view.setSelectedRange(NSRange(location: place, length: 0))
         styler.moveCaret(to: place, in: storage)
-        XCTAssertNil(row(view, "rake")?.cells, "the caret's row shows its Markdown")
+        XCTAssertNotNil(row(view, "rake")?.cells, "the caret's row is a table's too")
         let others = try XCTUnwrap(row(view, "hoe"))
         // Through the view, as a key comes: TextKit may then name the whole row as edited.
         view.insertText("x", replacementRange: NSRange(location: NSNotFound, length: 0))
@@ -136,8 +136,7 @@ final class TableCellsTests: XCTestCase {
         XCTAssertTrue(row(view, "hoe") === others, "a row far from the key was styled again")
     }
 
-    /// Nothing under a row moves as the caret comes, types and goes: its
-    /// Markdown keeps the room its cells had.
+    /// Nothing under a row moves as the caret comes, types and goes.
     func testTheRowsUnderTheCaretsRowStay() throws {
         for name in ["Use it when", "rake", "tomatoes", "hoe"] {
             let (view, styler, text) = try opened()
@@ -148,7 +147,7 @@ final class TableCellsTests: XCTestCase {
             }
             let before = try foot(), place = text.range(of: name).location
             styler.moveCaret(to: place, in: storage)
-            XCTAssertNil(row(view, name)?.cells, "\(name): the caret's row shows its Markdown")
+            XCTAssertNotNil(row(view, name)?.cells, "\(name): the caret's row keeps its cells")
             XCTAssertEqual(try foot(), before, accuracy: 0.05, "\(name): the caret came")
             storage.replaceCharacters(in: NSRange(location: place, length: 0), with: " ")
             XCTAssertEqual(try foot(), before, accuracy: 0.05, "\(name): a key")

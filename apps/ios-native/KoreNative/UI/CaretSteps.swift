@@ -7,8 +7,10 @@ final class Arrow {
 
     let isForward: Bool
     let reach: Reach
+    /// With ⌥ left and right go by word.
+    let isByWord: Bool
     /// The selection it found.
-    fileprivate var start: NSRange
+    var start: NSRange
 
     /// Nil for one with Shift, and for up and down alone (`goToRow`).
     init?(_ key: UIKey?, from start: NSRange) {
@@ -16,6 +18,7 @@ final class Arrow {
         let isVertical = [.keyboardUpArrow, .keyboardDownArrow].contains(key.keyCode)
         guard isVertical || [.keyboardLeftArrow, .keyboardRightArrow].contains(key.keyCode) else { return nil }
         isForward = [.keyboardDownArrow, .keyboardRightArrow].contains(key.keyCode)
+        isByWord = !isVertical && key.modifierFlags.contains(.alternate)
         if key.modifierFlags.contains(.command) { reach = .end }
         else if !isVertical { reach = .letter }
         else if key.modifierFlags.contains(.alternate) { reach = .paragraph }
@@ -59,12 +62,20 @@ extension NoteEditor.Coordinator {
               view.selectedRange.length == 0, view.selectedRange != arrow.start else { return false }
         let start = arrow.reach == .end ? NSRange() : arrow.start
         let place = view.selectedRange.location
-        guard let stop = caretMap(of: view.textStorage.string as NSString, in: view).stop(at: place, from: start, forward: arrow.isForward) else {
-            arrow.start = view.selectedRange
+        let map = caretMap(of: view.textStorage.string as NSString, in: view)
+        var next = view.selectedRange
+        if let inTable = view.step(arrow, on: map) {
+            next = inTable
+        } else if let stop = map.stop(at: place, from: start, forward: arrow.isForward) {
+            let isAtEnd = arrow.reach == .paragraph ? arrow.isForward : stop.range.location < place
+            next = stop.isThing ? stop.range : NSRange(location: isAtEnd ? NSMaxRange(stop.range) : stop.range.location, length: 0)
+        }
+        if next.length == 0 { next.location = view.placeInWords(next.location, isForward: arrow.isForward) }
+        guard next != view.selectedRange else {
+            arrow.start = next
             return false
         }
-        let isAtEnd = arrow.reach == .paragraph ? arrow.isForward : stop.range.location < place
-        view.selectedRange = stop.isThing ? stop.range : NSRange(location: isAtEnd ? NSMaxRange(stop.range) : stop.range.location, length: 0)
+        view.selectedRange = next
         // A held key moves on from where this step ends.
         arrow.start = view.selectedRange
         view.arrow = arrow
@@ -110,6 +121,9 @@ private extension NoteTextView {
 
     /// The place at `column` a row under or over the caret, in a line that wraps.
     func row(from caret: Int, isDown: Bool, at column: CGFloat, in text: NSString) -> Int? {
+        if let row = rowInCells(at: caret) {
+            return row.cells.place(from: caret - row.start, isDown: isDown, at: column - row.origin.x).map { outOfMarks(row.start + $0) }
+        }
         let words = ImageAtoms.content(of: text.lineRange(for: NSRange(location: caret, length: 0)), in: text)
         guard let start = position(from: beginningOfDocument, offset: words.location), let end = position(from: start, offset: words.length),
               let at = position(from: beginningOfDocument, offset: caret), let range = textRange(from: start, to: end) else { return nil }
@@ -121,9 +135,13 @@ private extension NoteTextView {
 
     /// The place on `line` nearest to `column`, on its first row or its last.
     func place(on line: NSRange, at column: CGFloat, first: Bool) -> Int {
+        if let row = rowInCells(at: line.location) {
+            return outOfMarks(row.start + (row.cells.offset(at: CGPoint(x: column - row.origin.x, y: first ? 0 : row.cells.height)) ?? 0))
+        }
         guard let start = position(from: beginningOfDocument, offset: line.location),
               let end = position(from: start, offset: line.length), let range = textRange(from: start, to: end),
               let place = closestPosition(to: CGPoint(x: column, y: caretRect(for: first ? start : end).midY), within: range) else { return first ? line.location : NSMaxRange(line) }
+        if let cell = placeInRow(place, at: CGPoint(x: column, y: caretRect(for: place).midY)) { return offset(from: beginningOfDocument, to: cell) }
         return offset(from: beginningOfDocument, to: place)
     }
 }

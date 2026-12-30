@@ -471,7 +471,7 @@ final class EditorUIRowsBTests: XCTestCase {
         XCTAssertEqual(layout.edges, [0, 40, 50])
     }
 
-    func testSYN27_aTableDrawsAlignedCellsAndRevealsPipesOnTheCaretLine() {
+    func testSYN27_aTableDrawsAlignedCellsAndNoPipesOnTheCaretLine() {
         let h = opened("| a | bbb |\n|---|---|\n| 1111 | 2 |\nlast")
         defer { h.tearDown() }
         h.caret((h.text as NSString).length)
@@ -481,7 +481,7 @@ final class EditorUIRowsBTests: XCTestCase {
         let b = at(h, "bbb"), two = at(h, "2 |")
         XCTAssertEqual(rect(h, b).minX, rect(h, two).minX, accuracy: 1.5, "SYN-27: the second column lines up across rows")
         h.caret(at(h, "1111"))
-        XCTAssertTrue(muted(h, NSRange(location: at(h, "| 1111"), length: 1)), "SYN-27: the caret row shows its raw pipes")
+        XCTAssertTrue(hidden(h, NSRange(location: at(h, "| 1111"), length: 1)), "SYN-27: the caret row stays a table's")
     }
 
     func testSYN28_theCaretNeverOpensTheProperties() {

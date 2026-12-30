@@ -85,17 +85,21 @@ final class WideTablesTests: XCTestCase {
         XCTAssertNil(view.wideTable(at: NSPoint(x: point.x, y: 2)))
     }
 
-    /// The caret's row shows its Markdown; the others stay where they are
-    /// scrolled, and the table follows the caret to its column.
+    /// The caret's row stays a row of the table, which follows the caret to
+    /// its column.
     func testTheTableFollowsTheCaret() throws {
         let scroll = try scroll(), storage = try XCTUnwrap(view.textStorage)
         let december = NSRange(location: text.range(of: "b2m11").location + 1, length: 0)
         view.setSelectedRange(december)
         styler.moveCaret(to: december.location, in: storage)
         XCTAssertEqual(scroll.offset, scroll.farthest, accuracy: 1, "its last column shows")
-        XCTAssertNil(try row("b2m11").cells)
-        XCTAssertNotNil(try row("b3m11").cells)
-        XCTAssertTrue(try row("b3m11").scroll === scroll)
+        XCTAssertNotNil(try row("b2m11").cells)
+        XCTAssertTrue(try row("b2m11").scroll === scroll)
+        let caret = try XCTUnwrap(view.caretInCells()), words = try XCTUnwrap(rect("b2m11"))
+        XCTAssertTrue(caret.height > 14 && caret.minX > words.minX && caret.minX < words.maxX, "\(caret) in \(words)")
+        scroll.move(to: 0)
+        XCTAssertEqual(view.caretInCells()?.height, 0, "off the page with its column")
+        scroll.move(to: scroll.farthest)
         view.setSelectedRange(NSRange(location: text.range(of: "bed 3").location, length: 0))
         XCTAssertEqual(scroll.offset, 0, accuracy: 1)
     }

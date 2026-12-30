@@ -11,10 +11,11 @@ the app.
 
 ## 0.2.64 (2026-12-31)
 
-> The arrows move through the page as you see it
+> A table you click stays a table
 
 ### Fixed
 - The arrows select a picture, a diagram, a formula, a view or a note in the page whole, instead of opening what is written under it. Return opens it, Esc lets it go, and letters go under it.
+- A table you click stays a table. Its pipes and marks no longer come back on the row you write in: the caret goes among the words of each cell, line by line, also in a table that scrolls sideways.
 
 ## 0.2.63 (2026-12-30)
 

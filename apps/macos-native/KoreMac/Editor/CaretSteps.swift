@@ -8,7 +8,7 @@ extension MacNoteTextView {
         guard let styler else { return nil }
         let text = string as NSString, start = styler.frontmatter.map(NSMaxRange) ?? 0
         return CaretMap(text: text, fences: styler.fences, shown: styler.zoom ?? NSRange(location: start, length: max(text.length - start, 0)),
-                        hidesFences: styler.marks != .show, hidesDashes: styler.marks == .hide,
+                        hidesFences: styler.marks != .show, hidesDashes: styler.marks != .show,
                         thing: { [unowned self] in thing($0) }, fold: { styler.fold(hiding: $0, in: text) })
     }
 
@@ -26,22 +26,32 @@ extension MacNoteTextView {
     func goneOn(_ proposed: NSRange) -> NSRange {
         guard proposed.length == 0 else { return proposed }
         guard let arrow else { return isPressing ? pressed(proposed) : proposed }
-        guard !arrow.extends, let map = caretMap,
-              let stop = staysOnRow(proposed.location) ? map.stop(beyond: arrow.start, forward: arrow.isForward)
-                  : map.stop(at: proposed.location, from: arrow.isStep ? arrow.start : NSRange(), forward: arrow.isForward) else { return proposed }
+        guard !arrow.extends, let map = caretMap else { return proposed }
+        if arrow.column != nil, let row = rowStep(from: arrow.isForward ? NSMaxRange(arrow.start) : arrow.start.location, on: map) { return row }
+        guard let stop = staysOnRow(proposed.location) ? map.stop(beyond: arrow.start, forward: arrow.isForward)
+                  : map.stop(at: proposed.location, from: arrow.isStep ? arrow.start : NSRange(), forward: arrow.isForward) else {
+            return arrow.isStep ? proposed : NSRange(location: placeInWords(proposed.location, forward: !arrow.isForward), length: 0)
+        }
         return stop.isThing ? stop.range : NSRange(location: place(on: stop, forward: stop.range.location >= proposed.location), length: 0)
     }
 
+    /// Where up or down goes from `offset` among words drawn in a table's cells:
+    /// a line on in the same cell, then the next row in the same column. AppKit
+    /// knows only the row's folded line, and goes from there. Nil elsewhere.
+    func rowStep(from offset: Int, on map: CaretMap) -> NSRange? {
+        guard let arrow, let column = arrow.column, !cellRects(for: NSRange(location: offset, length: 0)).isEmpty else { return nil }
+        if let place = placeInCell(from: offset, isDown: arrow.isForward, at: column) { return NSRange(location: seenPlace(place), length: 0) }
+        guard let stop = map.stop(beyond: NSRange(location: offset, length: 0), forward: arrow.isForward) else { return NSRange(location: offset, length: 0) }
+        return stop.isThing ? stop.range : NSRange(location: place(on: stop, forward: arrow.isForward), length: 0)
+    }
+
     /// Whether up or down only went along the table's row it was on, as AppKit's
-    /// do from its words to the room beside them. Words that wrap in their cell
-    /// (`TableCells`) have rows of their own.
+    /// do from its words to the room beside them.
     private func staysOnRow(_ place: Int) -> Bool {
         let text = string as NSString
-        guard let arrow, arrow.column != nil, arrow.start.length == 0, styler?.marks == .hide, inFence?(place) != true else { return false }
+        guard let arrow, arrow.column != nil, arrow.start.length == 0, styler?.marks != .show, inFence?(place) != true else { return false }
         let line = text.lineRange(for: arrow.start)
-        guard line == text.lineRange(for: NSRange(location: place, length: 0)), EditorSyntax.table(text, line) != nil else { return false }
-        guard let start = cellRects(for: arrow.start).first, let end = cellRects(for: NSRange(location: place, length: 0)).first else { return tableCells(at: line.location) == nil }
-        return abs(start.minY - end.minY) < 1
+        return line == text.lineRange(for: NSRange(location: place, length: 0)) && EditorSyntax.table(text, line) != nil
     }
 
     /// Where a press leaves the caret. A line that opened for it stays open.
@@ -56,7 +66,7 @@ extension MacNoteTextView {
     /// and down keep, else at the end it came to first.
     func place(on stop: CaretMap.Stop, forward: Bool) -> Int {
         let edge = forward ? stop.range.location : NSMaxRange(stop.range)
-        guard stop.range.length > 0, let column = arrow?.column else { return edge }
+        guard stop.range.length > 0, let column = arrow?.column else { return placeInWords(edge, forward: forward) }
         return place(at: column, edge)
     }
 
@@ -73,7 +83,7 @@ extension MacNoteTextView {
     /// a row that wrapped at the end of the row above.
     func keepColumnInTable(from before: NSRange) {
         let text = string as NSString, caret = selectedRange(), line = text.lineRange(for: caret)
-        guard let arrow, let column = arrow.column, caret.length == 0, line != text.lineRange(for: before), styler?.marks == .hide,
+        guard let arrow, let column = arrow.column, caret.length == 0, line != text.lineRange(for: before), styler?.marks != .show,
               inFence?(caret.location) != true, EditorSyntax.table(text, line) != nil else { return }
         let edge = arrow.isForward ? line.location : NSMaxRange(MacMarkdownStyler.trimmingNewline(line, text))
         setSelectedRange(NSRange(location: place(at: column, edge), length: 0), affinity: .downstream, stillSelecting: false)

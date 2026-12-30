@@ -105,6 +105,7 @@ extension MacNoteTextView {
             guard NSMaxRange(id) < text.length else { return letter }
             letter = NSMaxRange(id)
         }
+        if let end = lineBreakInCell(beside: letter, forward: true).map(NSMaxRange) { return end }
         return letter < text.length ? NSMaxRange(text.rangeOfComposedCharacterSequence(at: letter)) : letter
     }
 
@@ -112,7 +113,7 @@ extension MacNoteTextView {
         let text = string as NSString, line = BlockModel.line(at: offset, in: text)
         let words = firstWord(after: line.location) ?? line.location, end = beforeMarks(offset)
         guard end > words else { return place(above: offset, by: reach) }
-        guard reach == .word else { return text.rangeOfComposedCharacterSequence(at: end - 1).location }
+        guard reach == .word else { return lineBreakInCell(beside: end, forward: false)?.location ?? text.rangeOfComposedCharacterSequence(at: end - 1).location }
         return word(in: NSRange(location: words, length: end - words), last: true)?.location ?? place(above: offset, by: reach) ?? words
     }
 

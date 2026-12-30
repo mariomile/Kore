@@ -109,6 +109,7 @@ targets:
         group: Shared
       # What a key does to a note, and to an open page: one set of rules.
       - path: ../ios-native/KoreNative/EditorCore/TableKeys.swift
+      - path: ../ios-native/KoreNative/EditorCore/CellPairs.swift
         group: Shared
       # The words a mark or a link goes around, line by line and cell by cell.
       - path: ../ios-native/KoreNative/EditorCore/SelectedWords.swift

@@ -40,6 +40,12 @@ final class TableScroll {
         move(to: min(max(0, min(max(offset, least), left)), farthest))
     }
 
+    /// The least move that shows a caret at `x` of the table, with a little
+    /// room beside it.
+    func show(_ x: CGFloat, room: CGFloat = 12) {
+        move(to: min(max(0, min(max(offset, x + room - width), x - room)), farthest))
+    }
+
     /// The part of `frame`, from the page's edge, that is on the page.
     func onPage(_ frame: CGRect) -> CGRect? {
         let left = max(0, frame.minX), right = min(width, frame.maxX)

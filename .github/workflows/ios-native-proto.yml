@@ -255,7 +255,7 @@ jobs:
               fi
               xcrun simctl spawn "$DEVICE" log show --last 2m --style compact | grep -E "secretCure [a-z]+ (emptied|found)" | cut -c1-200 | tail -5 || true
               for f in shots/*; do [ -f "$f" ] && mv "$f" "keep/turn$n-$(basename "$f")"; done
-              for f in flows-*.log; do [ -f "$f" ] && mv "$f" "keep/turn$n-$t.flows"; done
+              for f in flows-*.log; do [ -f "$f" ] && mv "$f" "keep/turn$n-${t//\//-}.flows"; done
             done
           done
           mkdir -p shots; cp keep/* shots/

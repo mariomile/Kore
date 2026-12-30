@@ -56,7 +56,6 @@ struct SettingsSheet: View {
 
     var body: some View {
         GeometryReader { proxy in
-            let _ = SettingsTrace.note("reader \(proxy.size.width)x\(proxy.size.height) insets \(proxy.safeAreaInsets.top) \(proxy.safeAreaInsets.leading) \(proxy.safeAreaInsets.trailing) shown \(shown)")
             ZStack {
                 // The window stays readable under a light scrim and a soft
                 // focus (Tauri's bg-scrim/25 + backdrop-blur-sm). Both only
@@ -76,10 +75,7 @@ struct SettingsSheet: View {
             }
         }
         .ignoresSafeArea()
-        .onAppear {
-            SettingsTrace.note("appear")
-            if SettingsTrace.scoped { DispatchQueue.main.async { withAnimation(MacTokens.fade) { shown = true } } } else { withAnimation(MacTokens.fade) { shown = true } }
-        }
+        .onAppear { withAnimation(MacTokens.fade) { shown = true } }
         .onChange(of: session.showsSettings) { _, open in
             // Opened again on its way out, it turns around from where it is.
             withAnimation(MacTokens.fade) { shown = open } completion: {
@@ -112,10 +108,8 @@ struct SettingsSheet: View {
                     // The whole pane's width, like the title's: a scroll bar that always
                     // shows (a Mac with a mouse) covers the gutter, it moves nothing.
                     .panelWidth(max(0, width - Self.navigatorWidth))
-                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .scrollView) } action: { SettingsTrace.note("document \($0), pane \(width - Self.navigatorWidth)") }
             }
             .scrollIndicators(.automatic)
-            .onScrollGeometryChange(for: String.self) { "offset \($0.contentOffset) insets \($0.contentInsets) content \($0.contentSize) container \($0.containerSize)" } action: { _, now in SettingsTrace.note(now) }
             // On the page's own surface: macOS's soft edge drew the rows through the title.
             .safeAreaInset(edge: .top, spacing: 0) {
                 Text(page.title).font(MacTokens.font(MacTokens.textSm, .semibold)).foregroundStyle(MacTokens.text)
@@ -221,24 +215,6 @@ struct SettingsSheet: View {
             .buttonStyle(.korePlain)
             .onHover { hovering = $0 }
             .accessibilityAddTraits(lit ? .isSelected : [])
-        }
-    }
-}
-
-/// Trial only: what Settings was laid out with, in order.
-enum SettingsTrace {
-    static let path = UserDefaults.standard.string(forKey: "KoreSettingsTrace")
-    static let scoped = UserDefaults.standard.bool(forKey: "KoreSettingsScoped")
-
-    static func note(_ line: String) {
-        guard let path else { return }
-        let text = Data("\(Int(ProcessInfo.processInfo.systemUptime * 1000) % 1_000_000) \(line)\n".utf8)
-        if let file = FileHandle(forWritingAtPath: path) {
-            file.seekToEndOfFile()
-            file.write(text)
-            try? file.close()
-        } else {
-            FileManager.default.createFile(atPath: path, contents: text)
         }
     }
 }

@@ -354,7 +354,6 @@ struct NoteListScreen: View {
             guard isRoot else { return }
             withAnimation(.koreSnappy) { goHome() }
         }
-        .onReceive(NotificationCenter.default.publisher(for: TouchProbe.ask)) { _ in if isRoot { create() } }
         // A #tag tapped in a note: every note carrying it.
         .task(id: IntentInbox.shared.tag) {
             guard isRoot, let tapped = IntentInbox.shared.tag else { return }
@@ -521,11 +520,7 @@ struct NoteListScreen: View {
     /// A new note where this page is, opened over it.
     private func create(values: [String: FrontmatterValue] = [:]) {
         Haptics.impact(.light)
-        TouchProbe.note("new note, open \(path.count)")
-        let draft = store.newDraft(at: place, values: values)
-        if TouchProbe.cure == 2 { Task { @MainActor in path.append(draft) } } else { path.append(draft) }
-        TouchProbe.note("new note asked, open \(path.count)")
-        TouchProbe.watch()
+        path.append(store.newDraft(at: place, values: values))
     }
 
     /// The folder or the type this page is of.
@@ -1599,7 +1594,7 @@ private struct NotesDestinations: ViewModifier {
                         .id(note.path)
                         .pageSurface()
                         // iOS 18+ zoom: the row grows into the page and shrinks back on swipe.
-                        .modifier(ProbeZoom(id: note.id, zoom: zoom))
+                        .navigationTransition(.zoom(sourceID: note.id, in: zoom))
                 }
                 .navigationDestination(for: NoteListScreen.Place.self) { place in
                     NoteListScreen(path: $path, entry: place, zoom: zoom).id(place).pageSurface()
@@ -1624,13 +1619,5 @@ extension View {
             self.frame(height: KoreLayout.target)
         }
         .padding(.horizontal, Tokens.space4)
-    }
-}
-
-private struct ProbeZoom: ViewModifier {
-    let id: String
-    let zoom: Namespace.ID
-    func body(content: Content) -> some View {
-        if TouchProbe.still { content } else { content.navigationTransition(.zoom(sourceID: id, in: zoom)) }
     }
 }

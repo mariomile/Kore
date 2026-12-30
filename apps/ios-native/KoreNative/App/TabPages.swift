@@ -71,7 +71,7 @@ private struct TabShown: ViewModifier {
         content
             .opacity(shown ? 1 : 0)
             .allowsHitTesting(shown)
-            .accessibilityHidden(!shown && TouchProbe.cure != 1)
+            .accessibilityHidden(!shown)
     }
 }
 
@@ -85,15 +85,8 @@ private struct TabChanges: ViewModifier {
             .onChange(of: scenePhase == .background ? nil : tabs.tab, initial: true) { _, shown in
                 for (item, front) in tabs.fronts { front.isFront = item == shown }
             }
-            .onChange(of: tabs.tab) { _, shown in
-                TouchProbe.note("tab \(shown)")
-                screenChanged()
-            }
-            .onChange(of: AppTab.allCases.map { tabs[$0].count }) { _, counts in
-                TouchProbe.note("open \(counts)")
-                screenChanged()
-            }
-            .onAppear { TouchProbe.start() }
+            .onChange(of: tabs.tab) { screenChanged() }
+            .onChange(of: AppTab.allCases.map { tabs[$0].count }) { screenChanged() }
     }
 
     /// A new screen or tab always starts with the bar in place, and the blocks

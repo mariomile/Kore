@@ -78,8 +78,16 @@ permissions:
 
 env:
   OWNER_BRANCH: claude/project-thread-8mb9ds
-  SMOKE_FLOWS: ''
-  SMOKE_SUITES: TabHoldTests
+  SMOKE_FLOWS: >-
+    DailyScreenTests
+    EndToEndTests/test01TodayTakesWhatIsTyped
+    EndToEndTests/test03SearchFindsANoteByItsWords
+    EndToEndTests/test04ALongNoteScrollsToItsEnd
+    EndToEndTests/test24ANoteMovedRightAfterTypingTakesItsWords
+  # What loses or garbles a note when it breaks: sync, save, index, editor.
+  SMOKE_SUITES: >-
+    SyncSafetyTests DeletionHoldTests CloudFileSyncTests PairingFlowTests NoteSaveTests SaveShapeTests VaultIndexTests EditorKeysTests
+    EditorContentTests EditorParityTests ParityTests BlockModelTests BlockSelectionTests
 
 jobs:
   plan:

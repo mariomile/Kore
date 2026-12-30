@@ -440,11 +440,11 @@ struct Vault: Sendable {
     /// taken name gets " 2", " 3"… `properties` are set in the frontmatter in
     /// order, in the same single write. Returns the vault path.
     func createNote(named title: String = "Untitled", body: String = "", in folder: String = "", pinned: Bool = false,
-                    properties: [(key: String, value: FrontmatterValue)] = []) throws -> String {
+                    properties: [(key: String, value: FrontmatterValue)] = [], besides reserved: Set<String> = []) throws -> String {
         let text = properties.reduce(Self.newNoteText(title: title, body: body, pinned: pinned)) {
             NoteText.settingProperty($0, key: $1.key, value: $1.value)
         }
-        return try writeNewNote(text, named: title, in: folder)
+        return try writeNewNote(text, named: title, in: folder, besides: reserved)
     }
 
     /// The text `createNote(named:)` starts a note with.
@@ -455,16 +455,39 @@ struct Vault: Sendable {
         return text
     }
 
-    /// Writes a whole new note (or another text file, by its `ending`) once,
-    /// under the first free name for `title` in `folder`, never over a file
-    /// there. Nothing is written when it fails.
-    func writeNewNote(_ text: String, named title: String, in folder: String, ending: String = ".md") throws -> String {
+    /// A note not written yet: its text, and the name and folder it is meant for.
+    struct NewNote {
+        let text: String, name: String, folder: String
+    }
+
+    /// The first free name for a note called `title` in `folder`: no file has
+    /// it, nor any of `reserved`, the notes still without one.
+    func freePath(for title: String, in folder: String, besides reserved: Set<String>) -> String {
+        let start = (folder.isEmpty ? "" : folder + "/") + Self.fileStem(for: title)
+        var path = start + ".md", count = 2
+        while reserved.contains(path) || Vault.present(url(for: path)) {
+            path = "\(start) \(count).md"
+            count += 1
+        }
+        return path
+    }
+
+    /// The file name a note called `title` starts with.
+    private static func fileStem(for title: String) -> String {
         let stem = title.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
             // No link could name a file with one.
             .replacingOccurrences(of: "#", with: "")
             .trimmingCharacters(in: .whitespacesAndNewlines)
         // A line turned into a note can be long.
-        let base = stem.isEmpty ? "Untitled" : String(stem.prefix(Self.longestStem)).trimmingCharacters(in: .whitespaces)
+        return stem.isEmpty ? "Untitled" : String(stem.prefix(longestStem)).trimmingCharacters(in: .whitespaces)
+    }
+
+    /// Writes a whole new note (or another text file, by its `ending`) once,
+    /// under the first free name for `title` in `folder`, never over a file
+    /// there nor on one of `reserved`, the notes still without a file.
+    /// Nothing is written when it fails.
+    func writeNewNote(_ text: String, named title: String, in folder: String, ending: String = ".md", besides reserved: Set<String> = []) throws -> String {
+        let base = Self.fileStem(for: title)
         let dir = folder.isEmpty ? "" : folder + "/"
         var path = dir + base + ending
         var n = 2
@@ -472,7 +495,7 @@ struct Vault: Sendable {
         while true {
             do {
                 // Never over a note there, evicted to iCloud or landed meanwhile.
-                if Vault.present(url(for: path)) { throw CocoaError(.fileWriteFileExists) }
+                if reserved.contains(path) || Vault.present(url(for: path)) { throw CocoaError(.fileWriteFileExists) }
                 try Data(text.utf8).write(to: url(for: path), options: .withoutOverwriting)
                 Vault.wrote(url(for: path))
                 return path

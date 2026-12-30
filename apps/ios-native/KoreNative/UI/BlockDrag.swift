@@ -48,6 +48,10 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
     /// The movable lines on screen, top to bottom, the held one included.
     private var units: [Unit] = []
     private var held = 0
+    /// The note as it was when the block lifted: the units' places are in it.
+    /// A `String`, not an `NSString`: a Release build keeps the storage's own
+    /// text in that one, which changes with the note.
+    private var liftedFrom = ""
     /// The held block's last lines are below the screen: it goes up from here,
     /// never down past its own end.
     private var runsOn = false
@@ -142,6 +146,8 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
                 if travel >= Tokens.space2, lifted != nil { edge.follow(y) }
             }
         case .ended:
+            // The note changed under the held block (a sync, an agent): it goes back, nothing moves.
+            guard isAsLifted(view) else { return track(.cancelled, at: point) }
             Self.holding = false
             let still = lifted != nil && !overStrip && travel < Tokens.space2 && carried.isEmpty
             if still {
@@ -206,6 +212,7 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
                           rect: units[index].rect.union(units[end - 1].rect))
         units.replaceSubrange(index..<end, with: [merged])
         self.units = units
+        liftedFrom = view.textStorage.string
         held = index
         slot = index
         return true
@@ -390,6 +397,8 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
         startSlot += stayAbove
     }
 
+    private func isAsLifted(_ view: UITextView) -> Bool { view.textStorage.string == liftedFrom }
+
     private func isOnPage(_ location: Int) -> Bool { zoom?().map { NSLocationInRange(location, $0) } ?? true }
 
     /// The units on screen that ride under the held one's card.
@@ -456,7 +465,8 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
             }
         }, completion: { _ in
             let moved = commit && self.slot != self.startSlot
-            if moved { self.apply(in: view) }
+            // Also when it changed while the card came down.
+            if moved, self.isAsLifted(view) { self.apply(in: view) }
             // Let the new text lay out under the snapshots before they go.
             DispatchQueue.main.async { self.tearDown(in: view) }
         })
@@ -617,6 +627,7 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
         cover = nil
         for unit in units { unit.snapshot?.removeFromSuperview() }
         units = []
+        liftedFrom = ""
         carried = []
         riders = []
         if let tint { view.tintColor = tint }

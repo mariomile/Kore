@@ -2,7 +2,7 @@ import SwiftUI
 
 /// A subfolder as a folder (Tauri #938, folder-card.tsx, the phone's compact
 /// card): a back panel with its tab, the folder's newest notes peeking out as
-/// a deck of sheets (the newest in front, its picture or title and first
+/// a deck of sheets (the newest in front, its picture or its title and first
 /// line), and the pocket in front with what it holds and its name.
 struct FolderCard: View {
     let folder: FolderPeek
@@ -48,13 +48,11 @@ struct FolderCard: View {
             ZStack(alignment: .top) {
                 ForEach(Array(sheets), id: \.element.path) { depth, note in
                     let look = Self.sheets[depth]
-                    VStack(alignment: .leading, spacing: 2) {
-                        if depth == 0 { face(note) }
-                        Spacer(minLength: 0)
+                    Group {
+                        if depth == 0 { face(note) } else { Color.clear }
                     }
-                    .padding(.horizontal, 10)
-                    .padding(.top, 8)
                     .frame(width: geo.size.width * (1 - 2 * look.inset), height: 76, alignment: .topLeading)
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                     .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color(token: Tokens.folderPaper)).shadow(color: .black.opacity(0.06), radius: 1.5, y: 1))
                     .opacity(look.opacity)
                     .offset(y: look.top)
@@ -67,25 +65,27 @@ struct FolderCard: View {
         .accessibilityHidden(true)
     }
 
+    /// The newest note: its picture over the whole sheet, else its first words.
     private func face(_ note: NoteSummary) -> some View {
         NoteLookReader(note: note) { look in
-            VStack(alignment: .leading, spacing: 2) {
-                if let picture = look?.picture {
-                    CardPicture(file: picture.file)
-                        .frame(height: 22)
-                        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-                        .padding(.bottom, 4)
-                }
-                Text(note.displayTitle)
-                    .font(.inter(12, .semibold))
-                    .foregroundStyle(Color(token: Tokens.text))
-                    .lineLimit(1)
-                if look?.picture == nil, !note.preview.isEmpty {
-                    Text(note.preview)
-                        .font(.inter(12))
-                        .foregroundStyle(Color(token: Tokens.textSecondary))
+            if let picture = look?.picture {
+                CardPicture(file: picture.file)
+            } else {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(note.displayTitle)
+                        .font(.inter(12, .semibold))
+                        .foregroundStyle(Color(token: Tokens.text))
                         .lineLimit(1)
+                    if !note.preview.isEmpty {
+                        Text(note.preview)
+                            .font(.inter(12))
+                            .foregroundStyle(Color(token: Tokens.textSecondary))
+                            .lineLimit(1)
+                    }
                 }
+                .padding(.horizontal, 10)
+                .padding(.top, 8)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
         }
     }

@@ -12,9 +12,11 @@ words for the person using the app: what they can now do, what works better.
 
 ## 0.3.58 (2026-12-30)
 
-> A type's views inside your notes, and what each agent did, session by session
+> A bar with four icons, each with a menu of its own, and Notes that opens on cards
 
 ### New
+- **[Notes] A bar with four icons:** Daily, Notes, Tasks and Chat. Hold one for its menu; the last row makes something new there.
+- **[Note] Notes opens on cards:** the notes you opened last, what you pinned and your folders, with search and New note at the top.
 - Put a type's view in a note: type `/` and the type's name, or pick Show in a note from the type page. Change the view in one place and it changes wherever it shows, with Undo; Change only here keeps it apart. Update Kore on your Mac and iPhone before you put views in notes.
 - Make a new type on the iPhone, from a name and a ready scheme. Its views have an order, the first one opens with the type, and search finds them.
 - Remove a type from its menu, with Undo. Its notes, tags and values stay as they are.
@@ -26,6 +28,9 @@ words for the person using the app: what they can now do, what works better.
 - A table with more columns than fit scrolls sideways under your finger, with its words whole. It follows the caret.
 - With a block selected, slide your finger along the circles and every block it passes is selected. Slide back and it lets them go; near the edge the page scrolls by itself.
 - Settings say how many Granola meetings are in your vault.
+- A new note makes no file until you write in it, and you can choose its folder first.
+- Search starts with cards of your recent notes, and names the folders that match.
+- Record for today from the microphone on Daily.
 
 ### Fixed
 - Backlinks and the Graph no longer go empty when Kore's own index is deleted while the app is open: Kore builds it again.
@@ -33,7 +38,11 @@ words for the person using the app: what they can now do, what works better.
 - Columns set to the center or to the right are drawn there.
 - Columns stay in line beside code, days, links and tags.
 - A block you carry to the foot of the page scrolls it before your finger reaches the bar.
+- Kore no longer closes when you undo, or a sync changes, the lines under a block you opened on its own.
+- A block you hold while the note changes from another device goes back to its place, and nothing else moves.
+- A search opened from a link answers while a large vault is read for the first time.
 - A diagram, a formula, an embed or a view shows as its card with the caret on the line under it, also right after you add it.
+- A word you are still composing, as in Japanese or Chinese, is saved when you leave the note or the app.
 
 ## 0.3.57 (2026-12-29)
 

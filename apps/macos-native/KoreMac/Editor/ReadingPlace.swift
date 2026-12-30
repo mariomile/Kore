@@ -184,7 +184,7 @@ extension MacNoteTextView {
     private var shownPlace: ReadingPlace? {
         guard !embedded, let clip = enclosingScrollView?.contentView, let length = textStorage?.length else { return nil }
         let top = clip.bounds.minY - textContainerOrigin.y
-        guard top > 0, let line = shownParagraph(at: top) else { return nil }
+        guard top > 0, let line = shownParagraph(at: top, withWords: true) else { return nil }
         func place(_ offset: CGFloat) -> ReadingPlace { ReadingPlace(line: line, offset: offset, length: length, scroll: clip.bounds.minY, isWhole: false) }
         return distance(from: place(0)).map(place)
     }
@@ -206,18 +206,18 @@ extension MacNoteTextView {
 
     /// Where the paragraph at `height` in the text starts, of those TextKit
     /// last put on screen, or the text's end when they reach it above there.
-    /// The room under a paragraph's words is the next one's: lines written
-    /// between the two go over what is being read.
-    private func shownParagraph(at height: CGFloat) -> Int? {
+    /// `withWords`: one whose words all stand over it gives way to the next,
+    /// or lines written between the two would push down what is being read.
+    private func shownParagraph(at height: CGFloat, withWords: Bool = false) -> Int? {
         guard let layout = textLayoutManager, let shown = embedRange,
               let first = layout.location(layout.documentRange.location, offsetBy: shown.location) else { return nil }
         var isBelowFirst = false, found: Int?
         layout.enumerateTextLayoutFragments(from: first, options: .ensuresLayout) { fragment in
             guard let start = fragment.paragraphStart, start < NSMaxRange(shown) else { return false }
-            let frame = fragment.layoutFragmentFrame, words = fragment.textLineFragments.last?.typographicBounds.maxY ?? frame.height
+            let frame = fragment.layoutFragmentFrame, words = withWords ? fragment.textLineFragments.last?.typographicBounds.maxY : nil
             isBelowFirst = isBelowFirst || frame.minY <= height
             if frame.maxY > height { found = start }
-            return frame.minY + words <= height
+            return frame.minY + (words ?? frame.height) <= height
         }
         guard isBelowFirst else { return nil }
         return found ?? (NSMaxRange(shown) == textStorage?.length ? textStorage?.length : nil)

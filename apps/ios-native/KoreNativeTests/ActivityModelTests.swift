@@ -39,6 +39,8 @@ final class ActivityModelTests: XCTestCase {
 
     private func text(_ path: String) -> String? { try? String(contentsOf: vault.root.appending(path: path), encoding: .utf8) }
 
+    private func trash() -> [String] { (try? FileManager.default.contentsOfDirectory(atPath: vault.root.appending(path: ".trash").path)) ?? [] }
+
     /// `minutes` before now.
     @discardableResult
     private func wrote(_ author: ActivityAuthor, _ path: String, _ minutes: Double, _ before: String?, _ after: String?, from old: String? = nil, why: String? = nil) -> ActivityWrite {
@@ -150,7 +152,22 @@ final class ActivityModelTests: XCTestCase {
         XCTAssertNil(words)
         XCTAssertEqual(text("Plan.md"), "# Plan\nnew\nbudget 12\nmine\n")
         XCTAssertEqual(text("New.md"), "# New\n")
+        XCTAssertEqual(trash(), [], "the note came back out of the trash, no copy of it stays there")
         XCTAssertTrue(later.canUndo(later.sessions[0]), "and it can be undone again")
+    }
+
+    func testPutBackLeavesATrashedNoteThatWasWrittenSince() async throws {
+        wrote(claude, "New.md", 60, nil, "# New\n")
+        try put("New.md", "# New\n")
+        let model = await loaded()
+        _ = try await model.undo(model.sessions[0])
+        XCTAssertEqual(trash(), ["New.md"])
+        // Another note of that name takes the trashed one's place.
+        try put(".trash/New.md", "mine\n")
+        let said = await model.putBack(model.sessions[0])
+        XCTAssertNil(said)
+        XCTAssertEqual(text("New.md"), "# New\n")
+        XCTAssertEqual(text(".trash/New.md"), "mine\n")
     }
 
     func testALineTheOwnerWroteRightUnderTheAgentsStays() async throws {

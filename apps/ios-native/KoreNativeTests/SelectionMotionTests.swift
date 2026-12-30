@@ -96,10 +96,15 @@ final class SelectionMotionTests: XCTestCase {
     /// The film sees what it is there to catch.
     func testTheFilmCatchesATitleThatSlidesIn() throws {
         let (_, selector, _) = try openPage()
+        // Kept to the end: a page that goes away gives its selection back,
+        // and it could do so just as the film starts, with nothing to see.
+        let page = window
+        defer { withExtendedLifetime(page) {} }
         window.isHidden = true
         show(TradedBar())
         EditorHarness.spin(0.5)
         let frames = try film("traded") { BlockSelectionModel.shared.publish(.init(count: 1), from: selector) }
+        XCTAssertTrue(BlockSelectionModel.shared.active, "the selection stands to the end of the film")
         XCTAssertGreaterThan(strays(frames).max() ?? 0, 0, "words cross the bar: \(strays(frames))")
         BlockSelectionModel.shared.release(selector)
     }

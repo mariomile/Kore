@@ -86,12 +86,14 @@ final class MacEmbedBlock: NSObject {
     }
 
     /// The room `fence` takes: a table by its rows, the other layouts what they
-    /// ask for once drawn (`fit`), up to a fixed box. A reusable collection's
+    /// asked for when last drawn (`fit`), up to a fixed box. A reusable collection's
     /// table past the preview takes that box too: it has no page that lists the
     /// rest. `rows` are the ones its filters keep; all of them until the notes'
     /// fields are read.
     @MainActor static func height(_ fence: CollectionFence, in store: VaultStore) -> CGFloat {
-        height(fence, of: store.selection(of: fence), lens: store.lens(of: fence), isDeleted: store.view(of: fence) == .deleted)
+        let source = store.selection(of: fence), lens = store.lens(of: fence)
+        return height(fence, of: source, lens: lens, isDeleted: store.view(of: fence) == .deleted,
+                      fit: BlockFit.last(of: fence, as: CollectionEmbedCard.layout(lens, source.properties)))
     }
 
     @MainActor static func height(_ fence: CollectionFence, of source: CollectionSelection, lens: SavedView, isDeleted: Bool, rows: Int? = nil, fit: CGFloat? = nil) -> CGFloat {
@@ -134,8 +136,8 @@ struct CollectionEmbedCard: View {
     @Environment(MacSession.self) private var session
     @State private var values: [String: [String: FrontmatterValue]]?
     @State private var room: CGFloat = 600
-    /// The room the drawn layout asks for, when it can say.
-    @State private var fit: CGFloat?
+    /// The room each layout drawn here asked for; a grid and a grouped table can't say.
+    @State private var fits: [SavedView.Layout: CGFloat] = [:]
     @State private var addsNotes = false
     /// The rows picked in a reusable collection's table.
     @State private var selection = RowSelection()
@@ -185,7 +187,7 @@ struct CollectionEmbedCard: View {
             } cancel: { settingProperty = false }
         }
         // Its room is known once the fields its filters ask about are.
-        .onChange(of: values == nil ? nil : MacEmbedBlock.height(fence, of: source, lens: lens, isDeleted: store.view(of: fence) == .deleted, rows: rows.count, fit: fit), initial: true) { if let height = $1 { onHeight(height) } }
+        .onChange(of: values == nil ? nil : MacEmbedBlock.height(fence, of: source, lens: lens, isDeleted: store.view(of: fence) == .deleted, rows: rows.count, fit: fit(Self.layout(lens, properties))), initial: true) { if let height = $1 { onHeight(height) } }
         .onChange(of: showsOptions) { if !$1 { closeOptions() } }
         .onDisappear(perform: closeOptions)
         .task(id: source.notes.map(\.path) + [String(store.revision)]) {
@@ -197,24 +199,28 @@ struct CollectionEmbedCard: View {
 
     @ViewBuilder private func content(_ rows: [TypeRow], lens: SavedView, source: CollectionSelection) -> some View {
         let properties = source.properties, visible = properties.filter { lens.hidden?.contains($0.key) != true }
-        switch Self.layout(lens, properties) {
+        let layout = Self.layout(lens, properties)
+        switch layout {
+        // Without the fields every note would stand in one lane, or have no day.
+        case .board where values == nil, .calendar where values == nil, .timeline where values == nil:
+            Color.clear.frame(height: box(layout))
         case .board:
             if let lane = Self.lane(lens, properties) {
-                CollectionBoard(rows: rows, lane: lane, properties: visible, onFit: { fit = $0 }, write: write, create: { create(in: source, lens: lens, values: $0) })
-                    .frame(height: fitted)
+                CollectionBoard(rows: rows, lane: lane, properties: visible, onFit: { keep($0, as: .board) }, write: write, create: { create(in: source, lens: lens, values: $0) })
+                    .frame(height: box(.board))
             }
         case .grid:
-            CollectionGrid(rows: rows, properties: visible).frame(height: MacEmbedBlock.layoutHeight).onAppear { fit = nil }
+            CollectionGrid(rows: rows, properties: visible).frame(height: MacEmbedBlock.layoutHeight)
         case .calendar:
             if let field = TypeLens.dateField(properties) {
-                ScrollView { measured(CollectionCalendar(rows: rows, field: field)) }.frame(height: fitted)
+                ScrollView { measured(CollectionCalendar(rows: rows, field: field), as: .calendar) }.frame(height: box(.calendar))
             }
         case .timeline:
             if let fields = TypeTimelineLayout.fields(properties, start: lens.start, end: lens.end) {
                 ScrollView {
-                    measured(CollectionTimeline(rows: rows, fields: fields, zoom: lens.zoom ?? .month) { level in change(quietly: true) { $0.zoom = level } })
+                    measured(CollectionTimeline(rows: rows, fields: fields, zoom: lens.zoom ?? .month) { level in change(quietly: true) { $0.zoom = level } }, as: .timeline)
                 }
-                .frame(height: fitted)
+                .frame(height: box(.timeline))
             }
         default:
             if let key = lens.tableGroup, let property = properties.first(where: { $0.key == key }) {
@@ -226,10 +232,17 @@ struct CollectionEmbedCard: View {
     }
 
     /// The box a layout is drawn in: as tall as it asks, up to the most it may take.
-    private var fitted: CGFloat { min(MacEmbedBlock.layoutHeight, fit ?? MacEmbedBlock.layoutHeight) }
+    private func box(_ layout: SavedView.Layout) -> CGFloat { min(MacEmbedBlock.layoutHeight, fit(layout) ?? MacEmbedBlock.layoutHeight) }
 
-    private func measured(_ layout: some View) -> some View {
-        layout.onGeometryChange(for: CGFloat.self) { ceil($0.size.height) } action: { fit = $0 }
+    private func fit(_ layout: SavedView.Layout) -> CGFloat? { fits[layout] ?? BlockFit.last(of: fence, as: layout) }
+
+    private func keep(_ fit: CGFloat, as layout: SavedView.Layout) {
+        fits[layout] = fit
+        BlockFit.keep(fit, of: fence, as: layout)
+    }
+
+    private func measured(_ layout: some View, as kind: SavedView.Layout) -> some View {
+        layout.onGeometryChange(for: CGFloat.self) { ceil($0.size.height) } action: { keep($0, as: kind) }
     }
 
     // MARK: A type's view
@@ -476,7 +489,6 @@ struct CollectionEmbedCard: View {
             if let definition = source.definition { foot(definition.note, rows: rows, source: source) }
         }
         .frame(height: MacEmbedBlock.layoutHeight)
-        .onAppear { fit = nil }
     }
 
     /// The type's page, on the view the block shows.

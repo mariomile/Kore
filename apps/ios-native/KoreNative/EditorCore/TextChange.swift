@@ -28,6 +28,14 @@ struct TextChange {
         return offset >= NSMaxRange(range) ? offset + grown : min(offset, NSMaxRange(range) + grown)
     }
 
+    /// Where whole lines of the old text are in the new one; nil when the
+    /// change reaches any of them.
+    func moved(_ lines: NSRange) -> NSRange? {
+        if NSMaxRange(lines) <= range.location { return lines }
+        guard lines.location >= NSMaxRange(range) else { return nil }
+        return NSRange(location: moved(lines.location), length: lines.length)
+    }
+
     /// Where a caret at `offset` of `old` stands once another writer made it
     /// `new`: by the words it stood by, and never inside an emoji, where the
     /// next key would cut it in two.

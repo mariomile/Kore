@@ -19,6 +19,23 @@ final class TextChangeTests: XCTestCase {
         XCTAssertEqual(caret("one|", now: ""), "|")
     }
 
+    /// A block carried away while another writer changes its note.
+    func testABlockIsFoundWhileItsOwnLinesStand() {
+        func block(_ old: String, now next: String) -> String? {
+            let range = (old as NSString).range(of: "- two\n")
+            return TextChange(from: old, to: next).moved(range).map { (next as NSString).substring(with: $0) + "@\($0.location)" }
+        }
+        let old = "- one\n- two\n- three\n"
+        XCTAssertEqual(block(old, now: old), "- two\n@6")
+        XCTAssertEqual(block(old, now: "new\n" + old), "- two\n@10", "a line added above")
+        XCTAssertEqual(block(old, now: "- one\nnew\n- two\n- three\n"), "- two\n@10", "right over it")
+        XCTAssertEqual(block(old, now: "- one\n- two\nnew\n- three\n"), "- two\n@6", "right under it")
+        XCTAssertEqual(block(old, now: "- two\n- three\n"), "- two\n@0")
+        XCTAssertNil(block(old, now: "- one\n- Two\n- three\n"), "changed itself")
+        XCTAssertNil(block(old, now: "- one\n- three\n"), "taken away")
+        XCTAssertNil(block(old, now: ""))
+    }
+
     /// The same lines, each set in: a place's line is found by its count.
     func testALineIsFoundOnceEveryLineSteps() {
         let old = "- a\n- bcd\nend" as NSString, new = "  - a\n  - bcd\nend" as NSString

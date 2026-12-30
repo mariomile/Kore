@@ -28,19 +28,20 @@ extension EditorSession {
         let isAsLifted = isAsLifted(view)
         endDrag(in: view)
         guard isAsLifted else { return }
-        let text = view.string as NSString
+        let lifted = view.string
+        let text = lifted as NSString
         let blocks = blocks(at: min(grip.line.location, max(0, text.length - 1)))
         guard let first = blocks.first else { return }
-        let block = blocks.reduce(first, NSUnionRange)
+        let carried = blocks.reduce(first, NSUnionRange)
         // The days, or another note, take it from here.
         wakeDays()
-        let markdown = text.substring(with: block)
+        let markdown = text.substring(with: carried)
         let item = NSPasteboardItem()
         item.setString(markdown, forType: .koreBlock)
         item.setString(markdown, forType: .string)
         let dragged = NSDraggingItem(pasteboardWriter: item)
         // Many blocks can be taller than the window: their picture is what shows.
-        let shown = view.blockFrame(block)?.intersection(view.visibleRect) ?? .zero
+        let shown = view.blockFrame(carried)?.intersection(view.visibleRect) ?? .zero
         let frame = !shown.isEmpty ? shown : NSRect(origin: grip.frame.origin, size: NSSize(width: 240, height: 24))
         dragged.setDraggingFrame(frame, contents: view.picture(of: frame))
         grip.dragSource = path
@@ -49,9 +50,14 @@ extension EditorSession {
             let day = MainActor.assumeIsolated { MacDayDrop.shared.end() }
             let copying = NSEvent.modifierFlags.contains(.option)
             guard let self, !operation.isEmpty, let view = self.textView else { return }
-            let now = view.string as NSString
-            guard NSMaxRange(block) <= now.length, now.substring(with: block) == markdown else {
-                if day != nil { MainActor.assumeIsolated { MacSession.current?.notify("The note changed while moving. Try again.", failed: true) } }
+            // A sync or an agent may have written the note since: the block is wherever its lines are now.
+            guard let block = TextChange(from: lifted, to: view.string).moved(carried) else {
+                let landed = day == nil && !copying
+                if day != nil || landed {
+                    MainActor.assumeIsolated {
+                        MacSession.current?.notify(landed ? "The block changed while moving, so it stays here too." : "The note changed while moving. Try again.", failed: true)
+                    }
+                }
                 return
             }
             if let day { return self.drop(block, on: day, copying: copying) }

@@ -86,11 +86,14 @@ struct CloudChange: Codable, Sendable {
     var movedTo: String? = nil
 }
 
-struct CloudChangePage: Decodable, Sendable {
-    let changes: [CloudChange]
+/// A page of a Kore Cloud feed, of notes or of files.
+struct CloudPage<Change: Decodable & Sendable>: Decodable, Sendable {
+    let changes: [Change]
     let cursor: Int
     let more: Bool
 }
+
+typealias CloudChangePage = CloudPage<CloudChange>
 
 /// One compare-and-swap write; `source == nil` deletes. No `meta`: the
 /// Worker then indexes the note with Kore's own parser, so search on the
@@ -141,11 +144,15 @@ enum CloudWriteResult: Decodable, Sendable {
     }
 }
 
-struct CloudPushResult: Decodable, Sendable {
+/// What Kore Cloud answers to one push, of notes or of files.
+struct CloudAnswer<Result: Decodable & Sendable>: Decodable, Sendable {
+    /// Deletions it held back.
     struct Paused: Decodable, Sendable { let deleted: Int; let tracked: Int }
-    let results: [CloudWriteResult]
+    let results: [Result]
     let paused: Paused?
 }
+
+typealias CloudPushResult = CloudAnswer<CloudWriteResult>
 
 /// A device that syncs with this Kore Cloud (`GET /devices`, apps/cloud/src/devices.ts).
 struct CloudDevice: Decodable, Identifiable, Sendable {

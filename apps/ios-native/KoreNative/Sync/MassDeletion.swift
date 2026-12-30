@@ -1,5 +1,29 @@
 import Foundation
 
+extension CloudSyncEngine {
+    /// Deleting this many files at once waits for the user's yes, whatever the
+    /// vault's size (Mario, 2026-12-15). Kore's sync/mass-deletion.ts.
+    static let massDeletionFiles = 20
+
+    static func isMassDeletion(_ deleted: Int) -> Bool { deleted >= massDeletionFiles }
+
+    /// Whether what a pull would take off this device waits for the user: a
+    /// mass deletion, unless their yes covered every one of these paths.
+    static func needsYes(_ losing: Set<String>, confirmed: Set<String>) -> Bool {
+        isMassDeletion(losing.count) && !losing.isSubset(of: confirmed)
+    }
+}
+
+extension CloudSyncEngine.Paused {
+    /// An outgoing pause listing every path held so far in this sync: Kore
+    /// Cloud holds one push at a time, and the yes covers the whole list.
+    static func outgoing(adding paths: [String], deleted: Int, tracked: Int, to earlier: Self?) -> Self {
+        guard case .outgoing(let before, _, let heldBefore) = earlier else { return .outgoing(deleted: deleted, tracked: tracked, paths: paths.sorted()) }
+        let all = Set(heldBefore).union(paths)
+        return .outgoing(deleted: max(before, deleted, all.count), tracked: tracked, paths: all.sorted())
+    }
+}
+
 /// A device's outgoing deletions, decided as one set (Kore's createDeletionHold,
 /// packages/core/src/sync/mass-deletion.ts). When the set is a mass deletion,
 /// or Kore Cloud has already held some back, every deletion stays on the
@@ -33,11 +57,13 @@ enum CloudMoves {
     /// The deletions in one set of writes that are half of a move: the set
     /// also creates a path new to Kore Cloud with the same file name. Each
     /// creation pairs with one deletion; deleted path → created path.
-    static func pair(deleted: [String], created: [String]) -> [String: String] {
+    /// `known` are the moves told by more than a name, which come first.
+    static func pair(deleted: [String], created: [String], known: [String: String] = [:]) -> [String: String] {
         var byName: [String: [String]] = [:]
-        for path in created { byName[name(path), default: []].append(path) }
-        var moves: [String: String] = [:]
-        for path in deleted {
+        let taken = Set(known.values)
+        for path in created where !taken.contains(path) { byName[name(path), default: []].append(path) }
+        var moves = known
+        for path in deleted where moves[path] == nil {
             let key = name(path)
             guard var targets = byName[key], !targets.isEmpty else { continue }
             moves[path] = targets.removeFirst()
@@ -81,22 +107,6 @@ extension Vault {
         guard fm.fileExists(atPath: root.path, isDirectory: &isDir), isDir.boolValue,
               (try? fm.contentsOfDirectory(atPath: root.path)) != nil else { return false }
         return !Vault.present(url(for: path))
-    }
-
-    /// The paths of notes iOS evicted to iCloud (`.Name.md.icloud`).
-    func evictedNotePaths() -> Set<String> {
-        guard let walker = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil, options: [.skipsPackageDescendants]) else { return [] }
-        let rootPath = root.standardizedFileURL.path
-        var paths = Set<String>()
-        for case let url as URL in walker {
-            let name = url.lastPathComponent
-            if name == ".trash" || name == ".git" { walker.skipDescendants(); continue }
-            guard let logical = Self.evictedName(name), logical.lowercased().hasSuffix(".md") else { continue }
-            let folder = String(url.deletingLastPathComponent().standardizedFileURL.path.dropFirst(rootPath.count))
-                .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-            paths.insert(VaultPath.canonical(folder.isEmpty ? logical : folder + "/" + logical))
-        }
-        return paths
     }
 
     /// `.Name.md.icloud` names `Name.md`; anything else nil.

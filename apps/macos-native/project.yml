@@ -423,6 +423,10 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNativeTests/DeletionHoldTests.swift
         group: Shared
+      - path: ../ios-native/KoreNativeTests/PathSyncTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/PrivateRenameTests.swift
+        group: Shared
       - path: ../ios-native/KoreNativeTests/SyncSafetyTests.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/MemoryWordsTests.swift

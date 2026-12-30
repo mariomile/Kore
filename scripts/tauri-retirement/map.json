@@ -289,7 +289,7 @@
       "mac": {
         "status": "covered",
         "code": [
-          "apps/ios-native/KoreNative/Sync/CloudSyncState.swift#CloudSyncEngine",
+          "apps/ios-native/KoreNative/Sync/CloudSyncEngine.swift#CloudSyncEngine",
           "apps/macos-native/KoreMac/App/KoreAppCloud.swift#/devices/pair"
         ],
         "why": "no Mac flow test syncs against a Worker yet"
@@ -297,7 +297,7 @@
       "ios": {
         "status": "covered",
         "code": [
-          "apps/ios-native/KoreNative/Sync/CloudSyncState.swift#CloudSyncEngine",
+          "apps/ios-native/KoreNative/Sync/CloudSyncEngine.swift#CloudSyncEngine",
           "apps/ios-native/KoreNative/App/BackgroundSync.swift#BGTaskScheduler"
         ],
         "tests": [

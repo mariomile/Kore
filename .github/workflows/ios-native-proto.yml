@@ -328,6 +328,7 @@ jobs:
           for gate in gate e2e; do (cd "$RUNNER_TEMP/gate/$gate" 2>/dev/null && "$GITHUB_WORKSPACE/apps/ios-native/ci/log-shots.sh" "$SHOT_SIDE") || true; done
           # When each test passed, in the log: what a release says it proved, and how long it took.
           grep -hE "Test Case .*(passed|failed) \(" "$RUNNER_TEMP"/gate/*/*.log 2>/dev/null || true
+          ci/long-steps.awk "$RUNNER_TEMP"/gate/*/*.log 2>/dev/null || true
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: always()
         with:

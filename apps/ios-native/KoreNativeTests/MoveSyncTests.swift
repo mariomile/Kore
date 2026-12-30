@@ -532,5 +532,15 @@ final class AgentPushTests: XCTestCase {
         let moved = await cloud.pushes.last ?? []
         XCTAssertEqual(Set(moved.map(\.path)), ["Theirs.md", "Work/Theirs.md"])
         XCTAssertEqual(moved.map(\.author), ["Codex", "Codex"])
+
+        // Over another note: the deletion that makes room is the agent's too.
+        try FileManager.default.removeItem(at: root.appending(path: "Work/Theirs.md"))
+        try put("Mine.md", "agent\n", at: 1_000)
+        try journal("Mine.md", at: 3_000)
+        let before = await cloud.pushes.count
+        _ = try await engine.sync()
+        let over = await cloud.pushes.dropFirst(before).joined()
+        XCTAssertEqual(over.filter { $0.path == "Mine.md" }.map(\.source), [nil, "agent\n"])
+        XCTAssertEqual(Set(over.map(\.author)), ["Codex"])
     }
 }

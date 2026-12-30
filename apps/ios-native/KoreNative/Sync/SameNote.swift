@@ -15,12 +15,24 @@ enum SameNote {
     /// How much of a longer note has to be left after an edit.
     private static let shareLeft = 0.6
 
+    /// Text compared as JavaScript does, letter by letter as written: for
+    /// Swift the two spellings of an accent are equal, and Kore Cloud would
+    /// see another note where this device sees the same one.
+    struct Exact: Hashable {
+        private let bytes: Data
+        init(_ text: String) { bytes = Data(text.utf8) }
+    }
+
+    /// What JavaScript's `trim` takes off.
+    private static let space = CharacterSet(charactersIn: "\t\n\u{0B}\u{0C}\r \u{A0}\u{1680}\u{2028}\u{2029}\u{202F}\u{205F}\u{3000}\u{FEFF}")
+        .union(CharacterSet(charactersIn: "\u{2000}"..."\u{200A}"))
+
     /// A note's text ready to be compared, without its properties.
     struct Text {
         let source: String
-        let body: String
+        let body: Exact
         /// The lines that say something, each with its letters and digits counted.
-        let lines: [String: Int]
+        let lines: [Exact: Int]
         /// All of them counted.
         let letters: Int
         /// Whether it has a line of any length that is no part of a template.
@@ -28,15 +40,16 @@ enum SameNote {
 
         init(_ source: String) {
             self.source = source
-            body = NoteText.splitFrontmatter(source).1.replacingOccurrences(of: "\r\n", with: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
-            var lines: [String: Int] = [:]
+            let body = NoteText.splitFrontmatter(source).1.replacingOccurrences(of: "\r\n", with: "\n").trimmingCharacters(in: SameNote.space)
+            self.body = Exact(body)
+            var lines: [Exact: Int] = [:]
             var hasContent = false
             for line in NoteMerge.lines(body) {
                 let words = SameNote.words(line), count = SameNote.letters(words)
                 // Headings, labels such as `Attendees:` and questions come with a template.
                 if count == 0 || words.hasSuffix(":") || words.hasSuffix("?") || SameNote.isHeading(words) { continue }
                 hasContent = true
-                if count >= SameNote.lineLetters { lines[words] = count }
+                if count >= SameNote.lineLetters { lines[Exact(words)] = count }
             }
             self.lines = lines
             self.hasContent = hasContent
@@ -59,8 +72,8 @@ enum SameNote {
         guard !gone.isEmpty, !made.isEmpty else { return [] }
         var target: [String: String] = [:]
         var taken = Set<String>()
-        func pairEqual(_ from: [(path: String, key: String)], _ into: [(path: String, key: String)]) {
-            var byKey: [String: [String]] = [:]
+        func pairEqual(_ from: [(path: String, key: Exact)], _ into: [(path: String, key: Exact)]) {
+            var byKey: [Exact: [String]] = [:]
             for note in into.reversed() { byKey[note.key, default: []].append(note.path) }
             for note in from {
                 guard let path = byKey[note.key]?.popLast() else { continue }
@@ -69,7 +82,7 @@ enum SameNote {
             }
         }
         // A note with nothing of its own is known by its file name and text together.
-        let nameAndText = { (note: Placed) in (path: note.path, key: (note.path as NSString).lastPathComponent + "\0" + note.source) }
+        let nameAndText = { (note: Placed) in (path: note.path, key: Exact((note.path as NSString).lastPathComponent + "\0" + note.source)) }
         pairEqual(gone.map(nameAndText), made.map(nameAndText))
         let edited = gone.filter { target[$0.path] == nil }.map { (path: $0.path, text: Text($0.source)) }.filter(\.text.hasContent)
         if !edited.isEmpty {
@@ -116,7 +129,7 @@ enum SameNote {
     private static func words(_ line: String) -> String {
         var words = replace(marks, in: line, with: "")
         if words.contains("[[") { words = replace(linkFolder, in: words, with: "[[") }
-        return words.trimmingCharacters(in: .whitespacesAndNewlines)
+        return words.trimmingCharacters(in: space)
     }
 
     private static func isHeading(_ words: String) -> Bool {

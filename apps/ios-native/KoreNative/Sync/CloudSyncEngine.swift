@@ -71,6 +71,9 @@ actor CloudSyncEngine: PathSync {
     /// The notes this sync deleted from Kore Cloud, which still keeps their
     /// versions: the private one each may be now can be reported after it.
     private var deleted: [String: (version: Int, text: SameNote.Text)] = [:]
+    /// Paths a note left as it became private, and where it is now: the second
+    /// copies of it that Kore Cloud may have there go too (`purgeTwins`).
+    private var leftPrivate: [String: String] = [:]
 
     init(access: CloudAccess, vault: Vault) {
         self.init(cloud: CloudClient(access: access), vault: vault, state: CloudSyncState(for: access, vault: vault.root))
@@ -198,9 +201,18 @@ actor CloudSyncEngine: PathSync {
         for path in paths { take(path, outgoing(path)) }
     }
 
-    /// The private note that the one with `text` was renamed to, if any.
+    /// The private note that the one with `text` was renamed to, if any. One
+    /// no longer here took nothing along.
     private func renamed(_ text: SameNote.Text) -> String? {
-        privateNotes.filter { SameNote.isSame($0.value, as: text) }.keys.min()
+        privateNotes.filter { SameNote.isSame($0.value, as: text) && isPrivateHere($0.key) }.keys.min()
+    }
+
+    private func isPrivateHere(_ path: String) -> Bool {
+        switch read(path) {
+        case .text(let source, _): !Self.isNotePath(path) || NoteText.isPrivate(source)
+        case .evicted, .unreadable: true
+        case .missing: false
+        }
     }
 
     /// A note that lives on as a private one takes along what Kore Cloud has
@@ -395,16 +407,20 @@ actor CloudSyncEngine: PathSync {
         return CloudWrite(path: write.path, source: merged, baseVersion: version)
     }
 
-    /// The copies of a private note go after it.
+    /// The copies of a private note go after it, those at the path it had too.
     func didPush(_ paths: Set<String>) async throws {
-        for path in paths { try await purgeTwins(of: path) }
+        for path in paths { try await purgeTwins(of: path, nowAt: path) }
+        for (path, new) in leftPrivate {
+            try await purgeTwins(of: path, nowAt: new)
+            leftPrivate[path] = nil
+        }
     }
 
     /// A private note leaves Kore Cloud with every second copy of it this
     /// device knows (`landTwin`). The one thing ever sent under another
     /// spelling. Text a copy gained meanwhile joins the note here first.
-    private func purgeTwins(of path: String) async throws {
-        for twin in VaultPath.otherSpellings(path) {
+    private func purgeTwins(of earlier: String, nowAt path: String) async throws {
+        for twin in VaultPath.otherSpellings(earlier) {
             guard let known = state.twinText(twin), case .text(let secret, _) = read(path), NoteText.isPrivate(secret) else { continue }
             var version = 0
             for _ in 0..<Self.maxPushRounds {
@@ -428,11 +444,12 @@ actor CloudSyncEngine: PathSync {
     }
 
     func signed(_ writes: [CloudWrite], moves: [String: String]) -> [CloudWrite] {
-        let agents = AgentJournal.writers(of: writes.lazy.filter { $0.source != nil }.map(\.path), in: vault)
+        let agents = AgentJournal.writers(of: writes.lazy.filter { !$0.purge }.map(\.path), in: vault)
         return writes.map { write in
             var write = write
-            // A move is one write in two halves.
-            let agent = agents[write.isDeletion ? moves[write.path] ?? "" : write.path]
+            // A move is one write in two halves. A deletion that makes room
+            // for another note is the work of who put that one there.
+            let agent = write.purge ? nil : agents[moves[write.path] ?? write.path]
             write.author = agent?.agent
             write.why = write.isDeletion ? agent?.why : reasons[write.path] ?? agent?.why
             return write
@@ -450,6 +467,9 @@ actor CloudSyncEngine: PathSync {
         if case .conflict = result {} else { reasons[write.path] = nil }
         if write.isDeletion { state.deletionAnswered(write.path) }
         guard let version = result.accepted else { return }
+        if write.purge, privateNotes[write.path] == nil, let text = deleted[write.path]?.text ?? state.synced(write.path).map({ SameNote.Text($0.source) }) {
+            leftPrivate[write.path] = renamed(text)
+        }
         if write.isDeletion, !write.purge, let agreed = state.synced(write.path) {
             deleted[write.path] = (version, SameNote.Text(agreed.source))
         } else {
@@ -593,7 +613,13 @@ actor CloudSyncEngine: PathSync {
         }
         if let mine = localSource, NoteText.isPrivate(mine) {
             // A private note is never written over and never goes up.
-            guard let theirs = change.source else { state.forget(change.path); return }
+            guard let theirs = change.source else {
+                // Deleted there first: what Kore Cloud keeps of it still has to leave.
+                if known == nil { state.forget(change.path); return }
+                try state.rememberGone(change.path, version: change.version)
+                session.pending.insert(change.path)
+                return
+            }
             guard known != nil || state.hasSent(change.path, theirs) else {
                 // A note of the same name this iPhone never shared: theirs,
                 // left alone, and kept to land once this one has moved away.

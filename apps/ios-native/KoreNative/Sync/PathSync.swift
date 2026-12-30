@@ -279,8 +279,9 @@ extension PathSync {
             var left = taken
             var earlier: CloudSyncEngine.Paused?
             for _ in 0..<Self.maxPushRounds where !left.isEmpty {
-                // One whose deletion waits is queued already: it goes with it.
-                left = try await push(left, after: earlier).subtracting(session.pending)
+                // All of them, also one queued again meanwhile: half a
+                // rename on its own would be a deletion.
+                left = try await push(left, after: earlier)
                 earlier = session.paused
             }
             session.pending.formUnion(left)

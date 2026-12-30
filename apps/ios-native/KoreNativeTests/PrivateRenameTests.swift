@@ -13,10 +13,10 @@ private actor WorkerCloud: CloudNotesAPI {
     private var seq = 0
     private(set) var pushes: [[CloudWrite]] = []
     private var losesNextPush = false
-    private var duringPush: (@Sendable () -> Void)?
+    private var duringPush: (@Sendable () async -> Void)?
 
     func loseNextPush() { losesNextPush = true }
-    func duringNextPush(_ happens: @escaping @Sendable () -> Void) { duringPush = happens }
+    func duringNextPush(_ happens: @escaping @Sendable () async -> Void) { duringPush = happens }
 
     var written: [CloudWrite] { pushes.flatMap(\.self) }
     var purged: Set<String> { Set(written.filter(\.purge).map(\.path)) }
@@ -39,8 +39,9 @@ private actor WorkerCloud: CloudNotesAPI {
     }
 
     func push(_ writes: [CloudWrite], confirmDeletions: Bool) async throws -> CloudPushResult {
-        duringPush?()
+        let happens = duringPush
         duringPush = nil
+        await happens?()
         if losesNextPush { losesNextPush = false; throw URLError(.networkConnectionLost) }
         pushes.append(writes)
         let gone = writes.filter { $0.source == nil && !$0.purge }.compactMap { write in rows[write.path]?.text.map { (path: write.path, source: $0) } }
@@ -87,7 +88,7 @@ private final class Phone {
     let vault: Vault
     private let cloud: WorkerCloud
     private let records: URL
-    private var engine: CloudSyncEngine
+    private(set) var engine: CloudSyncEngine
 
     init(_ cloud: WorkerCloud, in temp: URL) throws {
         let folder = temp.appendingPathComponent(UUID().uuidString, isDirectory: true)
@@ -249,6 +250,30 @@ final class PrivateRenameTests: XCTestCase {
     }
 
     // MARK: Privacy before size, and no question
+
+    /// Deleted by another device before this one said it is private: what Kore
+    /// Cloud keeps of a deleted note leaves too.
+    func testMadePrivateHereAndDeletedThereLeavesNothing() async throws {
+        try await phone.save(["plan.md": Self.plan])
+        await cloud.put("plan.md", nil)
+        try phone.change(["plan.md": Self.secret + Self.plan])
+        try await phone.sync()
+        await assertTexts([])
+        XCTAssertEqual(phone.source("plan.md"), Self.secret + Self.plan)
+        try await assertSettled()
+    }
+
+    /// Nobody told the sync that the private copy went too: a note deleted
+    /// with it can still be brought back.
+    func testAPrivateCopyDeletedTooTakesNothingAlong() async throws {
+        try await phone.save(["plan.md": Self.plan])
+        try await phone.save(["copy.md": Self.secret + Self.plan])
+        try phone.change(["plan.md": nil, "copy.md": nil])
+        try await phone.flush(["plan.md"])
+        await assertSource("plan.md", nil)
+        let history = await cloud.history("plan.md")
+        XCTAssertEqual(history, [Self.plan])
+    }
 
     func testAPrivateNoteTooLargeToShareLeaves() async throws {
         try await phone.save(["p.md": "# P\n\none\n"])
@@ -435,6 +460,38 @@ final class PrivateRenameTests: XCTestCase {
         XCTAssertFalse(texts.contains(Self.plan))
     }
 
+    /// Typing in the note while the old one makes room for it: the two halves
+    /// of the rename still go together.
+    func testANoteTypedInWhileItTakesANameGoesWhole() async throws {
+        try await phone.save(["plan.md": Self.plan, "home.md": Self.recipe])
+        let engine = phone.engine
+        await cloud.duringNextPush { await engine.localChanged(["home.md"]) }
+        try await phone.save(["plan.md": nil, "home.md": Self.plan])
+        let last = await cloud.pushes.last ?? []
+        XCTAssertEqual(Set(last.map(\.path)), ["plan.md", "home.md"])
+        await assertSource("plan.md", nil)
+        await assertSource("home.md", Self.plan)
+        try await assertSettled()
+    }
+
+    /// The deletion that makes room waits for the yes, and the note that left
+    /// its old name to a private one waits with it.
+    func testNothingIsTakenOfARenamedNoteWhileDeletionsWait() async throws {
+        let many = Dictionary(uniqueKeysWithValues: (0..<20).map { ("n\($0).md", "Number \($0)\n") })
+        try await phone.save(many.merging(["plan.md": Self.plan, "home.md": Self.recipe]) { $1 })
+        let gone: [String: String?] = many.mapValues { _ in nil }
+        let paused = try await phone.save(gone.merging(["home.md": Self.plan, "plan.md": Self.secret + Self.letter]) { $1 })
+        guard case .outgoing(_, _, let held) = paused else { return XCTFail("\(String(describing: paused))") }
+        XCTAssertTrue(held.contains("home.md"))
+        for _ in 0..<2 {
+            let purged = await cloud.purged
+            XCTAssertEqual(purged, [])
+            await assertSource("plan.md", Self.plan)
+            await assertSource("home.md", Self.recipe)
+            try await phone.sync()
+        }
+    }
+
     func testAPrivateNoteThatTakesAnotherNotesNameLeavesItsHistory() async throws {
         try await phone.save(["plan.md": Self.plan, "home.md": Self.recipe])
         try await phone.save(["plan.md": Self.secret + Self.recipe, "home.md": nil, "trip.md": Self.plan])
@@ -492,5 +549,18 @@ final class PrivateRenameTests: XCTestCase {
         phone.restart()
         try await phone.save(["trip.md": Self.secret + Self.plan])
         await assertTexts([Self.recipe])
+    }
+}
+
+/// The rule is the Worker's own (packages/core/src/cloud/same-note.ts): what
+/// JavaScript tells apart is two notes here too.
+final class SameNoteTests: XCTestCase {
+    private func isSame(_ now: String, _ gone: String) -> Bool { SameNote.isSame(SameNote.Text(now), as: SameNote.Text(gone)) }
+
+    func testTextIsComparedAsItIsWritten() {
+        XCTAssertTrue(isSame("Il caff\u{E8} con Vera\n", "Il caff\u{E8} con Vera\n"))
+        XCTAssertFalse(isSame("Il caff\u{E8} con Vera\n", "Il caffe\u{300} con Vera\n"), "an accent's two spellings")
+        XCTAssertTrue(isSame("Vera\n\u{FEFF}", "Vera\n"))
+        XCTAssertFalse(isSame("Vera\u{85}", "Vera"))
     }
 }

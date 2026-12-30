@@ -228,6 +228,18 @@ final class SpellingTwinTests: XCTestCase {
         for line in ["one", "secret", "from the old app"] { XCTAssertEqual(text.components(separatedBy: line).count, 2, line) }
     }
 
+    /// Renamed as it was made private: the copy at its old name goes as well.
+    func testAPrivateNoteRenamedLeavesKoreCloudWithItsTwin() async throws {
+        let cloud = ByteCloud(), text = "The train leaves at nine\n", sync = try await paired(cloud, text)
+        await cloud.put(twin, text)
+        _ = try await sync.sync()
+        try FileManager.default.removeItem(at: vault.url(for: note))
+        try ("---\nprivate: true\n---\n" + text).write(to: vault.url(for: "Trip.md"), atomically: true, encoding: .utf8)
+        _ = try await sync.sync()
+        let live = await cloud.live
+        XCTAssertEqual(live, 0)
+    }
+
     /// A private note this device never shared has nothing to do with a copy of the same name.
     func testAPrivateNoteNeverSharedLeavesTheTwinAlone() async throws {
         let cloud = ByteCloud()

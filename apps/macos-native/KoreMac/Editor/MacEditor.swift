@@ -1005,8 +1005,9 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         }
     }
 
-    /// Makes the text `change(text)` in one undoable edit of the lines that
-    /// change. Undo leaves the caret where the words are written.
+    /// Makes the text `change(text)` in one edit of the lines that change. Undo
+    /// and Redo are the same edit again, the other way round: the page and the
+    /// caret stay, where AppKit's own Undo goes to the words it puts back.
     func rewrite(_ change: (String) -> String) {
         closePostWords()
         guard let view = textView, let storage = view.textStorage else { return }
@@ -1021,12 +1022,13 @@ final class EditorSession: NSObject, NSTextViewDelegate {
             view.breakUndoCoalescing()
             view.undoManager?.beginUndoGrouping()
             defer { view.undoManager?.endUndoGrouping() }
-            view.keepingCaret {
-                keepingZoom { replace(edit.range, with: edit.string) }
-                // Once zoomed again: the whole note shows the caret's page as a card.
-                guard storage.string == new else { return }
-                view.setSelectedRange(caret)
-            }
+            view.undoManager?.disableUndoRegistration()
+            keepingZoom { replace(edit.range, with: edit.string) }
+            view.undoManager?.enableUndoRegistration()
+            if storage.string != old { view.undoManager?.registerUndo(withTarget: self) { session in session.rewrite { _ in old } } }
+            // Once zoomed again: the whole note shows the caret's page as a card.
+            guard storage.string == new else { return }
+            view.setSelectedRange(caret)
         }
         guard storage.string == new else { return }
         flush()

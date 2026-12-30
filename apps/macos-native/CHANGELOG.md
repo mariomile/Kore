@@ -2,6 +2,7 @@
 
 One section per version, newest first: `## <version> (<YYYY-MM-DD>)`, then
 a `> ` headline, then the changes under `### New`, `### Faster` and `### Fixed`
+- The arrows select a picture, a diagram, a formula, a view or a note in the page whole, instead of opening what is written under it. Return opens it, Esc lets it go, and letters go under it.
 (only the groups it has), one `- ` line each. The update card shows the
 headline and the release's picture, `WhatsNew/<version>.jpg`. In What's new a
 `- **[Icon] Title:** one line` item (Icon is a Kore icon name) with pictures

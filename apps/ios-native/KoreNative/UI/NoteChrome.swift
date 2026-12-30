@@ -211,6 +211,7 @@ final class NoteTextView: HistoryTextView {
         holdsCaret = false
         leftCaret.letGo()
         landing = nil
+        arrow = nil
         keepPlace(of: point, at: event.timestamp, onText: onText)
         touch = onText ? (point, CACurrentMediaTime()) : nil
         return hit
@@ -1223,11 +1224,18 @@ final class NoteTextView: HistoryTextView {
         }
     }
 
+    /// The arrow a hardware keyboard sent last, held or not: UIKit moves the
+    /// caret for it later, and tells nobody why it moved.
+    var arrow: Arrow?
+    /// The column that up and down keep.
+    var keptColumn: KeptColumn?
+
     /// So do a hardware keyboard's.
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
         holdsCaret = false
         leftCaret.letGo()
         touch = nil
+        arrow = Arrow(presses.first?.key, from: selectedRange)
         super.pressesBegan(presses, with: event)
     }
 
@@ -1724,6 +1732,13 @@ final class NoteTextView: HistoryTextView {
             escape.wantsPriorityOverSystemBehavior = true
             commands.append(escape)
         }
+        if markedTextRange == nil {
+            for input in [UIKeyCommand.inputUpArrow, UIKeyCommand.inputDownArrow] {
+                let row = UIKeyCommand(input: input, modifierFlags: [], action: #selector(rowPressed(_:)))
+                row.wantsPriorityOverSystemBehavior = true
+                commands.append(row)
+            }
+        }
         guard onCommand != nil else { return commands }
         for (index, shortcut) in Self.shortcuts.enumerated() {
             let command = UIKeyCommand(title: shortcut.2, action: #selector(shortcutPressed(_:)), input: shortcut.0, modifierFlags: shortcut.1, propertyList: index)
@@ -1742,6 +1757,10 @@ final class NoteTextView: HistoryTextView {
         for edge in [NSMaxRange(selection), selection.location] where selectedRange.length > 0 {
             selectedRange = NSRange(location: edge, length: 0)
         }
+    }
+
+    @objc private func rowPressed(_ sender: UIKeyCommand) {
+        (delegate as? NoteEditor.Coordinator)?.goToRow(isDown: sender.input == UIKeyCommand.inputDownArrow, in: self)
     }
 
     @objc private func shortcutPressed(_ sender: UIKeyCommand) {

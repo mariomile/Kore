@@ -156,6 +156,7 @@ private struct Draft {
     // MARK: Return
 
     mutating func enter() -> Bool {
+        if goesUnderThing() { return enter() }
         clearSelection()
         substitute(TypingRules.atReturn, typing: "")
         // A caret in a link's hidden end never splits the link.
@@ -302,6 +303,7 @@ private struct Draft {
     }
 
     mutating func lineBreak() -> Bool {
+        if goesUnderThing() { return lineBreak() }
         clearSelection()
         let line = NoteLine(at: caret, in: text)
         if !line.isLiteral, moveHeadingDown(line) { return true }
@@ -314,8 +316,9 @@ private struct Draft {
     // MARK: Typing
 
     mutating func type(_ typed: String) -> Bool {
+        let isOnThing = !typed.isEmpty && goesUnderThing()
         guard selection.length == 0 else { return overwrite(with: typed) }
-        if keepsThingsWhole, DrawnLine.writesUnder(caret, typing: typed, in: text) {
+        if isOnThing || keepsThingsWhole && DrawnLine.writesUnder(caret, typing: typed, in: text) {
             // (A marker Return may carry on goes with the letters, as after any Return.)
             _ = enter()
             if !type(typed) { write(typed, over: selection) }
@@ -341,6 +344,14 @@ private struct Draft {
         let typed = NSRange(location: start, length: place - start)
         return typed.length <= 40 && text.range(of: #"^[ \t]*\d+\.$"#, options: .regularExpression, range: typed).location != NSNotFound
             && !NoteLine(at: place, in: text).isLiteral
+    }
+
+    /// A divider, a picture or a card selected whole is not written over: the
+    /// caret goes to the end of its line, where Return and letters go under it.
+    private mutating func goesUnderThing() -> Bool {
+        guard keepsThingsWhole, DrawnLine.holds(selection, in: text) else { return false }
+        select(NSRange(location: NoteLine(at: selection.location, in: text).end, length: 0))
+        return true
     }
 
     /// The selected words go; of whole lines the first keeps its marker.

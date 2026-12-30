@@ -35,6 +35,18 @@ final class DrawnLineTests: XCTestCase {
         ])
     }
 
+    /// An arrow selects it too: a letter never writes over it.
+    func testLettersOnASelectedThingGoUnderIt() {
+        check([
+            ("a divider", "one\n\n⟦---⟧\n\ntwo", [.type("x")], "one\n\n---\n\nx‸\n\ntwo"),
+            ("a picture", "one\n\n⟦![[a.png]]⟧\n\ntwo", [.type("x")], "one\n\n![[a.png]]\n\nx‸\n\ntwo"),
+            ("the first of two", "⟦![[a.png]]⟧ ![](b.png)", [.type("x")], "![[a.png]] ![](b.png)\nx‸"),
+            ("a card", "⟦https://example.com/a⟧\n\ntwo", [.type("x")], "https://example.com/a\n\nx‸\n\ntwo"),
+            ("Return", "one\n\n⟦---⟧\n\ntwo", [.enter], "one\n\n---\n\n‸\ntwo"),
+            ("a picture among words is written over", "one ⟦![[a.png]]⟧ two", [.type("x")], "one x‸ two"),
+        ])
+    }
+
     func testDeleteOverAThingSelectsIt() {
         check([
             ("a divider", "one‸\n\n---\n\ntwo", [.forwardDelete], "one\n\n⟦---⟧\n\ntwo"),

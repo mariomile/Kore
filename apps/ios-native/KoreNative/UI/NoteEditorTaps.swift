@@ -95,7 +95,7 @@ extension NoteEditor.Coordinator {
             bar?.setActive(InlineFormat.applied(in: text, selection: selected, open: styler.openPages))
         }
         guard textView.isFirstResponder else { return }
-        if keepOutOfProperties(textView) || keepOutOfPosts(textView) { return }
+        if keepOutOfProperties(textView) || goOn(in: textView) || keepOutOfPosts(textView) { return }
         CaretMemory.remember(textView.selectedRange, for: path)
         // The caret never rests in what a line of a list starts with, out of sight.
         let selection = textView.selectedRange

@@ -16,6 +16,7 @@ extension NoteEditor.Coordinator {
     private func leaves(_ text: String, over range: NSRange, in view: UITextView, isKey: Bool = true) -> Bool {
         let page = view as? NoteTextView
         page?.keyComes()
+        page?.arrow = nil
         let isLeft = view.undoableKey(text, over: range) { leavesKey(range, text, in: view, isKey: isKey) }
         if !isLeft { page?.keyDone() }
         return isLeft

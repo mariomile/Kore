@@ -64,12 +64,6 @@ extension MacNoteTextView {
         let next: Int?
         if let cell = placeInCells(forward: forward, from: caret.location) {
             next = reach == .letter || cell == caret.location ? cell : wordShown(forward: forward, from: caret.location) ?? cell
-            // Onto a picture's line the picture is selected, as from beside it.
-            if forward, picturesAreBlocks, let next, let picture = ImageAtoms.pictureLine(at: next, in: string as NSString)?.atoms.first {
-                setSelectedRange(picture.range)
-                scrollRangeToVisible(picture.range)
-                return true
-            }
         } else {
             next = place(forward: forward, from: caret.location, by: reach)
             guard isOwnStep(from: caret.location, to: next) else { return false }

@@ -115,7 +115,7 @@ extension EditorSession {
             nestSelectedBlocks(by: step)
             return true
         default:
-            return view.stepOffSolid(command)
+            return view.staysOnThing(command)
         }
     }
 

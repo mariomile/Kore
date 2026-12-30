@@ -65,6 +65,28 @@ import XCTest
         for words in ["# T", "item", "last", "Alone"] { XCTAssertNil(arrow(words, storage), words) }
     }
 
+    /// Its arrow comes with the first words that go in under it and leaves
+    /// with the last, though only the words change and an empty line stands between.
+    func testAHeadingsArrowFollowsWhatGoesInUnderIt() {
+        let storage = styled("# T\n\n- item\n\n  ## Inside\n\nwords\n\n> quote")
+        XCTAssertNil(arrow("Inside", storage), "it holds nothing yet")
+        storage.replaceCharacters(in: NSRange(location: place("words", storage), length: 0), with: "  ")
+        XCTAssertEqual(arrow("Inside", storage), false)
+        storage.replaceCharacters(in: NSRange(location: place("  words", storage), length: 2), with: "")
+        XCTAssertNil(arrow("Inside", storage))
+    }
+
+    /// So does a bullet's dot, which folds what it holds.
+    func testABulletsDotFollowsWhatGoesInUnderIt() {
+        let storage = styled("# T\n\n- item\n\nwords")
+        func folds() -> Bool? { (storage.attribute(.macMarker, at: place("- item", storage), effectiveRange: nil) as? MacListMarker)?.foldable }
+        XCTAssertEqual(folds(), false)
+        storage.replaceCharacters(in: NSRange(location: place("words", storage), length: 0), with: "  ")
+        XCTAssertEqual(folds(), true)
+        storage.replaceCharacters(in: NSRange(location: place("  words", storage), length: 2), with: "")
+        XCTAssertEqual(folds(), false)
+    }
+
     func testAShutHeadingInAnItemEndsWithTheItem() {
         styler.foldedHeadings = ["## Inside"]
         let storage = styled(Self.note)

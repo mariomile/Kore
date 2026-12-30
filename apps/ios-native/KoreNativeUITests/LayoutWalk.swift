@@ -39,9 +39,9 @@ extension XCUIElementSnapshot {
 extension XCTestCase {
     /// Fails for each fault of `window` that `known` doesn't list, as
     /// `page | rule | name`. A list of known ones only gets shorter.
-    @MainActor func expectWholeLayout(of window: XCUIElement, page: String, board: Bool = false, known: Set<String> = []) {
+    @MainActor func expectWholeLayout(of window: XCUIElement, page: String, reach: LayoutReach = .none, known: Set<String> = []) {
         guard let tree = try? window.snapshot() else { return XCTFail("\(page): the page could not be read") }
-        let found = LayoutFaults.find(in: LayoutNode(tree.front), window: tree.frame, board: board).map { "\(page) | \($0)" }
+        let found = LayoutFaults.find(in: LayoutNode(tree.front), window: tree.frame, reach: reach).map { "\(page) | \($0)" }
         for fault in found { print("[layout] \(fault)") }
         let new = found.filter { !known.contains($0) }
         guard !new.isEmpty else { return }

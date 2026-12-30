@@ -45,7 +45,9 @@ final class ActivityUndoFlowUITests: KoreFlowTestCase {
 
         let app = openSession(of: "Guests agent")
         XCTAssertTrue(named(app, "Added who said yes").exists, "the session goes by its reason")
-        XCTAssertTrue(named(app, "- Grace").waitForExistence(timeout: 10), "and shows the lines it wrote")
+        // VoiceOver reads the mark and the words of a line as one: "added, - Grace".
+        let line = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", "- Grace", "- Grace")).firstMatch
+        XCTAssertTrue(line.waitForExistence(timeout: 10), "and shows the lines it wrote")
         shot(app, "activity-session")
 
         app.buttons["Undo session"].firstMatch.click()

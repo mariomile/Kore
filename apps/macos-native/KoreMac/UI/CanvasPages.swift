@@ -53,9 +53,10 @@ struct CanvasesPage: View {
                 .padding(.bottom, MacTokens.space6)
             }
         }
-        .task(id: store.revision) {
+        .readingFiles {
             let vault = store.vault
-            entries = await Task.detached { CanvasLibrary.entries(vault.files()) }.value
+            let found = await Task.detached { CanvasLibrary.entries(vault.files()) }.value
+            if !Task.isCancelled { entries = found }
         }
     }
 

@@ -340,7 +340,16 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         }
         // What is in a page starts further in than what is in an item.
         if paged != nil || !columns.stand(after: editedRange, replaced: editedRange.length - delta, in: text) { readLists(around: range, in: textStorage) }
-        style(textStorage, in: range)
+        style(textStorage, in: range, editedOn: lines)
+    }
+
+    /// Styles `range` after an edit on `lines`, with the heading or bullet
+    /// over them: what it holds may begin or end there.
+    private func style(_ storage: NSTextStorage, in range: NSRange, editedOn lines: NSRange) {
+        guard let head = Self.head(over: lines, in: storage.string as NSString) else { return style(storage, in: range) }
+        let drew = Self.drawsFold(head, in: storage)
+        style(storage, in: NSUnionRange(range, head))
+        if Self.drawsFold(head, in: storage) != drew { settleLater(head) }
     }
 
     private func listColumns(_ text: NSString) -> ListColumns {
@@ -471,13 +480,14 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         if all { restyleAll(storage); return }
         let text = storage.string as NSString
         let low = min(from, at, text.length), high = min(max(from, at), text.length)
-        var range = text.paragraphRange(for: NSRange(location: low, length: high - low))
+        let typed = text.paragraphRange(for: NSRange(location: low, length: high - low))
+        var range = typed
         if range.location > 0 { range = NSUnionRange(range, text.paragraphRange(for: NSRange(location: range.location - 1, length: 0))) }
         if NSMaxRange(range) < text.length { range = NSUnionRange(range, text.paragraphRange(for: NSRange(location: NSMaxRange(range), length: 0))) }
         if columns { tableRows(after: .columns, touching: range, in: storage).forEach { range = NSUnionRange(range, $0) } }
         if let refolded = refoldedLines(in: range, of: text) { range = NSUnionRange(range, refolded) }
         readLists(around: range, in: storage)
-        style(storage, in: range)
+        style(storage, in: range, editedOn: typed)
     }
 
     /// Styles the title line again (its gap changed).
@@ -1413,7 +1423,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         // (editor/collection-embed, mermaid-diagram); the caret inside it
         // shows the fence as typed.
         if let fence = fences.first(where: { NSIntersectionRange($0, line).length > 0 }),
-           !(caret.map { $0 >= fence.location && $0 <= NSMaxRange(fence) } ?? false),
+           !(caret.map { fence.holds(caret: $0, in: text) } ?? false),
            let drawn = face(fence, text) {
             let p = NSMutableParagraphStyle()
             if line.location == fence.location {

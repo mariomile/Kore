@@ -144,8 +144,9 @@ private struct ViewTab: View {
         .background(RoundedRectangle(cornerRadius: MacTokens.radius, style: .continuous)
             .fill(selected ? MacTokens.surfaceHover : hovering ? MacTokens.surfaceHover.opacity(0.6) : .clear))
         .contentShape(Rectangle())
-        // One gesture for both: waiting to tell a double click apart would delay every single one.
-        .onTapGesture { if NSApp.currentEvent?.clickCount == 2 { rename() } else { select() } }
+        // Side by side: a click that waited to see whether a second one comes would be late every time.
+        .onTapGesture(perform: select)
+        .simultaneousGesture(TapGesture(count: 2).onEnded(rename))
         .onPointer { hovering = $0 }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("type.view.\(view.id)")

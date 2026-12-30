@@ -366,9 +366,10 @@ struct KoreNativeApp: App {
                 tabs.open(.all)
             }
             // A type's page asked for from a block or from search.
-            .onChange(of: inbox.type) { _, type in
-                guard type != nil else { return }
-                tabs.open(.all)
+            .onChange(of: inbox.type) { _, opening in
+                guard let opening else { return }
+                inbox.type = nil
+                tabs.open(.all, NavigationPath([NoteListScreen.Place(typeKey: opening.key, typeView: opening.view, request: UUID())]))
             }
             // A task to open there: just captured, or waiting for an ok.
             .onChange(of: inbox.editTask) { _, task in

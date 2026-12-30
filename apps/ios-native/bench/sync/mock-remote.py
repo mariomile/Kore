@@ -12,7 +12,7 @@ POST /api/user/repos, and a Git Data store (blobs, flat trees, commits, refs).
 first sync downloads, and with a private `kore/atlas` and a public `open/notes`
 to open as vaults. GET /__state shows what the "remote" holds.
 """
-import base64, hashlib, io, json, sys, tarfile
+import base64, hashlib, io, json, socketserver, sys, tarfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 USER = "mario-test"
@@ -72,7 +72,10 @@ def tarball(r, folder):
 
 class H(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
-        sys.stderr.write("%s %s\n" % (self.command, self.path))
+        # http.server passes the request line, then the status it answers.
+        status = args[1] if len(args) > 1 else ""
+        sys.stderr.write("%s %s %s %s\n" % (self.log_date_time_string(), self.command, self.path, status))
+        sys.stderr.flush()
 
     def send(self, code, body):
         self.send_bytes(code, json.dumps(body).encode(), "application/json")
@@ -217,7 +220,16 @@ class H(BaseHTTPRequestHandler):
         return {"full_name": key, "private": r["private"], "default_branch": r["branch"]}
 
 
+class Server(ThreadingHTTPServer):
+    """Listens at once. HTTPServer looks the Mac's own name up between taking
+    the port and listening on it: half a minute where no DNS answers, in which
+    a connection is neither taken nor refused."""
+
+    def server_bind(self):
+        socketserver.TCPServer.server_bind(self)
+
+
 if __name__ == "__main__":
     if "--seed" in sys.argv:
         seed()
-    ThreadingHTTPServer(("127.0.0.1", int(sys.argv[1])), H).serve_forever()
+    Server(("127.0.0.1", int(sys.argv[1])), H).serve_forever()

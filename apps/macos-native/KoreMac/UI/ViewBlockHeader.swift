@@ -43,7 +43,7 @@ struct ViewBlockHeader<Options: View>: View {
                 .popover(isPresented: $showsOptions, arrowEdge: .bottom, content: options)
             StripButton(icon: "ExternalLink", size: 14, muted: true, help: "Open in \(type.name)", action: open)
             Menu { MenuItems(items: menu) } label: {
-                KoreIcon(name: "MoreHorizontal", size: 14).foregroundStyle(MacTokens.textMuted)
+                KoreIcon(name: "MoreHorizontal", size: 14, spoken: "More").foregroundStyle(MacTokens.textMuted)
                     .frame(width: 28, height: 28).contentShape(Rectangle())
             }
             .blockMenu()

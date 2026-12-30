@@ -48,8 +48,9 @@ struct FoldSection: Equatable {
 }
 
 extension NSRange {
-    /// The caret at `offset` stands in this folded body: at the note's end
-    /// too, after the last line's words, where what is typed would not show.
+    /// The caret at `offset` stands in this folded body or fence: at the
+    /// note's end too, after the last line's words, where what is typed would
+    /// not show.
     func holds(caret offset: Int, in text: NSString) -> Bool {
         NSLocationInRange(offset, self)
             || offset == NSMaxRange(self) && offset == text.length && length > 0 && text.character(at: offset - 1) != 10

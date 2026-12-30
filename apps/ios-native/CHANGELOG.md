@@ -18,7 +18,7 @@ words for the person using the app: what they can now do, what works better.
 - Put a type's view in a note: type `/` and the type's name, or pick Show in a note from the type page. Change the view in one place and it changes wherever it shows, with Undo; Change only here keeps it apart. Update Kore on your Mac and iPhone before you put views in notes.
 - Make a new type on the iPhone, from a name and a ready scheme. Its views have an order, the first one opens with the type, and search finds them.
 - Remove a type from its menu, with Undo. Its notes, tags and values stay as they are.
-- Activity, in Notes and in search, shows what each agent did to your notes, session by session and line by line. Undo one session and what you wrote stays; Put back returns it.
+- **[History] What each agent did:** Activity, in Notes and in search, goes line by line. Undo a session and what you wrote stays.
 - Live pages have a list of their own, in Notes and in search. Hold one to rename it, pin it or move it to the Trash, with Undo.
 - Hold a canvas, a photo or a PDF to move it to another folder or to the Trash, and a canvas to rename it. Links in your notes follow.
 - A personality says which model it uses on your Mac, and goes to the Trash with its memory, with Undo.
@@ -33,6 +33,7 @@ words for the person using the app: what they can now do, what works better.
 - Columns set to the center or to the right are drawn there.
 - Columns stay in line beside code, days, links and tags.
 - A block you carry to the foot of the page scrolls it before your finger reaches the bar.
+- A diagram, a formula, an embed or a view shows as its card with the caret on the line under it, also right after you add it.
 
 ## 0.3.57 (2026-12-29)
 

@@ -28,6 +28,6 @@ private struct AppNoticeToast: ViewModifier {
 
     @ViewBuilder private func toast(_ notice: PropertyNotice) -> some View {
         let line = GlassToast(text: notice.text, icon: notice.icon, action: notice.undo.map { undo in (notice.button, { inbox.forget(notice.id); undo() }) })
-        if let keyboard { line.tabBarRoom(keyboard) } else { line }
+        if let keyboard { line.tabBarRoom(keyboard) } else { line.environment(\.tabBarClearance, 0) }
     }
 }

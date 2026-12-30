@@ -143,6 +143,21 @@ final class FileMovesTests: XCTestCase {
         XCTAssertEqual(text("L.md"), "![[Work/Route map.canvas]] and [[Route map.canvas|the plan]]")
     }
 
+    /// The trash question counts the notes a trashed file would leave with a
+    /// dead link, not only those that draw it.
+    func testANoteThatOnlyLinksAFileCounts() async throws {
+        try write(["Maps/Quay.canvas": Self.board, "Maps/Pier.canvas": Self.board, "Other/Pier.canvas": Self.board,
+                   "Path.md": "See [[Maps/Quay.canvas]].", "Name.md": "See [[quay.canvas|the quay]] and ![[Quay.canvas]]", "Cover.md": "---\nmap: \"[[/Maps/Quay.canvas]]\"\n---\n",
+                   "Not.md": "[[Maps/Pier.canvas]], [[Quay]] and `[[Maps/Quay.canvas]]`"])
+        let linked = await store.notesShowing(file: "Maps/Quay.canvas")
+        XCTAssertEqual(linked, 3)
+        let now = try await store.renameCanvas("Maps/Quay.canvas", to: "North quay")
+        let still = await store.notesShowing(file: now)
+        XCTAssertEqual(still, 3, "right after its links were written again")
+        let twin = await store.notesShowing(file: "Maps/Pier.canvas")
+        XCTAssertEqual(twin, 1)
+    }
+
     func testACanvasCannotTakeANameItsFolderHas() {
         let existing = ["Work/Plan.canvas", "Work/Map.canvas", "Other.canvas"]
         XCTAssertEqual(CanvasLibrary.problem("map", renaming: "Work/Plan.canvas", existing: existing), "There’s already a canvas with this name in Work.")

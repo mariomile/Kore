@@ -870,6 +870,7 @@ a8b048780	scripts/check-native-rules.mjs#'moving-transition': {	fix(ios): with R
 6dccbab85	none	fix(ios): the thinking glow's light reaches the end of its halo
 1ef6e9dda	scripts/native-motion.mjs#shadow: (text) => [	fix(ios): a dragged block, the thinking glow and the effort dot redraw no blur, shadow or size in motion
 21ae62397	apps/ios-native/KoreNativeTests/KoreMotionTests.swift#testEverySpringIsTheFadeUnderReduceMotion	fix(ios): with Reduce Motion on, every spring is a short fade
+9ebf4c502	apps/ios-native/KoreNativeTests/VaultIndexTests.swift#testAFileThatLostItsTablesIsMadeAgain	fix(native): an index file without its tables, or that can't be opened, is made again
 cb40346ed	apps/ios-native/KoreNativeTests/LivePageActsTests.swift#testTheValueJustReplacedCanBePickedAgain	fix(native): a value just changed from a live page can be picked again
 2b3fae4ab	apps/ios-native/KoreNativeTests/LivePageCheckTests.swift#testAPageWithNothingToSayTodayStands	fix(native): a live page with nothing to say today is kept
 9fc183f6d	build	fix(native): what a live page may do is typed for the main actor

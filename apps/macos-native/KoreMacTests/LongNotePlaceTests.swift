@@ -30,7 +30,11 @@ import XCTest
     /// Paragraphs of every length, so that a narrower column gives more rows.
     /// The caret is at the note's end, far from what is read.
     private func page(paragraphs: Int) throws -> Page {
-        try page((1...paragraphs).map { "Line \($0) of the harbour log" + String(repeating: ", tide after tide past the old sea wall", count: $0 % 7) + "." })
+        try page(log(paragraphs))
+    }
+
+    private func log(_ paragraphs: Int) -> [String] {
+        (1...paragraphs).map { "Line \($0) of the harbour log" + String(repeating: ", tide after tide past the old sea wall", count: $0 % 7) + "." }
     }
 
     private func page(_ paragraphs: [String]) throws -> Page {
@@ -249,6 +253,30 @@ import XCTest
         let moved = NSRange(location: line.location + (words as NSString).length, length: line.length)
         XCTAssertEqual((page.text.string as NSString).substring(with: moved), "Line 80 ", "the words are in")
         XCTAssertEqual(try place(moved, on: page), start, accuracy: 2, "the line being read is where it was")
+    }
+
+    /// The heading over the first line in sight gets its arrow as that line
+    /// goes in under it, and loses it as it comes out: nothing in sight moves.
+    func testAnArrowOverTheWindowLeavesThePageWhereItIs() throws {
+        var paragraphs = log(160)
+        paragraphs.insert(contentsOf: ["- Pier", "  ## Tides"], at: 79)
+        let page = try page(paragraphs), storage = try XCTUnwrap(page.text.textStorage)
+        let line = try readHalfway(page, paragraphs: 160)
+        page.text.setSelectedRange(NSRange(location: NSMaxRange(line), length: 0))
+        wait(0.4)
+        let start = try place(line, on: page), heading = (page.text.string as NSString).range(of: "## Tides")
+        XCTAssertLessThan(try place(heading, on: page), 0, "the heading is over the window")
+        func hasArrow() -> Bool { storage.attribute(.macFold, at: heading.location, effectiveRange: nil) != nil }
+        XCTAssertFalse(hasArrow(), "it holds nothing yet")
+        for (from, typed, moved) in [(0, "  ", 2), (2, "", 0)] {
+            page.text.insertText(typed, replacementRange: NSRange(location: line.location, length: from))
+            let now = NSRange(location: line.location + moved, length: line.length)
+            XCTAssertEqual((page.text.string as NSString).substring(with: now), "Line 80 ")
+            XCTAssertEqual(hasArrow(), moved > 0)
+            XCTAssertEqual(try place(now, on: page), start, accuracy: 0.5, "\(moved) in: at once")
+            wait(0.4)
+            XCTAssertEqual(try place(now, on: page), start, accuracy: 0.5, "\(moved) in: and once the page has settled")
+        }
     }
 
     /// Some 20 pages of text, the longest that is held.
@@ -491,8 +519,8 @@ import XCTest
         try expectWhole(page, "after the jump")
     }
 
-    /// The line the caret leaves is just over the window's top, still among
-    /// those TextKit has drawn: it takes fewer rows, and what is read stays.
+    /// The line the caret leaves is just over the window's top: it takes
+    /// fewer rows before it can be seen, and what is read stays.
     func testALineJustOverTheWindowLeavesThePageWhereItIs() throws {
         let (page, marks, hidden) = try pageWithMarks()
         scroll(page, to: try frame(of: marks, on: page).maxY + 6)
@@ -510,7 +538,7 @@ import XCTest
     func testALineOverTheWindowWaitsForItsLook() {
         let styler = MacMarkdownStyler(), storage = NSTextStorage()
         storage.delegate = styler
-        storage.replaceCharacters(in: NSRange(location: 0, length: 0), with: "# C\n\nOne %%secret%% tide.\n\nTwo.\n\nThree.\n\nFour.\n")
+        storage.replaceCharacters(in: NSRange(location: 0, length: 0), with: "# C\n\nZero.\n\nOne %%secret%% tide.\n\nMore.\n\nTwo.\n\nThree.\n\nFour.\n")
         wait(0.3)
         func at(_ words: String) -> Int { (storage.string as NSString).range(of: words).location }
         func isHidden() -> Bool { storage.attribute(.foregroundColor, at: at("secret"), effectiveRange: nil) as? NSColor == .clear }
@@ -521,7 +549,9 @@ import XCTest
         styler.moveCaret(to: at("Four"), in: storage)
         XCTAssertFalse(isHidden(), "over the window it waits")
         storage.replaceCharacters(in: NSRange(location: at("# C") + 3, length: 0), with: "lean tides")
+        XCTAssertFalse(isHidden(), "an edit over it")
         storage.replaceCharacters(in: NSRange(location: at("Two."), length: 0), with: "And ")
+        XCTAssertFalse(isHidden(), "an edit under it")
         styler.styleUnseenLines(in: NSRange(location: at("And Two."), length: 8), of: storage)
         XCTAssertFalse(isHidden(), "another line in sight")
         XCTAssertTrue(styler.hasUnseenLines(in: NSRange(location: at("tide."), length: 5)), "it moved with the edits")

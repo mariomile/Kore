@@ -9,6 +9,23 @@ made by `scripts/whats-new.py stage` gets a page of its own, up to four per
 version; every other line is on the last page. Plain words for the person using
 the app.
 
+## 0.2.64 (2026-12-31)
+
+> Kore stays quick while your agents write many notes, and views in a note end with their cards
+
+### Faster
+- Kore stays quick while your agents, another app or sync write many notes at once.
+
+### Fixed
+- A board, calendar or timeline in a note ends with its cards, with no empty room under them, and the text below it stays put when the note opens.
+- An open note shows what an agent or sync wrote in it, also when many notes change at once.
+- A note saved again right after sync took it away keeps its place in your lists.
+- Undo of what an agent renamed gives the note its old name back and leaves no copy in the Trash. Put back leaves none either.
+- An open block keeps showing its own lines when an Undo or sync changes the text around it.
+- A block you drag stays where it was if the note changed meanwhile, and one dragged to another note never ends up in both.
+- Settings pages open at their top, and Connect Agents > Advanced fits a small window.
+- The menu of a view in a note has a name for VoiceOver.
+
 ## 0.2.63 (2026-12-30)
 
 > A type's views inside your notes, and what each agent did, session by session

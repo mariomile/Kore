@@ -974,6 +974,7 @@ final class VaultStore {
         let vault = self.vault, layout = self.layout
         vault.index?.wrote(changed + removed)
         stamp(changed + removed)
+        let taken = writes
         var read: [String: IndexedNote] = [:], left = changed
         // Again the ones written meanwhile, whose text here may be older.
         repeat {
@@ -985,7 +986,8 @@ final class VaultStore {
             left = changed.filter { max(written[$0] ?? 0, lastGone) > asked }
         } while !left.isEmpty
         for path in changed { readings.removeValue(forKey: path)?.cancel() }
-        show(changed.compactMap { read[$0] }, gone: Set(removed))
+        // A note saved again since it was taken away is no longer gone.
+        show(changed.compactMap { read[$0] }, gone: Set(removed.filter { written[$0] == taken }))
         if (changed + removed).contains(where: { $0.hasPrefix("tags/") }) { await reloadTypes() }
     }
 

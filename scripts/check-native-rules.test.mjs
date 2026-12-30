@@ -193,6 +193,10 @@ const SAMPLES = {
       'Button { open() } label: { KoreIcon(name: "More", size: 14) }\n    .iconHelp("More")',
     ],
   },
+  'saved-secret': {
+    broken: ['SecureField("Token", text: $token)\n    .textContentType(.oneTimeCode)'],
+    kept: ['SecureField("Token", text: $token)\n    .secretField()\n    .submitLabel(.go)'],
+  },
 }
 
 function rulesBrokenBy(source) {

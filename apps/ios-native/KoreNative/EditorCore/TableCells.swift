@@ -43,20 +43,9 @@ final class ParagraphSetter {
     }
 }
 
-/// The height a table row's words took as cells. Its Markdown keeps that room
-/// while the caret is in it, so the rows under it stay where they are.
-struct TableRowRoom {
-    let height: CGFloat
-    /// What it was measured for: in another column or text size it says nothing.
-    let column: CGFloat
-    let textSize: CGFloat
-}
-
 /// The table rows of a stretch of the note as they are drawn, by where each
 /// row starts: asked before the lines lose their look to be styled again.
 struct DrawnRows {
-    /// The rooms measured for the same column and text size.
-    private(set) var rooms: [Int: TableRowRoom] = [:]
     private(set) var tables: [Int: EditorSyntax.DrawnTable] = [:]
 
     init() {}
@@ -64,15 +53,11 @@ struct DrawnRows {
     /// `row` reads one off the attribute `key`, nil for no table's. `text` is
     /// the characters of `styled`, taken once: asked of a text storage they
     /// are a copy of the whole note.
-    init(in range: NSRange, of styled: NSAttributedString, _ text: NSString, key: NSAttributedString.Key, column: CGFloat, textSize: CGFloat,
-         row: (Any) -> (room: TableRowRoom?, scroll: TableScroll?)?) {
+    init(in range: NSRange, of styled: NSAttributedString, _ text: NSString, key: NSAttributedString.Key, row: (Any) -> EditorSyntax.DrawnTable?) {
         styled.enumerateAttribute(key, in: range) { value, run, _ in
             guard let found = value.flatMap(row) else { return }
             // What is typed before the row's first letter wears the row above's: the row's own comes last.
-            let start = text.paragraphRange(for: run).location
-            tables[start] = .init(scroll: found.scroll)
-            guard let room = found.room, room.column == column, room.textSize == textSize else { return }
-            rooms[start] = room
+            tables[text.paragraphRange(for: run).location] = found
         }
     }
 }
@@ -81,7 +66,8 @@ struct DrawnRows {
 /// sets a paragraph in one column, so the row's own line folds away
 /// (each app's styler) and its fragment draws these in the room kept
 /// above it. The text stays the note's Markdown: a touch on a cell's words
-/// answers with their place in it.
+/// answers with their place in it, and the caret and the selection stand on
+/// the words drawn here.
 final class TableCells: NSObject {
     struct Cell {
         /// The words as the note styles them, their hidden syntax included.
@@ -93,35 +79,68 @@ final class TableCells: NSObject {
         let width: CGFloat
     }
 
+    /// A column's room for words, from the text column's left edge.
+    struct Column {
+        let left: CGFloat
+        let width: CGFloat
+        let side: EditorSyntax.ColumnSide
+    }
+
     let cells: [Cell]
+    /// The table's columns: a row can have fewer cells.
+    private let columns: [Column]
+    /// Where the row's last cell ends, at its closing pipe.
+    private let end: Int
+    /// One line of the row's words, for a caret in a cell that has none.
+    private let line: NSAttributedString
     /// How far its table is scrolled, when it is wider than the page. The
     /// cells stand in the whole table; what is asked and answered here is
     /// where they show on the page.
     let scroll: TableScroll?
     /// The tallest cell's words.
     let height: CGFloat
+    private let least: CGFloat
 
     /// Sets one cell at a time, as the page itself sets its paragraphs. Only
     /// heights are kept: a long table holds no text system for each cell.
     private static let page = ParagraphSetter()
 
     /// The `cells` of the row `content` of `styled`, whose characters are
-    /// `text`, as they are styled now, in the columns of `table`. `least` is one line of text, for a row with no
-    /// words; `prepare` makes a cell's words, at a range of the row, a
-    /// paragraph of their own.
-    init(_ cells: [NSRange], of content: NSRange, in styled: NSAttributedString, _ text: NSString, table: EditorSyntax.TableLayout, least: CGFloat,
-         prepare: (_ words: NSMutableAttributedString, _ range: NSRange) -> Void) {
-        scroll = table.scroll
-        self.cells = zip(cells, zip(table.edges, table.widths)).enumerated().map { index, cell in
-            let (cell, column) = cell
-            let placed = EditorSyntax.words(ofCell: NSRange(location: content.location + cell.location, length: cell.length), in: text)
+    /// `text`, as they are styled now, in the columns of `table`. `least` is
+    /// one line of text, for a row with no words; `prepare` makes a cell's
+    /// words, at a range of the row, a paragraph of their own. The spaces
+    /// typed up to `caret` show.
+    convenience init(_ cells: [NSRange], of content: NSRange, in styled: NSAttributedString, _ text: NSString, table: EditorSyntax.TableLayout, caret: Int? = nil,
+                     least: CGFloat, prepare: (_ words: NSMutableAttributedString, _ range: NSRange) -> Void) {
+        let columns = zip(table.edges, table.widths).enumerated().map { index, column in
+            Column(left: column.0 + table.pad, width: column.1, side: index < table.sides.count ? table.sides[index] : .leading)
+        }
+        self.init(cells, of: content, in: styled, text, columns: columns, scroll: table.scroll, caret: caret, least: least, prepare: prepare)
+    }
+
+    /// The same row with other words, in the columns it has.
+    func with(_ cells: [NSRange], of content: NSRange, in styled: NSAttributedString, _ text: NSString, caret: Int?,
+              prepare: (_ words: NSMutableAttributedString, _ range: NSRange) -> Void) -> TableCells {
+        TableCells(cells, of: content, in: styled, text, columns: columns, scroll: scroll, caret: caret, least: least, prepare: prepare)
+    }
+
+    private init(_ cells: [NSRange], of content: NSRange, in styled: NSAttributedString, _ text: NSString, columns: [Column], scroll: TableScroll?, caret: Int?,
+                 least: CGFloat, prepare: (_ words: NSMutableAttributedString, _ range: NSRange) -> Void) {
+        (self.columns, self.scroll, self.least) = (columns, scroll, least)
+        end = cells.last.map(NSMaxRange) ?? 0
+        self.cells = zip(cells, columns).map { cell, column in
+            let placed = EditorSyntax.words(ofCell: NSRange(location: content.location + cell.location, length: cell.length), in: text, caret: caret)
             let range = NSRange(location: placed.location - content.location, length: placed.length)
             let words = NSMutableAttributedString(attributedString: styled.attributedSubstring(from: placed))
             prepare(words, range)
             Self.breakLines(of: words)
-            Self.hang(words, from: index < table.sides.count ? table.sides[index] : .leading)
-            return Cell(text: words, range: range, left: column.0 + table.pad, width: column.1)
+            Self.hang(words, from: column.side)
+            return Cell(text: words, range: range, left: column.left, width: column.width)
         }
+        let face = content.length > 0 ? styled.attribute(.font, at: content.location, effectiveRange: nil) : nil
+        let line = NSMutableAttributedString(string: "x", attributes: face.map { [.font: $0] } ?? [:])
+        prepare(line, NSRange(location: NSNotFound, length: 0))
+        self.line = line
         height = self.cells.reduce(least) { tallest, cell in
             guard cell.text.length > 0 else { return tallest }
             return max(tallest, Self.page.paragraphs(of: cell.text, width: cell.width).map(\.fragment.layoutFragmentFrame.maxY).max() ?? 0)
@@ -143,17 +162,6 @@ final class TableCells: NSObject {
               let style = (words.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle else { return }
         style.alignment = side == .center ? .center : .right
         words.addAttribute(.paragraphStyle, value: style, range: NSRange(location: 0, length: words.length))
-    }
-
-    /// What is left of `room` under the row's Markdown, set as the one
-    /// paragraph it is while the caret is in it.
-    static func spare(in room: TableRowRoom, under markdown: NSAttributedString, style: NSParagraphStyle) -> CGFloat {
-        let alone = style.mutableCopy() as! NSMutableParagraphStyle
-        alone.paragraphSpacingBefore = 0
-        alone.paragraphSpacing = 0
-        let row = NSMutableAttributedString(attributedString: markdown)
-        row.addAttribute(.paragraphStyle, value: alone, range: NSRange(location: 0, length: row.length))
-        return max(0, room.height - (page.paragraphs(of: row, width: room.column).map(\.fragment.layoutFragmentFrame.maxY).max() ?? 0))
     }
 
     /// How far a tag's pill reaches out of its words.
@@ -242,6 +250,46 @@ final class TableCells: NSObject {
             if distance < nearest.distance - 0.5 || distance < nearest.distance + 0.5 && point.x >= letter { nearest = (offset, distance) }
         }
         return cell.range.location + nearest.offset
+    }
+
+    /// Where a caret at `offset` of the row's paragraph stands, from the whole
+    /// table's top-left: as tall as the letters beside it, and with no width.
+    /// Between two cells it stands at the end of the first one's words, and
+    /// past the row's last pipe in the column a letter typed there would open.
+    func caret(at offset: Int) -> CGRect {
+        guard let cell = cells.last(where: { $0.range.location <= offset }) ?? cells.first, offset <= end || cells.count == columns.count else {
+            return blank(in: cells.count)
+        }
+        let rows = cell.text.length > 0 ? Self.rows(of: cell) : []
+        let place = min(max(0, offset - cell.range.location), cell.text.length)
+        guard let row = rows.last(where: { $0.characters.location <= place }) ?? rows.first else {
+            return blank(in: cells.firstIndex { $0.range == cell.range } ?? 0)
+        }
+        let (top, height) = row.letters
+        return CGRect(x: cell.left + min(max(0, row.x(place)), cell.width), y: top, width: 0, height: height)
+    }
+
+    /// Where a caret stands in a column with no words.
+    private func blank(in column: Int) -> CGRect {
+        guard columns.indices.contains(column) else { return CGRect(x: 0, y: 0, width: 0, height: height) }
+        let column = columns[column], row = Self.rows(of: Cell(text: line, range: NSRange(), left: 0, width: column.width)).first
+        let (top, height) = row?.letters ?? (0, least)
+        let left = switch column.side {
+        case .leading: column.left
+        case .center: column.left + column.width / 2
+        case .trailing: column.left + column.width
+        }
+        return CGRect(x: left, y: top, width: 0, height: height)
+    }
+
+    /// The place for a caret a line over or under the one at `offset`, in its
+    /// own cell and nearest to `x` of the page; nil past the cell's lines.
+    func place(from offset: Int, isDown: Bool, at x: CGFloat) -> Int? {
+        guard let cell = cells.last(where: { $0.range.location <= offset }) ?? cells.first, cell.text.length > 0 else { return nil }
+        let rows = Self.rows(of: cell), caret = caret(at: offset)
+        guard let row = rows.lastIndex(where: { $0.bounds.minY <= caret.midY }), rows.indices.contains(row + (isDown ? 1 : -1)) else { return nil }
+        let inside = min(max(x, cell.left - (scroll?.offset ?? 0)), cell.left + cell.width - (scroll?.offset ?? 0) - 1)
+        return self.offset(at: CGPoint(x: inside, y: rows[row + (isDown ? 1 : -1)].bounds.midY))
     }
 
     /// Where the words in `range` of the row's paragraph show, a frame for

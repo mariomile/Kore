@@ -80,13 +80,12 @@ final class WideTablesTests: XCTestCase {
         XCTAssertNil(h.view.wideTable(at: CGPoint(x: under.midX, y: under.midY)))
     }
 
-    /// The caret's row shows its Markdown; the others stay where they are
-    /// scrolled, and the table follows the caret to its column.
+    /// The table follows the caret to its column.
     func testTheTableFollowsTheCaret() throws {
         let scroll = try scroll()
         h.caret(place("b2m11") + 1)
         XCTAssertEqual(scroll.offset, scroll.farthest, accuracy: 1, "its last column shows")
-        XCTAssertNil(try row("b2m11").cells)
+        XCTAssertNotNil(try row("b2m11").cells)
         XCTAssertNotNil(try row("b3m11").cells)
         XCTAssertTrue(try row("b3m11").scroll === scroll)
         let at = scroll.offset
@@ -96,28 +95,14 @@ final class WideTablesTests: XCTestCase {
         XCTAssertEqual(scroll.offset, 0, accuracy: 1)
     }
 
-    /// The caret's row shows its Markdown across the page. With the room of
-    /// its cells for it nothing moves; a row with less opens, and all is back
-    /// in place once the caret is out.
-    func testOnlyARowWithNoRoomForItsMarkdownMovesTheOnesUnderIt() throws {
-        let over = try XCTUnwrap(rect("Over it")), before = try XCTUnwrap(rect("Under it")).minY
+    func testNothingMovesAsTheCaretComesAndGoes() throws {
+        let over = try XCTUnwrap(rect("Over it")), before = try XCTUnwrap(rect("Under it"))
         for words in ["December", "b1m0", "b4m11"] {
             h.caret(place(words))
             XCTAssertEqual(try XCTUnwrap(rect("Over it")), over, words)
-            XCTAssertGreaterThanOrEqual(try XCTUnwrap(rect("Under it")).minY, before - 0.05, "\(words): never less room")
+            XCTAssertEqual(try XCTUnwrap(rect("Under it")), before, words)
             h.caret((h.text as NSString).length)
-            XCTAssertEqual(try XCTUnwrap(rect("Under it")).minY, before, accuracy: 0.05, "\(words): the caret went")
-        }
-        h.tearDown()
-        let sentence = "for a plain sentence that goes on for much longer than a phone is wide, so it wraps over many lines"
-        let text = "Over it\n\n| Plant | Flowers | Watering | Fertilizer | Notes |\n|---|---|---|---|---|\n| rhododendron | springtime | generously | occasionally | \(sentence) |\n\nUnder it"
-        h = EditorHarness(raw: text, selection: NSRange(location: (text as NSString).length, length: 0))
-        h.view.layoutIfNeeded()
-        XCTAssertNotNil(try row("rhododendron").scroll)
-        let under = try XCTUnwrap(rect("Under it")).minY
-        for words in ["rhododendron", "occasionally", "so it wraps"] {
-            h.caret(place(words))
-            XCTAssertEqual(try XCTUnwrap(rect("Under it")).minY, under, accuracy: 0.05, "\(words): it has the room")
+            XCTAssertEqual(try XCTUnwrap(rect("Under it")), before, "\(words): the caret went")
         }
     }
 

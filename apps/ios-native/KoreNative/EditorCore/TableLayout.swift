@@ -373,7 +373,13 @@ extension EditorSyntax {
             wraps = false
             let count = CGFloat(natural.count), total = natural.reduce(0, +)
             var room = width - 2 * pad * count
-            guard total > 0 else { return true }
+            // With nothing written yet the columns are all as wide.
+            guard total > 0 else {
+                guard room > 0 else { return false }
+                widths = natural.map { _ in room / count }
+                edges = widths.reduce(into: [0]) { $0.append($0[$0.count - 1] + $1 + 2 * pad) }
+                return true
+            }
             if total <= room {
                 widths = natural.map { $0 + (room - total) * $0 / total }
                 edges = widths.reduce(into: [0]) { $0.append($0[$0.count - 1] + $1 + 2 * pad) }
@@ -636,11 +642,14 @@ extension EditorSyntax {
     }
 
     /// Where the words of `cell` stand in `text`, the spaces around them left
-    /// out; an empty cell's place is after its first space.
-    static func words(ofCell cell: NSRange, in text: NSString) -> NSRange {
+    /// out; an empty cell's place is after its first space. A space typed at
+    /// their end is one of them up to `caret`: it shows.
+    static func words(ofCell cell: NSRange, in text: NSString, caret: Int? = nil) -> NSRange {
         let letters = CharacterSet(charactersIn: " \t").inverted, first = text.rangeOfCharacter(from: letters, range: cell).location
-        guard first != NSNotFound else { return NSRange(location: cell.location + min(1, cell.length), length: 0) }
-        return NSRange(location: first, length: NSMaxRange(text.rangeOfCharacter(from: letters, options: .backwards, range: cell)) - first)
+        let words = first == NSNotFound ? NSRange(location: cell.location + min(1, cell.length), length: 0)
+            : NSRange(location: first, length: NSMaxRange(text.rangeOfCharacter(from: letters, options: .backwards, range: cell)) - first)
+        guard let caret, caret > NSMaxRange(words), caret <= NSMaxRange(cell) else { return words }
+        return NSRange(location: words.location, length: caret - words.location)
     }
 
     private static func cells(_ row: [unichar]) -> (cells: [NSRange], pipes: [Int]) {

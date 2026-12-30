@@ -34,7 +34,7 @@ final class TableStage {
         /// What the styler gave the row: another one means it was styled again.
         let styled: NSObject
         let scroll: TableScroll
-        /// Nil for the caret's row, which shows its Markdown across the page.
+        /// Nil for the row of dashes while it is written, across the page.
         let cells: TableCells?
         let isFirst: Bool
         let isLast: Bool
@@ -270,14 +270,13 @@ private final class TableRowView: StillView {
         (scroll, styled, cells, self.host) = (row.scroll, row.styled, row.cells, host)
         edges = row.cells == nil ? [] : row.scroll.edges
         lent = row.cells == nil ? [] : row.lent()
-        // The caret's header keeps its band under its text, which this lies over.
         tone = row.isFirst && row.cells != nil ? look.band : nil
         super.init(frame: .zero)
         clipsToBounds = true
         lay(strip)
         if let tone { band = Tone(tone, radius: look.bandRadius) }
         if let grid = look.grid {
-            // The caret's row runs across the columns.
+            // The row of dashes runs across the columns.
             let lines = max(2, edges.count)
             rules = (0..<lines).map { _ in Tone(grid) }
             if row.isFirst { top = Tone(grid) }

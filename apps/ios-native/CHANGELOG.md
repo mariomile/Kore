@@ -28,6 +28,7 @@ words for the person using the app: what they can now do, what works better.
 - Settings say how many Granola meetings are in your vault.
 
 ### Fixed
+- A table you tap stays a table. Its pipes and marks no longer come back on the row you write in: the caret goes among the words of each cell, line by line, also in a table that scrolls sideways.
 - Double tap a word on any line and that word is selected, also beside bold, links and titles.
 - Tap past the end of a line and the caret goes to its end, also after a link or a highlight.
 - Backspace beside a divider or a picture selects it first, and what you type at its end goes under it.

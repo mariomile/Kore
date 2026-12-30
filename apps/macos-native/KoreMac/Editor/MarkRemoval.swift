@@ -14,7 +14,7 @@ extension MacNoteTextView {
     /// than one line, where blocks go whole.
     func markRemoval(of range: NSRange) -> MarkRemoval? {
         let text = string as NSString, letters = withoutMarks(range)
-        guard styler?.marks == .hide, session?.blockMode != true, letters.length > 0,
+        guard hidesMarks(at: range.location), session?.blockMode != true, letters.length > 0,
               !text.substring(with: letters).contains(where: \.isNewline) else { return nil }
         let start = beforeMarks(letters.location), around = NSRange(location: start, length: afterMarks(NSMaxRange(letters)) - start)
         let found = pairs(in: around)
@@ -45,7 +45,7 @@ extension MacNoteTextView {
     /// it, and what goes with them is selected for the key. True when marks
     /// stay in between, and all of it is done here.
     func takeMarks(toDelete command: String) -> Bool {
-        guard command.hasPrefix("delete"), isEditable, styler?.marks == .hide, substitution == nil, !hasMarkedText() else { return false }
+        guard command.hasPrefix("delete"), isEditable, hidesMarks(at: selectedRange().location), substitution == nil, !hasMarkedText() else { return false }
         let selected = selectedRange()
         if selected.length > 0 {
             guard let removal = markRemoval(of: selected) else { return false }
@@ -58,6 +58,10 @@ extension MacNoteTextView {
             let asked = NSRange(location: min(from, end), length: abs(end - from))
             // The marks past a table cell's edge are another cell's.
             let deleted = TableKeys.deleting(asked, from: from, in: string as NSString)?.range ?? asked
+            if deleted == lineBreakInCell(beside: from, forward: forward) {
+                setSelectedRange(deleted)
+                return false
+            }
             if let removal = markRemoval(of: deleted), removal.range != deleted || holdsMarks(deleted) { return take(removal) }
         }
         if from != selected.location { setSelectedRange(NSRange(location: from, length: 0)) }

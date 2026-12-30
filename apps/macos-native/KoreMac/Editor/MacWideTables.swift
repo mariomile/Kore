@@ -14,8 +14,9 @@ final class MacWideTables {
                                    bar: MacTokens.ns(.text).withAlphaComponent(0.35), barHeight: 6, barDrop: -1, barReach: 8)
         stage = TableStage(over: view, look: look) { [weak view] in
             guard let view else { return }
-            // What is selected, and what is laid at a cell's words, move with them.
+            // What is selected, the caret and what is laid at a cell's words move with them.
             if view.selectsCells { view.needsDisplay = true }
+            view.followCaretSoon()
             view.placeEmbedsSoon(updateTitle: false)
         }
         TableWheel.install()
@@ -30,7 +31,7 @@ final class MacWideTables {
                   let start = content.location(content.documentRange.location, offsetBy: row.location),
                   let fragment = layout.textLayoutFragment(for: start) as? MacMarkerFragment else { return nil }
             let slice = fragment.tableSlice(styled).offsetBy(dx: origin.x, dy: origin.y)
-            return TableStage.Row(styled: styled, scroll: scroll, cells: styled.cells, isFirst: styled.first, isLast: styled.last, frame: slice,
+            return TableStage.Row(styled: styled.cells ?? styled, scroll: scroll, cells: styled.cells, isFirst: styled.first, isLast: styled.last, frame: slice,
                                   cellsTop: origin.y + fragment.layoutFragmentFrame.minY + (fragment.cellsOrigin?.y ?? 0) - slice.minY) { styled.cells?.lent(to: fragment) ?? [] }
         }
         let shown = view.visibleRect
@@ -48,7 +49,9 @@ extension MacNoteTextView {
     func revealCell(at place: Int, isCaret: Bool) {
         guard let text = textStorage?.mutableString, place <= text.length else { return }
         let row = text.lineRange(for: NSRange(location: place, length: 0))
-        tableRow(at: row.location)?.scroll?.reveal(EditorSyntax.column(at: place, in: text), isCaret: isCaret)
+        guard let styled = tableRow(at: row.location), let scroll = styled.scroll else { return }
+        scroll.reveal(EditorSyntax.column(at: place, in: text), isCaret: isCaret)
+        if isCaret, let cells = styled.cells { scroll.show(cells.caret(at: place - row.location).minX) }
     }
 
     /// The table wider than the column under `point`.

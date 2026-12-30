@@ -6,11 +6,11 @@ import AppKit
 /// one's words to the start of the next one's, and back the same way.
 extension MacNoteTextView {
     /// Where a letter's step from `offset` goes; nil in a row whose Markdown is
-    /// in sight and outside a table. With no line under the last cell, or above
-    /// the first, the caret stays.
+    /// always in sight and outside a table. With no line under the last cell,
+    /// or above the first, the caret stays.
     func placeInCells(forward: Bool, from offset: Int) -> Int? {
         let line = BlockModel.line(at: offset, in: string as NSString)
-        guard let cells = cellWords(in: line), let cell = cells.lastIndex(where: { $0.cell.location <= offset }) ?? cells.indices.first else { return nil }
+        guard let cells = cellWords(in: line, caret: offset), let cell = cells.lastIndex(where: { $0.cell.location <= offset }) ?? cells.indices.first else { return nil }
         // A caret between a cell's words and its pipe is drawn at the words.
         let words = cells[cell].words, caret = min(max(offset, words.location), NSMaxRange(words))
         if forward, afterMarks(caret) >= NSMaxRange(words) {
@@ -54,21 +54,40 @@ extension MacNoteTextView {
             || (string as NSString).substring(with: line).allSatisfy(\.isWhitespace)
     }
 
-    /// The cells of the row at `line`, each with its words, marks included; an
-    /// empty cell has its caret after its first space. Nil when the pipes are
-    /// in sight, or the words are drawn away from the text (`TableCells`).
-    private func cellWords(in line: NSRange) -> [(cell: NSRange, words: NSRange)]? {
+    /// `offset`, off the pipes and the spaces around a row's words when it is
+    /// among them: at the edge of the nearest words that way.
+    func placeInWords(_ offset: Int, forward: Bool) -> Int {
+        guard let words = cellWords(in: BlockModel.line(at: offset, in: string as NSString))?.map(\.words),
+              !words.contains(where: { offset >= $0.location && offset <= NSMaxRange($0) }) else { return offset }
+        return forward ? words.first { $0.location >= offset }?.location ?? words.last.map(NSMaxRange) ?? offset
+            : words.last { NSMaxRange($0) <= offset }.map(NSMaxRange) ?? words.first?.location ?? offset
+    }
+
+    /// The `<br>` around, right after or right before `offset` in a row's cell:
+    /// it is drawn as the new line it asks for, one step and one delete.
+    func lineBreakInCell(beside offset: Int, forward: Bool) -> NSRange? {
+        let text = string as NSString, line = BlockModel.line(at: offset, in: text)
+        guard let cell = cellWords(in: line)?.last(where: { $0.cell.location <= offset })?.cell else { return nil }
+        return EditorSyntax.breaks(in: Array(text.substring(with: cell).utf16)[...]).lazy
+            .map { NSRange(location: cell.location + $0.lowerBound, length: $0.count) }
+            .first { forward ? offset >= $0.location && offset < NSMaxRange($0) : offset > $0.location && offset <= NSMaxRange($0) }
+    }
+
+    /// The cells of the row at `line`, each with its words, marks included, and
+    /// the spaces typed up to `caret`; an empty cell has its caret after its
+    /// first space. Nil when the pipes are in sight.
+    private func cellWords(in line: NSRange, caret: Int? = nil) -> [(cell: NSRange, words: NSRange)]? {
         guard let textStorage, line.location < textStorage.length,
-              let row = textStorage.attribute(.macTable, at: line.location, effectiveRange: nil) as? MacTableRow, row.cells == nil else { return nil }
+              let row = textStorage.attribute(.macTable, at: line.location, effectiveRange: nil) as? MacTableRow else { return nil }
         let text = string as NSString, (cells, pipes) = EditorSyntax.tableCells(text.substring(with: MacMarkdownStyler.trimmingNewline(line, text)))
-        guard cells.count > 1 || pipes.count > 1, let last = pipes.last,
-              let font = textStorage.attribute(.font, at: line.location + last, effectiveRange: nil) as? NSFont, font.pointSize <= 1,
+        let isHidden = { (place: Int) in (textStorage.attribute(.font, at: line.location + place, effectiveRange: nil) as? NSFont)?.pointSize ?? 99 <= 1 }
+        guard row.cells != nil || (cells.count > 1 || pipes.count > 1) && pipes.last.map(isHidden) == true, !cells.isEmpty,
               // A link's own pipe is a mark, and no cell ends there.
               !pipes.contains(where: { textStorage.attribute(.macHiddenMark, at: line.location + $0, effectiveRange: nil) != nil }) else { return nil }
         let id = styler?.hiddenIdTail(at: line.location, in: text)?.location ?? NSMaxRange(line)
         return cells.filter { line.location + $0.location < id }.map { cell in
             let cell = NSRange(location: line.location + cell.location, length: cell.length)
-            return (cell, EditorSyntax.words(ofCell: cell, in: text))
+            return (cell, EditorSyntax.words(ofCell: cell, in: text, caret: caret))
         }
     }
 }

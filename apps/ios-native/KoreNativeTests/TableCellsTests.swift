@@ -214,17 +214,7 @@ final class TableCellsTests: XCTestCase {
         XCTAssertGreaterThan(under.minY, sentence.map(\.maxY).max() ?? 0, "the next row starts under the whole sentence")
     }
 
-    func testTheCaretsRowShowsItsMarkdownAndTheOthersStay() {
-        let h = opened()
-        defer { h.tearDown() }
-        h.caret(place(h, "rake"))
-        XCTAssertNil(card(h, "rake")?.cells)
-        XCTAssertGreaterThan((h.view.textStorage.attribute(.font, at: place(h, "| rake"), effectiveRange: nil) as? UIFont)?.pointSize ?? 0, 1)
-        XCTAssertNotNil(card(h, "Watering")?.cells)
-    }
-
-    /// Nothing under a row moves as the caret comes, types and goes: its
-    /// Markdown keeps the room its cells had.
+    /// Nothing under a row moves as the caret comes, types and goes.
     func testTheRowsUnderTheCaretsRowStay() throws {
         for name in ["Use it when", "rake", "tomatoes", "hoe"] {
             let h = opened()
@@ -233,7 +223,7 @@ final class TableCellsTests: XCTestCase {
             let foot = { () throws -> CGFloat in try XCTUnwrap(self.rects(h, "Under the table").first).minY }
             let before = try foot()
             h.caret(place(h, name))
-            XCTAssertNil(card(h, name)?.cells, "\(name): the caret's row shows its Markdown")
+            XCTAssertNotNil(card(h, name)?.cells, "\(name): the caret's row stays in cells")
             XCTAssertEqual(try foot(), before, accuracy: 0.05, "\(name): the caret came")
             h.type(" ")
             XCTAssertEqual(try foot(), before, accuracy: 0.05, "\(name): a key")

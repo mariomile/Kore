@@ -138,6 +138,8 @@
 	<string>Kore turns what you say into text, on your iPhone when it can.</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
+	<key>NSSupportsLiveActivitiesFrequentUpdates</key>
+	<true/>
 	<key>NSUbiquitousContainers</key>
 	<dict>
 		<key>iCloud.app.kore</key>

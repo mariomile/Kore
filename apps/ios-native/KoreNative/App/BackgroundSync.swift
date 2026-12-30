@@ -58,6 +58,7 @@ enum BackgroundSync {
     @MainActor static func listenForPushes() {
         guard cloudOn else { return }
         UIApplication.shared.registerForRemoteNotifications()
+        AgentIsland.listen()
     }
 
     /// A silent push from Kore Cloud: one pull and flush in the time iOS

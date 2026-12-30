@@ -83,3 +83,35 @@ extension CloudClient {
         await delete("/devices/push-token", timeout: timeout)
     }
 }
+
+/// Where Kore Cloud sends the Live Activity of an agent at work
+/// (`POST /devices/activity-token`): the token that starts one on this
+/// device, or the one of the activity it now has.
+struct ActivityTarget: Encodable, Equatable, Sendable {
+    enum Kind: String, Encodable, CaseIterable, Sendable { case start, update }
+
+    let kind: Kind
+    /// Lowercase hex.
+    let token: String
+    let env: PushRegistration.Environment
+    let topic: String
+}
+
+extension CloudClient {
+    /// Gives Kore Cloud a Live Activity token. A 404 is a Worker from before
+    /// it: agents at work show only in the app.
+    func registerActivity(_ target: ActivityTarget) async throws -> PushAnswer {
+        let (data, response) = try await raw("/devices/activity-token", method: "POST", body: JSONEncoder().encode(target), type: "application/json")
+        switch response.statusCode {
+        case 200..<300: return .accepted
+        case 404: return .unsupported
+        default: throw CloudError.http(response.statusCode, String(decoding: data, as: UTF8.self), path: "/devices/activity-token")
+        }
+    }
+
+    /// Asks Kore Cloud to start no more of them here. Best effort, as `unregisterPush`.
+    @discardableResult
+    func unregisterActivity(timeout: TimeInterval = 4) async -> Int? {
+        await delete("/devices/activity-token", timeout: timeout)
+    }
+}

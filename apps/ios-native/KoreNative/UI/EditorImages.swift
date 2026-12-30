@@ -109,8 +109,14 @@ final class EditorImages {
         if let at = order.firstIndex(where: { $0.source == source }) {
             for next in order[(at + 1)...].prefix(2) { _ = pixels(next.source, filling: next.room) }
         }
-        return pixels(source, filling: room)
+        guard let image = pixels(source, filling: room) else { return shown.object(forKey: source as NSString) }
+        shown.setObject(image, forKey: source as NSString)
+        return image
     }
+
+    /// What each picture last drew: it stays on the page, scaled, while the
+    /// pixels for another size are read.
+    private let shown = NSMapTable<NSString, UIImage>.strongToWeakObjects()
 
     /// The page keeps `room` for `source`: the first ones
     /// down it are decoded now, the rest as the scroll nears them.
@@ -258,6 +264,10 @@ final class EditorImages {
 struct EmbedImage {
     let source: String
     let size: CGSize
+    /// The embed's first character, from the start of its paragraph.
+    let index: Int
+    /// The size its pixels are read at: `size`, but while fingers resize it.
+    let decoded: CGSize
 
     static let maxHeight: CGFloat = 420
     /// A post's portrait photo reaches both sides of its card, up to the

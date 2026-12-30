@@ -623,7 +623,7 @@ final class MacNoteTextView: NSTextView {
     }
 
     private var overlays: [NSView] {
-        var views: [NSView] = [titleAccessory, zoomBar, header, footer].compactMap { $0 }
+        var views: [NSView] = [titleAccessory, zoomBar, header, footer, pictureHandle].compactMap { $0 }
         views += postWords?.views ?? []
         views += embedViews.values.sorted { $0.frame.minY < $1.frame.minY }
         views += wideTables?.stage.pressable ?? []
@@ -1312,6 +1312,7 @@ final class MacNoteTextView: NSTextView {
         }
         let point = convert(event.locationInWindow, from: nil)
         placeGrip(at: point)
+        placePictureHandle()
         hoverLogo(at: point)
         if let table = wideTable(at: point) { wideTables?.stage.showBar(of: table) }
         onPointer?(point)
@@ -1341,6 +1342,7 @@ final class MacNoteTextView: NSTextView {
 
     private func pointerLeft() {
         hideGrip()
+        placePictureHandle()
         hoverLogo(at: nil)
         onPointer?(nil)
         endHover()
@@ -1950,6 +1952,8 @@ final class MacNoteTextView: NSTextView {
     /// The embed of the picture selected whole: it wears the accent ring
     /// (set only by MacPictureBlocks as the selection moves).
     var selectedPicture: NSRange?
+    /// On the selected picture's right edge while the pointer is over it (MacPictureWidth.swift).
+    var pictureHandle: PictureHandle?
     /// Opens a picture large, on its own page (the name as written).
     var onOpenPicture: ((String) -> Void)?
 
@@ -2107,6 +2111,9 @@ final class MacNoteTextView: NSTextView {
         } else if flags == [.command, .option], key == "[" || key == "]" {
             // ⌥⌘[ folds the heading's section, ⌥⌘] opens it (heading-fold-plugin).
             onFold?(key == "]")
+            return true
+        } else if flags.subtracting(.shift) == [.command, .option], key == "=" || key == "+" || key == "-", stepPicture(wider: key != "-") {
+            // ⌥⌘+ and ⌥⌘- take the selected picture to its next width.
             return true
         } else if flags == [.command, .option], key == "p" {
             // ⌥⌘P makes the caret's block a page, or a page a block (page-block-commands).

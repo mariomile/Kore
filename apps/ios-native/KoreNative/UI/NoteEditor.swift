@@ -513,6 +513,7 @@ struct NoteEditor: UIViewRepresentable {
         tags.convert = { [weak c] tag in c?.convertTaggedLineFromMenu(tag) }
         c.tagMenu = tags
         c.taskMenu = TaskStateMenu(view: view)
+        c.picturePinch = PicturePinch(view: view, note: c)
         let looks = LinkLookMenu(view: view)
         looks.spot = { [weak c, weak view] point in
             guard let c, let view, c.post(at: point, in: view) == nil else { return nil }
@@ -838,6 +839,7 @@ struct NoteEditor: UIViewRepresentable {
         weak var linkDoubleTap: UITapGestureRecognizer?
 
         var tagMenu: TagActionsMenu?
+        var picturePinch: PicturePinch?
         var taskMenu: TaskStateMenu?
         /// The states a hold on a box offers when it lifts, read when it began.
         var heldTask: (() -> Void)?

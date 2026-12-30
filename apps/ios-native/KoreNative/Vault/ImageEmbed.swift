@@ -9,6 +9,11 @@ enum ImageEmbed {
         return source.hasPrefix("https://") || source.hasPrefix("http://")
     }
 
+    /// `40` or `40x30`, as an embed's last `|` part.
+    static func isSize(_ part: String) -> Bool {
+        part.range(of: #"^\d+(x\d+)?$"#, options: .regularExpression) != nil
+    }
+
     /// The picture an embed names and the size Obsidian's syntax asks for:
     /// `![[photo.png|300]]`, `![alt|40](face.jpg)`, `![|40x30](<a b.png> "t")`.
     /// Nil for a note embed (`![[Note]]`).
@@ -32,7 +37,7 @@ enum ImageEmbed {
         guard !source.isEmpty else { return nil }
         // The size is the label's last `|` part: `40` or `40x30`.
         let size = label.split(separator: "|", omittingEmptySubsequences: false).last.map(String.init) ?? ""
-        guard size.range(of: #"^\d+(x\d+)?$"#, options: .regularExpression) != nil else { return (source, nil, nil) }
+        guard isSize(size) else { return (source, nil, nil) }
         let numbers = size.split(separator: "x").compactMap { Double($0) }.map { CGFloat($0) }
         return (source, numbers.first, numbers.count > 1 ? numbers[1] : nil)
     }

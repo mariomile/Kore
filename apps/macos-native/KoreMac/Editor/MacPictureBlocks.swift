@@ -10,11 +10,14 @@ extension MacNoteTextView {
 
     func updateSelectedPicture() {
         guard let storage = textStorage else { return }
+        defer { placePictureHandle() }
         let now = picturesAreBlocks ? ImageAtoms.selected(selectedRange(), in: storage.string as NSString)?.range : nil
         guard now != selectedPicture else { return }
         let old = selectedPicture
         selectedPicture = now
         for range in [old, now].compactMap({ $0 }) where NSMaxRange(range) <= storage.length { redrawLine(of: range) }
+        // AppKit told of the new selection before the picture was known.
+        if (old == nil) != (now == nil) { showBlockSelection(cardedBlocks) }
     }
 
     /// Lays out and draws again the line holding `range`.

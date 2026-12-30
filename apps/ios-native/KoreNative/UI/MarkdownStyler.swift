@@ -726,6 +726,10 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         restyleLines(storage, at: starts)
     }
 
+    /// The picture two fingers are resizing, by its embed's start: its width
+    /// now, and the size it had, whose pixels it draws with until they let go.
+    var stretched: (at: Int, width: CGFloat, from: CGSize)?
+
     /// Zooms into `range` (nil: back out) and restyles the whole note.
     /// Room under the note's title line for the fields drawn there (type,
     /// tags, properties), as that line's spacing after. An exclusion path did
@@ -2099,13 +2103,14 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
                 continue
             }
             if let embed = ImageEmbed.read(ns.substring(with: m.range)), let pixels = images?.size(embed.source) {
-                var size = EmbedImage.fitted(pixels, width: min(room, embed.width ?? pixels.width), height: embed.height,
+                let pulled = stretched.flatMap { $0.at == at(m.range).location ? $0 : nil }
+                var size = EmbedImage.fitted(pixels, width: min(room, pulled?.width ?? embed.width ?? pixels.width), height: pulled == nil ? embed.height : nil,
                                              maxHeight: inCard ? EmbedImage.postMaxHeight : EmbedImage.maxHeight)
                 // A byline's face: a round tile its width square, as X draws it.
                 if round, !alone, let width = embed.width { size = CGSize(width: width, height: width) }
                 images?.reserve(embed.source, size)
                 if alone || embed.width == nil {
-                    blocks.append(EmbedImage(source: embed.source, size: size))
+                    blocks.append(EmbedImage(source: embed.source, size: size, index: m.range.location, decoded: pulled?.from ?? size))
                     if !active { s.addAttributes(hidden, range: at(m.range)); continue }
                 } else if !active {
                     s.addAttributes(hidden, range: at(m.range))
@@ -2681,7 +2686,7 @@ final class MarkerFragment: NSTextLayoutFragment {
             defer { y += embed.size.height + Tokens.space2 }
             let fit = min(1, max(0, column) / max(1, embed.size.width))
             let size = CGSize(width: embed.size.width * fit, height: embed.size.height * fit)
-            return (embed.source, CGRect(origin: CGPoint(x: columnLeft + images.indent, y: y), size: size), false, embed.size)
+            return (embed.source, CGRect(origin: CGPoint(x: columnLeft + images.indent, y: y), size: size), false, embed.decoded)
         }
         for image in images.inline {
             guard let line = textLineFragments.first(where: { NSLocationInRange(image.index, $0.characterRange) }) ?? textLineFragments.last else { continue }
@@ -2698,6 +2703,17 @@ final class MarkerFragment: NSTextLayoutFragment {
             return (cell.fragment as? MarkerFragment)?.imageSource(at: cell.point)
         }
         return imageFrames.first { $0.rect.insetBy(dx: -4, dy: -4).contains(point) }?.source
+    }
+
+    /// The picture under `point` that stands on its own above the line, not in
+    /// a card or a table: its embed's place in the paragraph, its frame, and
+    /// the room the line gives it.
+    func ownPicture(at point: CGPoint) -> (index: Int, frame: CGRect, column: CGFloat)? {
+        guard card == nil, let images else { return nil }
+        for (embed, frame) in zip(images.blocks, imageFrames) where frame.rect.contains(point) {
+            return (embed.index, frame.rect, textWidth - images.indent)
+        }
+        return nil
     }
 
     /// Each date chip's frame from this fragment's top-left, where its

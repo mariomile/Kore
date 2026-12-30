@@ -256,21 +256,16 @@ final class MacMarkerFragment: NSTextLayoutFragment, MacImageWaiter {
         }
     }
 
-    /// A table's header row on the surface tone, a rounded band across the
-    /// column; body rows draw nothing (space keeps them apart, no grid).
+    /// The row's lines, and the header's on the surface tone.
     private func drawTable(_ row: MacTableRow, at point: CGPoint, in context: CGContext) {
-        guard row.first else { return }
-        var tone = NSColor.gray.cgColor
+        var (tone, ink) = (NSColor.gray.cgColor, NSColor.gray.cgColor)
         (host?.effectiveAppearance ?? NSAppearance.currentDrawing()).performAsCurrentDrawingAppearance {
-            tone = MacTokens.ns(.surfaceHover).cgColor
+            (tone, ink) = (MacTokens.ns(.surfaceHover).cgColor, MacTokens.borderNS.cgColor)
         }
-        let band = tableSlice(row).offsetBy(dx: point.x - layoutFragmentFrame.minX, dy: point.y - layoutFragmentFrame.minY)
-        guard band.height > 1 else { return }
-        context.saveGState()
-        context.setFillColor(tone)
-        context.addPath(CGPath(roundedRect: band, cornerWidth: MacTokens.radiusMd, cornerHeight: MacTokens.radiusMd, transform: nil))
-        context.fillPath()
-        context.restoreGState()
+        let slice = tableSlice(row).offsetBy(dx: point.x - layoutFragmentFrame.minX, dy: point.y - layoutFragmentFrame.minY)
+        // The row of dashes, out of sight.
+        guard slice.height > 1 else { return }
+        TableGrid(slice: slice, columns: row.columns, isFirst: row.first, isLast: row.last, radius: MacTokens.radiusMd).draw(ink: ink, band: tone, in: context)
     }
 
     /// The row's part of its table, in the text container: the room over the
@@ -626,11 +621,14 @@ final class MacNoteTextView: NSTextView {
         var views: [NSView] = [titleAccessory, zoomBar, header, footer, pictureHandle].compactMap { $0 }
         views += postWords?.views ?? []
         views += embedViews.values.sorted { $0.frame.minY < $1.frame.minY }
+        views += tableHandles?.views ?? []
         views += wideTables?.stage.pressable ?? []
         return views + (agentViews?() ?? [])
     }
     /// The tables wider than the page, once the note shows one.
     var wideTables: MacWideTables?
+    /// What changes the table under the pointer by hand (TableHandles.swift).
+    var tableHandles: TableHandles?
     /// What agents wrote or show here, laid over the text (MacAgentMarks).
     var agentViews: (() -> [NSView])?
     /// Told once the text is laid out and its cards are placed.
@@ -774,6 +772,7 @@ final class MacNoteTextView: NSTextView {
             self.settleUnseenLines()
             self.placeEmbeds()
             if self.heldPlace != nil { self.followText() }
+            self.tableHandles?.follow()
             self.onPlaced?()
         }
     }
@@ -1307,11 +1306,12 @@ final class MacNoteTextView: NSTextView {
     override func mouseMoved(with event: NSEvent) {
         defer { pointerInsertion = nil }
         guard updatePointer(event) else {
-            pointerLeft()
+            pointerLeft(isOnTable: tableHandles?.holds(pointerHit(event)) == true)
             return
         }
         let point = convert(event.locationInWindow, from: nil)
         placeGrip(at: point)
+        placeTableHandles(at: point)
         placePictureHandle()
         hoverLogo(at: point)
         if let table = wideTable(at: point) { wideTables?.stage.showBar(of: table) }
@@ -1340,8 +1340,9 @@ final class MacNoteTextView: NSTextView {
         pointerLeft()
     }
 
-    private func pointerLeft() {
+    private func pointerLeft(isOnTable: Bool = false) {
         hideGrip()
+        if !isOnTable { tableHandles?.hide() }
         placePictureHandle()
         hoverLogo(at: nil)
         onPointer?(nil)
@@ -2211,6 +2212,11 @@ final class MacNoteTextView: NSTextView {
         let flags = event.modifierFlags.intersection([.command, .option, .shift, .control])
         // Typing hides the grip until the pointer moves again.
         hideGrip()
+        tableHandles?.hide()
+        if flags == [.option, .shift, .command], event.keyCode == 123 || event.keyCode == 124, let isMoved = session?.moveTableColumn(left: event.keyCode == 123) {
+            if !isMoved { NSSound.beep() }
+            return
+        }
         if flags == [.option, .shift], event.keyCode == 126 || event.keyCode == 125, let move = onMoveBlock {
             if !move(event.keyCode == 126) { NSSound.beep() }
             return
@@ -2237,6 +2243,12 @@ final class MacNoteTextView: NSTextView {
         }
         if let looks = linkLookMenu(at: point) { return looks }
         let menu = super.menu(for: event) ?? NSMenu()
+        let table = session?.tableActions(at: characterIndexForInsertion(at: point)) ?? []
+        if !table.isEmpty, let item = NSMenu([.submenu("Table", icon: "TableView", table)]).items.first {
+            item.menu?.removeItem(item)
+            menu.insertItem(.separator(), at: 0)
+            menu.insertItem(item, at: 0)
+        }
         menu.insertItem(.separator(), at: 0)
         if let peek = peekItem(for: event) {
             menu.insertItem(.separator(), at: 0)

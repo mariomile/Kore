@@ -100,6 +100,15 @@ struct KoreCommands: Commands {
             // every note stays out of reach of a mistyped chord.
             Button("Replace in Vault…") { session.replacing = VaultReplaceRequest(seed: "") }
         }
+        // The table the caret is in, with what its handles do (TableHandles).
+        CommandMenu("Format") {
+            Menu("Table") {
+                ForEach(TableEdit.allCases, id: \.self) { command in
+                    if [.sortAscending, .deleteRow].contains(command) { Divider() }
+                    Button(command.title) { EditorSession.editTable(command) }
+                }
+            }
+        }
         CommandGroup(replacing: .help) {
             Button("What’s New in Kore") { session.showsWhatsNew = true }
             Button("Keyboard Shortcuts") { session.showsShortcuts = true }.keyboardShortcut("/", modifiers: .command)

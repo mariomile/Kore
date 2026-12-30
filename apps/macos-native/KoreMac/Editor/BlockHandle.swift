@@ -302,21 +302,6 @@ extension EditorSession {
         return true
     }
 
-    /// A move written as `replacement` over `range`, one undo step: `land` puts
-    /// the caret where it goes, and Undo puts it back where it was.
-    func moving(_ range: NSRange, to replacement: String, land: () -> Void) -> Bool {
-        guard let view = textView else { return false }
-        var isMoved = false
-        view.breakUndoCoalescing()
-        view.undoManager?.beginUndoGrouping()
-        defer { view.undoManager?.endUndoGrouping() }
-        view.keepingCaret {
-            isMoved = replace(range, with: replacement)
-            if isMoved { land() }
-        }
-        return isMoved
-    }
-
     /// Numbered lists around `location` count on by position again.
     func renumber(around location: Int) {
         guard let storage = textView?.textStorage else { return }

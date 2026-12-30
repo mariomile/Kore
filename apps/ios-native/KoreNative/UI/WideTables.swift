@@ -10,7 +10,7 @@ final class WideTables {
 
     init(_ view: NoteTextView) {
         self.view = view
-        let look = TableStage.Look(grid: Tokens.border, bar: Tokens.text.withAlphaComponent(0.35), barHeight: 4, barDrop: -7)
+        let look = TableStage.Look(grid: Tokens.border, band: Tokens.surfaceHover, radius: Tokens.radiusMd, bar: Tokens.text.withAlphaComponent(0.35), barHeight: 4, barDrop: -7)
         stage = TableStage(over: view, look: look) { [weak view] in
             // What is selected moves with its words, and so does the caret.
             if let view, view.isFirstResponder { view.selectionDisplay.selectionChanged() }

@@ -212,6 +212,10 @@ struct NoteKeyCase {
     /// typed after one is where the caret shows: in a cell, or out of the table.
     static let besideTables = [
         NoteKeyCase("BSP-29 the note's empty last line", "\(table)\n‸", .backspace, gives: inLastCell),
+        NoteKeyCase("TBL a typed pipe is a letter of its cell", "| a‸ | b |\n|---|---|\n| 1 | 2 |", .type("|"), .type("x"), gives: "| a\\|x‸ | b |\n|---|---|\n| 1 | 2 |"),
+        NoteKeyCase("TBL a pipe in a link", "| [[Leo‸]] | b |\n|---|---|\n| 1 | 2 |", .type("|"), gives: "| [[Leo|‸]] | b |\n|---|---|\n| 1 | 2 |"),
+        NoteKeyCase("TBL a row written by hand", "\(table)\n| 3‸", .type("|"), gives: "\(table)\n| 3|‸"),
+        NoteKeyCase("TBL a pipe that is escaped already", "| a\\‸ | b |\n|---|---|\n| 1 | 2 |", .type("|"), gives: "| a\\|‸ | b |\n|---|---|\n| 1 | 2 |"),
         NoteKeyCase("BSP-29 then a letter", "\(table)\n‸", .backspace, .type("x"), gives: "| a | b |\n|---|---|\n| 1 | 2x‸ |"),
         NoteKeyCase("BSP-29 past the break", "\(table)\n\n‸", .backspace, gives: inLastCell),
         NoteKeyCase("BSP-29 over words", "\(table)\n\n‸\nx", .backspace, gives: "\(inLastCell)\n\nx"),
@@ -576,7 +580,7 @@ struct NoteKeyCase {
         NoteKeyCase("TAB-11 on the last line, still open", "```\ncode\n‸", .tab, gives: "```\ncode\n\t‸"),
     ]
 
-    private static let grid = "| ⟦Column 1⟧ | Column 2 |\n| --- | --- |\n|  |  |"
+    private static let grid = "| ⟦Column 1⟧ | Column 2 |\n| --- | --- |\n|  |  |\n|  |  |\n|  |  |"
 
     /// The slash menu. A block keeps the one it was asked in whole, and the
     /// line under it out of it.

@@ -2503,7 +2503,7 @@ final class CardPart: NSObject {
     /// A callout's name, drawn after the icon when it has no title.
     let label: String?
 
-    /// A table row: drawn as Tauri's bordered grid, not a filled card.
+    /// A table row: drawn as a grid (`TableGrid`), not a filled card.
     let grid: Bool
     /// A table row's column edges inside the grid, from the text column's
     /// left edge (empty in the row of dashes).
@@ -3063,20 +3063,11 @@ final class MarkerFragment: NSTextLayoutFragment {
         let overlap = card.last ? 0 : 1
         let rect = CGRect(x: point.x + columnLeft + card.inset, y: point.y + top + margin, width: textWidth - card.inset, height: bottom - top - margin + CGFloat(overlap))
         if card.grid {
-            // Tauri's table grid: the outline, a rule under every row, and
-            // the column edges.
-            Tokens.border.resolvedColor(with: traits).setFill()
-            let w: CGFloat = 1
             let inner = CGRect(x: rect.minX, y: rect.minY + (card.first ? Tokens.space2 : 0), width: rect.width,
                                height: rect.height - (card.first ? Tokens.space2 : 0) - (card.last ? Tokens.space2 : 0))
-            guard inner.height > 1 else { return }
-            if card.first { UIRectFill(CGRect(x: inner.minX, y: inner.minY, width: inner.width, height: w)) }
-            UIRectFill(CGRect(x: inner.minX, y: inner.maxY - w, width: inner.width, height: w))
-            UIRectFill(CGRect(x: inner.minX, y: inner.minY, width: w, height: inner.height))
-            UIRectFill(CGRect(x: inner.maxX - w, y: inner.minY, width: w, height: inner.height))
-            for edge in card.columns.dropFirst().dropLast() {
-                UIRectFill(CGRect(x: inner.minX + edge - w / 2, y: inner.minY, width: w, height: inner.height))
-            }
+            guard inner.height > 1, let context = UIGraphicsGetCurrentContext() else { return }
+            TableGrid(slice: inner, columns: card.columns, isFirst: card.first, isLast: card.last, radius: Tokens.radiusMd)
+                .draw(ink: Tokens.border.resolvedColor(with: traits).cgColor, band: Tokens.surfaceHover.resolvedColor(with: traits).cgColor, in: context)
             return
         }
         let tone = card.tone?.resolvedColor(with: traits)

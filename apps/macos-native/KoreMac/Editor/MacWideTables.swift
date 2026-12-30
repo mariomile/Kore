@@ -10,7 +10,7 @@ final class MacWideTables {
 
     init(_ view: MacNoteTextView) {
         self.view = view
-        let look = TableStage.Look(band: MacTokens.ns(.surfaceHover), bandRadius: MacTokens.radiusMd,
+        let look = TableStage.Look(grid: MacTokens.borderNS, band: MacTokens.ns(.surfaceHover), radius: MacTokens.radiusMd,
                                    bar: MacTokens.ns(.text).withAlphaComponent(0.35), barHeight: 6, barDrop: -1, barReach: 8)
         stage = TableStage(over: view, look: look) { [weak view] in
             guard let view else { return }

@@ -104,6 +104,14 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNative/EditorCore/TableStage.swift
         group: Shared
+      - path: ../ios-native/KoreNative/EditorCore/TableGrid.swift
+        group: Shared
+      - path: ../ios-native/KoreNative/EditorCore/TableText.swift
+        group: Shared
+      - path: ../ios-native/KoreNative/EditorCore/TableOrder.swift
+        group: Shared
+      - path: ../ios-native/KoreNative/UI/TableEdit.swift
+        group: Shared
       # Where the arrow of a title, or a pill, follows its words.
       - path: ../ios-native/KoreNative/EditorCore/LastWordEnd.swift
         group: Shared
@@ -545,6 +553,8 @@ targets:
       - path: ../ios-native/KoreNativeTests/TableCorpus.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/TableShapesTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/TableEditTests.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/TableScrollTests.swift
         group: Shared

@@ -210,7 +210,7 @@ extension NoteKeyCase {
         ("- Trip", NoteKeyCase("Delete 3", "- Trip\n  one‸\n  two\n", .forwardDelete, gives: "- Trip\n  one‸two\n")),
         ("- Trip", NoteKeyCase("Delete 4", "- Trip\n  one‸\n- Next\n", .forwardDelete, gives: "- Trip\n  one‸\n- Next\n")),
         ("- Trip", NoteKeyCase("a pick 1", "- Trip /todo‸ ^page-ab12cd\n  - One\n", .pick(.todo), gives: "- Trip ‸ ^page-ab12cd\n  - One\n")),
-        ("- Trip", NoteKeyCase("a pick 2", "- Trip /table‸ ^page-ab12cd\n- Next\n", .pick(.table), gives: "- Trip  ^page-ab12cd\n\n  | ⟦Column 1⟧ | Column 2 |\n  | --- | --- |\n  |  |  |\n- Next\n")),
+        ("- Trip", NoteKeyCase("a pick 2", "- Trip /table‸ ^page-ab12cd\n- Next\n", .pick(.table), gives: "- Trip  ^page-ab12cd\n\n  | ⟦Column 1⟧ | Column 2 |\n  | --- | --- |\n  |  |  |\n  |  |  |\n  |  |  |\n- Next\n")),
         ("- Trip", NoteKeyCase("a pick 3", "- Trip\n  - One\n  - /todo‸\n", .pick(.todo), gives: "- Trip\n  - One\n  - [ ] ‸\n")),
         ("- Trip", NoteKeyCase("a pick 4", "- Trip\n  - One\n  /code‸\n- Next", .pick(.code), gives: "- Trip\n  - One\n  ```\n  ‸\n  ```\n- Next")),
         ("- Trip", NoteKeyCase("a pick 5", "- Trip\n  a /link‸\n", .pick(.link), gives: "- Trip\n  a [[‸]]\n")),

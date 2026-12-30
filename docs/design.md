@@ -313,5 +313,9 @@ so a second one reads as a double click. A new `DndContext` gets
   radius: a callout is a tinted block rounded on every side. In the
   Native apps a plain quote is its indent and its secondary ink, with no rule
   beside it.
+- Don't draw lines between rows. The one exception is a Markdown table in a
+  note, in the Native apps: a one-point `--border` grid with the page's `md`
+  corners and its header on `--surface-hover`, so an empty row or column shows
+  (`EditorCore/TableGrid.swift`).
 - Don't use Tailwind's default `shadow-lg`/`shadow-xl`; the DS tiers are the
   only elevations.

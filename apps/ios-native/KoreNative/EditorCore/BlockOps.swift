@@ -650,25 +650,6 @@ enum BlockOps {
         return (fence, lines.joined(separator: "\n") + (newline ? "\n" : ""))
     }
 
-    // MARK: Table rows
-
-    /// The table row on `line` swapped with the row above or below, inside
-    /// its table (Mario 2026-12-19: a table is one block, its rows reorder
-    /// within it). The header and the `|---|` row never move.
-    static func moveRow(at line: NSRange, up: Bool, in text: NSString) -> Move? {
-        guard let table = EditorSyntax.table(text, line), table.row >= 2 else { return nil }
-        let other = up ? table.row - 1 : table.row + 1
-        guard other >= 2, other < table.rows.count else { return nil }
-        let first = table.rows[min(table.row, other)], second = table.rows[max(table.row, other)]
-        var a = text.substring(with: first)
-        var b = text.substring(with: second)
-        // (Asked of UTF-16: to a String, `\r\n` does not end in `\n`.)
-        if b.utf16.last != 10 { b += "\n"; a = a.utf16.last == 10 ? String(a.dropLast()) : a }
-        let whole = NSUnionRange(first, second)
-        let caret = up ? first.location : first.location + (b as NSString).length
-        return Move(range: whole, replacement: b + a, caret: caret)
-    }
-
     // MARK: Numbered lists
 
     /// What an edit did to the items it is about: moved them past others,

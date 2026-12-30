@@ -16,11 +16,12 @@ typealias HostColor = NSColor
 final class TableStage {
     /// What a table wears on this app.
     struct Look {
-        /// The lines around every cell; nil: space keeps them apart.
-        var grid: HostColor?
-        /// The header's band, and how round it is.
+        /// The lines around every cell (`TableGrid`).
+        let grid: HostColor
+        /// The header's ground.
         var band: HostColor?
-        var bandRadius: CGFloat = 0
+        /// How round the table's corners are.
+        let radius: CGFloat
         let bar: HostColor
         let barHeight: CGFloat
         /// From the table's foot down to the top of its scroll bar.
@@ -244,6 +245,44 @@ private final class Tone: StillPart {
     required init?(coder: NSCoder) { fatalError() }
 }
 
+/// The table's outline, light or dark as the page is.
+private final class Outline: StillPart {
+    #if canImport(UIKit)
+    private let tone: HostColor
+
+    init(_ tone: HostColor, radius: CGFloat) {
+        self.tone = tone
+        super.init(frame: .zero)
+        (layer.cornerRadius, layer.borderWidth) = (radius, TableGrid.line)
+        // A layer takes the colour of the moment, not one that follows the look.
+        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (view: Outline, _) in view.paint() }
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        paint()
+    }
+
+    private func paint() { layer.borderColor = tone.resolvedColor(with: traitCollection).cgColor }
+    #else
+    private var tone: HostColor?
+
+    init(_ tone: HostColor, radius: CGFloat) {
+        self.tone = tone
+        super.init(frame: .zero)
+        (cornerRadius, borderWidth) = (radius, TableGrid.line)
+    }
+
+    override init(layer: Any) { super.init(layer: layer) }
+
+    override func paint(for view: NSView) {
+        view.effectiveAppearance.performAsCurrentDrawingAppearance { borderColor = tone?.cgColor }
+    }
+    #endif
+
+    required init?(coder: NSCoder) { fatalError() }
+}
+
 /// One row, cut at the page's edges, with its cells and lines on a strip that
 /// is as wide as the table.
 private final class TableRowView: StillView {
@@ -258,31 +297,32 @@ private final class TableRowView: StillView {
     private var lent: [TableCells.Lent]
     private var cellsTop: CGFloat = 0
     private weak var host: TextHost?
-    /// Under, over and beside the cells: the first and last line of each
-    /// stand on the table's own edges.
-    private var rules: [Tone] = []
-    private var top: Tone?
-    private var foot: Tone?
-    private var band: Tone?
-    private let tone: HostColor?
+    /// Between the columns.
+    private let rules: [Tone]
+    /// Under a row that has another below.
+    private let foot: Tone?
+    private let outline: Outline
+    private let band: Tone?
+    private let look: TableStage.Look
+    private let isFirst: Bool
+    private let isLast: Bool
 
     init(_ row: TableStage.Row, look: TableStage.Look, host: TextHost) {
         (scroll, styled, cells, self.host) = (row.scroll, row.styled, row.cells, host)
         edges = row.cells == nil ? [] : row.scroll.edges
         lent = row.cells == nil ? [] : row.lent()
-        tone = row.isFirst && row.cells != nil ? look.band : nil
+        self.look = look
+        (isFirst, isLast) = (row.isFirst, row.isLast)
+        band = row.isFirst && row.cells != nil ? look.band.map { Tone($0, radius: look.radius) } : nil
+        // The row of dashes runs across the columns.
+        rules = edges.dropFirst().dropLast().map { _ in Tone(look.grid) }
+        foot = row.isLast ? nil : Tone(look.grid)
+        outline = Outline(look.grid, radius: look.radius)
         super.init(frame: .zero)
         clipsToBounds = true
         lay(strip)
-        if let tone { band = Tone(tone, radius: look.bandRadius) }
-        if let grid = look.grid {
-            // The row of dashes runs across the columns.
-            let lines = max(2, edges.count)
-            rules = (0..<lines).map { _ in Tone(grid) }
-            if row.isFirst { top = Tone(grid) }
-            foot = Tone(grid)
-        }
-        ([band, top, foot].compactMap { $0 } + rules).forEach(strip.lay)
+        ([band, foot].compactMap { $0 } + rules).forEach(strip.lay)
+        strip.lay(outline)
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -293,12 +333,14 @@ private final class TableRowView: StillView {
         let size = CGSize(width: edges.last ?? scroll.total, height: row.frame.height)
         if strip.frame.size != size {
             strip.frame.size = size
-            band?.frame = CGRect(origin: .zero, size: size)
-            top?.frame = CGRect(x: 0, y: 0, width: size.width, height: 1)
-            foot?.frame = CGRect(x: 0, y: size.height - 1, width: size.width, height: 1)
-            for (index, rule) in rules.enumerated() {
-                let edge = index == 0 ? 0 : index == rules.count - 1 ? size.width - 1 : edges[index] - 0.5
-                rule.frame = CGRect(x: edge, y: 0, width: 1, height: size.height)
+            let line = TableGrid.line
+            // Taller than the row but at the table's ends, and cut with it.
+            outline.frame = TableGrid.outline(of: CGRect(origin: .zero, size: size), isFirst: isFirst, isLast: isLast, radius: look.radius)
+            band?.frame = outline.frame
+            foot?.frame = CGRect(x: line, y: size.height - line, width: size.width - 2 * line, height: line)
+            let top = isFirst ? line : 0
+            for (rule, edge) in zip(rules, edges.dropFirst()) {
+                rule.frame = CGRect(x: edge - line / 2, y: top, width: line, height: size.height - line - top)
             }
         }
         follow()
@@ -341,10 +383,8 @@ private final class TableRowView: StillView {
         guard isPosing, let context = NSGraphicsContext.current?.cgContext else { return }
         context.saveGState()
         context.clip(to: bounds)
-        if let band, let tone {
-            tone.setFill()
-            NSBezierPath(roundedRect: band.frame.offsetBy(dx: strip.frame.minX, dy: 0), xRadius: band.cornerRadius, yRadius: band.cornerRadius).fill()
-        }
+        TableGrid(slice: strip.frame, columns: edges, isFirst: isFirst, isLast: isLast, radius: look.radius)
+            .draw(ink: look.grid.cgColor, band: band == nil ? nil : look.band?.cgColor, in: context)
         cells?.draw(at: CGPoint(x: 0, y: cellsTop), lent: lent, host: host, in: context)
         context.restoreGState()
     }

@@ -255,6 +255,31 @@ import XCTest
         XCTAssertEqual(try place(moved, on: page), start, accuracy: 2, "the line being read is where it was")
     }
 
+    /// Two blocks that start with the same words: the one that is open stays
+    /// open while the note changes elsewhere, until it is taken out itself.
+    func testAnOpenBlockStaysTheOneOfTwoAlike() throws {
+        let page = try page(["- Call\n\t- the pilot\n- Call\n\t- the harbour", "Last words."]), session = try XCTUnwrap(page.text.session)
+        func shown() -> String? { session.styler.zoom.map { (page.text.string as NSString).substring(with: $0).trimmingCharacters(in: .newlines) } }
+        func write(_ old: String, _ new: String) throws {
+            try writeElsewhere(page.text.string.replacingOccurrences(of: old, with: new), on: page)
+            wait(0.3)
+        }
+        let text = page.text.string as NSString
+        session.zoom(into: text.range(of: "- Call\n\t- the harbour\n"))
+        wait(0.3)
+        XCTAssertEqual(shown(), "- Call\n\t- the harbour")
+        try write("Last words.", "Last words of all.")
+        XCTAssertEqual(shown(), "- Call\n\t- the harbour", "a line under it changed elsewhere")
+        session.rewrite { $0.replacingOccurrences(of: "status: active", with: "status: active\nseason: winter") }
+        wait(0.3)
+        XCTAssertEqual(shown(), "- Call\n\t- the harbour", "a property changed")
+        try write("- Call\n\t- the harbour", "- Call them\n\t- the harbour")
+        XCTAssertEqual(shown(), "- Call them\n\t- the harbour", "its own first line changed")
+        try write("- Call them\n\t- the harbour\n", "")
+        XCTAssertNil(shown(), "taken out, the whole note shows")
+        XCTAssertNil(page.text.zoomBar)
+    }
+
     /// The heading over the first line in sight gets its arrow as that line
     /// goes in under it, and loses it as it comes out: nothing in sight moves.
     func testAnArrowOverTheWindowLeavesThePageWhereItIs() throws {

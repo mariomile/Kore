@@ -43,6 +43,17 @@ final class TextChangeTests: XCTestCase {
         XCTAssertEqual(line("|one", now: ""), "|")
     }
 
+    func testALineTakenOutIsNotThere() {
+        func line(_ marked: String, now new: String) -> String? {
+            let old = marked.replacingOccurrences(of: "|", with: ""), at = (marked as NSString).range(of: "|").location
+            return TextChange.lineThere(at, from: old, to: new).map { (new as NSString).replacingCharacters(in: NSRange(location: $0, length: 0), with: "|") }
+        }
+        XCTAssertEqual(line("- Call\n\t- one\n|- Call\n\t- two\nend", now: "new\n- Call\n\t- one\n- Call\n\t- two\nthe end"), "new\n- Call\n\t- one\n|- Call\n\t- two\nthe end", "the second of two alike")
+        XCTAssertEqual(line("- Call\n|- Call\nend", now: "- Call\n- Call them\nend"), "- Call\n|- Call them\nend", "its own words changed")
+        XCTAssertNil(line("one\n|two\nend", now: "one\nend"))
+        XCTAssertNil(line("one\n|two", now: "one"))
+    }
+
     /// Every place of every short text, changed into every other: always
     /// where a caret can stand.
     func testTheCaretNeverLandsInsideACharacter() {

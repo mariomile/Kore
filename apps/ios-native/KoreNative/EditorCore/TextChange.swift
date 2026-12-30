@@ -58,14 +58,34 @@ struct TextChange {
         let lines = NoteMerge.lines(old), now = NoteMerge.lines(new)
         let first = NoteMerge.lines((old as NSString).substring(to: start)).count - 1
         let row = lines[first...].firstIndex { !$0.isEmpty } ?? first
+        return self.start(ofRow: Self.row(row, of: lines, in: now).row - (row - first), in: now)
+    }
+
+    /// The same for a line that is still there, its words changed or not; nil
+    /// when it was taken out.
+    static func lineThere(_ start: Int, from old: String, to new: String) -> Int? {
+        let lines = NoteMerge.lines(old), now = NoteMerge.lines(new)
+        let found = row(NoteMerge.lines((old as NSString).substring(to: start)).count - 1, of: lines, in: now)
+        return found.isThere ? self.start(ofRow: found.row, in: now) : nil
+    }
+
+    /// The row of `now` that row `row` of `lines` is, or the one after where it was.
+    private static func row(_ row: Int, of lines: [String], in now: [String]) -> (row: Int, isThere: Bool) {
         var moved = row
         for hunk in LineDiff.hunks(lines, now) where hunk.start <= row {
-            // One of the lines changed: the one that took its turn.
-            guard hunk.end <= row else { moved -= max(0, row - hunk.start - hunk.lines.count); break }
+            guard hunk.end <= row else {
+                // One of the lines changed: the one that took its turn.
+                let past = row - hunk.start - hunk.lines.count
+                return (moved - max(0, past), past < 0)
+            }
             moved += hunk.lines.count - (hunk.end - hunk.start)
         }
-        let end = now.prefix(max(0, moved - (row - first))).reduce(0) { $0 + $1.utf16.count + 1 }
-        return min(end, (new as NSString).length)
+        return (moved, true)
+    }
+
+    private static func start(ofRow row: Int, in lines: [String]) -> Int {
+        let before = lines.prefix(max(0, row)).reduce(0) { $0 + $1.utf16.count + 1 }
+        return row < lines.count ? before : max(0, before - 1)
     }
 }
 

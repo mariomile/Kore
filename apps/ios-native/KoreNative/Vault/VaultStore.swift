@@ -725,14 +725,8 @@ final class VaultStore {
     /// A note left the vault (deleted here, or by sync): its row goes.
     func noteRemovedOnDisk(_ path: String) {
         vault.index?.wrote([path])
-        forget { $0 == path }
-        notes.removeAll { $0.path == path }
-        conflicts.removeAll { $0.path == path }
-        noteTags[path] = nil
+        show([], gone: [path])
         if path.hasPrefix("tags/") { Task { await reloadTypes() } }
-        revision += 1
-        Task.detached(priority: .background) { await NoteSearchIndex.remove(path) }
-        TodayWidgetSync.refresh(vault)
         onLocalChange?([path])
     }
 
@@ -973,6 +967,38 @@ final class VaultStore {
         didSave(path: path, text: text)
     }
 
+    /// Notes another device or app wrote or removed, already so on disk: the
+    /// files are read off the main thread, without waiting for the index, and
+    /// the list changes once for all of them.
+    func tookIn(_ changed: [String], removed: [String]) async {
+        let vault = self.vault, layout = self.layout
+        vault.index?.wrote(changed + removed)
+        stamp(changed + removed)
+        var read: [String: IndexedNote] = [:], left = changed
+        // Again the ones written meanwhile, whose text here may be older.
+        repeat {
+            let asked = writes, paths = left
+            let found = await Task.detached(priority: .userInitiated) {
+                paths.map { path in (try? vault.read(path)).map { IndexedNote(path: path, source: $0, layout: layout) } }
+            }.value
+            for (path, note) in zip(paths, found) { read[path] = note }
+            left = changed.filter { max(written[$0] ?? 0, lastGone) > asked }
+        } while !left.isEmpty
+        for path in changed { readings.removeValue(forKey: path)?.cancel() }
+        show(changed.compactMap { read[$0] }, gone: Set(removed))
+        if (changed + removed).contains(where: { $0.hasPrefix("tags/") }) { await reloadTypes() }
+    }
+
+    private func stamp(_ paths: [String]) {
+        writes += 1
+        for path in paths { written[path] = writes }
+    }
+
+    /// Counts the saves, the notes gone and what came from outside, for a
+    /// reading under way: which note was written when, and when one last left.
+    @ObservationIgnored private var writes = 0
+    @ObservationIgnored private var written: [String: Int] = [:]
+    @ObservationIgnored private var lastGone = 0
     /// What the rest of the app shows of each note saved since launch.
     @ObservationIgnored private var shapes: [String: Int] = [:]
     /// Long notes being read after a save: the next save of one replaces it.
@@ -982,6 +1008,8 @@ final class VaultStore {
     /// next is new, a read still under way is no longer theirs, and a day
     /// leaves the days.
     private func forget(where gone: (String) -> Bool) {
+        writes += 1
+        lastGone = writes
         shapes = shapes.filter { !gone($0.key) }
         for path in readings.keys.filter(gone) { readings.removeValue(forKey: path)?.cancel() }
         if days.contains(where: { gone($0.path) }) { days.removeAll { gone($0.path) } }
@@ -989,12 +1017,13 @@ final class VaultStore {
 
     /// After a save: refresh the row and float it to the top, as Kore's list does.
     func didSave(path: String, text: String) {
+        stamp([path])
         onLocalChange?([path])
         if path.hasPrefix("tags/") { Task { await reloadTypes() } }
         readings.removeValue(forKey: path)?.cancel()
         let layout = self.layout
         guard text.utf8.count > NoteText.headLength else {
-            return show(IndexedNote(path: path, source: text, layout: layout))
+            return show([IndexedNote(path: path, source: text, layout: layout)])
         }
         // A long note's row moves up now, and takes its new words once read.
         if let known = notes.firstIndex(where: { $0.path == path }), known > 0 {
@@ -1005,48 +1034,71 @@ final class VaultStore {
         }
         readings[path] = Task {
             let read = await Task.detached(priority: .userInitiated) { IndexedNote(path: path, source: text, layout: layout) }.value
-            if !Task.isCancelled { show(read) }
+            if !Task.isCancelled { show([read]) }
         }
     }
 
-    /// A saved note's row as it reads now, on top of the notes or of the
-    /// days; none for a template or a type's definition. Typing words
-    /// nothing else shows changes nothing here, so the lists and every kept
-    /// tab stay as they are: the top row's time moves once a minute, the
-    /// list's own precision.
-    private func show(_ read: IndexedNote) {
-        let path = read.path, shape = read.shape
+    /// The rows of written notes as they read now, on top of the notes or of
+    /// the days (none for a template or a type's definition), and no row for
+    /// the notes `gone` from their path: one change of the list, however many.
+    private func show(_ read: [IndexedNote], gone: Set<String> = []) {
+        let today = layout.daily.path(for: Date())
         // The Today widget shows more of the day than a row does.
-        if path == layout.daily.path(for: Date()) { TodayWidgetSync.refresh(vault) }
-        if shapes[path] == shape {
-            guard read.kind == .note || read.kind == .daily else { return }
-            if let top = (read.kind == .daily ? days : notes).first, top.path == path, top.modified.timeIntervalSinceNow > -60 { return }
+        if !gone.isEmpty || read.contains(where: { $0.path == today }) { TodayWidgetSync.refresh(vault) }
+        let news = read.map { (note: $0, shape: $0.shape) }.filter { isNews($0.note, shape: $0.shape) }
+        guard !news.isEmpty || !gone.isEmpty else { return }
+        if !gone.isEmpty {
+            forget(where: gone.contains)
+            // A listing under way may hold them still: it looks again.
+            notesVersion &+= 1
+            Task.detached(priority: .background) { for path in gone { await NoteSearchIndex.remove(path) } }
         }
-        shapes[path] = shape
         revision += 1
 
-        var row = NoteSummary(path: path, title: read.title, preview: read.preview, modified: Date(), folder: Vault.folder(of: path), pinned: read.frontmatter.pin.isPinned, pinOrder: read.frontmatter.pin.order)
-        row.aliases = read.aliases
-        putOnTop(read.kind == .note ? row : nil, at: path, of: \.notes)
-        putOnTop(read.kind == .daily ? row : nil, at: path, of: \.days)
-        var tags: [String]?
-        if read.kind == .note {
-            let members = read.tags.filter(\.isMember).map(\.key)
-            tags = members.isEmpty ? nil : members
-            Task.detached(priority: .background) { [row] in await NoteSearchIndex.update(row) }
+        var rows: [NoteSummary] = [], dayRows: [NoteSummary] = []
+        var clashes = conflicts.filter { !gone.contains($0.path) }
+        for path in gone where noteTags[path] != nil { noteTags[path] = nil }
+        for (note, shape) in news {
+            let path = note.path
+            shapes[path] = shape
+            var row = NoteSummary(path: path, title: note.title, preview: note.preview, modified: Date(), folder: Vault.folder(of: path), pinned: note.frontmatter.pin.isPinned, pinOrder: note.frontmatter.pin.order)
+            row.aliases = note.aliases
+            var tags: [String]?
+            if note.kind == .note {
+                rows.append(row)
+                let members = note.tags.filter(\.isMember).map(\.key)
+                tags = members.isEmpty ? nil : members
+                Task.detached(priority: .background) { [row] in await NoteSearchIndex.update(row) }
+            } else if note.kind == .daily {
+                dayRows.append(row)
+            }
+            clashes.removeAll { $0.path == path }
+            if note.hasConflict { clashes.append(ConflictedNote(path: path, title: note.title)) }
+            if noteTags[path] != tags { noteTags[path] = tags }
         }
-        let known = conflicts.first { $0.path == path }
-        let now = read.hasConflict ? ConflictedNote(path: path, title: read.title) : nil
-        if known != now { conflicts = (conflicts.filter { $0.path != path } + [now].compactMap { $0 }).sorted { $0.path < $1.path } }
-        if noteTags[path] != tags { noteTags[path] = tags }
+        let replaced = gone.union(news.map(\.note.path))
+        putOnTop(rows, inPlaceOf: replaced, in: \.notes)
+        putOnTop(dayRows, inPlaceOf: replaced, in: \.days)
+        clashes.sort { $0.path < $1.path }
+        if clashes != conflicts { conflicts = clashes }
     }
 
-    /// `row` first in the list, in place of the one `path` had there. With no
-    /// row, a list that never held the path stays untouched.
-    private func putOnTop(_ row: NoteSummary?, at path: String, of list: ReferenceWritableKeyPath<VaultStore, [NoteSummary]>) {
+    /// Typing words nothing else shows changes nothing, so the lists and every
+    /// kept tab stay as they are: the top row's time moves once a minute, the
+    /// list's own precision.
+    private func isNews(_ note: IndexedNote, shape: Int) -> Bool {
+        guard shapes[note.path] == shape else { return true }
+        guard note.kind == .note || note.kind == .daily else { return false }
+        guard let top = (note.kind == .daily ? days : notes).first, top.path == note.path else { return true }
+        return top.modified.timeIntervalSinceNow <= -60
+    }
+
+    /// `rows` first in the list, without the ones `paths` had there. With no
+    /// row, a list that never held them stays untouched.
+    private func putOnTop(_ rows: [NoteSummary], inPlaceOf paths: Set<String>, in list: ReferenceWritableKeyPath<VaultStore, [NoteSummary]>) {
         let listed = self[keyPath: list]
-        guard row != nil || listed.contains(where: { $0.path == path }) else { return }
-        self[keyPath: list] = (row.map { [$0] } ?? []) + listed.filter { $0.path != path }
+        guard !rows.isEmpty || listed.contains(where: { paths.contains($0.path) }) else { return }
+        self[keyPath: list] = rows + listed.filter { !paths.contains($0.path) }
     }
 }
 

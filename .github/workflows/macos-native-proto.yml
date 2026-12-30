@@ -14,7 +14,7 @@ permissions:
   contents: read
 jobs:
   release-text:
-    name: mac, text suites on Release
+    name: mac, live text test on Release
     runs-on: ${{ inputs.runner || 'xcode-27' }}
     timeout-minutes: 90
     defaults:
@@ -49,20 +49,30 @@ jobs:
             CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
             | tee build.log | grep -E "error:|TEST BUILD (SUCCEEDED|FAILED)" || true
           grep -q "TEST BUILD SUCCEEDED" build.log
-      - name: Text suites on Release
-        run: |
-          set -o pipefail
-          only=()
-          for c in BlankPageTests LongNotePlaceTests CaretClickTests EditorWorkTests SpellingGuessesTests; do only+=("-only-testing:KoreMacTests/$c"); done
-          xcodebuild test-without-building -project KoreMac.xcodeproj -scheme KoreMac -configuration Release \
-            -destination 'platform=macOS' -derivedDataPath build "${only[@]}" \
-            | tee test.log | grep -E "error:|Test Case .*(passed|failed|skipped)|Executed|TEST EXECUTE (SUCCEEDED|FAILED)" || true
-          grep -q "TEST EXECUTE SUCCEEDED" test.log && grep -qE "Executed [1-9]" test.log
-      - name: CaretFollowsTextTests ten times
-        if: ${{ !cancelled() }}
+      - name: Without the patch, 3 times
+        continue-on-error: true
         run: |
           set -o pipefail
           xcodebuild test-without-building -project KoreMac.xcodeproj -scheme KoreMac -configuration Release \
-            -destination 'platform=macOS' -derivedDataPath build -only-testing:KoreMacTests/CaretFollowsTextTests -test-iterations 10 \
-            | tee caret.log | grep -E "error:|Test Case .*(passed|failed)|Executed|TEST EXECUTE (SUCCEEDED|FAILED)|XCTAssert" || true
-          grep -q "TEST EXECUTE SUCCEEDED" caret.log && grep -qE "Executed [1-9]" caret.log
+            -destination 'platform=macOS' -derivedDataPath build \
+            -only-testing:KoreMacTests/LongNotePlaceTests/testAWriteFromElsewhereWhileTyping -test-iterations 3 \
+            | tee before.log | grep -E "error:|Test Case .*(passed|failed)|Executed|TEST EXECUTE (SUCCEEDED|FAILED)" || true
+          grep -q "TEST EXECUTE SUCCEEDED" before.log
+      - name: Apply the test patch
+        run: git apply --include='apps/*' ../../.github/release-test.patch && git diff --stat
+      - name: Build again
+        run: |
+          set -o pipefail
+          xcodebuild build-for-testing -project KoreMac.xcodeproj -scheme KoreMac -configuration Release \
+            -destination 'platform=macOS' -derivedDataPath build ENABLE_TESTABILITY=YES \
+            CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
+            | tee build2.log | grep -E "error:|TEST BUILD (SUCCEEDED|FAILED)" || true
+          grep -q "TEST BUILD SUCCEEDED" build2.log
+      - name: With the patch, 10 times
+        run: |
+          set -o pipefail
+          xcodebuild test-without-building -project KoreMac.xcodeproj -scheme KoreMac -configuration Release \
+            -destination 'platform=macOS' -derivedDataPath build \
+            -only-testing:KoreMacTests/LongNotePlaceTests/testAWriteFromElsewhereWhileTyping -test-iterations 10 \
+            | tee after.log | grep -E "error:|Test Case .*(passed|failed)|Executed|TEST EXECUTE (SUCCEEDED|FAILED)" || true
+          grep -q "TEST EXECUTE SUCCEEDED" after.log

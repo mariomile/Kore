@@ -1,0 +1,38 @@
+From cc92739de3be9660a8150c80ec544e56beb7d817 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 30 Dec 2026 22:21:07 +0000
+Subject: [PATCH] test(macos): the test of a write while typing takes its texts
+ before the page changes
+
+In a Release build the note's text taken from the page and bridged again is
+the live text, so the expected text was made from the page after the write.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01RZCPgonzqoQVzf4agQrYV3
+---
+ apps/macos-native/KoreMacTests/LongNotePlaceTests.swift | 6 ++++--
+ 1 file changed, 4 insertions(+), 2 deletions(-)
+
+diff --git a/apps/macos-native/KoreMacTests/LongNotePlaceTests.swift b/apps/macos-native/KoreMacTests/LongNotePlaceTests.swift
+index df786cd14..e7266b9a6 100644
+--- a/apps/macos-native/KoreMacTests/LongNotePlaceTests.swift
++++ b/apps/macos-native/KoreMacTests/LongNotePlaceTests.swift
+@@ -776,11 +776,13 @@ import XCTest
+         let page = try page(briefing, size: Self.narrow), old = page.text.string
+         try goToTheEnd(page, by: "keys")
+         page.text.setSelectedRange(NSRange(location: NSMaxRange((old as NSString).range(of: "Task 12 before the meeting")), length: 0))
++        // Once, before the page changes: a Release build reads `old` again as the page's live text.
++        let theirs = changed(old, .partMore), both = typed(theirs)
+         type(", Tide")
+-        try writeElsewhere(changed(old, .partMore), on: page)
++        try writeElsewhere(theirs, on: page)
+         type(" in")
+         wait(1.5)
+-        let both = typed(changed(old, .partMore)), odd = TextChange(from: both, to: page.text.string)
++        let odd = TextChange(from: both, to: page.text.string)
+         XCTAssertTrue(page.text.string == both, "both are kept, but at \(odd.range): \(odd.string.debugDescription)")
+         XCTAssertEqual(page.text.selectedRange().location, NSMaxRange((both as NSString).range(of: ", Tide in")), "the caret is after the words")
+         expectWords(page, "while typing")
+-- 
+2.43.0
+

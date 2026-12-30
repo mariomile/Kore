@@ -263,6 +263,9 @@ jobs:
           name: shots (${{ matrix.part }})
           path: apps/ios-native/shots
           if-no-files-found: ignore
+      - name: Where a flow stood still
+        if: always()
+        run: ci/long-steps.awk flows-*.log 2>/dev/null || true
       - name: Errors
         if: failure() || cancelled()
         run: |

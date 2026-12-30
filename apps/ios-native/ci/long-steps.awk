@@ -6,8 +6,8 @@
 #   long-steps.awk <xcodebuild log>...
 /^Test Case .* started/ { test = $4; sub(/\].*/, "", test); step = ""; next }
 /^ +t = +[0-9.]+s/ || /^Test Case .*\([0-9.]+ seconds\)/ {
-  match($0, /[0-9.]+(s| seconds)/)
-  now = substr($0, RSTART, RLENGTH) + 0
+  match($0, /= +[0-9.]+s|\([0-9.]+ seconds/)
+  now = substr($0, RSTART + 1, RLENGTH) + 0
   if (step != "" && now - since >= 30) printf "STILL %.0f s in %s: %s\n", now - since, test, step
   since = now
   step = substr($0, RSTART + RLENGTH)

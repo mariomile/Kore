@@ -1095,18 +1095,21 @@ final class MacSession {
         return (name, name.split(separator: "#", maxSplits: 1).first.map(String.init) ?? name)
     }
 
+    /// The page the link is in stays: what it names opens in another tab, or
+    /// beside it (`LinkPlace`).
     func openLink(_ target: String) {
         guard let store else { return }
+        let place = LinkPlace.clicked
         let (name, bare) = Self.linkName(target)
         // `[[#Heading]]`: a line of the note in front.
         if bare.isEmpty {
             if case .note(let path) = route, let fragment = BlockIds.fragment(of: name) { land(on: .fragment(fragment), in: path) }
             return
         }
-        if let day = Self.dayFormatter.date(from: bare) { go(.day(day)); return }
-        if openFile(bare) { return }
+        if let day = Self.dayFormatter.date(from: bare) { follow(.on(day), in: place); return }
+        if openFile(bare, in: place) { return }
         if let match = linkedNote(bare) {
-            go(.note(match.path))
+            follow(.note(match.path), in: place)
             if let fragment = BlockIds.fragment(of: name) { land(on: .fragment(fragment), in: match.path) }
             return
         }
@@ -1114,12 +1117,12 @@ final class MacSession {
             // A vault's file names are read in the background: until they are, a miss means nothing.
             let from = route
             AttachmentNames.shared.whenRead(store.vault.root) { [weak self] in
-                guard let self, self.store === store, self.route == from, !self.openFile(bare) else { return }
+                guard let self, self.store === store, self.route == from, !self.openFile(bare, in: place) else { return }
                 self.notify("PDF not found", failed: true)
             }
             return
         }
-        if let made = store.createLinkedNote(bare) { go(.note(made.path)) }
+        if let made = store.createLinkedNote(bare) { follow(.note(made.path), in: place) }
     }
 
     /// Opens a note at a place of its text; ⌘-click opens it to the right.
@@ -1173,7 +1176,7 @@ final class MacSession {
     /// A link to a file that is not a note: a canvas opens as a board, a PDF,
     /// web page or picture as a page of its own, anything else in its own app.
     /// False when the target is no such file.
-    func openFile(_ target: String) -> Bool {
+    func openFile(_ target: String, in place: LinkPlace = .here) -> Bool {
         guard let store else { return false }
         // `[[Projects.base#Board]]` names a base's view.
         let parts = target.split(separator: "#", maxSplits: 1).map(String.init)
@@ -1182,7 +1185,7 @@ final class MacSession {
         guard !ext.isEmpty, ext != "md", let url = store.vault.attachmentURL(file) else { return false }
         let root = store.vault.root.standardizedFileURL.path
         let path = String(url.standardizedFileURL.path.dropFirst(root.count + 1))
-        if let page = Self.page(of: path, view: parts.count > 1 ? parts[1] : nil) { go(page) } else { NSWorkspace.shared.open(url) }
+        if let page = Self.page(of: path, view: parts.count > 1 ? parts[1] : nil) { follow(page, in: place) } else { NSWorkspace.shared.open(url) }
         return true
     }
 

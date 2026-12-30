@@ -9,6 +9,7 @@ struct WritingSettings: View {
         EditorSettings()
         DailyNotesSettings()
         DatesAndTasksSettings()
+        NoteLinksSettings()
         LinksSettings()
         PastedResourcesSettings()
         TemplatesSettings()
@@ -165,6 +166,18 @@ private struct DatesAndTasksSettings: View {
                 if now { await TaskReminders.requestIfNeeded() }
                 await session.store?.loadTasks()
             }
+        }
+    }
+}
+
+// MARK: Links between notes
+
+private struct NoteLinksSettings: View {
+    @AppStorage(LinkPlace.besideKey) private var beside = true
+
+    var body: some View {
+        SettingsSection("Links between notes") {
+            SettingsSwitch("Command-click opens beside", "A click opens another tab. When off, Command-click does too.", isOn: $beside)
         }
     }
 }

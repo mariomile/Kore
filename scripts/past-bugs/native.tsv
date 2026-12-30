@@ -911,3 +911,9 @@ c8b774756	apps/macos-native/KoreMacTests/BlockFitTests.swift#testABlockOpensAtTh
 aa33babb2	scripts/check-native-rules.mjs#'saved-secret': {	fix(ios-native): iOS no longer asks to save a token as a password
 6e245990a	apps/ios-native/KoreNativeTests/SecretFieldTests.swift#testTheFieldLeavesTheWindowEmptyAndComesBackFull	fix(ios-native): a token's field leaves the window empty
 f2346ad7c	apps/macos-native/KoreMacTests/TaskListingTests.swift#testAWrittenNoteGroupsNothingAgainUntilItIsPinned	fix(macos-native): a note written elsewhere no longer regroups the tasks of a page nobody sees
+50a26b206	apps/macos-native/KoreMacTests/CaretFollowsTextTests.swift#testTheCaretGoesWithItsLineWhileThePageScrolls	fix(macos-native): the caret stays on its row while the page scrolls, and the page never stays empty
+1d4c3ac8f	apps/macos-native/KoreMacTests/CaretClickTests.swift#testAClickBesideAPostSelectsIt	fix(macos): a click beside a saved post selects it, the caret stays by the click
+c41bf99fd	apps/macos-native/KoreMacTests/LongNotePlaceTests.swift#testAWriteFromElsewhereLeavesTheEndInSight	fix(macos): a note written elsewhere keeps the line being read in sight
+1e40870c5	apps/macos-native/KoreMacTests/SpellingGuessesTests.swift#testTheCaretInAMisspelledWordOpensNoGuesses	fix(macos): macOS's guesses never go into a note by themselves, on macOS 27.0 too
+97fc95d0c	apps/macos-native/KoreMacTests/LongNotePlaceTests.swift#testAPropertyChangedLeavesTheLineBeingRead	fix(macos): a property changed in a long note keeps up, and leaves the line being read
+8f3a71ec2	apps/macos-native/KoreMacTests/LongNotePlaceTests.swift#testAnOpenBlockStaysTheOneOfTwoAlike	fix(macos): the open block stays open when another one starts with the same words

@@ -39,7 +39,7 @@ struct OpenPage {
         }
         if let done = pressOverPage(key, on: whole) ?? pressInTitle(key, on: whole) { return done }
         let page = NoteKeys.Page(text: text, selection: shown(selection), isBulletAfterHeading: whole.isBulletAfterHeading,
-                                 substitution: whole.substitution.map { .init(range: shown($0.range), original: $0.original) },
+                                 joinsDashes: whole.joinsDashes, substitution: whole.substitution.map { .init(range: shown($0.range), original: $0.original) },
                                  indentUnit: hang.hasSuffix("\t") ? "\t" : nil, shut: whole.shut.filter { NSIntersectionRange($0, zoom) == $0 }.map(shown))
         guard let (outcome, numbers, _) = NoteKeys.act(onPage(key), on: page) else { return joinPlainly(key, selection) }
         var after = self, edits: [NoteKeys.Edit] = []

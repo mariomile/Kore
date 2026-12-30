@@ -27,7 +27,7 @@ extension NoteTextView {
         ("h", [.command, .shift], "Highlight", .format(.highlight)),
         ("k", .command, "Add Link", .link),
         // Tauri's keymap (Meowdown EDITOR_KEY_BINDINGS): Mod-1…6 headings,
-        // Mod-Shift-7/8/9 ordered, bulleted and checkbox lists, Alt-arrows move.
+        // Mod-Shift-7/8/9 ordered, bulleted and checkbox lists, Alt-Shift-arrows move.
         ("1", .command, "Heading 1", .heading(1)),
         ("2", .command, "Heading 2", .heading(2)),
         ("3", .command, "Heading 3", .heading(3)),
@@ -46,8 +46,8 @@ extension NoteTextView {
         ("\r", .shift, "Line Break", .key(.lineBreak)),
         ("\t", [], "Indent", .key(.tab)),
         ("\t", .shift, "Outdent", .key(.backtab)),
-        (UIKeyCommand.inputUpArrow, .alternate, "Move Up", .moveUp),
-        (UIKeyCommand.inputDownArrow, .alternate, "Move Down", .moveDown),
+        (UIKeyCommand.inputUpArrow, [.alternate, .shift], "Move Up", .moveUp),
+        (UIKeyCommand.inputDownArrow, [.alternate, .shift], "Move Down", .moveDown),
         ("j", [.command, .shift], "Ask AI", .askAI),
         (".", [.command, .shift], "Zoom In", .zoomIn),
         (",", [.command, .shift], "Zoom Out", .zoomOut),

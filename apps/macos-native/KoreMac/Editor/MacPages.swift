@@ -227,9 +227,9 @@ extension MacNoteTextView {
     /// At the start of a line, where the system's own may do nothing, it is a
     /// plain Backspace in every note.
     override func deleteToBeginningOfLine(_ sender: Any?) {
-        let caret = selectedRange()
-        if caret.length == 0, BlockModel.line(at: caret.location, in: string as NSString).location == caret.location { return deleteBackward(sender) }
-        if !deleteShown(forward: false, { moveToBeginningOfLineAndModifySelection(sender) }) { super.deleteToBeginningOfLine(sender) }
+        let caret = selectedRange(), line = BlockModel.line(at: caret.location, in: string as NSString)
+        if caret.length == 0, line.location == caret.location { return deleteBackward(sender) }
+        if !deleteShown(forward: false, from: firstWord(after: line.location), { moveToBeginningOfLineAndModifySelection(sender) }) { super.deleteToBeginningOfLine(sender) }
     }
 
     override func deleteToEndOfParagraph(_ sender: Any?) {
@@ -243,13 +243,14 @@ extension MacNoteTextView {
     /// Deletes what `select` takes from the caret within its own line's
     /// words; with none of them on that side, it is a plain Backspace or
     /// Delete, which know how lines, cards and pages join. False in a note
-    /// that hides nothing, where the system's own delete is right.
-    private func deleteShown(forward: Bool, _ select: () -> Void) -> Bool {
+    /// that hides nothing, where the system's own delete is right. `first`:
+    /// where the line's words start, after a marker out of sight.
+    private func deleteShown(forward: Bool, from first: Int? = nil, _ select: () -> Void) -> Bool {
         if selectedPost != nil {
             deleteBackward(nil)
             return true
         }
-        guard let styler, !styler.pages.isEmpty || styler.zoom != nil || isBesidePost, selectedRange().length == 0 else { return false }
+        guard let styler, first != nil || !styler.pages.isEmpty || styler.zoom != nil || isBesidePost, selectedRange().length == 0 else { return false }
         let caret = selectedRange(), text = string as NSString
         let line = BlockModel.line(at: caret.location, in: text)
         var words = ImageAtoms.content(of: line, in: text)
@@ -257,6 +258,7 @@ extension MacNoteTextView {
             let start = item.root == line ? item.title(in: text).location : line.location + item.lead(of: line, in: text)
             words = NSRange(location: start, length: max(0, NSMaxRange(words) - start))
         }
+        if let first, first > words.location { words = NSRange(location: first, length: max(0, NSMaxRange(words) - first)) }
         if let id = styler.hiddenIdTail(at: caret.location, in: text) { words.length = max(0, id.location - words.location) }
         // A selection that reaches another block takes both whole, so only the
         // caret's side of the line counts; there a hidden marker is no word.
@@ -265,7 +267,9 @@ extension MacNoteTextView {
         select()
         let gone = NSIntersectionRange(NSIntersectionRange(selectedRange(), words), side)
         setSelectedRange(caret)
-        if gone.length > 0 { type("", in: gone, caret: gone.location) } else if forward { deleteForward(nil) } else { deleteBackward(nil) }
+        if gone.length > 0 {
+            if let removal = markRemoval(of: gone) { type(removal.kept, in: removal.range, caret: removal.caret) } else { type("", in: gone, caret: gone.location) }
+        } else if forward { deleteForward(nil) } else { deleteBackward(nil) }
         return true
     }
 

@@ -47,6 +47,16 @@ final class InlineMarksTests: XCTestCase {
         }
     }
 
+    /// ⌘B inside a word marks all of it, and the caret stays at its letter.
+    func testACaretInsideAWordStaysAtItsLetter() {
+        for (before, after) in [("some wo‹›rds", "some **wo‹›rds**"), ("**foo**ba‹›r", "**fooba‹›r**"), ("**one *two* th‹›ree**", "**one *two*** th‹›ree")] {
+            let (text, caret) = selected(before), word = InlineFormat.word(in: text, around: caret.location)
+            let edit = word.flatMap { InlineFormat.bold.toggle(in: text, selection: $0, keeping: caret) }
+            XCTAssertEqual(edit.map { written($0, in: text) }, after, before)
+        }
+        XCTAssertNil(InlineFormat.word(in: "some words", around: 5), "beside a word")
+    }
+
     /// Marks come off when all the words have them, else the rest take them.
     func testMarksComeOffWhenAllHaveThem() {
         check(.bold, [

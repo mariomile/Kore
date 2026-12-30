@@ -172,7 +172,7 @@ final class EditorKeysTests: XCTestCase {
             EditorCase("RET-30", "> |", "|") { $0.ret() },
             EditorCase("RET-31", "> [!note] Title|", "> [!note] Title\n> |") { $0.ret() },
             EditorCase("RET-32", "> [!note]\n> |", "> [!note]\n\n|") { $0.ret() },
-            EditorCase("RET-33", "```swift|", "```swift\n|") { $0.ret() },
+            EditorCase("RET-33", "```swift|", "```swift\n|\n```") { $0.ret() },
             EditorCase("RET-34", "```\nlet a = 1|", "```\nlet a = 1\n|") { $0.ret() },
             EditorCase("RET-34-list", "```\n- x|", "```\n- x\n|") { $0.ret() },
             EditorCase("RET-36", "```\ncode\n```|", "```\ncode\n```\n|") { $0.ret() },
@@ -409,7 +409,7 @@ final class EditorKeysTests: XCTestCase {
             EditorCase("TYP-05", "|", "1. a\n2. |") { $0.type("1. a"); $0.ret() },
             EditorCase("TYP-06", "|", "> |") { $0.type("> ") },
             EditorCase("TYP-07", "x\n\n|", "x\n\n---\n|") { $0.type("---"); $0.ret() },
-            EditorCase("TYP-09", "|", "\"a\" — b|") { $0.type("\"a\" -- b") },
+            EditorCase("TYP-09", "|", "\"a\" -- b|") { $0.type("\"a\" -- b") },
             EditorCase("TYP-14 arrows", "|", "a → b ← c ≠ ½ « d » ± © |") { $0.type("a -> b <- c != 1/2 << d >> +/- (c) ") },
             EditorCase("TYP-14 Return", "|", "a →\n|") { $0.type("a ->"); $0.ret() },
             EditorCase("TYP-14 Backspace undoes it", "|", "a -> |") { $0.type("a -> "); $0.backspace() },
@@ -471,10 +471,11 @@ final class EditorKeysTests: XCTestCase {
     func testTYP08_fenceRestylesTheLinesBelow() {
         let h = EditorHarness("|\nafter")
         defer { h.tearDown() }
+        func isAfterCode() -> Bool { isMono(h, at: (h.text as NSString).range(of: "after").location) }
         h.type("```")
+        XCTAssertTrue(isAfterCode(), "TYP-08: the lines below read as code while the fence is open")
         h.ret()
-        XCTAssertEqual(h.marked, "```\n|\nafter", "TYP-08: the fence opens with a newline")
-        let after = (h.text as NSString).range(of: "after").location
-        XCTAssertTrue(isMono(h, at: after), "TYP-08: the lines below read as code once the fence is open")
+        XCTAssertEqual(h.marked, "```\n|\n```\nafter", "TYP-08: Return closes the fence, with the caret in it")
+        XCTAssertFalse(isAfterCode(), "TYP-08: the lines below are words again")
     }
 }

@@ -79,9 +79,20 @@ extension MacNoteTextView {
     /// Undo selects what it puts back: a marker alone is not selected either,
     /// or the next key would type over it, unseen.
     func outOfMarker(_ proposed: NSRange) -> NSRange {
+        if isPressing, proposed.length > 0 { return wordsPressed(proposed) }
         guard isRestoring || (proposed.length == 0 && (isPressing || arrow != nil)),
               let words = firstWord(after: proposed.location), NSMaxRange(proposed) <= words else { return seen(proposed) }
         return NSRange(location: words, length: 0)
+    }
+
+    /// What a double click or a drag takes of a line: never the marker out of
+    /// sight before its words, nor a mark without the one it goes with.
+    func wordsPressed(_ proposed: NSRange) -> NSRange {
+        guard !(string as NSString).substring(with: proposed).contains(where: \.isNewline) else { return proposed }
+        let start = firstWord(after: proposed.location) ?? proposed.location
+        guard start < NSMaxRange(proposed) else { return NSRange(location: start, length: 0) }
+        let taken = wholePairs(in: NSRange(location: start, length: NSMaxRange(proposed) - start))
+        return taken.length > 0 ? taken : NSRange(location: seenPlace(start), length: 0)
     }
 
     /// Where an arrow or a press puts the caret among marks out of sight.

@@ -354,6 +354,8 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     var find: NoteFind? { MainActor.assumeIsolated { MacSession.current?.noteFind.flatMap { $0.session === self ? $0 : nil } } }
     /// Whole blocks are selected (BlockSelect), not text.
     var blockMode = false
+    /// The block Esc selected, and where the caret was in it.
+    var leftCaret: (block: NSRange, caret: Int)?
     /// The end ⇧↑↓ reach out from while blocks are selected (BlockReach).
     var blockAnchor: BlockReach.Anchor?
     var header: NSView?
@@ -644,7 +646,8 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         guard let view = textView, let storage = view.textStorage else { return }
         // The zoomed block was deleted whole: the note shows again.
         if styler.zoom?.length == 0 { zoom(into: nil) }
-        let caret = view.window?.firstResponder === view ? view.selectedRange().location : nil
+        // A block selected as one thing stays drawn: the caret is not in it.
+        let caret = view.window?.firstResponder === view && view.selectedSolid == nil ? view.selectedRange().location : nil
         styler.moveCaret(to: caret, in: storage)
         view.typingAttributes = styler.baseAttributes
         view.placeEmbedsSoon()
@@ -1251,9 +1254,12 @@ class PageScrollView: NSScrollView {
         documentResized()
     }
 
+    /// What shows of the page: the window's bar may take some of it at the top.
+    var shownHeight: CGFloat { contentView.bounds.height - contentInsets.top - contentInsets.bottom }
+
     func documentResized() {
         horizontalScrollElasticity = .none
-        let fits = (documentView?.frame.height ?? 0) <= contentView.bounds.height + 0.5
+        let fits = (documentView?.frame.height ?? 0) <= shownHeight + 0.5
         verticalScrollElasticity = fits ? .none : .allowed
     }
 }

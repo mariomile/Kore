@@ -129,6 +129,18 @@ enum ImageAtoms {
         return atoms(in: text, range: content).first { $0.range.location < caret && caret <= NSMaxRange($0.range) }?.range
     }
 
+    /// What forward Delete at `caret` selects, as Backspace on the other side:
+    /// the picture right after the caret, or the first one of the line under
+    /// it, over the break between two blocks. Nil: delete as usual.
+    static func forwardDelete(at caret: Int, in text: NSString) -> NSRange? {
+        guard caret >= 0, caret < text.length else { return nil }
+        let line = content(of: text.paragraphRange(for: NSRange(location: caret, length: 0)), in: text)
+        if caret < NSMaxRange(line) { return atoms(in: text, range: line).first { $0.range.location <= caret && caret < NSMaxRange($0.range) }?.range }
+        // An empty line just goes.
+        guard line.length > 0, let next = BlockGaps.nextLine(under: line, in: text) else { return nil }
+        return pictureLine(content(of: next, in: text), in: text)?.first?.range
+    }
+
     /// Typing at the stop after a picture line starts a new line under it,
     /// so the words never land beside the pictures: what to put before them.
     static func typingPrefix(at caret: Int, in text: NSString) -> String? {

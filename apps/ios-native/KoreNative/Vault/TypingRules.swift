@@ -1,8 +1,9 @@
 import Foundation
 
 /// Meowdown's typing rules, on the raw Markdown line (Tauri's editor is the
-/// spec): the plain-text substitutions (substitution.ts: `->` → `→`, `--` →
-/// `—`, …, on a typed space or at Return, never in code) and the task input
+/// spec): the plain-text substitutions (substitution.ts: `->` → `→`, …, on a
+/// typed space or at Return, never in code; `--` → `—` only for who asks for
+/// it, Settings > Writing) and the task input
 /// rules (listInputRules: `[] ` and `[x] ` start a task, `+ ` a circle task, and
 /// `1. ` or `- ` before an item's words change its kind).
 /// Pure, so the Mac and iPhone editors apply the same edits.
@@ -16,6 +17,8 @@ enum TypingRules {
         /// Backspace undoes it (substitutions; task markers are whole blocks).
         let undoable: Bool
     }
+
+    private static let longDash = "—"
 
     /// SUBSTITUTION_RULES, in order: the first that matches wins.
     private static let substitutions: [(pattern: String, replacement: String)] = [
@@ -31,7 +34,7 @@ enum TypingRules {
         // Not in `<!--`; never after dashes alone at the line's start
         // (`- -`, `---` are list markers and rules): checked in code, as
         // ICU has no unbounded lookbehind.
-        (#"(?<!<!)--"#, "—"),
+        (#"(?<!<!)--"#, longDash),
     ]
 
     private static let typed = substitutions.map { rule in
@@ -51,7 +54,7 @@ enum TypingRules {
 
     /// After a typed space or tab: `before` is the line up to the caret,
     /// the whitespace included.
-    static func afterSpace(_ before: String) -> Edit? {
+    static func afterSpace(_ before: String, joinsDashes: Bool) -> Edit? {
         let ns = before as NSString
         let whole = NSRange(location: 0, length: ns.length)
         if let m = task.firstMatch(in: before, range: whole) {
@@ -69,12 +72,12 @@ enum TypingRules {
             let marker = match.range(at: match.range(at: 2).location == NSNotFound ? 3 : 2)
             return Edit(range: whole, replacement: ns.substring(with: match.range(at: 1)) + ns.substring(with: marker), original: before, undoable: false)
         }
-        return substitution(before, rules: typed, suffix: " ", undoable: true)
+        return substitution(before, rules: typed, joinsDashes: joinsDashes, suffix: " ", undoable: true)
     }
 
     /// At Return: `before` is the line up to the caret.
-    static func atReturn(_ before: String) -> Edit? {
-        substitution(before, rules: atEnd, suffix: "", undoable: false)
+    static func atReturn(_ before: String, joinsDashes: Bool) -> Edit? {
+        substitution(before, rules: atEnd, joinsDashes: joinsDashes, suffix: "", undoable: false)
     }
 
     /// Cmd-Shift-Return (Meowdown's rotateCircleTask): the marker a line
@@ -128,14 +131,14 @@ enum TypingRules {
         return (([lines[0]] + lines.dropFirst().map { indented(inside, $0) }).joined(separator: "\n"), false)
     }
 
-    private static func substitution(_ before: String, rules: [(NSRegularExpression, String)], suffix: String, undoable: Bool) -> Edit? {
+    private static func substitution(_ before: String, rules: [(NSRegularExpression, String)], joinsDashes: Bool, suffix: String, undoable: Bool) -> Edit? {
         let ns = before as NSString
-        for (regex, replacement) in rules {
+        for (regex, replacement) in rules where joinsDashes || replacement != longDash {
             guard let m = regex.firstMatch(in: before, range: NSRange(location: 0, length: ns.length)) else { continue }
             let lead = ns.substring(to: m.range.location)
             // Inline code keeps what was typed.
             if lead.filter({ $0 == "`" }).count % 2 == 1 { return nil }
-            if replacement == "—", onlyDashes(lead) { continue }
+            if replacement == longDash, onlyDashes(lead) { continue }
             return Edit(range: m.range, replacement: replacement + suffix, original: ns.substring(with: m.range), undoable: undoable)
         }
         return nil

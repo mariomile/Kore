@@ -72,6 +72,18 @@ final class SaveShapeTests: XCTestCase {
         XCTAssertEqual(store.notes.first?.title, "Typed")
     }
 
+    /// Nor is one of a note taken away while the others beside it are read.
+    func testANoteSavedAgainAfterItWasTakenAwayStays() async throws {
+        let store = try await store(["A.md": "# A\n", "B.md": "# B\n", "C.md": "# C\n"])
+        for path in ["A.md", "C.md"] { try FileManager.default.removeItem(at: root.appendingPathComponent(path)) }
+        let reading = Task { await store.tookIn(["B.md"], removed: ["A.md", "C.md"]) }
+        await Task.yield()
+        try "# Typed\n".write(to: root.appendingPathComponent("A.md"), atomically: true, encoding: .utf8)
+        store.didSave(path: "A.md", text: "# Typed\n")
+        await reading.value
+        XCTAssertEqual(Set(store.notes.map(\.title)), ["Typed", "B"])
+    }
+
     func testWhatOtherPagesShowCounts() async throws {
         let store = try await store(["A.md": "# A\n", "B.md": "# B\n"])
         var text = "# A\n\nOpening line.\n" + String(repeating: "Words. ", count: 60)

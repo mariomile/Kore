@@ -38,6 +38,40 @@ final class SaveShapeTests: XCTestCase {
         XCTAssertEqual(store.notes.first?.path, "A.md")
     }
 
+    /// What another device or app wrote counts the same way, and once for all.
+    func testNotesFromOutsideChangeTheListsOnce() async throws {
+        let store = try await store(["A.md": "# A\n", "B.md": "# B\n", "C.md": "# C\n", "daily/2026-01-02.md": "Day\n", "daily/2026-01-03.md": "Day\n"])
+        func write(_ path: String, _ text: String) throws { try text.write(to: root.appendingPathComponent(path), atomically: true, encoding: .utf8) }
+        let text = "# New A\n\nOpening line.\n" + String(repeating: "Words. ", count: 60)
+        try write("A.md", text)
+        try write("D.md", "---\ntags: [book]\n---\n# D\n")
+        try write("daily/2026-01-02.md", "Another day\n")
+        for path in ["B.md", "daily/2026-01-03.md"] { try FileManager.default.removeItem(at: root.appendingPathComponent(path)) }
+        let before = store.revision
+        await store.tookIn(["A.md", "D.md", "daily/2026-01-02.md"], removed: ["B.md", "daily/2026-01-03.md"])
+        XCTAssertEqual(store.revision, before + 1)
+        XCTAssertEqual(store.notes.map(\.path), ["A.md", "D.md", "C.md"])
+        XCTAssertEqual(store.notes.first?.title, "New A")
+        XCTAssertEqual(store.days.map(\.path), ["daily/2026-01-02.md"])
+        XCTAssertEqual(store.noteTags["D.md"], ["book"])
+
+        try write("A.md", text + "More")
+        await store.tookIn(["A.md"], removed: [])
+        XCTAssertEqual(store.revision, before + 1, "words nothing else shows")
+    }
+
+    /// A save while a note from outside is read is never undone by it.
+    func testASaveDuringAReadingFromOutsideStays() async throws {
+        let store = try await store(["A.md": "# A\n"])
+        let vault = store.vault
+        let reading = Task { await store.tookIn(["A.md"], removed: []) }
+        await Task.yield()
+        _ = try vault.save("# Typed\n", to: "A.md", base: "# A\n")
+        store.didSave(path: "A.md", text: "# Typed\n")
+        await reading.value
+        XCTAssertEqual(store.notes.first?.title, "Typed")
+    }
+
     func testWhatOtherPagesShowCounts() async throws {
         let store = try await store(["A.md": "# A\n", "B.md": "# B\n"])
         var text = "# A\n\nOpening line.\n" + String(repeating: "Words. ", count: 60)

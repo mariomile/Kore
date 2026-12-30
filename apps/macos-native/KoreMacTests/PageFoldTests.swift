@@ -280,6 +280,15 @@ import XCTest
         XCTAssertGreaterThanOrEqual(clip.bounds.maxY, footer.frame.maxY, "the page came up to show all of it")
     }
 
+    /// Another app writing for hours held the open page's links back for as
+    /// long, and a mention linked meanwhile stayed on its spinner.
+    func testLinksWaitForARunOfChangesButNotForLong() {
+        XCTAssertFalse(NoteLinks.waits(sinceAsked: 60, sinceRead: 60, linking: false), "a change alone")
+        XCTAssertTrue(NoteLinks.waits(sinceAsked: 1, sinceRead: 1, linking: false), "one in a run")
+        XCTAssertFalse(NoteLinks.waits(sinceAsked: 1, sinceRead: 11, linking: false), "a run that never ends")
+        XCTAssertFalse(NoteLinks.waits(sinceAsked: 1, sinceRead: 1, linking: true), "the person's own click")
+    }
+
     /// One source folded, at the end of a page scrolled all the way down: its
     /// lines go, and its row stays under the pointer.
     func testFoldingOneSourceLeavesItsRowInPlace() throws {

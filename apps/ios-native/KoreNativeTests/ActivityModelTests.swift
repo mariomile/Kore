@@ -200,9 +200,25 @@ final class ActivityModelTests: XCTestCase {
         _ = try await model.undo(session)
         XCTAssertEqual(text("A.md"), "text\nmine\n")
         XCTAssertNil(text("Work/B.md"))
+        XCTAssertEqual(trash(), [], "the one file moved, no copy of it is left")
         _ = await model.putBack(session)
         XCTAssertEqual(text("Work/B.md"), "text\nmine\n")
         XCTAssertNil(text("A.md"))
+        XCTAssertEqual(trash(), [])
+    }
+
+    func testANoteRenamedAndWrittenGoesBackWithItsOldWords() async throws {
+        wrote(claude, "Work/B.md", 60, "old\n", "new\n", from: "A.md")
+        try put("Work/B.md", "new\n")
+        let model = await loaded()
+        let session = model.sessions[0]
+        _ = try await model.undo(session)
+        XCTAssertEqual(text("A.md"), "old\n")
+        XCTAssertNil(text("Work/B.md"))
+        _ = await model.putBack(session)
+        XCTAssertEqual(text("Work/B.md"), "new\n")
+        XCTAssertNil(text("A.md"))
+        XCTAssertEqual(trash(), [])
     }
 
     func testANoteItCannotTakeBackIsNamedAndTheOthersGo() async throws {

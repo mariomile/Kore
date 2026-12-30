@@ -77,15 +77,6 @@ extension MacNoteTextView {
         if hasScrolled { scrollRangeToVisible(selectedRange()) }
     }
 
-    /// The line being read stays where it is once another writer's words are in,
-    /// over it or under it.
-    func settleWrittenLines() {
-        guard let styler, let textStorage else { return }
-        styler.settle(in: textStorage)
-        guard let place = placeBeforeEdit, place.length == textStorage.length else { return }
-        hold(place, layingOutFrom: max(0, place.line - Self.settledLength))
-    }
-
     /// Brings a place back with the lines over it laid out from `start` on, and
     /// holds it until the next scroll: TextKit corrects their heights once more
     /// in its next layout, and guesses those further up again.
@@ -217,6 +208,16 @@ extension MacNoteTextView {
         let written = length - place.length
         guard written != 0, let zoom, place.line > zoom.location else { return place.line }
         return place.line >= NSMaxRange(zoom) - written ? place.line + written : zoom.location
+    }
+
+    /// Back to the line being read once another writer made the text `new`,
+    /// over that line, under it or both. An empty line is told from the others
+    /// by the words after it.
+    func goBack(to place: ReadingPlace, from old: String, to new: String) {
+        let text = old as NSString
+        let words = text.rangeOfCharacter(from: CharacterSet.newlines.inverted, range: NSRange(min(place.line, text.length)..<text.length)).location
+        let from = words == NSNotFound ? place.line : words
+        goBack(to: place, at: max(0, TextChange.caret(from, from: old, to: new) - (from - place.line)))
     }
 
     /// Goes to the line that starts at `offset`, where `place` had it on the

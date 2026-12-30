@@ -522,6 +522,9 @@ final class MacNoteTextView: NSTextView {
             guard size != frame.size || hasMoved(textHeight) else { return }
         }
         fittedHeight = size.height
+        // AppKit's own views of the text take the new height in a layout: until
+        // then they cut a page that grew.
+        if size != frame.size { needsLayout = true }
         layingOut { super.setFrameSize(size) }
         layoutColumn()
     }

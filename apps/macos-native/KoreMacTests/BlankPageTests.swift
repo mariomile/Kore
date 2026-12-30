@@ -167,14 +167,17 @@ import XCTest
                 return try XCTUnwrap(view.firstRectForLine(place)).minY - view.visibleRect.minY
             }
             let read = paragraphs - 2, before = try top(of: read)
-            for (at, words) in [(4, " Written by an agent."), (0, String(repeating: " One more sentence by an agent.", count: 12)), (2, "\n\n```\ncode by an agent\n```")] {
-                lines[at] += words
-                lines.insert("A paragraph an agent added.", at: at + 1)
+            let agent = " Written by an agent.", more = String(repeating: " One more sentence by an agent.", count: 12)
+            // Far over the line, in the first one, a new block, and over and under it at once.
+            for writes in [[(4, agent)], [(0, more)], [(2, "\n\n```\ncode by an agent\n```")], [(6, more), (lines.count + 2, agent)]] {
+                for (at, words) in writes { lines[at] += words }
+                lines.insert("A paragraph an agent added.", at: writes[0].0 + 1)
                 try lines.joined(separator: "\n\n").write(to: url, atomically: true, encoding: .utf8)
                 editor.checkDisk()
+                XCTAssertEqual(view.string, lines.joined(separator: "\n\n"), "\(paragraphs) paragraphs: the page has the agent's words")
                 try await LiveWindow.live(0.3)
-                XCTAssertLessThan(try tallestGap(in: view).gap, 90, "\(paragraphs) paragraphs, written at \(at): the page has words")
-                XCTAssertEqual(try top(of: read), before, accuracy: 1, "\(paragraphs) paragraphs, written at \(at): the line being read")
+                XCTAssertLessThan(try tallestGap(in: view).gap, 90, "\(paragraphs) paragraphs, written at \(writes.map(\.0)): the page has words")
+                XCTAssertEqual(try top(of: read), before, accuracy: 1, "\(paragraphs) paragraphs, written at \(writes.map(\.0)): the line being read")
             }
             window.orderOut(nil)
             window.contentView = NSView()

@@ -290,12 +290,13 @@ final class MemoryWriterTests: XCTestCase {
         let w = try writer()
         let r = try w.logEpisode(title: "Planned the launch", summary: "Moved the launch to Friday.", facts: ["Launch is Friday -> Projects/Atlas.md", "Ada owns QA -> ?"], next: ["Send the brief"], touched: ["Projects/Atlas"])
         XCTAssertTrue(r.summary.contains("2 facts waiting for dream"))
-        // The local day, and the hour in UTC, as `run` writes it.
-        let hour = now.formatted(.iso8601).dropFirst(11).prefix(5).replacingOccurrences(of: ":", with: "")
+        // The file has the local day; `date` and the hour are in UTC, as `run` writes them.
+        let ended = now.formatted(.iso8601)
+        let hour = ended.dropFirst(11).prefix(5).replacingOccurrences(of: ":", with: "")
         let name = "2027-01-15-\(hour)-planned-the-launch"
         let path = "System/memory/episodes/2027/01/\(name).md"
         let note = text(path)
-        XCTAssertTrue(note.contains("type: episode\nagent: kore-native\ndate: 2027-01-15"))
+        XCTAssertTrue(note.contains("type: episode\nagent: kore-native\ndate: \(ended.prefix(10))\n"))
         XCTAssertTrue(note.contains("touched:\n  - \"[[Atlas]]\""))
         XCTAssertTrue(note.contains("- Launch is Friday -> [[Atlas]] (waiting for dream)"))
         XCTAssertTrue(note.contains("## Next\n\n- Send the brief"))

@@ -30,7 +30,7 @@ struct PersonalitiesSettings: View {
             }
             if naming {
                 SettingsForm {
-                    ChipFlow(spacing: MacTokens.space2) {
+                    HStack(spacing: MacTokens.space2) {
                         SettingsTextField(placeholder: "Name, like Atlas", text: $name, width: 220)
                             .onSubmit(create)
                         PersonalityModelMenu(provider: provider, inForm: true) { provider = $0 ?? "" }
@@ -168,51 +168,27 @@ private struct PersonalityRow: View {
     }
 
     var body: some View {
-        // In a window too narrow for its words and all its controls, what is
-        // its own to open and change stands under them.
-        ViewThatFits(in: .horizontal) {
-            LabeledRow(name, detail, tile: { tile }) {
-                HStack(spacing: MacTokens.space1) {
-                    ownControls
-                    choice
+        LabeledRow(name, detail, tile: { SettingsTile(icon: "Bot") }) {
+            HStack(spacing: MacTokens.space1) {
+                if let own {
+                    PersonalityModelMenu(provider: own.pinned.provider ?? "", model: own.pinned.model, pick: own.pin)
+                        .accessibilityIdentifier("personality.model.\(own.pinned.slug)")
+                    SettingsButton(title: "Soul", kind: .quiet, action: own.soul)
+                    SettingsButton(title: "Memory", kind: .quiet, action: own.memory)
+                    StripButton(icon: "Trash", help: "Move to Trash", action: own.trash)
+                        .accessibilityIdentifier("personality.trash.\(own.pinned.slug)")
                 }
-            }
-            VStack(alignment: .leading, spacing: 0) {
-                LabeledRow(name, detail, tile: { tile }) { choice }
-                if own != nil {
-                    // Its words, not their capsules, stand on the card's margin.
-                    ChipFlow(spacing: MacTokens.space1) { ownControls }
-                        .padding(.horizontal, SettingsMetrics.inset - SettingsMenuInset.value)
-                        .padding(.bottom, MacTokens.space1)
+                if isActive {
+                    KoreIcon(name: "Check", size: 16, spoken: "Active").foregroundStyle(MacTokens.accent)
+                        .frame(width: 28, height: 28)
+                } else {
+                    SettingsButton(title: "Use", action: use)
                 }
             }
         }
         // A click anywhere on the row picks it too.
         .contentShape(Rectangle())
         .onTapGesture { if !isActive { use() } }
-    }
-
-    private var tile: some View { SettingsTile(icon: "Bot") }
-
-    @ViewBuilder private var ownControls: some View {
-        if let own {
-            PersonalityModelMenu(provider: own.pinned.provider ?? "", model: own.pinned.model, pick: own.pin)
-                .accessibilityIdentifier("personality.model.\(own.pinned.slug)")
-            SettingsButton(title: "Soul", kind: .quiet, action: own.soul)
-            SettingsButton(title: "Memory", kind: .quiet, action: own.memory)
-            StripButton(icon: "Trash", help: "Move to Trash", action: own.trash)
-                .accessibilityIdentifier("personality.trash.\(own.pinned.slug)")
-        }
-    }
-
-    /// Whether it is the one in use, or the way to make it so.
-    @ViewBuilder private var choice: some View {
-        if isActive {
-            KoreIcon(name: "Check", size: 16, spoken: "Active").foregroundStyle(MacTokens.accent)
-                .frame(width: 28, height: 28)
-        } else {
-            SettingsButton(title: "Use", action: use)
-        }
     }
 }
 

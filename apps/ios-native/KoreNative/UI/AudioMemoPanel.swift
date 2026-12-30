@@ -8,8 +8,6 @@ struct AudioMemoPanel: View {
     /// Closes the sheet.
     let finished: () -> Void
 
-    private static let bars: CGFloat = 74
-
     @State private var recorder = AudioMemoRecorder.shared
     @State private var failure: String?
     @Environment(\.openURL) private var openURL
@@ -40,10 +38,10 @@ struct AudioMemoPanel: View {
                 if let failure {
                     Text(failure).font(.kore(.secondary)).foregroundStyle(Color(token: Tokens.destructive))
                         .multilineTextAlignment(.center)
-                        .frame(height: Self.bars)
+                        .frame(height: 56)
                 } else {
                     LevelWaveform(levels: recorder.levels)
-                        .frame(height: Self.bars)
+                        .frame(height: 56)
                         .accessibilityIdentifier("audio-memo-waveform")
                 }
             }
@@ -64,8 +62,7 @@ struct AudioMemoPanel: View {
         .onChange(of: recorder.recording) { _, recording in
             if !recording { finished() }
         }
-        // Whatever took the sheet away, only Cancel throws a recording out.
-        .onDisappear { keep() }
+        .onDisappear { recorder.cancel() }
     }
 
     private func button(_ title: String, primary: Bool = false, action: @escaping () -> Void) -> some View {
@@ -102,12 +99,6 @@ struct AudioMemoPanel: View {
         }
     }
 
-    /// The sheet went with no button pressed: the memo is filed as Save files it.
-    private func keep() {
-        guard recorder.recording else { return recorder.cancel() }
-        do { try recorder.finish() } catch { IntentInbox.shared.tell("Couldn\u{2019}t save the recording: \(error.localizedDescription)") }
-    }
-
     static func clock(_ seconds: TimeInterval) -> String {
         let total = Int(seconds)
         return String(format: "%d:%02d", total / 60, total % 60)
@@ -127,7 +118,7 @@ struct LevelWaveform: View {
             HStack(alignment: .center, spacing: spacing) {
                 ForEach(levels.indices, id: \.self) { i in
                     Capsule()
-                        .fill(Color(token: Tokens.text))
+                        .fill(Color(token: Tokens.accent).opacity(0.35 + 0.65 * Double(levels[i])))
                         .frame(width: width, height: max(4, geo.size.height * CGFloat(levels[i])))
                 }
             }

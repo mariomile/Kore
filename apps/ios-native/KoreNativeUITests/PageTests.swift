@@ -103,7 +103,8 @@ final class PageTests: XCTestCase {
         shot("v19-daily-scrolled")
         app.buttons["Notes"].firstMatch.tap()
         p(0.8)
-        app.named("All notes").tap()
+        let all = app.buttons["All notes"].firstMatch
+        if all.waitForExistence(timeout: 3) { all.tap() } else { app.staticTexts["All notes"].firstMatch.tap() }
         p(1.2)
         shot("v19-notes")
         drag(200, 650, 200, 350, hold: 0.4)

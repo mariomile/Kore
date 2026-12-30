@@ -45,11 +45,11 @@ final class BackPlacementTests: XCTestCase {
         XCTAssertEqual(a.minX, b.minX, accuracy: 4.5, "\(what): left edge", file: file, line: line)
     }
 
-    private func pushHome(_ name: String) {
+    private func pushHome(_ prefix: String) {
         app.buttons["Notes"].firstMatch.tap()
         p()
-        let row = app.buttons.matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", name, "\(name), ")).firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 4), "the Notes home has \(name)")
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", prefix)).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 4), "the Notes home has \(prefix)")
         row.tap()
         p(1.2)
     }
@@ -76,7 +76,9 @@ final class BackPlacementTests: XCTestCase {
         let note = bar("note", trailing: ["Note actions"])
         pop(); pop()
 
-        app.openSettings()
+        app.buttons["Daily"].firstMatch.tap()
+        p()
+        app.buttons["Settings"].firstMatch.tap()
         p(1.2)
         let settings = bar("settings")
 

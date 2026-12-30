@@ -64,7 +64,7 @@ final class IntentInbox {
     var newNote = false
     /// Open the capture sheet on its task field.
     var captureTask = false
-    /// Record an audio memo for today.
+    /// Open the capture sheet recording an audio memo.
     var record = false
     /// A note to open (Open Note, a Spotlight result).
     var openPath: String?

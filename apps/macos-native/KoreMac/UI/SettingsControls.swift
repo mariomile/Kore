@@ -192,8 +192,7 @@ extension View {
     }
 }
 
-/// How far a menu's capsule reaches past its words.
-enum SettingsMenuInset { static let value: CGFloat = 10 }
+private enum SettingsMenuInset { static let value: CGFloat = 10 }
 
 /// What a Settings menu shows closed: the pick, after its mark when it has one.
 struct SettingsMenuLabel<Mark: View>: View {

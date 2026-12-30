@@ -52,7 +52,9 @@ final class AgentApprovalFlowTests: XCTestCase {
     }
 
     private func openAgents() {
-        app.openSettings()
+        let width = app.frame.width
+        app.buttons.matching(identifier: "Settings").allElementsBoundByIndex.first { $0.exists && $0.frame.minX >= 0 && $0.frame.minX < width }?.tap()
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
         let page = app.buttons["Connect Agents"].firstMatch
         for _ in 0..<5 where !(page.exists && page.isHittable) { app.swipeUp(); p(0.3) }
         page.tap()

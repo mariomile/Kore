@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// What a tab has on screen, for those outside its pages: the note, folder or
-/// type it shows, and whether its pages are the ones on screen, as a long note behind another
+/// What a tab has on screen, for those outside its pages: the note it shows,
+/// and whether its pages are the ones on screen, as a long note behind another
 /// tab waits to fill in (`PageFill`). One object for the tab's whole life,
 /// which tells the notes itself: a value in the environment that changed with
 /// the tab sent every tab change through every text of every page. A view
@@ -13,25 +13,18 @@ import SwiftUI
             for fill in fills.allObjects { fill.isActive = isFront }
         }
     }
-    /// A page of the tab: a note, a folder ("" is the vault's top) or a type, by its key.
-    enum Shown: Equatable {
-        case note(String), folder(String), type(String)
-    }
-
-    /// The pages this tab shows, the one on top last. A page that comes back
+    /// The notes this tab shows, the one on top last. A page that comes back
     /// under a swipe joins before the one leaving has gone, and goes again if
     /// the swipe is let go: the order tells which is on screen.
-    @ObservationIgnored private var pages: [(id: UUID, shown: Shown)] = []
-    /// The page on screen in this tab, if it is one of those.
-    var shown: Shown? { pages.last?.shown }
+    @ObservationIgnored private var notes: [(page: UUID, path: String)] = []
     /// The note on screen in this tab, if it is on one.
-    var note: String? { if case .note(let path)? = shown { path } else { nil } }
+    var note: String? { notes.last?.path }
 
-    func show(_ shown: Shown, on page: UUID) {
-        if let at = pages.firstIndex(where: { $0.id == page }) { pages[at].shown = shown } else { pages.append((page, shown)) }
+    func show(_ path: String, on page: UUID) {
+        if let at = notes.firstIndex(where: { $0.page == page }) { notes[at].path = path } else { notes.append((page, path)) }
     }
 
-    func leave(_ page: UUID) { pages.removeAll { $0.id == page } }
+    func leave(_ page: UUID) { notes.removeAll { $0.page == page } }
 
     private let fills = NSHashTable<PageFill>.weakObjects()
 
@@ -41,10 +34,9 @@ import SwiftUI
     }
 }
 
-/// This page shows `shown`: Chat, opened over a note, is about it, and a new
-/// note is born in the folder or of the type on screen.
-private struct ShowsPage: ViewModifier {
-    let shown: TabFront.Shown?
+/// This page shows the note at `path`: Chat, opened over it, is about it.
+private struct ShowsNote: ViewModifier {
+    let path: String
     @Environment(\.tabFront) private var tabFront
     @State private var page = UUID()
     @State private var onScreen = false
@@ -53,20 +45,16 @@ private struct ShowsPage: ViewModifier {
         content
             .onAppear {
                 onScreen = true
-                tell()
+                tabFront?.show(path, on: page)
             }
-            .onChange(of: shown) { if onScreen { tell() } }
+            .onChange(of: path) { if onScreen { tabFront?.show(path, on: page) } }
             .onDisappear {
                 onScreen = false
                 tabFront?.leave(page)
             }
     }
-
-    private func tell() {
-        if let shown { tabFront?.show(shown, on: page) } else { tabFront?.leave(page) }
-    }
 }
 
 extension View {
-    func shows(_ page: TabFront.Shown?) -> some View { modifier(ShowsPage(shown: page)) }
+    func showsNote(_ path: String) -> some View { modifier(ShowsNote(path: path)) }
 }

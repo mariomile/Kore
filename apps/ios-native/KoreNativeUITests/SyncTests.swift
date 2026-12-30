@@ -35,7 +35,9 @@ final class SyncTests: XCTestCase {
     }
 
     private func openSync() {
-        app.openSettings()
+        let width = app.frame.width
+        let settings = app.buttons.matching(identifier: "Settings").allElementsBoundByIndex.first { $0.exists && $0.frame.minX >= 0 && $0.frame.minX < width }
+        settings?.tap()
         wait(1)
         shot("0-settings")
         let rows = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Sync'"))

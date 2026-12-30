@@ -15,8 +15,6 @@ import Foundation
 /// - Done: ticked tasks, newest note first (Kore's "Show archived").
 enum TaskView: String, CaseIterable, Identifiable {
     case inbox, today, upcoming, projects, all, done
-    /// Where the Tasks screen keeps the view it is on.
-    static let key = "kore.tasks.view"
     var id: String { rawValue }
 
     var title: String {

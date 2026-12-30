@@ -14,8 +14,6 @@ extension NoteEditor.Coordinator {
         settleWords()
         path = new
         flush()
-        // The page there holds the name now.
-        if chrome.isPage { draft = nil }
         // Whoever waits for this note's saves waits for the last one too.
         NoteWrites.shared.began(file)
         afterSaves { [self] in
@@ -52,8 +50,6 @@ extension NoteEditor.Coordinator {
         left.flush()
         left.io.sync {}
         load()
-        // Nothing written there: this page starts as its own.
-        guard left.seedText == nil else { return }
         let typed = from.textStorage.string, shown = view.textStorage.string
         // A title changed there and not settled yet is this page's to settle.
         if TitleRename.title(of: typed) != left.titleAtOpen { titleAtOpen = left.titleAtOpen }
@@ -75,7 +71,7 @@ extension NoteEditor.Coordinator {
 
     /// A word still being composed, and those of a post open for editing, are
     /// the note's text now.
-    func settleWords() {
+    private func settleWords() {
         if textView?.markedTextRange != nil { textView?.unmarkText() }
         closePostWords()
     }

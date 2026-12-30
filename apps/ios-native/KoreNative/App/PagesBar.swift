@@ -22,15 +22,13 @@ struct PagesBar<Tabs: View>: View {
             FrontPageButton(button: button)
         } else if !keyboard.visible, !FocusMode.shared.active {
             tabs
-                // As wide as the page: the fade behind takes its width.
-                .frame(maxWidth: .infinity)
-                .offset(y: bar.hidden ? KoreTabBar.clearance + Tokens.space8 : 0)
+                .offset(y: bar.hidden ? KoreTabBar.clearance + Tokens.space6 : 0)
                 .opacity(bar.hidden ? 0 : 1)
                 .allowsHitTesting(!bar.hidden)
                 // The page fades into the app surface
                 // under the bar (the editor is UIKit
                 // and gets no scroll edge effect), so
-                // a line never reads through the icons.
+                // a line never reads through the glass.
                 .background(alignment: .bottom) { BarFade(shown: !bar.hidden) }
         }
     }
@@ -64,17 +62,15 @@ private struct FrontPageButton: View {
 
 /// The page fades into the app surface under the bar.
 private struct BarFade: View {
-    /// Solid behind the icons, clear a line above them.
-    private static let height: CGFloat = 84
     let shown: Bool
 
     var body: some View {
         LinearGradient(stops: [.init(color: Color(token: Tokens.surfaceApp).opacity(0), location: 0),
-                               .init(color: Color(token: Tokens.surfaceApp), location: 0.46)],
+                               .init(color: Color(token: Tokens.surfaceApp).opacity(0.9), location: 0.5),
+                               .init(color: Color(token: Tokens.surfaceApp), location: 1)],
                        startPoint: .top, endPoint: .bottom)
-            // Down to the screen's edge too.
+            .frame(height: KoreTabBar.clearance + Tokens.space6)
             .ignoresSafeArea(edges: .bottom)
-            .frame(height: Self.height)
             .opacity(shown ? 1 : 0)
             .allowsHitTesting(false)
     }

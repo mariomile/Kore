@@ -90,7 +90,9 @@ final class ReachTests: XCTestCase {
     }
 
     private func openSettings() {
-        app.openSettings()
+        let width = app.frame.width
+        app.buttons.matching(identifier: "Settings").allElementsBoundByIndex.first { $0.exists && $0.frame.minX >= 0 && $0.frame.minX < width }?.tap()
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
         p(0.8)
     }
 

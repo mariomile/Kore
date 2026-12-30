@@ -889,3 +889,4 @@ b58e75fe1	apps/macos-native/KoreMacTests/LinkPeekTests.swift#testALinksCardComes
 98322a772	apps/macos-native/KoreMacUITests/LinkPeekFlowUITests.swift#testTheKeysStayInTheNoteWhileACardIsUp	fix(macos-native): a link's preview leaves the keyboard with the note
 edab164fe	apps/macos-native/KoreMacTests/KeychainOwnerTests.swift#testABuildWithoutATeamNeverReadsTheInstalledAppsSecrets	fix(macos-native): a local build of Kore no longer asks for the login password
 50a26b206	apps/macos-native/KoreMacTests/CaretFollowsTextTests.swift#testTheCaretGoesWithItsLineWhileThePageScrolls	fix(macos-native): the caret stays on its row while the page scrolls, and the page never stays empty
+a230e8c78	apps/macos-native/KoreMacTests/BlankPageTests.swift#testAnAgentsWordsLeaveTheLineBeingRead	fix(macos-native): a note an agent writes in keeps the line being read, and never goes empty

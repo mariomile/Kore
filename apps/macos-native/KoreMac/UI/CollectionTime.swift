@@ -191,7 +191,10 @@ struct CollectionTimeline: View {
                             .padding(.top, Self.headerHeight)
                         }
                         .frame(width: CGFloat(window.days) * dayWidth, height: height, alignment: .topLeading)
+                        .frame(maxHeight: .infinity, alignment: .top)
                     }
+                    // A scroll bar that always shows comes a pass after the bars: its room is there from the first.
+                    .frame(height: height + NSScroller.shownWidth)
                     .scrollPosition($position)
                     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { viewport = $0 }
                     .onAppear { position.scrollTo(x: max(0, todayX - viewport / 4)) }

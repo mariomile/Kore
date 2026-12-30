@@ -173,18 +173,24 @@ final class TabHold {
 }
 
 /// One recognizer for the whole touch on the bar, short or held, across both
-/// capsules. Two of them, a tap beside a long press, lost touches: a busy app
+/// capsules; New has one of its own (`NewPress`). Two of them, a tap beside a long press, lost touches: a busy app
 /// gets a quick finger's down and up late and together, and both gave up.
 final class TabPressRecognizer: UIGestureRecognizer {
     static let holdDelay: TimeInterval = 0.35
     /// Whether a touch at this window point is the bar's.
     var claims: (CGPoint) -> Bool = { _ in true }
+    /// The finger is down on it, or no more.
+    var touched: (Bool) -> Void = { _ in }
+    /// How far the finger may have gone and still hold: a tab's slides along the bar.
+    var holdReach: CGFloat = .infinity
     /// Where the finger came down, in the window.
     private(set) var start: CGPoint = .zero
     /// Where it is now, or was let go.
     private(set) var point: CGPoint = .zero
     /// The finger stayed: from here on it slides along the bar.
     private(set) var held = false
+    /// How far it is from where it came down.
+    var moved: CGFloat { hypot(point.x - start.x, point.y - start.y) }
     private weak var finger: UITouch?
     private var timer: Timer?
 
@@ -195,9 +201,10 @@ final class TabPressRecognizer: UIGestureRecognizer {
         point = start
         guard claims(start) else { state = .failed; return }
         finger = touch
+        touched(true)
         let timer = Timer(timeInterval: Self.holdDelay, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated {
-                guard let self, self.state == .possible, self.finger != nil else { return }
+                guard let self, self.state == .possible, self.finger != nil, self.moved <= self.holdReach else { return }
                 self.held = true
                 self.state = .began
             }
@@ -225,6 +232,7 @@ final class TabPressRecognizer: UIGestureRecognizer {
 
     override func reset() {
         super.reset()
+        if finger != nil { touched(false) }
         timer?.invalidate()
         timer = nil
         finger = nil
@@ -235,7 +243,7 @@ final class TabPressRecognizer: UIGestureRecognizer {
 /// Puts the bar's one recognizer on it and tells `TabHold` what it saw.
 struct TabHoldPress: UIGestureRecognizerRepresentable {
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
-        /// The glass still answers the finger, and New and the sync pill keep their taps.
+        /// The glass still answers the finger, New reads its own and the sync pill keeps its taps.
         func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
     }
 

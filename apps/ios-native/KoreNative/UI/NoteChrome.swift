@@ -615,6 +615,27 @@ final class NoteTextView: HistoryTextView {
     /// starting bullet when there is one.
     var placeholderLabel: UILabel? { didSet { oldValue?.removeFromSuperview(); placeholderLabel.map(addSubview) } }
 
+    /// The paragraph being said (`SpokenNote`), after the note's last line.
+    var spoken: UIView? {
+        didSet {
+            oldValue?.removeFromSuperview()
+            spoken.map(addSubview)
+            placeholderLabel?.alpha = spoken == nil ? 1 : 0
+            chromeChanged()
+        }
+    }
+    var spokenHeight: CGFloat = 0 { didSet { if spokenHeight != oldValue { chromeChanged() } } }
+
+    /// Puts `spoken` where its words will be written, on the note's empty last
+    /// line or a block's gap under its words: where it ends.
+    private func placeSpoken(under end: CGFloat, insets: UIEdgeInsets, width: CGFloat) -> CGFloat {
+        guard let spoken else { return end }
+        let top = textStorage.length == 0 ? insets.top : textStorage.string.hasSuffix("\n") ? end - MarkdownStyler.lineHeight : end + MarkdownStyler.blockGap
+        let left = insets.left + textContainer.lineFragmentPadding
+        spoken.frame = CGRect(x: left, y: top, width: max(0, width - left - insets.right - textContainer.lineFragmentPadding), height: spokenHeight)
+        return spoken.frame.maxY
+    }
+
     private func placePlaceholder() {
         guard let label = placeholderLabel, !label.isHidden else { return }
         let caret = caretRect(for: endOfDocument)
@@ -814,7 +835,8 @@ final class NoteTextView: HistoryTextView {
             // The fields' room is the title's spacing, which TextKit leaves out
             // when the title is the note's last line: the footer clears them too.
             let fieldsEnd = fieldsTop.map { $0 + fieldsHeight + Tokens.space4 } ?? 0
-            let textEnd = max(laidOut.map { $0 + Tokens.space4 } ?? contentSize.height, insets.top + max(bodyMinHeight, fieldsEnd))
+            let wordsEnd = laidOut.map { placeSpoken(under: $0, insets: insets, width: width) }
+            let textEnd = max(wordsEnd.map { $0 + Tokens.space4 } ?? contentSize.height, insets.top + max(bodyMinHeight, fieldsEnd))
             footer.frame = CGRect(x: 0, y: textEnd, width: width, height: footerHeight)
             // A section folding under "On this day" shortens the page: held
             // at its length while the page shows its end, so the header stays

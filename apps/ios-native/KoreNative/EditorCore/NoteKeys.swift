@@ -388,7 +388,9 @@ private struct Draft {
                 apply(edit)
                 return true
             }
-            if keepsThingsWhole, let thing = isBackspace ? DrawnLine.before(caret, in: text) : caret == range.location ? DrawnLine.after(caret, in: text) : nil {
+            // (A file written on Windows has two characters for a newline.)
+            let isBack = isBackspace || caret == NSMaxRange(range) && text.substring(with: range) == "\r\n"
+            if keepsThingsWhole, let thing = isBack ? DrawnLine.before(caret, in: text) : caret == range.location ? DrawnLine.after(caret, in: text) : nil {
                 select(thing)
                 return true
             }

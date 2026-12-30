@@ -1136,12 +1136,12 @@ final class NoteTextView: HistoryTextView {
     private func keepPlace(of point: CGPoint, at time: TimeInterval, onText: Bool) {
         // Asked more than once for the same touch.
         if let firstTap, firstTap.time == time { return }
-        if onText, isFirstResponder, let first = firstTap, time - first.time < 0.5, near(first.point, point) {
+        if onText, let first = firstTap, time - first.time < 0.5, near(first.point, point) {
             firstTap = (first.point, time, first.offset, true)
             return
         }
         firstTap = nil
-        guard onText, isFirstResponder, let place = closestPosition(to: point) else { return }
+        guard onText, let place = closestPosition(to: point) else { return }
         firstTap = (point, time, offset(from: beginningOfDocument, to: place), false)
     }
 
@@ -1183,10 +1183,14 @@ final class NoteTextView: HistoryTextView {
     private func backToTappedLine(_ place: UITextPosition) -> UITextPosition? {
         guard let touch, isTapped, let found = closestPosition(to: touch.point) else { return nil }
         let text = textStorage.string as NSString, from = offset(from: beginningOfDocument, to: found), to = offset(from: beginningOfDocument, to: place)
-        let line = NoteLine(at: from, in: text)
-        guard from <= line.wordsEnd, to >= NSMaxRange(line.range), line.wordsEnd > line.words,
-              text.rangeOfCharacter(from: .alphanumerics, range: NSRange(location: from, length: to - from)).location == NSNotFound else { return nil }
-        return position(from: beginningOfDocument, offset: line.wordsEnd)
+        let line = NoteLine(at: from, in: text), next = NoteLine(at: to, in: text), end = NSMaxRange(line.range)
+        let words = position(from: beginningOfDocument, offset: line.wordsEnd)
+        // Nor does it stop after the `^id` out of sight past the words.
+        if let id = line.id, to > line.wordsEnd, to <= line.end, isHidden(id) { return words }
+        guard line.wordsEnd > line.words, from <= line.end, next.range.location >= end, to <= next.words,
+              BlockGaps.isBlank(text, NSRange(location: end, length: next.range.location - end)),
+              from == line.end || isHidden(NSRange(location: from, length: line.end - from)) else { return nil }
+        return words
     }
 
     /// The note took the focus and no finger came down since. Once focused,
@@ -1234,7 +1238,7 @@ final class NoteTextView: HistoryTextView {
         set {
             if let newValue, newValue.isEmpty {
                 if holdsCaret { return }
-                if touch != nil, let words = outOfMarker(newValue.start) ?? backToTappedLine(newValue.start) {
+                if touch != nil, let words = backToTappedLine(newValue.start) ?? outOfMarker(newValue.start) {
                     super.selectedTextRange = textRange(from: words, to: words)
                     return
                 }

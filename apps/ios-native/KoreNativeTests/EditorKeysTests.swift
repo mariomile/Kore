@@ -430,7 +430,7 @@ final class EditorKeysTests: XCTestCase {
     /// Return takes the first command found, as on the Mac, once something is typed.
     func testReturnPicksFromTheSlashMenu() {
         runCases([
-            EditorCase("a heading", "one\n\n|\ntwo", "one\n\n## |\ntwo") { $0.type("/heading 2"); $0.ret() },
+            EditorCase("a heading", "one\n\n|\ntwo", "one\n\n## |\n\ntwo") { $0.type("/heading 2"); $0.ret() },
             EditorCase("a bare slash", "|", "/\n|") { $0.type("/"); $0.ret() },
         ])
     }
@@ -487,13 +487,13 @@ final class EditorKeysTests: XCTestCase {
         XCTAssertEqual(h.text, "- a\n\nwords\n\nb", "the cut taken back")
     }
 
-    func testTYP08_fenceRestylesTheLinesBelow() {
+    func testTYP08_aNewCodeBlockLeavesTheLinesBelow() {
         let h = EditorHarness("|\nafter")
         defer { h.tearDown() }
         h.type("```")
         h.ret()
-        XCTAssertEqual(h.marked, "```\n|\nafter", "TYP-08: the fence opens with a newline")
+        XCTAssertEqual(h.marked, "```\n|\n```\nafter", "TYP-08: a new block closes over the lines below")
         let after = (h.text as NSString).range(of: "after").location
-        XCTAssertTrue(isMono(h, at: after), "TYP-08: the lines below read as code once the fence is open")
+        XCTAssertFalse(isMono(h, at: after), "TYP-08: the lines below stay words")
     }
 }

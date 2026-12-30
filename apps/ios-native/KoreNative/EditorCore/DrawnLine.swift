@@ -7,15 +7,18 @@ import Foundation
 enum DrawnLine {
     /// The one thing `line` is, or its last picture: what Backspace selects.
     static func thing(on line: NoteLine, in text: NSString) -> NSRange? {
-        guard line.end > line.range.location, !line.isLiteral else { return nil }
+        guard line.end > line.range.location else { return nil }
         let words = NSRange(location: line.range.location, length: line.end - line.range.location), raw = text.substring(with: words)
-        if EditorSyntax.isRule(raw) || EditorSyntax.cardURL(raw) != nil { return words }
-        return ImageAtoms.pictureLine(words, in: text)?.last?.range
+        let isWhole = EditorSyntax.isRule(raw) || EditorSyntax.cardURL(raw) != nil
+        guard let thing = isWhole ? words : ImageAtoms.pictureLine(words, in: text)?.last?.range else { return nil }
+        // Asked last: it reads the whole note.
+        return line.isLiteral ? nil : thing
     }
 
     /// Whether letters typed at `caret` go under its line: at the end of a
     /// divider, a row of pictures or a code block, where they would undo it.
-    /// More of the marks a divider or a fence is made of go on with it.
+    /// More of the marks a divider or a fence is made of go on with it, and
+    /// `***` is as well the start of words in bold italic.
     static func writesUnder(_ caret: Int, typing typed: String, in text: NSString) -> Bool {
         // Asked at every letter: the one before it tells most lines apart.
         guard let first = typed.first, !first.isNewline, caret > 0, "-*_`~])".utf16.contains(text.character(at: caret - 1)) else { return false }
@@ -28,8 +31,8 @@ enum DrawnLine {
                 fence.location != line.range.location && NSMaxRange(fence) == NSMaxRange(line.range) && BlockModel.isClosed(fence, in: text)
             }
         }
-        guard !line.isLiteral else { return false }
-        return EditorSyntax.isRule(raw) ? !marks.contains(first) : ImageAtoms.pictureLine(words, in: text) != nil
+        let isUnder = EditorSyntax.isRule(raw) ? !marks.contains(first) && raw.contains { "- ".contains($0) } : ImageAtoms.pictureLine(words, in: text) != nil
+        return isUnder && !line.isLiteral
     }
 
     /// What Backspace at `caret` selects: the thing its line is, or the one
@@ -37,11 +40,12 @@ enum DrawnLine {
     static func before(_ caret: Int, in text: NSString) -> NSRange? {
         let line = NoteLine(at: caret, in: text)
         if caret > line.range.location {
-            guard caret <= line.end, "-*_])".utf16.contains(text.character(at: caret - 1)), !line.isLiteral else { return nil }
+            guard caret <= line.end, "-*_])".utf16.contains(text.character(at: caret - 1)) else { return nil }
             let words = NSRange(location: line.range.location, length: line.end - line.range.location)
-            if caret == line.end, EditorSyntax.isRule(text.substring(with: words)) { return words }
             // A picture among words too. (An address is text like any other under its caret.)
-            return ImageAtoms.atoms(in: text, range: words).first { NSMaxRange($0.range) == caret }?.range
+            let thing = caret == line.end && EditorSyntax.isRule(text.substring(with: words)) ? words
+                : ImageAtoms.atoms(in: text, range: words).first { NSMaxRange($0.range) == caret }?.range
+            return thing == nil || line.isLiteral ? nil : thing
         }
         // An empty line just goes.
         guard line.end > line.range.location, let above = BlockGaps.previousLine(over: line.range, in: text) else { return nil }

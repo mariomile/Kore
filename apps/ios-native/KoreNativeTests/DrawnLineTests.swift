@@ -39,7 +39,7 @@ final class DrawnLineTests: XCTestCase {
         check([
             ("a divider", "one‸\n\n---\n\ntwo", [.forwardDelete], "one\n\n⟦---⟧\n\ntwo"),
             ("a picture", "one‸\n\n![[a.png]]\n\ntwo", [.forwardDelete], "one\n\n⟦![[a.png]]⟧\n\ntwo"),
-            ("words join as ever", "one‸\n\ntwo", [.forwardDelete], "one‸two"),
+            ("words as ever, the break first", "one‸\n\ntwo", [.forwardDelete], "one‸\ntwo"),
         ])
     }
 
@@ -49,10 +49,33 @@ final class DrawnLineTests: XCTestCase {
             ("a picture", "one\n\n![[a.png]]‸\n\ntwo", [.type("x"), .type("y")], "one\n\n![[a.png]]\n\nxy‸\n\ntwo"),
             ("the end of a code block", "```\na\n```‸\n\ntwo", [.type("x"), .type("y")], "```\na\n```\n\nxy‸\n\ntwo"),
             ("more of a divider's own mark", "---‸", [.type("-")], "----‸"),
+            ("words in bold italic", "***‸", [.type("b")], "***b‸"),
+            ("a divider with spaces", "* * *‸", [.type("b")], "* * *\n\nb‸"),
             ("the language of a new block", "```‸", [.type("s")], "```s‸"),
             ("an address goes on", "https://example.com/a_‸", [.type("b")], "https://example.com/a_b‸"),
             ("bold goes on", "**one**‸", [.type("x")], "**one**x‸"),
         ])
+    }
+
+    /// A file written on Windows has two characters for a newline.
+    func testBackspaceUnderAThingInAWindowsFile() {
+        let text = "one\r\n---\r\ntwo" as NSString, at = text.range(of: "two").location
+        let page = NoteKeys.Page(text: text, selection: NSRange(location: at, length: 0), keepsThingsWhole: true)
+        let done = NoteKeys.press(.delete(NSRange(location: at - 2, length: 2)), on: page, open: .init())
+        XCTAssertEqual(done?.edits.count, 0)
+        XCTAssertEqual(done?.selection, text.range(of: "---"))
+    }
+
+    /// What a zoom does not show is not selected from inside it.
+    func testBackspaceInAZoomLeavesTheDividerOverIt() {
+        for zoomed in ["- two", "## two", "two"] {
+            let text = "one\n\n---\n\n\(zoomed)" as NSString, zoom = text.range(of: zoomed), words = text.range(of: "two").location
+            for at in Set([zoom.location, words]) {
+                let page = NoteKeys.Page(text: text, selection: NSRange(location: at, length: 0), keepsThingsWhole: true)
+                let done = NoteKeys.press(.delete(NSRange(location: at - 1, length: 1)), on: page, open: .init(zoom: zoom))
+                XCTAssertEqual(done.map { $0.selection.location >= zoom.location } ?? true, true, "\(zoomed) at \(at)")
+            }
+        }
     }
 
     /// No mark of bold takes a thing apart.
@@ -74,6 +97,10 @@ final class DrawnLineTests: XCTestCase {
         XCTAssertEqual(from(under + 9, to: middle, in: table), 9, "up, past the header's shorter words")
         XCTAssertEqual(from(3, to: middle, in: head + dashes + "\ntwo"), under, "down, with no row under it")
         XCTAssertEqual(from(3, to: middle, in: String((head + dashes).dropLast())), 3, "down, at the note's end")
+        XCTAssertEqual(from(middle - 5, to: middle - 4, in: table), under + 2, "right, off the header's last pipe")
+        XCTAssertEqual(from(under, to: middle, in: table), 9, "left, off the first pipe of the row under it")
+        XCTAssertEqual(from(3, to: middle, in: head + dashes + "| 😀x | f |"), under + 2, "never inside an emoji")
+        XCTAssertNil(from(middle - 1, to: middle, in: table), "in the dashes, being written")
         XCTAssertNil(from(3, to: 5, in: table), "in the header")
         XCTAssertNil(from(3, to: under + 3, in: table), "in the row under it")
         XCTAssertNil(from(0, to: 20, in: "```\n" + table + "\n```"), "in code")

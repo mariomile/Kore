@@ -43,7 +43,7 @@ final class EveryPageFlowUITests: KoreFlowTestCase {
                 let tab = element(app, "type.view.\(view)")
                 guard tab.waitForExistence(timeout: 20) else { XCTFail("the type has \(view)"); continue }
                 tab.click()
-                look(app, "Type \(view), \(name)", board: true)
+                look(app, "Type \(view), \(name)", reach: view == "timeline" ? .both : .right)
             }
             element(app, "type.view.all").click()
             pick(app, "Edit the type", from: named(app, "More"))
@@ -170,6 +170,26 @@ final class EveryPageFlowUITests: KoreFlowTestCase {
         }
     }
 
+    /// A personality's row has the most controls of any: they once pushed
+    /// AI in Kore past the side of a small window. So does the form of a new one.
+    @MainActor func testAPersonalityFitsASmallWindow() {
+        let app = launch(Self.sizes[0].1, ["-kore.mac.settingsPage", "ai"], vault: "KORE_UITEST_PERSONALITY_VAULT")
+        menu(app, "Settings…")
+        let model = element(app, "personality.model.quillflow")
+        XCTAssertTrue(model.waitForExistence(timeout: 10), "the row has its model")
+        reveal(app, model)
+        look(app, "Personality, small")
+        shot(app, "settings-personality-small")
+        let add = named(app, "New personality")
+        reveal(app, add)
+        add.click()
+        let form = element(app, "personality.model")
+        XCTAssertTrue(form.waitForExistence(timeout: 10), "the form of a new one opens")
+        reveal(app, form)
+        look(app, "New personality, small")
+        shot(app, "settings-personality-new-small")
+    }
+
     /// The title of a Settings page starts where its column does: something
     /// under it begins there, a word or a card, and no word begins before.
     @MainActor private func expectTitleOverItsColumn(_ app: XCUIApplication, _ page: String) {
@@ -183,14 +203,14 @@ final class EveryPageFlowUITests: KoreFlowTestCase {
 
     private func all(_ node: LayoutNode) -> [LayoutNode] { [node] + node.children.flatMap(all) }
 
-    @MainActor private func look(_ app: XCUIApplication, _ page: String, board: Bool = false) {
+    @MainActor private func look(_ app: XCUIApplication, _ page: String, reach: LayoutReach = .none) {
         sleep(2)
-        expectWholeLayout(of: app.windows.firstMatch, page: page, board: board, known: Self.known)
+        expectWholeLayout(of: app.windows.firstMatch, page: page, reach: reach, known: Self.known)
     }
 
     /// The app in a window of `size`.
-    private func launch(_ size: CGSize, _ extra: [String] = []) -> XCUIApplication {
-        let app = launch(["-KoreWindowSize", "\(Int(size.width))x\(Int(size.height))"] + extra)
+    private func launch(_ size: CGSize, _ extra: [String] = [], vault: String = "KORE_UITEST_VAULT") -> XCUIApplication {
+        let app = launch(["-KoreWindowSize", "\(Int(size.width))x\(Int(size.height))"] + extra, vault: vault)
         let window = app.windows.firstMatch
         for _ in 0..<20 {
             let now = window.frame.size

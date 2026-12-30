@@ -11,9 +11,7 @@ final class TaskListing {
     struct Source: Equatable {
         let store: ObjectIdentifier
         let tasks: Int
-        /// The pinned notes, by path. Any other change of the notes comes with
-        /// one of the tasks, or has nothing to do with them.
-        let pins: Set<String>
+        let notes: Int
         let filters: TaskFilters
         let person: TaskPerson
         let day: Date
@@ -41,27 +39,16 @@ final class TaskListing {
     /// How many times every view was grouped and the tags scanned.
     private(set) var groupings = 0
 
-    private struct NotesVersion: Equatable { let store: ObjectIdentifier, notes: Int }
-    private var pins: (of: NotesVersion, paths: Set<String>)?
-
-    /// The paths of the pinned notes, looked for once per change of the list.
-    func pins(in store: VaultStore) -> Set<String> {
-        let version = NotesVersion(store: ObjectIdentifier(store), notes: store.notesVersion)
-        if let pins, pins.of == version { return pins.paths }
-        let paths = Set(store.notes.filter(\.pinned).map(\.path))
-        pins = (version, paths)
-        return paths
-    }
-
     /// Groups again only when `source` changed.
-    func update(_ source: Source, open openTasks: [TaskItem], done: [TaskItem], layout: DailyLayout, now: Date) {
+    func update(_ source: Source, open openTasks: [TaskItem], done: [TaskItem], layout: DailyLayout, now: Date, pinned: () -> Set<String>) {
         guard source != self.source else { return }
         self.source = source
         groupings += 1
+        let pins = pinned()
         // Show archived lists the ticked tasks with the open ones.
         let listed = openTasks + (source.filters.archived ? done : [])
         byView = Dictionary(uniqueKeysWithValues: TaskView.allCases.map { v in
-            (v, v.groups(v == .done ? done : listed, layout: layout, now: now, filters: source.filters, person: source.person, pinned: source.pins))
+            (v, v.groups(v == .done ? done : listed, layout: layout, now: now, filters: source.filters, person: source.person, pinned: pins))
         })
         let countable = openTasks.filter { !$0.checked && (source.filters.checkboxes || $0.isListed) }
         open = countable.count(where: source.person.shows)

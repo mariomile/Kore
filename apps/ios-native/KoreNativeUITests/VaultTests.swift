@@ -214,6 +214,19 @@ final class VaultTests: XCTestCase {
         return repo
     }
 
+    /// iOS asked "Save Password?" about five seconds after a sheet with a token had left.
+    private func nothingToSave(_ page: String) {
+        let phone = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let deadline = Date().addingTimeInterval(10)
+        var asks = false
+        while !asks, Date() < deadline {
+            p(0.5)
+            asks = app.buttons["Not Now"].exists || phone.buttons["Not Now"].exists
+        }
+        shot("github-\(page)")
+        XCTAssertFalse(asks, "iOS asks to save the token as a password")
+    }
+
     func testAWrongGitHubTokenSaysSo() {
         let repo = openGitHubSheet()
         type("kore/atlas", in: repo)
@@ -223,6 +236,8 @@ final class VaultTests: XCTestCase {
         app.buttons["Open"].firstMatch.tap()
         wait(text(containing: "didn’t accept that token"), "the token error")
         shot("github-error")
+        app.buttons["Close"].firstMatch.tap()
+        nothingToSave("closed")
     }
 
     func testOpenFromGitHub() {
@@ -243,7 +258,7 @@ final class VaultTests: XCTestCase {
         // The app is there under the first run all along: the sheet leaving says the vault is open.
         XCTAssertTrue(repo.waitForNonExistence(timeout: 30), "the sheet closes once the vault is downloaded")
         wait(daily, "the app on the downloaded vault")
-        p(2)
+        nothingToSave("daily")
         openSettings()
         wait(app.buttons.containing(NSPredicate(format: "label CONTAINS 'atlas' AND label CONTAINS 'on this iPhone'")).firstMatch, "the card: atlas, on this iPhone")
         shot("github-opened")

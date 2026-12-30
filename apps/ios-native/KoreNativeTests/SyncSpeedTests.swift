@@ -278,44 +278,6 @@ final class SyncSpeedTests: XCTestCase {
         cloud.disconnect()
     }
 
-    /// A few notes another device wrote are one change of the list: each used
-    /// to draw the lists and read the open note's links again. None goes back up.
-    @MainActor
-    func testAFewNotesFromKoreCloudChangeTheListOnce() async throws {
-        let worker = try FakeWorker(selfRevoke: true)
-        let url = try await worker.start()
-        defer { worker.stop() }
-        let saved = CloudAccess.saved, paired = UserDefaults.standard.string(forKey: "cloud.vault")
-        defer { CloudAccess.saved = saved; UserDefaults.standard.set(paired, forKey: "cloud.vault") }
-        let store = VaultStore(vault: vault, id: "device:Vaults/Few-\(UUID().uuidString.prefix(6))")
-        await store.load()
-        let cloud = KoreCloudSync(store: store)
-        var told: Set<String> = []
-        store.onLocalChange = { cloud.localChanged($0); told.formUnion($0 ?? []) }
-        let heard = NotificationCenter.default.addObserver(forName: .koreNoteChangedOnDisk, object: nil, queue: .main) { note in
-            MainActor.assumeIsolated { store.heardChangeOnDisk(note) }
-        }
-        defer { NotificationCenter.default.removeObserver(heard) }
-        try await cloud.connect(link: "kore://pair?url=\(url)&code=\(worker.startPairing())")
-        for _ in 0..<100 { if case .synced = cloud.status { break }; try await Task.sleep(for: .milliseconds(50)) }
-        guard case .synced = cloud.status else { return XCTFail("first sync: \(cloud.status)") }
-        try await Task.sleep(for: .milliseconds(400))
-
-        let paths = Set((1...8).map { "Theirs \($0).md" })
-        for path in paths { worker.put(path, "# \(path)\n") }
-        let revision = store.revision, pushed = worker.pushed.count
-        told = []
-        cloud.resume()
-        let asked = ContinuousClock.now
-        while !paths.isSubset(of: store.notes.map(\.path)), ContinuousClock.now - asked < .seconds(5) { try await Task.sleep(for: .milliseconds(10)) }
-        try await Task.sleep(for: .milliseconds(600))
-        XCTAssertTrue(paths.isSubset(of: store.notes.map(\.path)))
-        XCTAssertEqual(store.revision, revision + 1)
-        XCTAssertEqual(told.intersection(paths), paths, "the GitHub copy and the agents' index hear of them")
-        XCTAssertEqual(worker.pushed.count, pushed, "what came down never goes back up")
-        cloud.disconnect()
-    }
-
     /// Many notes from Kore Cloud land in the list without reading the vault again.
     @MainActor
     func testABigBatchUpdatesOnlyItsRows() async throws {

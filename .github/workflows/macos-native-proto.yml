@@ -250,7 +250,7 @@ jobs:
         run: |
           ci/watched-tests.py test.log "error:|Test Case .*(passed|failed|skipped)|Executed|TEST EXECUTE (SUCCEEDED|FAILED)" -- \
             xcodebuild test-without-building -project KoreMac.xcodeproj -scheme KoreMac -configuration Debug \
-            -destination 'platform=macOS' -derivedDataPath build -only-testing:KoreMacTests/TaskListingTests -only-testing:KoreMacTests/VaultWatcherTests -only-testing:KoreMacTests/SaveShapeTests -only-testing:KoreMacTests/TypesThatBuildOnOthersTests
+            -destination 'platform=macOS' -derivedDataPath build -only-testing:KoreMacTests
           grep -q "TEST EXECUTE SUCCEEDED" test.log && grep -qE "Executed [1-9]" test.log
       # The DMG is an optimised build, and Swift 6.4's optimiser once settled
       # one batch's sync answers on another batch's notes (2026-12-22): the
@@ -272,11 +272,11 @@ jobs:
           path: ~/kore-models
           key: embeddinggemma-300m-q8_0-0f741b5a6585
       - name: Agents search by meaning (the bundled kore, no Tauri)
-        if: false
+        if: matrix.units
         run: KORE_MODEL_DIR="$HOME/kore-models" ci/prove-agent-search.sh "$(find build/Build/Products -name 'Kore Native.app' -maxdepth 3 | head -1)"
       # A red unit test still fails the job, but the flows run and tell too.
       - name: The made-up vault
-        if: false
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: ci/seed-vault.sh "$PWD/ci-vault"
       - name: Screenshots and motion demo
         if: matrix.units && (needs.plan.outputs.scope != 'scoped' || inputs.shots)
@@ -292,11 +292,11 @@ jobs:
       # drives the built app over the CI vault with mouse and keys; its
       # screenshots join the log below.
       - name: The flows' own notes
-        if: false
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: python3 ci/seed-flows.py "$PWD/ci-vault"
       - name: End-to-end flows (real app)
-        if: false
         # AnimationUITests alone has nothing to run here: its own step, below, builds Release.
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.flows != '' && needs.plan.outputs.flows != 'AnimationUITests' }}
         # Ends before the job does: a job cut at its own limit loses its whole log.
         # The watcher stops the tests three minutes earlier, so their result bundle still closes and has its pictures.
         timeout-minutes: ${{ needs.plan.outputs.scope != 'scoped' && 180 || 69 }}

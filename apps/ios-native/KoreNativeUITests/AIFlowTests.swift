@@ -71,6 +71,14 @@ final class AIFlowTests: XCTestCase {
         XCTAssertTrue(submit.isEnabled)
         shot("add-provider")
         submit.tap()
+        let phone = XCUIApplication(bundleIdentifier: "com.apple.springboard"), deadline = Date().addingTimeInterval(12)
+        var asks = false
+        while !asks, Date() < deadline {
+            Thread.sleep(forTimeInterval: 0.5)
+            asks = app.buttons["Not Now"].exists || phone.buttons["Not Now"].exists
+        }
+        shot("after-provider")
+        XCTAssertFalse(asks, "iOS asks to save the API key as a password")
         XCTAssertTrue(reveal(app.buttons["ai-provider-openai"]).exists, "the provider row appears")
         shot("page-provider")
 

@@ -16,7 +16,7 @@ on:
         description: Runs per build (alternated)
         default: '4'
       focus:
-        description: YES times the key actions and the media note, open notes opening, typing and scrolling, store the saves, searches and a sync, hub a note with 150 backlinks, ink a week of agents' writes to one long note, reading a long note scrolled and quick open typed over it, quick only quick open typed, outside another app writing notes beside an open hub, map the Graph, lists All notes as cards and Tasks scrolled at hand speed
+        description: YES times the key actions and the media note, open notes opening, typing and scrolling, store the saves, searches and a sync, hub a note with 150 backlinks, ink a week of agents' writes to one long note, map the Graph
         default: 'YES'
 
 concurrency:
@@ -78,15 +78,13 @@ jobs:
           mkdir -p bench-vault/tags/type
           printf '%s\n' '---' 'kore: tag' 'properties:' '  - key: status' '    type: text' '---' > bench-vault/tags/type/project.md
           python3 ci/seed-media.py "$PWD/bench-vault"
-          # Only for its own focus: the others take the vault's longest notes.
-          case "$FOCUS" in lists) python3 ci/seed-tasks.py "$PWD/bench-vault" ;; reading|quick) python3 ci/seed-long-note.py "$PWD/bench-vault" ;; outside) python3 ci/seed-hub-note.py "$PWD/bench-vault" ;; esac
           head_app=$(find build/Build/Products -name "Kore Native.app" -maxdepth 3 | head -1)
           base_app=$(find ../../../base/apps/macos-native/build/Build/Products -name "Kore Native.app" -maxdepth 3 | head -1)
           mkdir -p ab/head ab/base
           run() {
             ( "$1/Contents/MacOS/Kore Native" -KoreVaultPath "$PWD/bench-vault" -KoreBench "$2" -KoreBenchFocus "$FOCUS" \
                 -KoreBenchRounds 5 -KoreFullMotion YES -ApplePersistenceIgnoreState YES > "$2.log" & echo $! > app.pid )
-            for _ in $(seq 1 700); do sleep 1; kill -0 $(cat app.pid) 2>/dev/null || break; done
+            for _ in $(seq 1 400); do sleep 1; kill -0 $(cat app.pid) 2>/dev/null || break; done
             kill $(cat app.pid) 2>/dev/null || true
           }
           # The first launch reads the whole vault into the index and the search
@@ -118,19 +116,14 @@ jobs:
             done
           done
           node ci/ab-compare.mjs ab/head ab/base | tee -a "$GITHUB_STEP_SUMMARY"
-          # Whether the wheel moved the pages at all: without it a row is missing.
-          grep -HE "kore-bench.*(heel|moved)" ab/head/*.log ab/base/*.log || true
       # The same run says where head's slow actions spend their time, so one
       # Mac run both judges a fix and points at the next.
       - name: Where the slow actions spend their time
-        if: always() && inputs.focus != 'startup'
+        if: always()
         working-directory: apps/macos-native
-        env:
-          FOCUS: ${{ inputs.focus }}
         run: |
-          focus=(); case "$FOCUS" in reading|quick|outside|lists) focus=(-KoreBenchFocus "$FOCUS") ;; esac
           app=$(find build/Build/Products -name "Kore Native.app" -maxdepth 3 | head -1)
-          ( "$app/Contents/MacOS/Kore Native" -KoreVaultPath "$PWD/bench-vault" -KoreBench "$PWD/ab/profile.json" -KoreBenchProfile YES ${focus[@]+"${focus[@]}"} \
+          ( "$app/Contents/MacOS/Kore Native" -KoreVaultPath "$PWD/bench-vault" -KoreBench "$PWD/ab/profile.json" -KoreBenchProfile YES \
               -KoreFullMotion YES -ApplePersistenceIgnoreState YES > ab/profile.log 2>&1 & echo $! > app.pid )
           for _ in $(seq 1 300); do sleep 1; kill -0 $(cat app.pid) 2>/dev/null || break; done
           kill $(cat app.pid) 2>/dev/null || true

@@ -130,8 +130,6 @@ struct FootRow: View {
     /// The lines of one source drawn at first: a daily note can link a
     /// project a hundred times.
     private static let few = 12
-    /// How many of a source's lines it shows when it opens.
-    static func shown(of lines: Int) -> Int { min(lines, few) }
     @State private var showsAll = false
 
     var body: some View {

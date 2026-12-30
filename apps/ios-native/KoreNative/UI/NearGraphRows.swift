@@ -147,7 +147,7 @@ private struct NearMembers: View {
     let act: (NearGraphAction) -> Void
 
     var body: some View {
-        BatchedRows(items: shown, upTo: shown.first { marked.contains(NearRowID(group: self.group.id, note: $0.id)) }?.id) { member in
+        BatchedRows(items: shown) { member in
             let row = NearRowID(group: self.group.id, note: member.id)
             NearMemberRow(member: member, color: color(member.id), isRelation: group.adds != nil, isMarked: marked.contains(row), act: act).id(row)
         }

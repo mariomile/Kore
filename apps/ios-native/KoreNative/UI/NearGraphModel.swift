@@ -114,7 +114,7 @@ final class NearGraphModel {
         let wanted = Set(rows)
         marked = wanted
         Task {
-            // A long group draws its rows down to the first marked one.
+            // A long group draws its rows a batch a frame.
             try? await Task.sleep(for: .milliseconds(60))
             scroll(first)
             try? await Task.sleep(for: .seconds(2))

@@ -18,12 +18,6 @@ final class VaultWatcher {
     private var stream: FSEventStreamRef?
     private var listening: NSObjectProtocol?
     private var waking: NSObjectProtocol?
-    /// What other apps changed and the list has yet to take in.
-    private var waiting: (changed: Set<String>, removed: Set<String>) = ([], [])
-    private var taking: Task<Void, Never>?
-    /// Between two changes of the list while another app goes on writing:
-    /// each one draws the lists and reads the open note's backlinks again.
-    private static let rest: Duration = .seconds(1)
 
     init(store: VaultStore) {
         self.store = store
@@ -71,8 +65,6 @@ final class VaultWatcher {
     func stop() {
         if let listening { NotificationCenter.default.removeObserver(listening); self.listening = nil }
         if let waking { NSWorkspace.shared.notificationCenter.removeObserver(waking); self.waking = nil }
-        taking?.cancel()
-        taking = nil
         guard let stream else { return }
         FSEventStreamStop(stream)
         FSEventStreamInvalidate(stream)
@@ -116,10 +108,6 @@ final class VaultWatcher {
             // Another app's attachment edits go up as this app's own do.
             for path in files { Vault.wrote(store.vault.url(for: path)) }
         }
-        // An open note shows its change now; a rescan doesn't say which changed.
-        for path in EditorSession.openPaths where rescan || changed.contains(path) {
-            NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path, userInfo: ["listed": true])
-        }
         if rescan || changed.count + removed.count > 50 {
             // A big batch (a pull, a branch switch): the list read once, then
             // squared with the disk, since the index it reads may be behind.
@@ -132,43 +120,20 @@ final class VaultWatcher {
             }
             return
         }
-        takeIn(changed: changed, removed: removed)
-    }
-
-    /// The list takes the first change in at once, then all that came
-    /// meanwhile together, a `rest` apart.
-    private func takeIn(changed: Set<String>, removed: Set<String>) {
-        guard !changed.isEmpty || !removed.isEmpty else { return }
-        waiting.changed.subtract(removed)
-        waiting.changed.formUnion(changed)
-        waiting.removed.subtract(changed)
-        waiting.removed.formUnion(removed)
-        guard taking == nil else { return }
-        taking = Task { [weak self] in
-            while !Task.isCancelled, await self?.takeInWaiting() == true { try? await Task.sleep(for: Self.rest) }
+        Task {
+            await announce(changed: changed, removed: removed)
+            store.onTakenAway?(removed.map { Departure(path: $0) })
         }
     }
 
-    /// False once nothing waits: the next change starts over.
-    private func takeInWaiting() async -> Bool {
-        let (changed, removed) = waiting
-        guard !changed.isEmpty || !removed.isEmpty else { taking = nil; return false }
-        waiting = ([], [])
-        await announce(changed: changed, removed: removed)
-        store.onTakenAway?(removed.map { Departure(path: $0) })
-        return true
-    }
-
-    /// The list changes once for all of them, read off the main thread. Kore
-    /// Cloud, the editor showing a note and every other reader then hear each
-    /// one, a few at a time so no turn of the main thread grows long.
+    /// The list, the editor showing a note and every other reader hear a
+    /// change as they hear a Kore Cloud pull, a few at a time so no turn of
+    /// the main thread grows long.
     private func announce(changed: Set<String>, removed: Set<String>) async {
-        guard !changed.isEmpty || !removed.isEmpty else { return }
-        await store.tookIn(changed.sorted(), removed: Array(removed))
-        store.onLocalChange?(Array(changed.union(removed)))
+        for path in removed { store.noteRemovedOnDisk(path) }
         for (i, path) in changed.sorted().enumerated() {
             // Another app wrote it: automations watching its type may run.
-            NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path, userInfo: ["listed": true, RoutineEvents.arrivedKey: true])
+            NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path, userInfo: [RoutineEvents.arrivedKey: true])
             if i % 8 == 7 { await Task.yield() }
         }
     }

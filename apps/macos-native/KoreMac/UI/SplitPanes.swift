@@ -608,11 +608,6 @@ final class PaneBox: NSView {
         if !returnKeys() { window?.makeFirstResponder(MacSession.find(MacNoteTextView.self, in: self)) }
     }
 
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        guard let superview, !isHidden, let scrolling = LiveScroll.shared.target(in: self, at: superview.convert(point, to: nil)) else { return super.hitTest(point) }
-        return scrolling
-    }
-
     override var wantsUpdateLayer: Bool { true }
 
     override func updateLayer() {

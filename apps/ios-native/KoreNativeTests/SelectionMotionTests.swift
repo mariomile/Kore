@@ -75,38 +75,22 @@ final class SelectionMotionTests: XCTestCase {
         return frames.map { $0.ink(in: leftOfTheBar).subtracting(home).count }
     }
 
-    /// Two toolbar items trading places, as the bar's middle once did.
-    private struct TradedBar: View {
-        @State private var blocks = BlockSelectionModel.shared
-
-        var body: some View {
-            NavigationStack {
-                Color.white.toolbar {
-                    if blocks.active {
-                        ToolbarItem(placement: .principal) { BlockSelectionCount() }
-                    } else {
-                        ToolbarItem(placement: .principal) { Text("Garden plan").font(.kore(.headline)) }
-                    }
-                }
-                .navigationBarTitleDisplayMode(.inline)
-            }
-        }
-    }
-
-    /// The film sees what it is there to catch.
+    /// The film sees what it is there to catch: words that cross the bar on
+    /// their way to its middle. The test moves them itself: the system did not
+    /// move two toolbar items that trade places every time.
     func testTheFilmCatchesATitleThatSlidesIn() throws {
-        let (_, selector, _) = try openPage()
-        // Kept to the end: a page that goes away gives its selection back,
-        // and it could do so just as the film starts, with nothing to see.
-        let page = window
-        defer { withExtendedLifetime(page) {} }
-        window.isHidden = true
-        show(TradedBar())
+        show(Color.white)
         EditorHarness.spin(0.5)
-        let frames = try film("traded") { BlockSelectionModel.shared.publish(.init(count: 1), from: selector) }
-        XCTAssertTrue(BlockSelectionModel.shared.active, "the selection stands to the end of the film")
+        let title = UILabel()
+        title.text = "Garden plan"
+        title.textColor = .black
+        title.sizeToFit()
+        title.center = CGPoint(x: -title.bounds.width, y: leftOfTheBar.midY)
+        window.addSubview(title)
+        EditorHarness.spin(0.1)
+        let frames = try film("slide") { UIView.animate(withDuration: 0.5) { title.center.x = self.window.bounds.midX } }
         XCTAssertGreaterThan(strays(frames).max() ?? 0, 0, "words cross the bar: \(strays(frames))")
-        BlockSelectionModel.shared.release(selector)
+        XCTAssertFalse(frames[frames.count - 1].ink(in: leftOfTheBar).isEmpty, "and stand in its middle")
     }
 
     func testTheBarsMiddleChangesInPlace() throws {

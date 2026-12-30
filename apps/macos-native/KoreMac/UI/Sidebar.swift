@@ -17,6 +17,7 @@ struct Sidebar: View {
     /// The agent folders on this Mac, for the Library shelf.
     @State private var libraryRoots: [Library.Root] = []
     @State private var reorder = Reorder<SidebarSection>(.vertical, space: "sidebar.shelves")
+    @State private var typeOrder = Reorder<String>(.vertical, space: "sidebar.types")
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -125,12 +126,18 @@ struct Sidebar: View {
             if store.types.isEmpty {
                 SidebarRow(icon: "Plus", label: "New type", active: false) { session.editingType = .new }
             }
-            ForEach(store.types) { type in
-                SidebarRow(icon: type.symbol ?? "Layers", glyph: type.glyph, label: type.name,
-                           active: session.route == .type(type.key)) { session.open(.type(type.key)) }
-                    .routeMenu(.type(type.key))
-                    .accessibilityIdentifier("sidebar.type.\(type.key)")
+            let order = store.types.map(\.key)
+            VStack(alignment: .leading, spacing: 1) {
+                ForEach(store.types) { type in
+                    SidebarRow(icon: type.symbol ?? "Layers", glyph: type.glyph, label: type.name,
+                               active: session.route == .type(type.key)) { session.open(.type(type.key)) }
+                        .routeMenu(.type(type.key))
+                        .accessibilityIdentifier("sidebar.type.\(type.key)")
+                        .reorderHandle(type.key, in: typeOrder, among: order) { store.moveType(type.key, onto: $0) }
+                        .reorderSlot(type.key, in: typeOrder)
+                }
             }
+            .coordinateSpace(.named(typeOrder.space))
         }
     }
 
@@ -175,7 +182,7 @@ struct Sidebar: View {
 }
 
 /// One tag of the Tags shelf and, while open, the tags under it: as a
-/// folder, a click opens its page and its branch.
+/// folder, a click opens its page and its branch, the chevron only the branch.
 private struct TagBranch: View {
     let node: TagNode
     let depth: Int
@@ -197,7 +204,8 @@ private struct TagBranch: View {
 
     var body: some View {
         let hasChildren = !node.children.isEmpty
-        SidebarRow(icon: "Hash", label: node.name, count: node.count, depth: depth, active: session.route == .tag(node.tag)) {
+        SidebarRow(icon: "Hash", label: node.name, count: node.count, depth: depth, active: session.route == .tag(node.tag),
+                   branch: hasChildren && !expand.contains(node.key) ? $stored : nil) {
             session.open(.tag(node.tag))
             if hasChildren { withAnimation(MacTokens.snappy) { open = true } }
         }
@@ -359,10 +367,14 @@ struct SidebarRow: View {
     var active = false
     /// The note the row opens, marked while an agent reads it.
     var notePath: String? = nil
+    /// Whether the rows under it show, for a row that has some: a chevron takes
+    /// the icon's place under the pointer, → and ← do it from the keyboard.
+    var branch: Binding<Bool>? = nil
     let action: () -> Void
     @State private var hovering = false
 
-    init(icon: String, glyph: String? = nil, label: String, count: Int? = nil, depth: Int = 0, active: Bool = false, notePath: String? = nil, action: @escaping () -> Void) {
+    init(icon: String, glyph: String? = nil, label: String, count: Int? = nil, depth: Int = 0, active: Bool = false, notePath: String? = nil,
+         branch: Binding<Bool>? = nil, action: @escaping () -> Void) {
         self.icon = icon
         self.glyph = glyph
         self.label = label
@@ -370,6 +382,7 @@ struct SidebarRow: View {
         self.depth = depth
         self.active = active
         self.notePath = notePath
+        self.branch = branch
         self.action = action
     }
 
@@ -381,6 +394,7 @@ struct SidebarRow: View {
                 }
                 .frame(width: MacTokens.sidebarIcon, height: MacTokens.sidebarIcon)
                 .foregroundStyle(active ? MacTokens.text : MacTokens.textSecondary)
+                .opacity(branch != nil && hovering ? 0 : 1)
                 Text(label)
                     .font(MacTokens.row)
                     .foregroundStyle(active ? MacTokens.text : MacTokens.text.opacity(0.85))
@@ -395,7 +409,7 @@ struct SidebarRow: View {
                         .monospacedDigit()
                 }
             }
-            .padding(.leading, MacTokens.space2 + CGFloat(depth) * MacTokens.space4)
+            .padding(.leading, lead)
             .padding(.trailing, MacTokens.space2)
             .frame(height: MacTokens.sidebarRow)
             .background(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous)
@@ -404,7 +418,36 @@ struct SidebarRow: View {
             .contentShape(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous))
         }
         .buttonStyle(.korePlain)
+        .onKeyPress(keys: branch == nil ? [] : [.rightArrow, .leftArrow]) { press in
+            guard let branch, branch.wrappedValue != (press.key == .rightArrow) else { return .ignored }
+            unfold(branch)
+            return .handled
+        }
+        .overlay(alignment: .leading) { if let branch { chevron(branch) } }
         .onHover { hovering = $0 }
+    }
+
+    private var lead: CGFloat { MacTokens.space2 + CGFloat(depth) * MacTokens.space4 }
+
+    private func unfold(_ branch: Binding<Bool>) { withAnimation(MacTokens.snappy) { branch.wrappedValue.toggle() } }
+
+    private func chevron(_ branch: Binding<Bool>) -> some View {
+        Button { unfold(branch) } label: {
+            KoreIcon(name: "ChevronRight", size: 14)
+                .rotationEffect(.degrees(branch.wrappedValue ? 90 : 0))
+                .foregroundStyle(MacTokens.textSecondary)
+                .frame(width: MacTokens.sidebarIcon, height: MacTokens.sidebarIcon)
+                // As wide as the icon's column, from the row's edge to the name.
+                .padding(.leading, lead)
+                .padding(.trailing, MacTokens.space2)
+                .frame(height: MacTokens.sidebarRow)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.korePlain)
+        // Faded, not removed: still reachable by VoiceOver.
+        .opacity(hovering ? 1 : 0.001)
+        .accessibilityLabel(branch.wrappedValue ? "Collapse \(label)" : "Expand \(label)")
+        .accessibilityIdentifier("sidebar.branch.\(label)")
     }
 }
 
@@ -496,7 +539,8 @@ private struct FolderBranch: View {
     var body: some View {
         let hasChildren = !(children[folder] ?? []).isEmpty
         SidebarRow(icon: open && hasChildren ? "FolderOpen" : "Folder", label: (folder as NSString).lastPathComponent,
-                   depth: depth, active: session.route == .folder(folder)) {
+                   depth: depth, active: session.route == .folder(folder),
+                   branch: hasChildren && !expand.contains(folder) ? $stored : nil) {
             session.open(.folder(folder))
             if hasChildren { withAnimation(MacTokens.snappy) { open = true } }
         }

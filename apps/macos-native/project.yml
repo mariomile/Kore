@@ -432,6 +432,8 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNativeTests/TitleFlightTests.swift
         group: Shared
+      - path: ../ios-native/KoreNativeTests/TypeOrderTests.swift
+        group: Shared
       - path: ../ios-native/KoreNativeTests/InlineEmbedsTests.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/DeletionHoldTests.swift

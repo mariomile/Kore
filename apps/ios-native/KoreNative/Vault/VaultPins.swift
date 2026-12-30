@@ -170,6 +170,18 @@ extension VaultStore {
         types = await Task.detached(priority: .userInitiated) { vault.noteTypes() }.value
     }
 
+    /// Shows a type moved to another's place at once, then writes it, after
+    /// the changes to the pins and the types before it.
+    func moveType(_ key: String, onto target: String) {
+        types = TypeOrder.moved(key, onto: target, in: types)
+        let root = vault.root, before = pinWrites.last, types = self.types
+        pinWrites.last = Task {
+            await before?.value
+            await Task.detached(priority: .userInitiated) { try? TypeOrder.move(key, onto: target, among: types, root: root) }.value
+        }
+        onLocalChange?(nil)
+    }
+
     // MARK: Pins
 
     func isPinned(folder: String) -> Bool { pins.contains { $0.kind == .folder && $0.target == folder } }

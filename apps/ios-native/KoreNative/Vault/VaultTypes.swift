@@ -118,7 +118,7 @@ struct NoteType: Identifiable, Hashable, Sendable {
 }
 
 extension Vault {
-    /// Every type in the vault, by name. Reads `tags/` (a few small files).
+    /// Every type in the vault, in its order (`TypeOrder`). Reads `tags/` (a few small files).
     func noteTypes() -> [NoteType] {
         let base = root.appendingPathComponent("tags", isDirectory: true)
         guard let walker = FileManager.default.enumerator(at: base, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]) else { return [] }
@@ -145,7 +145,7 @@ extension Vault {
             }
             return own
         }
-        return raw.map { entry in
+        let types = raw.map { entry in
             let key = NoteType.fold(entry.tag)
             let folder = (entry.map["folder"] as? String).flatMap(Self.typeFolder)
             return NoteType(tag: entry.tag, key: key, icon: (entry.map["icon"] as? String).flatMap { $0.isEmpty ? nil : $0 },
@@ -154,7 +154,7 @@ extension Vault {
                             parents: TypeDefinition.storedParents(entry.map),
                             views: TypeViews.parse(entry.map["views"]))
         }
-        .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        return TypeOrder.sorted(types, by: TypeOrder.load(root: root))
     }
 
     /// A `folder:` value as core's `parseTypeFolder` reads it.

@@ -61,6 +61,33 @@ final class PinsTests: XCTestCase {
         tap("Unpin Meeting")
         XCTAssertFalse(app.buttons["Unpin Meeting"].firstMatch.exists)
         tap("Done")
+        XCTAssertFalse(app.buttons["Unpin Person"].firstMatch.exists, "its rows are places again")
+        XCTAssertFalse(app.buttons["Add folder or type"].firstMatch.exists)
+    }
+
+    /// The types not pinned go in the order they are dragged into, which the vault keeps.
+    func testTypesArePutInOrder() {
+        let label = app.descendants(matching: .any)["home-types-label"].firstMatch
+        XCTAssertTrue(label.waitForExistence(timeout: 5))
+        XCTAssertLessThan(row("Book").frame.minY, row("Meeting").frame.minY, "by name until moved")
+        label.buttons["Edit"].tap()
+        p(0.8)
+        func handle(_ type: String) -> XCUIElement { app.descendants(matching: .any)["Reorder \(type)"].firstMatch }
+        XCTAssertTrue(handle("Meeting").exists)
+        shot("types-edit")
+        handle("Meeting").press(forDuration: 0.6, thenDragTo: handle("Book"), withVelocity: 200, thenHoldForDuration: 0.4)
+        p(1)
+        XCTAssertLessThan(row("Meeting").frame.minY, row("Book").frame.minY, "it takes the other's place")
+        label.buttons["Done"].tap()
+        p(0.8)
+        XCTAssertFalse(handle("Meeting").exists, "its rows are places again")
+        XCTAssertTrue(row("Meeting, 2 notes").exists, "with their counts")
+        app.terminate()
+        app.launch()
+        app.buttons["Notes"].firstMatch.tap()
+        p(1.2)
+        XCTAssertLessThan(row("Meeting").frame.minY, row("Book").frame.minY, "the order is kept")
+        shot("types-order")
     }
 
     func testSearchOpensAllNotesAndSwipesBack() {

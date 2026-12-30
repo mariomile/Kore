@@ -4,8 +4,8 @@ import UIKit.UIGestureRecognizerSubclass
 
 /// Hold a tab and slide along the bar (UX pass 2026-12-20, from the Claude
 /// app): the page switches to the tab under the finger as it goes (Mario
-/// 2026-12-21, Tasks too), its recents menu comes up over it, and letting go
-/// on a row opens it. The menu lives only as long as the finger is down:
+/// 2026-12-21, Tasks too), its menu comes up over it, and letting go
+/// on a row does what it says. The menu lives only as long as the finger is down:
 /// letting go always closes it, on the page under the finger (Mario
 /// 2026-12-22). Only VoiceOver's "Recent items" opens it for taps. On the
 /// iPad's rail the menu stands beside the bar.
@@ -17,28 +17,24 @@ final class TabHold {
     enum Slot: Hashable {
         case tab(AppTab)
         case chat
-
-        var heading: String {
-            switch self {
-            case .tab(let tab): tab.holdTitle
-            case .chat: "Recent chats"
-            }
-        }
     }
 
     /// The tab whose menu shows, nil when none does.
     private(set) var slot: Slot?
-    private(set) var items: [QuickItem] = []
+    /// What it offers, as it was when the finger came to the tab.
+    private(set) var offer = HoldMenu()
     /// The finger is still down (rows highlight under it).
     private(set) var pressing = false
     /// The row under the finger.
     private(set) var hovered: String?
 
-    /// Where the bar's tabs sit on screen (global), and what each offers.
+    /// Where the bar's tabs sit on screen (global).
     @ObservationIgnored var frames: [Slot: CGRect] = [:]
-    @ObservationIgnored var menus: [Slot: [QuickItem]] = [:]
+    /// What a tab offers, asked each time its menu shows and before the page
+    /// turns to it: the day Daily was on, the folder Notes is in.
+    @ObservationIgnored var menu: ((Slot) -> HoldMenu)?
     @ObservationIgnored var rowFrames: [String: CGRect] = [:]
-    /// The whole bar, both capsules and the gap between them.
+    /// The whole bar.
     @ObservationIgnored var bar: CGRect = .null
     /// On iPad the bar stands as a rail down the left.
     var rail: Bool { bar.height > bar.width }
@@ -60,7 +56,7 @@ final class TabHold {
         onTap?(slot)
     }
 
-    /// Whether a touch there is the bar's: on a tab or Chat, not on New or the sync pill.
+    /// Whether a touch there is the bar's: on a tab or Chat, not on the iPad's New.
     func claims(_ point: CGPoint) -> Bool { slot(at: point, in: Self.reach) != nil }
 
     /// The finger, in global coordinates, at each step of the hold.
@@ -106,38 +102,30 @@ final class TabHold {
         close()
     }
 
-    /// Whether the slot has a menu: Tasks has no recents, Chat says when it has none.
-    func hasMenu(_ slot: Slot) -> Bool { slot == .chat || menus[slot]?.isEmpty == false }
-
     /// VoiceOver's "Recent items" on a tab: the menu, open for taps.
-    func present(_ slot: Slot) {
-        guard hasMenu(slot) else { return }
-        show(slot)
-    }
+    func present(_ slot: Slot) { show(slot) }
 
     func close() {
         hovered = nil
         guard slot != nil else { return }
-        withAnimation(.koreSnappy) {
-            slot = nil
-            items = []
-        }
+        withAnimation(.koreSnappy) { slot = nil }
         rowFrames = [:]
     }
 
     private func show(_ slot: Slot) {
+        let offer = menu?(slot) ?? HoldMenu()
         if pressing, case .tab(let tab) = slot { onTab?(tab) }
-        let items = menus[slot] ?? []
         withAnimation(.koreSnappy) {
             self.slot = slot
-            self.items = items
+            self.offer = offer
         }
         rowFrames = [:]
         hovered = nil
     }
 
-    private func row(at point: CGPoint) -> QuickItem? {
-        items.first { !$0.disabled && rowFrames[$0.id]?.contains(point) == true }
+    private func row(at point: CGPoint) -> HoldMenu.Item? {
+        guard open else { return nil }
+        return offer.items.first { rowFrames[$0.id]?.contains(point) == true }
     }
 
     /// The whole height of the bar counts, and a little above it: a finger
@@ -172,8 +160,8 @@ final class TabHold {
     }
 }
 
-/// One recognizer for the whole touch on the bar, short or held, across both
-/// capsules. Two of them, a tap beside a long press, lost touches: a busy app
+/// One recognizer for the whole touch on the bar, short or held, across all
+/// its tabs. Two of them, a tap beside a long press, lost touches: a busy app
 /// gets a quick finger's down and up late and together, and both gave up.
 final class TabPressRecognizer: UIGestureRecognizer {
     static let holdDelay: TimeInterval = 0.35
@@ -235,7 +223,7 @@ final class TabPressRecognizer: UIGestureRecognizer {
 /// Puts the bar's one recognizer on it and tells `TabHold` what it saw.
 struct TabHoldPress: UIGestureRecognizerRepresentable {
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
-        /// The glass still answers the finger, and New and the sync pill keep their taps.
+        /// The glass still answers the finger, and New keeps its taps.
         func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
     }
 
@@ -264,15 +252,14 @@ struct TabHoldPress: UIGestureRecognizerRepresentable {
 }
 
 extension View {
-    /// Tells `TabHold` where this tab sits and what its menu offers.
-    func tabHoldSlot(_ slot: TabHold.Slot, items: [QuickItem]) -> some View {
+    /// Tells `TabHold` where this tab sits, and gives VoiceOver its menu and
+    /// `actions`, what the bar starts from any tab.
+    func tabHoldSlot(_ slot: TabHold.Slot, actions: [HoldMenu.Item]) -> some View {
         onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { TabHold.shared.frames[slot] = $0 }
-            .onAppear { TabHold.shared.menus[slot] = items }
-            .onChange(of: items.map { [$0.id, $0.title] }) { _, _ in TabHold.shared.menus[slot] = items }
+            .accessibilityHint("Hold for recent items")
             .accessibilityActions {
-                if slot == .chat || !items.isEmpty {
-                    Button("Recent items") { TabHold.shared.present(slot) }
-                }
+                Button("Recent items") { TabHold.shared.present(slot) }
+                ForEach(actions) { item in Button(item.title, action: item.action) }
             }
     }
 }
@@ -282,7 +269,6 @@ extension View {
 struct TabHoldOverlay: View {
     @State private var hold = TabHold.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    static let width: CGFloat = 248
 
     var body: some View {
         GeometryReader { proxy in
@@ -299,14 +285,14 @@ struct TabHoldOverlay: View {
                             .accessibilityLabel("Close menu")
                             .accessibilityAddTraits(.isButton)
                     }
-                    // Tasks has no recents: the page alone answers the hold.
-                    if hold.hasMenu(slot) {
-                        menu(slot)
-                            .padding(place.insets)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: place.alignment)
-                            .id(slot)
-                            .transition(.opacity.combined(with: .scale(scale: reduceMotion ? 1 : 0.94, anchor: rail ? .leading : .bottom)))
-                    }
+                    HoldMenuCard(menu: hold.offer, lit: hold.hovered, pick: { item in
+                        hold.close()
+                        item.action()
+                    }, placed: { hold.rowFrames[$0] = $1 })
+                        .padding(place.insets)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: place.alignment)
+                        .id(slot)
+                        .transition(.opacity.combined(with: .scale(scale: reduceMotion ? 1 : 0.94, anchor: rail ? .leading : .bottom)))
                 }
             }
         }
@@ -325,7 +311,7 @@ struct TabHoldOverlay: View {
             return Place(insets: EdgeInsets(top: down ? tab.minY : 0, leading: beside, bottom: down ? 0 : size.height - tab.maxY, trailing: 0),
                          alignment: down ? .topLeading : .bottomLeading)
         }
-        let above = size.height - tab.minY + Tokens.space2
+        let above = size.height - tab.minY + Tokens.space6, width = HoldMenuCard.width
         let x = min(max(tab.midX - width / 2, Tokens.screenMargin), size.width - Tokens.screenMargin - width)
         return Place(insets: EdgeInsets(top: 0, leading: x, bottom: above, trailing: 0), alignment: .bottomLeading)
     }
@@ -334,36 +320,5 @@ struct TabHoldOverlay: View {
     struct Place {
         let insets: EdgeInsets
         let alignment: Alignment
-    }
-
-    private func menu(_ slot: TabHold.Slot) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(slot.heading)
-                .font(.kore(.meta))
-                .foregroundStyle(Color(token: Tokens.textMuted))
-                .padding(.horizontal, Tokens.space3)
-                .padding(.vertical, Tokens.space2)
-            if hold.items.isEmpty {
-                Text("No past chats")
-                    .font(.kore(.control))
-                    .foregroundStyle(Color(token: Tokens.textMuted))
-                    .padding(.horizontal, Tokens.space3)
-                    .frame(minHeight: KoreLayout.target)
-            }
-            ForEach(hold.items) { item in
-                Button {
-                    hold.close()
-                    item.action()
-                } label: {
-                    FloatingMenuRow(title: item.title, icon: item.icon, iconSize: 16, dimmed: item.disabled, lit: hold.hovered == item.id)
-                }
-                .buttonStyle(.plain)
-                .disabled(item.disabled)
-                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { hold.rowFrames[item.id] = $0 }
-                .accessibilityIdentifier("tab-hold-\(item.title)")
-            }
-        }
-        .floatingMenuCard(width: Self.width)
-        .accessibilityIdentifier("tab-hold-menu")
     }
 }

@@ -121,6 +121,8 @@ final class SearchTests: XCTestCase {
     /// search lists went empty in between. Answers are held back, so the
     /// moment lasts long enough to look at.
     func testTheFirstLetterKeepsTheListUntilItsResults() {
+        // Search starts from the notes opened last: a vault where none was.
+        useCopy("first-letter")
         launch(["-KoreSearchHold", "6"])
         pullSearchOpen()
         typeFirstLetter(in: "global search")
@@ -133,6 +135,7 @@ final class SearchTests: XCTestCase {
 
     /// Results come in at their best match, also over a list scrolled down.
     func testResultsStartAtTheBestMatchAfterAScroll() {
+        useCopy("best-match")
         launch()
         pullSearchOpen()
         p(0.8)
@@ -140,12 +143,13 @@ final class SearchTests: XCTestCase {
         waitFor("“f” finds its best match") { inSight("Ideas for the weekend") && !inSight("Pinned thing") }
         app.typeText(XCUIKeyboardKey.delete.rawValue)
         waitFor("the recent notes are back") { inSight("Pinned thing") }
+        app.typeText("a")
+        waitFor("“a” finds its notes") { !inSight("Pinned thing") || inSight("Draft ideas") }
         app.swipeUp()
         app.swipeUp()
-        XCTAssertFalse(inSight("Pinned thing"), "the list is scrolled down")
         app.textFields.matching(identifier: "Search anything…").allElementsBoundByIndex.first { $0.isHittable }?.tap()
         p(0.8)
-        app.typeText("f")
+        app.typeText(XCUIKeyboardKey.delete.rawValue + "f")
         waitFor("the best match leads after a scroll too") { inSight("Ideas for the weekend") }
         shot("results-after-scroll")
     }

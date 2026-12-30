@@ -15,7 +15,7 @@ final class TabHoldTests: XCTestCase {
             hold.frames[.tab(tab)] = CGRect(x: 20 + CGFloat(i) * 64, y: 784, width: 64, height: 48)
         }
         hold.bar = CGRect(x: 16, y: 780, width: 370, height: 56)
-        hold.menus[.tab(.all)] = [QuickItem(id: "a", title: "A", icon: "Note") {}]
+        hold.menu = { $0 == .tab(.all) ? HoldMenu(rows: [HoldMenu.Item(id: "a", title: "A") {}]) : HoldMenu() }
         hold.onTab = { opened.tabs.append($0) }
         return (hold, { opened.tabs })
     }
@@ -91,7 +91,7 @@ final class TabHoldTests: XCTestCase {
     func testLettingGoOnARowOpensIt() {
         let (hold, _) = bar()
         var picked = 0
-        hold.menus[.tab(.all)] = [QuickItem(id: "a", title: "A", icon: "Note") { picked += 1 }]
+        hold.menu = { _ in HoldMenu(add: HoldMenu.Item(id: "a", title: "New note") { picked += 1 }) }
         hold.began(at: CGPoint(x: 116, y: 808))
         hold.rowFrames["a"] = CGRect(x: 20, y: 720, width: 248, height: 44)
         hold.moved(to: CGPoint(x: 116, y: 740))
@@ -112,18 +112,30 @@ final class TabHoldTests: XCTestCase {
         XCTAssertEqual(opened(), [], "and nothing opened")
     }
 
-    func testVoiceOverOpensNoEmptyMenu() {
+    /// The day Daily is on decides its menu, and the hold turns the page.
+    func testTheMenuIsReadBeforeThePageTurns() {
         let (hold, _) = bar()
-        hold.present(.tab(.tasks))
-        XCTAssertFalse(hold.open, "Tasks has no recents to show")
+        var steps: [String] = []
+        hold.menu = { _ in steps.append("menu"); return HoldMenu() }
+        hold.onTab = { _ in steps.append("page") }
+        hold.began(at: CGPoint(x: 52, y: 808))
+        XCTAssertEqual(steps, ["menu", "page"])
+    }
+
+    func testVoiceOverOpensTheMenuForTaps() {
+        let (hold, opened) = bar()
         hold.present(.tab(.all))
-        XCTAssertTrue(hold.open, "Notes has")
+        XCTAssertTrue(hold.open)
+        XCTAssertFalse(hold.pressing)
+        XCTAssertEqual(opened(), [], "the page stays where it was")
+        hold.close()
+        XCTAssertFalse(hold.open)
     }
 
     func testTheMenuStandsOverTheBarInsideTheScreen() {
         let place = TabHoldOverlay.place(tab: CGRect(x: 20, y: 784, width: 64, height: 48), rail: false, in: Self.screen)
         XCTAssertEqual(place.insets.leading, Tokens.screenMargin, "never off the left edge")
-        XCTAssertEqual(place.insets.bottom, 90 + Tokens.space2, "just over the tab")
+        XCTAssertEqual(place.insets.bottom, 90 + Tokens.space6, "just over the tab")
     }
 
     func testTheMenuStandsBesideTheRailOnIPad() {

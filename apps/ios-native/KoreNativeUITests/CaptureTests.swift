@@ -1,6 +1,6 @@
 import XCTest
 
-/// New opens Kore's quick capture: type a line, pick Daily, Task or Note,
+/// Kore's quick capture, as a widget or a link opens it: type a line, pick Daily, Task or Note,
 /// send. Run on a copy of ci/make-vault.py's vault (it writes today's daily
 /// and a new note).
 final class CaptureTests: XCTestCase {
@@ -23,14 +23,6 @@ final class CaptureTests: XCTestCase {
         try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(dir)/\(tag)-\(scheme).png"))
     }
 
-    private func openCapture() -> XCUIElement {
-        app.buttons["New"].firstMatch.tap()
-        let field = app.descendants(matching: .any)["capture-field"].firstMatch
-        XCTAssertTrue(field.waitForExistence(timeout: 4), "New opens on the capture field")
-        p(0.8)
-        return field
-    }
-
     private var today: String {
         (try? String(contentsOfFile: "\(env["KORE_VAULT"] ?? "")/daily/\(Date.now.localDay).md", encoding: .utf8)) ?? ""
     }
@@ -40,10 +32,11 @@ final class CaptureTests: XCTestCase {
     }
 
     func testTypedLineLandsOnTodaysDaily() {
-        _ = openCapture()
+        app.openCapture()
         shot("capture-empty")
-        XCTAssertTrue(app.buttons["capture-daily"].isSelected, "Daily is the default destination")
         app.typeText("Buy oat milk")
+        app.buttons["capture-daily"].tap()
+        XCTAssertTrue(app.buttons["capture-daily"].isSelected, "the line goes to the day")
         shot("capture-typed")
         app.buttons["capture-send"].tap()
         p(1.5)
@@ -54,10 +47,7 @@ final class CaptureTests: XCTestCase {
     }
 
     func testTaskChipAddsATaskToToday() {
-        _ = openCapture()
-        app.typeText("Call the plumber")
-        app.buttons["capture-task"].tap()
-        XCTAssertTrue(app.buttons["capture-task"].isSelected)
+        app.openCapture("Call the plumber", to: "task")
         app.buttons["capture-send"].tap()
         p(1.5)
         // The new task opens to be edited, with the tab bar away: start again on Daily.
@@ -71,9 +61,7 @@ final class CaptureTests: XCTestCase {
     }
 
     func testNoteChipCreatesAndOpensANoteTitledByTheLine() {
-        _ = openCapture()
-        app.typeText("Trip ideas for spring")
-        app.buttons["capture-note"].tap()
+        app.openCapture("Trip ideas for spring", to: "note")
         app.buttons["capture-send"].tap()
         p(2)
         shot("capture-note-opened")

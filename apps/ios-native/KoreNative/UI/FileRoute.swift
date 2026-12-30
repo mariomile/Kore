@@ -117,7 +117,7 @@ struct NoteDestination: View {
             NoteEditorScreen(note: note, leaving: $leaving)
                 // Pull down at the top of the page: search, as on Daily and Tasks.
                 .pullToSearch()
-                .showsNote(note.path)
+                .shows(.note(note.path))
                 // Handoff: the Mac's Kore Native offers to open this note.
                 .userActivity(NoteHandoff.type) { activity in
                     activity.title = note.title

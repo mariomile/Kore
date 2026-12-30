@@ -196,7 +196,8 @@ final class TourTests: XCTestCase {
 
     func test02Editor() {
         launch("02-editor")
-        app.buttons["All notes"].firstMatch.tap()
+        app.buttons["Notes"].firstMatch.tap()
+        app.named("All notes").tap()
         p(1)
         app.buttons["Project Atlas"].firstMatch.tap()
         mark("Editor: Markdown dal vivo")
@@ -268,7 +269,8 @@ final class TourTests: XCTestCase {
 
     func test03Notes() {
         launch("03-notes")
-        app.buttons["All notes"].firstMatch.tap()
+        app.buttons["Notes"].firstMatch.tap()
+        app.named("All notes").tap()
         mark("Tutte le note")
         p(2)
         mark("Cerca: parole e significato")
@@ -422,7 +424,7 @@ final class TourTests: XCTestCase {
         shot("06-daily-menu")
         tapIfThere(app.buttons["Yesterday"].firstMatch)
         p(2.2)
-        app.buttons["All notes"].firstMatch.press(forDuration: 1.0)
+        app.buttons["Notes"].firstMatch.press(forDuration: 1.0)
         p(2)
         shot("06-notes-menu")
         tapIfThere(app.buttons["Project Atlas"].firstMatch)
@@ -435,7 +437,7 @@ final class TourTests: XCTestCase {
         app.buttons["Close"].firstMatch.tap()
         p(1.2)
         mark("Nuovo: daily, attività, nota, voce")
-        app.buttons["New"].firstMatch.tap()
+        app.openCapture()
         p(2)
         shot("06-new")
         tapIfThere(app.buttons["Note"].firstMatch)
@@ -449,7 +451,7 @@ final class TourTests: XCTestCase {
     func test07Settings() {
         launch("07-settings")
         mark("Impostazioni")
-        onScreen(app.buttons, "Settings")?.tap()
+        app.openSettings()
         p(2)
         mark("Dimensione del testo")
         let sizes = app.segmentedControls.firstMatch.buttons
@@ -521,7 +523,8 @@ final class TourTests: XCTestCase {
         launch("10-dark")
         mark("Tema scuro")
         p(2.5)
-        app.buttons["All notes"].firstMatch.tap()
+        app.buttons["Notes"].firstMatch.tap()
+        app.named("All notes").tap()
         p(1.2)
         app.buttons["Project Atlas"].firstMatch.tap()
         p(2.5)

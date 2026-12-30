@@ -1,6 +1,6 @@
 import SwiftUI
 
-// The pieces of the Notes tab (vault v2): the home's Pinned card, the folder
+// The pieces of the Notes tab (vault v2): the rows of its places, the folder
 // tree, the types list, and the pill a type wears.
 
 extension Notification.Name {
@@ -92,250 +92,45 @@ struct PlaceRow: View {
     /// The row's action in the accent (Add folder or type).
     var accent = false
     var chevron = true
-    /// Pinned's Edit: an unpin button and the drag handle trail.
-    var editing = false
-    var unpin: (() -> Void)? = nil
-    var handle: AnyView? = nil
     /// What the count is of, said aloud: notes, unless told.
     var counted: (Int) -> String = noteCountLabel
     let action: () -> Void
 
     var body: some View {
-        HStack(spacing: 0) {
-            Button(action: action) {
-                HStack(spacing: KoreLayout.glyphGap) {
-                    PlaceGlyph(symbol: icon, glyph: glyph, tint: accent ? Tokens.accent : Tokens.textSecondary)
-                        .accessibilityHidden(true)
-                    Text(title)
-                        .font(.kore(.row))
-                        .foregroundStyle(Color(token: accent ? Tokens.accent : Tokens.text))
-                        .lineLimit(1)
-                    Spacer(minLength: Tokens.space2)
-                    if let count, !editing {
-                        Text(count.formatted())
-                            .font(.kore(.control))
-                            .monospacedDigit()
-                            .foregroundStyle(Color(token: Tokens.textSecondary))
-                            .accessibilityLabel(counted(count))
-                    }
-                    if let detail {
-                        Text(detail).font(.kore(.control)).foregroundStyle(Color(token: Tokens.textSecondary))
-                    }
-                    if chevron && !editing {
-                        KoreIcon(name: "ChevronRight", size: 16).foregroundStyle(Color(token: Tokens.textMuted))
-                    }
+        Button(action: action) {
+            HStack(spacing: KoreLayout.glyphGap) {
+                PlaceGlyph(symbol: icon, glyph: glyph, tint: accent ? Tokens.accent : Tokens.textSecondary)
+                    .accessibilityHidden(true)
+                Text(title)
+                    .font(.kore(.row))
+                    .foregroundStyle(Color(token: accent ? Tokens.accent : Tokens.text))
+                    .lineLimit(1)
+                Spacer(minLength: Tokens.space2)
+                if let count {
+                    Text(count.formatted())
+                        .font(.kore(.control))
+                        .monospacedDigit()
+                        .foregroundStyle(Color(token: Tokens.textSecondary))
+                        .accessibilityLabel(counted(count))
                 }
-                .padding(.horizontal, Tokens.rowPadding)
-                .frame(minHeight: KoreLayout.rowSingle)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(KorePressStyle())
-            .disabled(editing)
-            // Trailing, where the chevron was: the icon and the title keep
-            // their keylines in Edit, so the rows never jump sideways.
-            if editing, let unpin {
-                Button(action: unpin) {
-                    KoreIcon(name: "PinOff", size: 18)
-                        .foregroundStyle(Color(token: Tokens.textMuted))
-                        .frame(width: KoreLayout.target, height: KoreLayout.target)
+                if let detail {
+                    Text(detail).font(.kore(.control)).foregroundStyle(Color(token: Tokens.textSecondary))
                 }
-                .buttonStyle(PressScaleStyle())
-                .accessibilityLabel("Unpin \(title)")
-                .transition(.opacity)
+                if chevron {
+                    KoreIcon(name: "ChevronRight", size: 16).foregroundStyle(Color(token: Tokens.textMuted))
+                }
             }
-            if editing, let handle {
-                handle.transition(.opacity)
-            }
+            .padding(.horizontal, Tokens.rowPadding)
+            .frame(minHeight: KoreLayout.rowSingle)
+            .contentShape(Rectangle())
         }
+        .buttonStyle(KorePressStyle())
     }
 }
 
 /// "1 note" / "212 notes", as Tauri's rows.
 func noteCountLabel(_ count: Int) -> String {
     "\(count.formatted()) \(count == 1 ? "note" : "notes")"
-}
-
-/// The home under the search field: All notes with the vault's other lists,
-/// Pinned (folders and types from `.kore.json`, then pinned notes) with Edit,
-/// and the types not pinned. Edit
-/// unpins and reorders in place, and adds a folder or type from a picker.
-struct NotesHomeList: View, Equatable {
-    /// Its actions reach the stack through bindings that stay the same, so a
-    /// redraw of the screen around it (a note pushed) is never its own; what
-    /// it shows changes through the store and its own state.
-    static func == (_: Self, _: Self) -> Bool { true }
-
-    let open: (VaultPin) -> Void
-    let allNotes: () -> Void
-    let canvases: () -> Void
-    let livePages: () -> Void
-    let memory: () -> Void
-    let activity: () -> Void
-    let recentlyDeleted: () -> Void
-    let openNote: (NoteSummary) -> Void
-    let removeType: (NoteType) -> Void
-    @Environment(VaultStore.self) private var store
-    @Environment(KoreCloudSync.self) private var cloud
-    @State private var editing = false
-    @State private var adding = false
-    @State private var dragging: String?
-    /// Nil until the vault's boards are counted.
-    @State private var boards: Int?
-    @State private var hasMemory = false
-
-    var body: some View {
-        let pinnedNotes = store.pinned
-        let pins = store.shownPins
-        let empty = pins.isEmpty && pinnedNotes.isEmpty
-        VStack(alignment: .leading, spacing: 0) {
-            Card {
-                PlaceRow(icon: "Notes", title: "All notes", count: store.notes.count, action: allNotes)
-                PlaceRow(icon: "BoardView", title: "Canvases", count: boards, counted: { "\($0) \($0 == 1 ? "canvas" : "canvases")" }, action: canvases)
-                PlaceRow(icon: "Sym-pulse", title: "Live pages", count: store.pages.isRead ? store.pages.all.count : nil,
-                         counted: { "\($0) \($0 == 1 ? "live page" : "live pages")" }, action: livePages)
-                if hasMemory { PlaceRow(icon: "Notebook", title: "Memory", action: memory) }
-                PlaceRow(icon: "History", title: "Activity", action: activity)
-                if cloud.connected || VersionsDemo.on {
-                    PlaceRow(icon: "Trash", title: "Recently deleted", action: recentlyDeleted)
-                }
-            }
-            // The label on the card content's edge, the same height with or
-            // without Edit, so the card never jumps when the first pin lands.
-            SectionLabel(text: "Pinned", action: empty ? nil : (editing ? "Done" : "Edit", {
-                Haptics.selection()
-                withAnimation(.koreSnappy) { editing.toggle() }
-            }))
-            .frame(minHeight: KoreLayout.target)
-            .padding(.top, Tokens.space2)
-            .padding(.horizontal, Tokens.sectionInset)
-            Card {
-                if empty {
-                    // On the left edge of the row tile below it (Tauri #967).
-                    Text("Keep the folders and types you open most here.")
-                        .font(.kore(.control))
-                        .foregroundStyle(Color(token: Tokens.textSecondary))
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.leading, Tokens.rowPadding)
-                        .padding(.trailing, Tokens.rowPadding)
-                        .padding(.top, Tokens.space3)
-                }
-                ForEach(pins) { pin in
-                    pinRow(pin)
-                        .onDrop(of: [.text], delegate: PinDrop(target: pin.id, dragging: $dragging, store: store))
-                }
-                ForEach(pinnedNotes) { note in
-                    let shown = store.pinnedRow(note)
-                    PlaceRow(icon: shown.icon, title: shown.title, editing: editing, unpin: {
-                        Task { await store.setPinned(false, note: note) }
-                    }) {
-                        if let day = shown.day { NotificationCenter.default.post(name: .koreOpenDay, object: day) } else { openNote(note) }
-                    }
-                }
-                if editing || empty {
-                    PlaceRow(icon: "Plus", title: "Add folder or type", accent: true, chevron: false) { adding = true }
-                }
-            }
-            .padding(.bottom, Tokens.space6)
-            // Every type not pinned (Kore #988): a type made on the Mac shows
-            // here on its own, since pins live in `.kore.json`, which Kore
-            // Cloud does not carry. Pinning one moves it up; none left, no card.
-            let types = store.types.filter { !store.isPinned(type: $0.key) }
-            if !types.isEmpty {
-                SectionLabel(text: "Types", count: types.count)
-                    .padding(.horizontal, Tokens.sectionInset)
-                    .padding(.bottom, Tokens.space1)
-                Card {
-                    ForEach(types, id: \.key) { type in
-                        PlaceRow(icon: type.symbol ?? "Sym-widget", glyph: type.glyph, title: type.name,
-                                 count: store.noteCount(ofType: type.key)) {
-                            open(VaultPin(kind: .type, target: type.key))
-                        }
-                        .contextMenu {
-                            PinMenuButton(pinned: store.isPinned(type: type.key)) { store.togglePin(VaultPin(kind: .type, target: type.key)) }
-                            RemoveTypeButton { removeType(type) }
-                        }
-                    }
-                }
-                .padding(.bottom, Tokens.space6)
-                .accessibilityIdentifier("home-types")
-            }
-        }
-        .onChange(of: empty) { _, now in if now { editing = false } }
-        .sheet(isPresented: $adding) { PinPickerSheet().environment(store) }
-        .task(id: store.vault.root) { await readPlaces() }
-        .onReceive(NotificationCenter.default.publisher(for: .koreFilesChangedOnDisk)) { _ in Task { await readPlaces() } }
-    }
-
-    /// What the first card says that the notes' list doesn't hold.
-    private func readPlaces() async {
-        let vault = store.vault
-        store.pages.list()
-        hasMemory = await MemoryStore.isSetUp(root: vault.root)
-        boards = await Task.detached(priority: .utility) { CanvasLibrary.entries(vault.files()).count { !$0.archived } }.value
-    }
-
-    @ViewBuilder private func pinRow(_ pin: VaultPin) -> some View {
-        let unpin = { Haptics.selection(); store.unpin(pin.id) }
-        let handle = AnyView(
-            KoreIcon(name: "List", size: 18)
-                .foregroundStyle(Color(token: Tokens.textMuted))
-                .frame(width: KoreLayout.target, height: KoreLayout.target)
-                .contentShape(Rectangle())
-                .onDrag {
-                    dragging = pin.id
-                    return NSItemProvider(object: pin.id as NSString)
-                }
-                .accessibilityLabel("Reorder \(label(pin))")
-        )
-        switch pin.kind {
-        case .folder:
-            PlaceRow(icon: store.folderIcon(pin.target), glyph: store.type(homedIn: pin.target)?.glyph, title: label(pin),
-                     count: store.noteCount(in: pin.target),
-                     editing: editing, unpin: unpin, handle: handle) { open(pin) }
-                .contextMenu { PinMenuButton(pinned: true) { store.unpin(pin.id) } }
-        case .page:
-            PlaceRow(icon: store.pages.pinned(pin.target).symbol, title: label(pin),
-                     editing: editing, unpin: unpin, handle: handle) { open(pin) }
-                .contextMenu { PinMenuButton(pinned: true) { store.unpin(pin.id) } }
-        case .type:
-            // A type with no notes yet still shows, at zero.
-            let type = store.type(pin.target)
-            PlaceRow(icon: type?.symbol ?? "Sym-widget", glyph: type?.glyph, title: label(pin), count: store.noteCount(ofType: pin.target),
-                     editing: editing, unpin: unpin, handle: handle) { open(pin) }
-                .contextMenu {
-                    PinMenuButton(pinned: true) { store.unpin(pin.id) }
-                    if let type { RemoveTypeButton { removeType(type) } }
-                }
-        }
-    }
-
-    private func label(_ pin: VaultPin) -> String {
-        switch pin.kind {
-        case .folder: pin.label ?? store.folderLabel(pin.target)
-        case .type: pin.label ?? store.type(pin.target)?.name ?? pin.target
-        case .page: pin.label ?? store.pages.pinned(pin.target).name
-        }
-    }
-}
-
-/// A pin dragged by its handle over another row takes that row's place.
-private struct PinDrop: DropDelegate {
-    let target: String
-    @Binding var dragging: String?
-    let store: VaultStore
-
-    func dropEntered(info: DropInfo) {
-        guard let dragging, dragging != target else { return }
-        Haptics.selection()
-        withAnimation(.koreSnappy) { store.movePin(dragging, onto: target) }
-    }
-
-    func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .move) }
-
-    func performDrop(info: DropInfo) -> Bool {
-        dragging = nil
-        return true
-    }
 }
 
 /// The home's "Add folder or type" sheet: the vault's types, then its

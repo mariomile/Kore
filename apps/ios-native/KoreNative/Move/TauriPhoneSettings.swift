@@ -28,7 +28,7 @@ enum TauriPhoneSettings {
         ("allNotesView", "kore.allNotes.layout", ["list", "grid"]),
         ("allNotesSort", "kore.allNotes.sort", ["updated-desc", "updated-asc", "opened-desc", "title-asc", "title-desc"]),
         ("backlinksSort", "kore.backlinks.sort", ["date-desc", "date-asc", "title-asc", "title-desc", "mentions-desc", "mentions-asc"]),
-        ("taskView", "kore.tasks.view", Set(TaskView.allCases.map(\.rawValue))),
+        ("taskView", TaskView.key, Set(TaskView.allCases.map(\.rawValue))),
     ]
 
     private static let switches: [(String, String)] = [

@@ -40,9 +40,7 @@ final class SettingsShotsTests: XCTestCase {
     }
 
     func testEveryPage() {
-        let width = app.frame.width
-        app.buttons.matching(identifier: "Settings").allElementsBoundByIndex.first { $0.exists && $0.frame.minX >= 0 && $0.frame.minX < width }?.tap()
-        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
+        app.openSettings()
         p(1.0)
         shot("home")
         for (title, tag) in [("Sync", "sync"), ("AI in Kore", "ai"), ("Connect Agents", "agents"), ("Connected apps", "connected"),

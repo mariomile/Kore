@@ -253,7 +253,7 @@ enum BlockGaps {
         let line = text.lineRange(for: NSRange(location: caret, length: 0))
         let typed = NSRange(location: line.location, length: caret - line.location)
         let marker = text.substring(with: typed) + " "
-        guard typed.length <= 10, BlockModel.isItem(TypingRules.afterSpace(marker)?.replacement ?? marker),
+        guard typed.length <= 10, BlockModel.isItem(TypingRules.afterSpace(marker, joinsDashes: false)?.replacement ?? marker),
               breakUnderItem(over: line, in: text) != nil else { return nil }
         return joining(typed, to: marker, in: text)
     }

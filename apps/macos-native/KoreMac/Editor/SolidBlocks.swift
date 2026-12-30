@@ -70,7 +70,7 @@ extension MacNoteTextView {
 
     /// The start of the line under `block`, or the end of the one over it, past
     /// a break; nil at the end of what is shown.
-    private func edge(beside block: NSRange, forward: Bool) -> Int? {
+    func edge(beside block: NSRange, forward: Bool) -> Int? {
         let text = string as NSString
         let first = styler?.zoom?.location ?? styler?.frontmatter.map(NSMaxRange) ?? 0, last = styler?.zoom.map(NSMaxRange) ?? text.length
         guard forward else {
@@ -109,47 +109,13 @@ extension MacNoteTextView {
         return min(end, styler?.hiddenIdTail(at: line.location, in: text)?.location ?? end)
     }
 
-    // MARK: Code
-
-    /// The closing line of a code block, when `offset` is on it.
-    private func codeCloser(at offset: Int) -> NSRange? {
-        guard let styler, styler.marks != .show else { return nil }
-        let text = string as NSString, line = BlockModel.line(at: offset, in: text)
-        guard line.length > 0, let fence = styler.fences.first(where: { NSLocationInRange(line.location, $0) }), NSMaxRange(fence) == NSMaxRange(line),
-              fence.location != line.location, BlockModel.isClosed(fence, in: text) else { return nil }
-        return line
-    }
-
-    /// The end of the last line of code over the closing line the caret is on.
-    var codeEndOverCaret: Int? {
-        let caret = selectedRange()
-        guard caret.length == 0 else { return nil }
-        return codeCloser(at: caret.location).map { $0.location - 1 }
-    }
-
-    /// Where an arrow or a press goes: never into the line that closes a code
-    /// block, where a letter would leave it open, but past it, or back to the
-    /// code. With nothing under the block its end is the place to go on from.
-    func outOfCloser(_ proposed: NSRange) -> NSRange {
-        guard proposed.length == 0, isPressing || arrow?.extends == false, let closer = codeCloser(at: proposed.location) else { return proposed }
-        let caret = selectedRange(), isBack = !isPressing && proposed.location < caret.location
-        let under = edge(beside: closer, forward: true)
-        if isBack || (isPressing && under != nil) {
-            let edge = closer.location - 1
-            return NSRange(location: arrow?.column.map { place(at: $0, edge) } ?? edge, length: 0)
-        }
-        guard let under else { return NSRange(location: NSMaxRange(MacMarkdownStyler.trimmingNewline(closer, string as NSString)), length: 0) }
-        return ontoSolid(NSRange(location: arrow?.column.map { place(at: $0, under) } ?? under, length: 0))
-    }
-
     /// The line letters typed at `selection` go under: a solid block's last,
     /// the divider or the end of a code block the caret is on.
     func lineToWriteUnder(_ selection: NSRange, typing typed: String) -> NSRange? {
         let text = string as NSString
-        guard !typed.contains(where: \.isNewline), selection.location < text.length || selection.length == 0 else { return nil }
+        guard !typed.contains(where: \.isNewline) else { return nil }
         if selection.length > 0 {
-            guard let solid = selectedSolid, solid == selection else { return nil }
-            return BlockModel.line(at: NSMaxRange(solid) - 1, in: text)
+            return selectedSolid == selection ? BlockModel.line(at: NSMaxRange(selection) - 1, in: text) : nil
         }
         // More of the same marks go on with the line they are on, and so does a table's rule.
         guard let first = typed.first, !"-*_`~|: ".contains(first) else { return nil }

@@ -18,6 +18,8 @@ enum TypingRules {
         let undoable: Bool
     }
 
+    private static let longDash = "—"
+
     /// SUBSTITUTION_RULES, in order: the first that matches wins.
     private static let substitutions: [(pattern: String, replacement: String)] = [
         (#"<-"#, "←"),
@@ -32,7 +34,7 @@ enum TypingRules {
         // Not in `<!--`; never after dashes alone at the line's start
         // (`- -`, `---` are list markers and rules): checked in code, as
         // ICU has no unbounded lookbehind.
-        (#"(?<!<!)--"#, "—"),
+        (#"(?<!<!)--"#, longDash),
     ]
 
     private static let typed = substitutions.map { rule in
@@ -52,7 +54,7 @@ enum TypingRules {
 
     /// After a typed space or tab: `before` is the line up to the caret,
     /// the whitespace included.
-    static func afterSpace(_ before: String, joinsDashes: Bool = false) -> Edit? {
+    static func afterSpace(_ before: String, joinsDashes: Bool) -> Edit? {
         let ns = before as NSString
         let whole = NSRange(location: 0, length: ns.length)
         if let m = task.firstMatch(in: before, range: whole) {
@@ -74,7 +76,7 @@ enum TypingRules {
     }
 
     /// At Return: `before` is the line up to the caret.
-    static func atReturn(_ before: String, joinsDashes: Bool = false) -> Edit? {
+    static func atReturn(_ before: String, joinsDashes: Bool) -> Edit? {
         substitution(before, rules: atEnd, joinsDashes: joinsDashes, suffix: "", undoable: false)
     }
 
@@ -131,12 +133,12 @@ enum TypingRules {
 
     private static func substitution(_ before: String, rules: [(NSRegularExpression, String)], joinsDashes: Bool, suffix: String, undoable: Bool) -> Edit? {
         let ns = before as NSString
-        for (regex, replacement) in rules where joinsDashes || replacement != "—" {
+        for (regex, replacement) in rules where joinsDashes || replacement != longDash {
             guard let m = regex.firstMatch(in: before, range: NSRange(location: 0, length: ns.length)) else { continue }
             let lead = ns.substring(to: m.range.location)
             // Inline code keeps what was typed.
             if lead.filter({ $0 == "`" }).count % 2 == 1 { return nil }
-            if replacement == "—", onlyDashes(lead) { continue }
+            if replacement == longDash, onlyDashes(lead) { continue }
             return Edit(range: m.range, replacement: replacement + suffix, original: ns.substring(with: m.range), undoable: undoable)
         }
         return nil

@@ -11,6 +11,19 @@ final class NoteKeysTests: XCTestCase {
         }
     }
 
+    /// Settings > Writing: two dashes stay as typed unless asked for.
+    func testTwoDashesMakeALongOneOnlyWhenAsked() {
+        for (isAsked, spaced, returned) in [(false, "a -- ", "a --\n"), (true, "a — ", "a —\n")] {
+            for (key, expect) in [(NoteKeys.Key.type(" "), spaced), (.enter, returned)] {
+                let start = "a --" as NSString
+                var page = NoteKeys.Page(text: start, selection: NSRange(location: start.length, length: 0))
+                page.joinsDashes = isAsked
+                let edits = NoteKeys.press(key, on: page)?.edits ?? [.init(range: page.selection, text: " ", caret: start.length + 1)]
+                XCTAssertEqual(edits.reduce(start) { $0.replacingCharacters(in: $1.range, with: $1.text) as NSString } as String, expect)
+            }
+        }
+    }
+
     func testNumbersWrittenInAPasteAreCounted() {
         for row in NoteKeyCase.pastes {
             let (before, selection) = NoteKeyCase.parse(row.start), (text, caret) = NoteKeyCase.parse(row.lands)

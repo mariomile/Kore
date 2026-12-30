@@ -157,6 +157,14 @@ enum BlockModel {
         return fenceMarks.first { words.hasPrefix($0) }
     }
 
+    /// The parts of a line that opens or closes a code block, its mark as long
+    /// as it is written; nil for any other line.
+    static func fenceLine(_ line: String) -> (indent: String, mark: String, language: String)? {
+        guard let first = fenceMark(line)?.first else { return nil }
+        let indent = line.prefix { $0 != first }, mark = line.dropFirst(indent.count).prefix { $0 == first }
+        return (String(indent), String(mark), line.dropFirst(indent.count + mark.count).trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
     /// Whether `fence` ends with its closing line; one still open runs to the note's end.
     static func isClosed(_ fence: NSRange, in text: NSString) -> Bool {
         guard fence.length > 0 else { return false }
@@ -176,15 +184,9 @@ enum BlockModel {
         guard let fence = fences.first(where: { $0.location == line.location }), let last = fences.last else { return false }
         guard isClosed(fence, in: text) else { return true }
         let taken = text.lineRange(for: NSRange(location: NSMaxRange(fence) - 1, length: 0))
-        if hasLanguage(text.substring(with: taken)) { return true }
+        if fenceLine(text.substring(with: taken))?.language.isEmpty == false { return true }
         guard !isClosed(last, in: text) else { return false }
         return [NSMaxRange(line), taken.location - 1].contains { isBlank(text.substring(with: text.lineRange(for: NSRange(location: $0, length: 0)))) }
-    }
-
-    /// Whether `line`, the mark of a code block, says more than the mark.
-    private static func hasLanguage(_ line: String) -> Bool {
-        guard let mark = fenceMark(line)?.first else { return false }
-        return !line.trimmingCharacters(in: .whitespacesAndNewlines).drop { $0 == mark }.isEmpty
     }
 
     /// Whether `line` is one of `fence`'s, the empty last line of a note whose

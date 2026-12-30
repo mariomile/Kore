@@ -28,8 +28,12 @@ extension MacNoteTextView {
         if case .type(let typed) = key, let card = pages.first(where: { !$0.isOpen && $0.block == page.selection }), session?.isAlone(card) == true {
             return typed.isEmpty ? nil : write(typed, under: card.line, on: page, open: open)
         }
-        if case .type(let typed) = key, let line = lineToWriteUnder(page.selection, typing: typed) { return write(typed, under: line, on: page, open: open) }
-        if key == .enter || key == .lineBreak, let solid = selectedSolid { return write("", under: BlockModel.line(at: NSMaxRange(solid) - 1, in: text), on: page, open: open) }
+        let typed: String? = switch key {
+        case .type(let letters): letters
+        case .enter, .lineBreak: ""
+        default: nil
+        }
+        if let typed, let line = lineToWriteUnder(page.selection, typing: typed) { return write(typed, under: line, on: page, open: open) }
         guard var done = NoteKeys.press(key, on: page, open: open) else { return nil }
         // The title of a page open where it is is drawn, with no place for a
         // caret: one that a delete leaves there goes to the first words under it.

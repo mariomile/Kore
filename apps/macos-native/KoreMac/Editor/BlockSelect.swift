@@ -142,9 +142,14 @@ extension EditorSession {
         view.undoManager?.beginUndoGrouping()
         defer { view.undoManager?.endUndoGrouping() }
         guard let kept = nest(blocks, by: step, keeping: view.selectedRange(), isWhole: true) else { NSSound.beep(); return }
+        reselect(kept)
+    }
+
+    /// Blocks just changed stay selected at `blocks`, after a Redo too.
+    private func reselect(_ blocks: NSRange) {
         blockMode = true
-        view.setSelectedRange(kept)
-        view.keepBlocksOnUndo()
+        textView?.setSelectedRange(blocks)
+        textView?.keepBlocksOnUndo()
     }
 
     /// Where the selected blocks go past the block above or below; nil when they stay.
@@ -168,9 +173,7 @@ extension EditorSession {
         view.keepBlocksOnUndo()
         guard replace(move.edit.range, with: move.edit.replacement) else { return false }
         let kept = recount(around: move.starts, after: .moved, keeping: move.landed)
-        blockMode = true
-        view.setSelectedRange(kept)
-        view.keepBlocksOnUndo()
+        reselect(kept)
         return true
     }
 
@@ -217,11 +220,9 @@ extension EditorSession {
         guard replace(NSRange(location: copy.at, length: 0), with: copy.text) else { return }
         let lead = copy.text.hasPrefix("\n") ? 1 : 0
         renumber(around: copy.at + lead)
-        blockMode = true
         // A copy's line ids may be shorter than the original's.
         let length = (copy.text as NSString).length - lead
-        view.setSelectedRange(NSRange(location: copy.at + lead, length: min(length, (view.string as NSString).length - copy.at - lead)))
-        view.keepBlocksOnUndo()
+        reselect(NSRange(location: copy.at + lead, length: min(length, (view.string as NSString).length - copy.at - lead)))
     }
 
     /// The whole blocks a block-mode selection covers, top to bottom.

@@ -88,9 +88,10 @@ struct TokenConnectForm<Extra: View>: View {
             HStack(spacing: Tokens.space3) {
                 Text(tokenLabel)
                 SecureField("Paste here", text: $token)
-                    .secretField()
                     .multilineTextAlignment(.trailing)
                     .foregroundStyle(Color(token: Tokens.textSecondary))
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
                     .submitLabel(.go)
                     .onSubmit(start)
                     .accessibilityIdentifier("connector-token")

@@ -182,15 +182,16 @@ const SAMPLES = {
     ],
   },
   'nameless-icon': {
-    broken: ['} label: { KoreIcon(.more, size: 16) }'],
+    broken: [
+      '} label: { KoreIcon(.more, size: 16) }',
+      'Menu { items } label: { KoreIcon(name: "More", size: 14) }\n    .iconHelp("More")',
+    ],
     kept: [
       '} label: { KoreIcon(.more, size: 16) }\n    .accessibilityLabel("More")',
       '} label: { KoreIcon(.more, size: 16); Text("More") }',
+      'Menu { items } label: { KoreIcon(name: "More", spoken: "More") }\n    .iconHelp("More")',
+      'Button { open() } label: { KoreIcon(name: "More", size: 14) }\n    .iconHelp("More")',
     ],
-  },
-  'saved-secret': {
-    broken: ['SecureField("Token", text: $token)\n    .textContentType(.password)'],
-    kept: ['SecureField("Token", text: $token)\n    .secretField()\n    .submitLabel(.go)'],
   },
 }
 

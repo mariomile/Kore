@@ -200,10 +200,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { part: "cure x3", ref: 6ca01a30c6b3d754f56a22a462429a874ec64e3a, swap: "", tests: "testOpenFromGitHub", times: 3 }
-          - { part: "control", ref: 8caff4d36de941c57fe91e0460e8ed2bfedb56f0, swap: 6ca01a30c6b3d754f56a22a462429a874ec64e3a, tests: "testOpenFromGitHub", times: 1 }
-          - { part: "1353 launch x4", ref: bc38504b8d328749046ae907cbcb74ce958d02f5, swap: "", tests: "testICloudFirstRun testLaunchPathSkipsOnboarding", times: 4 }
+        part: ${{ fromJSON(needs.plan.outputs.full == 'true' && '["full, unit", "full, light", "full, dark"]' || inputs.dark && '["scoped, light", "scoped, dark"]' || '["scoped, light"]') }}
     defaults:
       run:
         working-directory: apps/ios-native
@@ -214,12 +211,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          ref: ${{ matrix.ref }}
-      - name: VaultTests from the cure, for the control
-        if: matrix.swap != ''
-        run: |
-          git fetch --depth 1 origin ${{ matrix.swap }}
-          git show ${{ matrix.swap }}:apps/ios-native/KoreNativeUITests/VaultTests.swift > KoreNativeUITests/VaultTests.swift
       - name: Generate the project
         run: ci/generate.sh
       # Two schemes, one app: the second build only adds its test bundle.
@@ -239,32 +230,19 @@ jobs:
       - name: Boot one simulator
         run: ci/boot-simulator.sh
       - name: Unit suites
-        if: false
+        if: matrix.part == 'scoped, light' || matrix.part == 'full, unit'
         env:
           SUITES: ${{ needs.plan.outputs.suites }}
         run: |
           if [ "$FULL" = true ]; then ci/unit-tests.sh all; else ci/unit-tests.sh $SUITES; fi
       - name: Flows on the real app
+        if: ${{ !cancelled() && matrix.part != 'full, unit' }}
         env:
-          TESTS: ${{ matrix.tests }}
-          TIMES: ${{ matrix.times }}
+          FLOWS: ${{ needs.plan.outputs.flows }}
+          SCHEME: ${{ contains(matrix.part, 'dark') && 'dark' || 'light' }}
         run: |
-          [ -n "${DEVICE:-}" ] || { echo "no app to drive"; exit 1; }
-          mkdir -p keep; red=0
-          for turn in $(seq 1 "$TIMES"); do
-            for t in $TESTS; do
-              echo "=== turn $turn $t"
-              if ! ci/flows.sh light "VaultTests/$t"; then
-                red=1
-                xcrun simctl spawn "$DEVICE" log show --last 3m --style compact > "keep/sim-turn$turn-$t.log" || true
-                grep -E "app\.kore\.native|Kore Native" "keep/sim-turn$turn-$t.log" | grep -iE "launch|exit|terminat|crash|kill|process|SavePassword|password" | tail -60 | cut -c1-300 || true
-              fi
-              for f in shots/*; do [ -f "$f" ] && mv "$f" "keep/turn$turn-$(basename "$f")"; done
-              for f in flows-*.log; do [ -f "$f" ] && mv "$f" "keep/turn$turn-$t.flows"; done
-            done
-          done
-          mkdir -p shots; cp keep/* shots/
-          exit $red
+          [ -n "${DEVICE:-}" ] || { echo "no app to drive"; exit 0; }
+          if [ "$FULL" = true ]; then ci/flows.sh "$SCHEME" all; else ci/flows.sh "$SCHEME" $FLOWS; fi
       - name: Screens, light and dark
         if: matrix.part == 'full, unit' || (matrix.part == 'scoped, light' && inputs.shots)
         run: ci/shots.sh

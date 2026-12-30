@@ -23,7 +23,6 @@ struct VaultTextField: View {
             Group {
                 if secure {
                     SecureField("", text: $text, prompt: Text(prompt).foregroundStyle(Color(token: Tokens.textMuted)))
-                        .secretField()
                 } else {
                     TextField("", text: $text, prompt: Text(prompt).foregroundStyle(Color(token: Tokens.textMuted)))
                 }

@@ -55,7 +55,7 @@ struct AgentsAdvancedSettings: View {
                         .padding(MacTokens.space2)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(RoundedRectangle(cornerRadius: MacTokens.radius, style: .continuous).fill(MacTokens.surfaceHover))
-                    HStack(spacing: MacTokens.space2) {
+                    ChipFlow(spacing: MacTokens.space2) {
                         SettingsCopyButton(text: config, label: "Copy config")
                         SettingsCopyButton(text: MCPClients.addCommand("claude", cli, readOnly: mcpReadOnly), label: "Copy Claude Code command")
                     }
@@ -81,7 +81,7 @@ struct AgentsAdvancedSettings: View {
                             stateLabel(skill.state)
                         }
                     }
-                    HStack(spacing: MacTokens.space2) {
+                    ChipFlow(spacing: MacTokens.space2) {
                         if !skills.isEmpty, skills.allSatisfy({ $0.state == .current }) {
                             SettingsPill(text: "Installed")
                         } else if skills.contains(where: { $0.state == .missing || $0.state == .stale }) {
@@ -133,7 +133,7 @@ struct AgentsAdvancedSettings: View {
                              ? "These agents read the vault from its GitHub repository. Turn on GitHub sync first."
                              : "Give the agent access to this repository. It reads the notes as Markdown, even when this Mac is off.") {
             if let repo {
-                HStack(spacing: MacTokens.space2) {
+                ChipFlow(spacing: MacTokens.space2) {
                     Text(repo).font(Font(MacTokens.mono(12))).foregroundStyle(MacTokens.textSecondary).textSelection(.enabled)
                     SettingsCopyButton(text: "https://github.com/\(repo)", label: "Copy repository URL")
                 }
@@ -235,7 +235,7 @@ private struct RemoteAccessField: View {
     }
 
     @ViewBuilder private var buttons: some View {
-        HStack(spacing: MacTokens.space2) {
+        ChipFlow(spacing: MacTokens.space2) {
             if let url = remote.url {
                 SettingsCopyButton(text: RemoteAccess.setupPrompt(url), label: "Copy setup prompt", kind: .primary)
                 SettingsCopyButton(text: url, label: "Copy URL")
@@ -286,7 +286,7 @@ private struct RemoteAgentsList: View {
                     SettingsButton(title: "Remove", kind: .removal) { remote.removeAgent(agent.id) }
                 }
             }
-            HStack(spacing: MacTokens.space2) {
+            ChipFlow(spacing: MacTokens.space2) {
                 SettingsTextField(placeholder: "Agent name, e.g. Grok bot", text: $name, width: 220)
                     .onSubmit(add)
                 accessMenu(newAccess) { newAccess = $0 }

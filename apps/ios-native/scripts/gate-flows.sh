@@ -29,7 +29,7 @@ run_flows() {
   # A fresh app too: a demo or a test run can leave a made-up Kore Cloud
   # connection in the simulator's keychain, and Settings then shows other pages.
   whole_keyboard
-  xcrun simctl uninstall "$udid" app.kore.native.proto
+  xcrun simctl uninstall "$udid" app.kore.native.proto || true
   xcrun simctl keychain "$udid" reset
   rm -rf "$work/vault"
   python3 "$here/ci/make-vault.py" "$work/vault" > /dev/null
@@ -59,6 +59,6 @@ whole_keyboard() {
 # on the simulator (its look, the app's own) turned three of them red.
 fresh_light() {
   whole_keyboard
-  xcrun simctl uninstall "$udid" app.kore.native.proto
+  xcrun simctl uninstall "$udid" app.kore.native.proto || true
   xcrun simctl ui "$udid" appearance light
 }

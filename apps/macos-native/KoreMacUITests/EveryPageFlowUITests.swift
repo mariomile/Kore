@@ -7,9 +7,6 @@ final class EveryPageFlowUITests: KoreFlowTestCase {
     /// Both fit the free part of the smallest screen CI has, 1280 by 695.
     private static let sizes = [("small", CGSize(width: 760, height: 520)), ("usual", CGSize(width: 1240, height: 680))]
     private static let pages = ["Pencil", "Note", "Checklist", "Chat", "Graph", "Layers"]
-    /// A task's flag is a picture that says its name as words, wider than the
-    /// flag: nothing is cut. It goes from here when the flag says it is a picture.
-    private static let known: Set<String> = ["Checklist, small | words with no room | High priority", "Checklist, usual | words with no room | High priority"]
     private static let settings = ["sync", "ai", "agents", "integrations", "appearance", "writing", "vault", "about"]
 
     override func setUp() {
@@ -170,6 +167,38 @@ final class EveryPageFlowUITests: KoreFlowTestCase {
         }
     }
 
+    /// What Connect Agents folds under Advanced, with remote access on: its
+    /// rows of buttons once made the page wider than a small window.
+    @MainActor func testTheAdvancedWaysInFitASmallWindow() {
+        let app = launch(Self.sizes[0].1, ["-kore.mac.settingsPage", "agents", "-kore.mac.remoteAccessEnabled.test-build", "YES"])
+        menu(app, "Settings…")
+        let advanced = named(app, "Advanced")
+        XCTAssertTrue(advanced.waitForExistence(timeout: 10), "the page has its Advanced")
+        reveal(app, advanced)
+        advanced.click()
+        for (part, last) in [("skills", "Copy config"), ("remote", "Add agent"), ("repository", "Set up GitHub sync")] {
+            let button = named(app, last)
+            XCTAssertTrue(button.waitForExistence(timeout: 10), "Advanced has \(last)")
+            reveal(app, button)
+            look(app, "Advanced \(part), small")
+            shot(app, "settings-agents-advanced-\(part)-small")
+        }
+    }
+
+    /// Each Settings page opens at its top, however far down the last one was.
+    @MainActor func testTheNextSettingsPageOpensAtItsTop() {
+        let app = launch(Self.sizes[0].1, ["-kore.mac.settingsPage", "agents"])
+        menu(app, "Settings…")
+        let advanced = named(app, "Advanced"), title = element(app, "settings.title")
+        XCTAssertTrue(advanced.waitForExistence(timeout: 10), "the page has its Advanced")
+        reveal(app, advanced)
+        app.buttons["Appearance"].firstMatch.click()
+        let theme = app.staticTexts["Theme"].firstMatch
+        XCTAssertTrue(theme.waitForExistence(timeout: 10), "Appearance opens")
+        sleep(1)
+        XCTAssertGreaterThanOrEqual(theme.frame.minY, title.frame.maxY, "its first words stand under the title")
+    }
+
     /// A personality's row has the most controls of any: they once pushed
     /// AI in Kore past the side of a small window. So does the form of a new one.
     @MainActor func testAPersonalityFitsASmallWindow() {
@@ -205,7 +234,7 @@ final class EveryPageFlowUITests: KoreFlowTestCase {
 
     @MainActor private func look(_ app: XCUIApplication, _ page: String, reach: LayoutReach = .none) {
         sleep(2)
-        expectWholeLayout(of: app.windows.firstMatch, page: page, reach: reach, known: Self.known)
+        expectWholeLayout(of: app.windows.firstMatch, page: page, reach: reach)
     }
 
     /// The app in a window of `size`.

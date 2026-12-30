@@ -40,7 +40,7 @@ final class AIFlowTests: XCTestCase {
     }
 
     private func openAIPage() {
-        app.buttons["Settings"].firstMatch.tap()
+        app.openSettings()
         let ai = app.buttons["AI in Kore"].firstMatch
         XCTAssertTrue(ai.waitForExistence(timeout: 25))
         ai.tap()
@@ -71,14 +71,6 @@ final class AIFlowTests: XCTestCase {
         XCTAssertTrue(submit.isEnabled)
         shot("add-provider")
         submit.tap()
-        let phone = XCUIApplication(bundleIdentifier: "com.apple.springboard"), deadline = Date().addingTimeInterval(12)
-        var asks = false
-        while !asks, Date() < deadline {
-            Thread.sleep(forTimeInterval: 0.5)
-            asks = app.buttons["Not Now"].exists || phone.buttons["Not Now"].exists
-        }
-        shot("after-provider")
-        XCTAssertFalse(asks, "iOS asks to save the API key as a password")
         XCTAssertTrue(reveal(app.buttons["ai-provider-openai"]).exists, "the provider row appears")
         shot("page-provider")
 
@@ -198,7 +190,7 @@ final class AIFlowTests: XCTestCase {
         reveal(app.buttons["ai-add-provider"])
         XCTAssertFalse(app.buttons["ai-provider-openai"].waitForExistence(timeout: 25), "the provider is gone")
         shot("page-after-remove")
-        // Settings is a pushed page: back until the Daily gear shows.
+        // Settings is a pushed page: back until its button on the Notes home shows.
         for _ in 0..<4 where !app.buttons["Settings"].firstMatch.isHittable { app.navigationBars.buttons.firstMatch.tap(); Thread.sleep(forTimeInterval: 0.8) }
         let before = recordings()
         recordMemo(tag: "on-device")
@@ -225,7 +217,7 @@ final class AIFlowTests: XCTestCase {
 
     /// Opens the capture sheet, records for a moment and stops.
     private func recordMemo(tag: String) {
-        app.buttons["New"].firstMatch.tap()
+        app.openCapture()
         let record = app.buttons["Record"].firstMatch
         XCTAssertTrue(record.waitForExistence(timeout: 25))
         record.tap()

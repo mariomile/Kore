@@ -10,7 +10,7 @@ final class KeptNotesFlowUITests: KoreFlowTestCase {
         let app = XCUIApplication()
         // An argument stands over the stored setting: a run on a Mac with a
         // vault of its own does not open it.
-        app.launchArguments = ["-kore.mac.vaultPath", lost ?? "/nowhere/Studio Notes", "-ApplePersistenceIgnoreState", "YES", "-kore.mac.theme", theme] + Self.knownWindow
+        app.launchArguments = ["-kore.mac.vaultPath.test-build", lost ?? "/nowhere/Studio Notes", "-ApplePersistenceIgnoreState", "YES", "-kore.mac.theme", theme] + Self.knownWindow
         app.launch()
         XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 30), "the window opens")
         return app

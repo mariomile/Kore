@@ -62,8 +62,8 @@ final class KeylineTests: XCTestCase {
         if up.exists, up.isHittable { up.tap(); p(1) }
     }
 
-    /// The empty home: "Pinned" and the hint on the card content's edge
-    /// (32 pt), where the rows' icons start; row titles on the text edge (68 pt).
+    /// The empty home: its headings and the hint on one edge (20 pt), its
+    /// buttons and tiles on the screen margin (16 pt).
     func testNotesHomeKeylines() throws {
         // A vault of one note: no pins, so the empty Pinned card shows.
         let empty = (env["KORE_VAULT"] ?? "/nonexistent") + "-empty"
@@ -78,12 +78,10 @@ final class KeylineTests: XCTestCase {
         notesHome()
         let hint = text("Keep the folders and types you open most here.")
         assertSameX([hint, text("Pinned")], "the hint and its title start on different edges")
-        // Add folder or type reads as one element: its row starts where All notes' row does.
-        let add = app.buttons["Add folder or type"].firstMatch
-        let allRow = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'All notes'")).firstMatch
-        XCTAssertEqual(add.frame.minX, allRow.frame.minX, accuracy: 0.5, "the Add row and All notes start on different edges")
-        XCTAssertEqual(text("Pinned").frame.minX, 32, accuracy: 0.5, "Pinned is off the card content's edge")
-        XCTAssertEqual(text("All notes").frame.minX, 68, accuracy: 0.5, "All notes is off the text edge")
+        assertSameX([text("Pinned"), text("Recently edited")], "the headings start on different edges")
+        XCTAssertEqual(text("Pinned").frame.minX, 20, accuracy: 0.5, "Pinned is off the headings' edge")
+        XCTAssertEqual(app.buttons["Add folder or type"].firstMatch.frame.minX, 16, accuracy: 0.5, "the tile is off the screen margin")
+        XCTAssertEqual(app.buttons["New note"].firstMatch.frame.maxX, app.frame.width - 16, accuracy: 4.5, "New note is off the screen margin")
         shoot("keyline-notes-home-empty")
     }
 
@@ -91,12 +89,9 @@ final class KeylineTests: XCTestCase {
     func testHomeAndSettingsKeylines() {
         launch()
         notesHome()
-        XCTAssertEqual(text("Pinned").frame.minX, 32, accuracy: 0.5)
-        XCTAssertEqual(text("All notes").frame.minX, 68, accuracy: 0.5)
+        XCTAssertEqual(text("Pinned").frame.minX, 20, accuracy: 0.5)
         shoot("keyline-notes-home")
-        app.buttons["Daily"].firstMatch.tap()
-        p(1)
-        onScreen(app.buttons, "Settings")?.tap()
+        app.openSettings()
         p(1.5)
         let titles = ["Sync", "AI in Kore", "Appearance", "Writing"].compactMap { label in
             app.buttons[label].firstMatch.exists ? app.buttons[label].firstMatch : nil

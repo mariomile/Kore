@@ -16,33 +16,13 @@ enum AppTab: Hashable, CaseIterable {
         }
     }
 
-    /// The heading of the menu a held tab shows (Tauri's tab-hold-menu).
-    var holdTitle: String {
-        switch self {
-        case .daily: "Recent days"
-        case .all: "Recently opened"
-        case .tasks: ""
-        }
-    }
-
     var icon: String {
         switch self {
-        case .daily: "NoteEdit"
+        case .daily: "CalendarDays"
         case .all: "Notes"
         case .tasks: "CheckCircle"
         }
     }
-}
-
-/// A shortcut in a tab's long-press menu: a recent day, note or chat.
-struct QuickItem: Identifiable {
-    /// What the row opens (a path, a chat, a day): two rows may share a title.
-    let id: String
-    let title: String
-    let icon: String
-    /// The empty row ("No notes opened yet"): shown, never tappable.
-    var disabled = false
-    let action: () -> Void
 }
 
 extension EnvironmentValues {
@@ -54,157 +34,8 @@ extension EnvironmentValues {
     @Entry var keyboardIsDown = false
 }
 
-/// Kore's iPhone tab bar (mobile/mobile-tab-bar.tsx) on Liquid Glass: a
-/// capsule with Daily, All notes and Tasks, the selected one on a tone step
-/// that slides; apart from it a second capsule with Chat and the solid New
-/// button.
-struct KoreTabBar: View {
-    /// What a list leaves free at its end so its last row can scroll above
-    /// the floating bar (the bar's inset does not reach the lists inside the
-    /// tab stacks).
-    static let clearance: CGFloat = 72
-
-    @Binding var tab: AppTab
-    let reselect: (AppTab) -> Void
-    /// A second tap on the tab within a moment (Tauri's double tap): Daily
-    /// writes at the end of today, Notes searches, Tasks searches.
-    var doubleTap: (AppTab) -> Void = { _ in }
-    let chat: () -> Void
-    let new: () -> Void
-    /// What holding a tab offers (recent days, recent notes); empty for none.
-    var quick: (AppTab) -> [QuickItem] = { _ in [] }
-    /// Holding Chat: the latest chats.
-    var recentChats: [QuickItem] = []
-    /// On iPad (a regular width) the bar stands as a rail on the left.
-    var vertical = false
-    /// Where the chat zooms from: the Chat button.
-    let chatZoom: Namespace.ID
-    /// Opens Settings, Sync from the sync indicator in the bar.
-    var openSync: (() -> Void)? = nil
-    static let chatSource = "chat"
-
-    /// Redraws the bar when "Open on folders" changes its second icon.
-    @AppStorage(AppTab.foldersKey) private var foldersFirst = false
-    /// Tauri's use-double-tap window: 450 ms.
-    @State private var lastTap: (tab: AppTab, at: Date)?
-    @Namespace private var selection
-
-    var body: some View {
-        let outer = vertical ? AnyLayout(VStackLayout(spacing: Tokens.space3)) : AnyLayout(HStackLayout(spacing: Tokens.space3))
-        let group = vertical ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
-        let pair = vertical ? AnyLayout(VStackLayout(spacing: Tokens.space1)) : AnyLayout(HStackLayout(spacing: Tokens.space1))
-        return GlassEffectContainer(spacing: Tokens.space4) {
-            outer {
-                group {
-                    ForEach(AppTab.allCases, id: \.self) { item in
-                        let items = quick(item)
-                        // A tap opens the tab; holding it shows its shortcuts,
-                        // and the finger slides on to the next tab's (TabHold).
-                        // The bar's one recognizer (TabHoldPress) reads both.
-                        tabLabel(item)
-                            .accessibilityElement()
-                            .accessibilityAddTraits(.isButton)
-                            .accessibilityAction { select(item) }
-                            .accessibilityLabel(item.title)
-                            .accessibilityHint(items.isEmpty ? "" : "Hold for recent items")
-                            .accessibilityAddTraits(tab == item ? .isSelected : [])
-                            .tabHoldSlot(.tab(item), items: items)
-                    }
-                }
-                .padding(Tokens.space1)
-                .glassEffect(.regular.interactive(), in: .capsule)
-                // Remake the tabs when "Open on folders" renames one.
-                .id(foldersFirst)
-
-                // Sync has something to say: in the gap of the bar, never over the page.
-                Spacer(minLength: 0)
-                    .overlay {
-                        if let openSync, !vertical {
-                            GlassEffectContainer { SyncStatusPill(open: openSync) }
-                        }
-                    }
-
-                pair {
-                    KoreIcon(name: "Chat", size: 26)
-                        .foregroundStyle(Color(token: Tokens.textSecondary))
-                        .frame(width: 48, height: 48)
-                        .contentShape(Circle())
-                        .matchedTransitionSource(id: Self.chatSource, in: chatZoom) { $0.clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous)) }
-                        .accessibilityElement()
-                        .accessibilityAddTraits(.isButton)
-                        .accessibilityAction { chat() }
-                    .accessibilityLabel("Chat")
-                    .accessibilityHint("Hold for recent chats")
-                    .tabHoldSlot(.chat, items: recentChats)
-                    Button(action: new) {
-                        KoreIcon(name: "Plus", size: 26)
-                            .foregroundStyle(Color(token: Tokens.surface))
-                            .frame(width: 48, height: 48)
-                            .background(Circle().fill(Color(token: Tokens.text)))
-                            .contentShape(Circle())
-                    }
-                    .buttonStyle(PressScaleStyle())
-                    .accessibilityLabel("New")
-                }
-                .padding(Tokens.space1)
-                .glassEffect(.regular.interactive(), in: .capsule)
-            }
-        }
-        // One press for the whole bar: a tap, or a hold that slides from tab to tab.
-        .gesture(TabHoldPress())
-        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { TabHold.shared.bar = $0 }
-        .padding(vertical ? .vertical : .horizontal, Tokens.space4)
-        .padding(vertical ? .leading : .bottom, vertical ? Tokens.space3 : Tokens.space1)
-        .koreFeedback(.selection, trigger: tab)
-        // A slide along the bar switches tabs under its own menu: only a
-        // switch from elsewhere closes it.
-        .onChange(of: tab) { _, _ in if !TabHold.shared.pressing { TabHold.shared.close() } }
-        .onAppear {
-            TabHold.shared.onTap = { slot in
-                switch slot {
-                case .tab(let item): select(item)
-                case .chat: chat()
-                }
-            }
-            TabHold.shared.onTab = show
-            TabHold.shared.onChat = chat
-        }
-    }
-
-    private func show(_ item: AppTab) {
-        if tab != item { PerfBench.untilNextFrame("tab_switch") }
-        withAnimation(.koreSnappy) { tab = item }
-    }
-
-    private func select(_ item: AppTab) {
-        let now = Date()
-        if let last = lastTap, last.tab == item, tab == item, now.timeIntervalSince(last.at) < 0.45 {
-            lastTap = nil
-            doubleTap(item)
-            return
-        }
-        lastTap = (item, now)
-        if tab == item { reselect(item) }
-        show(item)
-    }
-
-    private func tabLabel(_ item: AppTab) -> some View {
-        KoreIcon(name: item.icon, size: 26)
-            .foregroundStyle(Color(token: tab == item ? Tokens.text : Tokens.textSecondary))
-            .frame(width: vertical ? 48 : 64, height: vertical ? 56 : 48)
-            .background {
-                if tab == item {
-                    Capsule()
-                        .fill(Color(token: Tokens.surfaceActive))
-                        .matchedGeometryEffect(id: "tab", in: selection)
-                }
-            }
-            .contentShape(Capsule())
-    }
-}
-
-/// Quick capture, as Kore's capture drawer: New opens on a text field with
-/// the keyboard up. Type, pick where it goes (today's daily by default, a
+/// Quick capture, as Kore's capture drawer: the widget, a link and the iPad's
+/// New open it on a text field with the keyboard up. Type, pick where it goes (today's daily by default, a
 /// task, or a new note titled by the line, in any folder), send. With nothing typed, Daily,
 /// Task and Note open their screens and the mic records a memo.
 struct CaptureSheet: View {
@@ -418,14 +249,18 @@ final class KeyboardWatch {
         let begin = [UITextView.textDidBeginEditingNotification, UITextField.textDidBeginEditingNotification]
         let end = [UITextView.textDidEndEditingNotification, UITextField.textDidEndEditingNotification]
         for name in begin {
-            tokens.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in self?.visible = true })
+            tokens.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                self?.editing = true
+                self?.visible = true
+            })
         }
         // The bar comes back once the keyboard is fully down: brought back on
         // end of editing it rode the sliding keyboard and then dropped.
         for name in end {
             tokens.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                guard let self, !self.keyboardUp else { return }
-                self.visible = false
+                guard let self else { return }
+                self.editing = false
+                if !self.keyboardUp { self.visible = false }
             })
         }
         // A field that posts no editing notification (the search pill) still
@@ -434,13 +269,17 @@ final class KeyboardWatch {
             self?.keyboardUp = true
             self?.visible = true
         })
+        // The keys can go while the writing goes on: the first press on a
+        // hardware keyboard sends them away and leaves the format bar.
         tokens.append(center.addObserver(forName: UIResponder.keyboardDidHideNotification, object: nil, queue: .main) { [weak self] _ in
-            self?.keyboardUp = false
-            self?.visible = false
+            guard let self else { return }
+            self.keyboardUp = false
+            self.visible = self.editing
         })
     }
 
     @ObservationIgnored private var keyboardUp = false
+    @ObservationIgnored private var editing = false
 }
 
 /// Room for the keyboard only while Kore says it is up. SwiftUI keeps its own

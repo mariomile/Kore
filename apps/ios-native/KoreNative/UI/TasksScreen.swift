@@ -31,7 +31,7 @@ struct TasksScreen: View, Equatable {
     @State private var undoable: TaskItem?
     @State private var query = ""
     @FocusState private var searchFocused: Bool
-    @AppStorage("kore.tasks.view") private var view = TaskView.today
+    @AppStorage(TaskView.key) private var view = TaskView.today
     @AppStorage("kore.tasks.filters") private var filters = TaskFilters()
     /// Whose tasks show.
     @AppStorage("kore.tasks.person") private var person = TaskPerson.everyone

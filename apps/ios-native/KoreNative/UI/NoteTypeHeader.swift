@@ -213,7 +213,7 @@ struct TypedNoteHeader: View {
         let name = store.folderLabel(type.homeFolder ?? home)
         return HStack(spacing: Tokens.space2) {
             KoreIcon(name: type.symbol ?? "Sym-widget", size: 18).foregroundStyle(Color(token: Tokens.textMuted))
-            Text(type.summary ?? "A \(type.name.lowercased()).")
+            Text(type.about)
                 .font(.kore(.control))
                 .foregroundStyle(Color(token: Tokens.textMuted))
                 .lineLimit(1)

@@ -15,10 +15,13 @@ final class MemoryWriterTests: XCTestCase {
 
     override func tearDownWithError() throws { try? FileManager.default.removeItem(at: root) }
 
+    /// Noon here: the notes carry this device's day, so a moment in UTC would be the day before west of Greenwich.
+    private let now = Calendar(identifier: .gregorian).date(from: DateComponents(year: 2027, month: 1, day: 15, hour: 12))!
+
     private func writer(_ writers: String = "direct") throws -> MemoryWriter {
         var w = try XCTUnwrap(MemoryWriter.load(root: root))
         if writers != w.writers { w = MemoryWriter(root: root, config: w.config, writers: writers, agent: w.agent) }
-        w.now = Date(timeIntervalSince1970: 1_800_000_000)   // 2027-01-15T08:00:00Z
+        w.now = now
         return w
     }
 
@@ -71,7 +74,7 @@ final class MemoryWriterTests: XCTestCase {
         XCTAssertTrue(note.contains("# Ada"))
         XCTAssertTrue(note.contains("- Ada leads design [source: chat; since: 2027-01-15]"))
         let run = text("System/runs/2027-01.md")
-        XCTAssertTrue(run.contains("2027-01-15T08:00:00Z kore-native remember"))
+        XCTAssertTrue(run.contains("\(now.formatted(.iso8601)) kore-native remember"))
         XCTAssertTrue(run.contains("- write: People/Ada.md | (none) | - Ada leads design [source: chat; since: 2027-01-15]"))
         XCTAssertTrue(r.paths.contains("People/Ada.md"))
     }
@@ -187,14 +190,18 @@ final class MemoryWriterTests: XCTestCase {
         let w = try writer()
         let r = try w.logEpisode(title: "Planned the launch", summary: "Moved the launch to Friday.", facts: ["Launch is Friday -> Projects/Atlas.md", "Ada owns QA -> ?"], next: ["Send the brief"], touched: ["Projects/Atlas"])
         XCTAssertTrue(r.summary.contains("2 facts waiting for dream"))
-        let path = "System/memory/episodes/2027/01/2027-01-15-0800-planned-the-launch.md"
+        // The file has the local day; `date` and the hour are in UTC, as `run` writes them.
+        let ended = now.formatted(.iso8601)
+        let hour = ended.dropFirst(11).prefix(5).replacingOccurrences(of: ":", with: "")
+        let name = "2027-01-15-\(hour)-planned-the-launch"
+        let path = "System/memory/episodes/2027/01/\(name).md"
         let note = text(path)
-        XCTAssertTrue(note.contains("type: episode\nagent: kore-native\ndate: 2027-01-15"))
+        XCTAssertTrue(note.contains("type: episode\nagent: kore-native\ndate: \(ended.prefix(10))\n"))
         XCTAssertTrue(note.contains("touched:\n  - \"[[Atlas]]\""))
         XCTAssertTrue(note.contains("- Launch is Friday -> [[Atlas]] (waiting for dream)"))
         XCTAssertTrue(note.contains("## Next\n\n- Send the brief"))
         let transit = text("System/memory/inbox/kore-native/2027-01-15.md")
-        XCTAssertTrue(transit.contains("- [fact] Launch is Friday -> Projects/Atlas.md [source: [[2027-01-15-0800-planned-the-launch]]; since: 2027-01-15]"))
+        XCTAssertTrue(transit.contains("- [fact] Launch is Friday -> Projects/Atlas.md [source: [[\(name)]]; since: 2027-01-15]"))
         XCTAssertTrue(transit.contains("- [fact] Ada owns QA -> ? [source:"))
         XCTAssertTrue(text("System/runs/2027-01.md").contains("- episode: \(path)"))
         // The memory screen reads it back as an episode.

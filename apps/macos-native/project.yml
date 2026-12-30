@@ -136,6 +136,8 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNative/EditorCore/OpenPage.swift
         group: Shared
+      - path: ../ios-native/KoreNative/EditorCore/ZoomMove.swift
+        group: Shared
       - path: ../ios-native/KoreNative/EditorCore/KeysAroundPages.swift
         group: Shared
       # Whole blocks picked together: how far they reach, and what they move past.
@@ -637,6 +639,9 @@ targets:
         group: Shared
       # Files that are no notes, and personalities: another name, the trash and back.
       - path: ../ios-native/KoreNativeTests/FileMovesTests.swift
+        group: Shared
+      # A new note, without a file until its first word.
+      - path: ../ios-native/KoreNativeTests/NoteDraftTests.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/PersonalityTests.swift
         group: Shared

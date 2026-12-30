@@ -157,7 +157,7 @@ private struct Draft {
 
     mutating func enter() -> Bool {
         clearSelection()
-        substitute({ [joinsDashes] in TypingRules.atReturn($0, joinsDashes: joinsDashes) }, typing: "")
+        substitute(TypingRules.atReturn, typing: "")
         // A caret in a link's hidden end never splits the link.
         let end = BlockGaps.returnCaret(at: caret, in: text)
         if end != caret { select(NSRange(location: end, length: 0)) }
@@ -183,10 +183,9 @@ private struct Draft {
     /// empty line in it for the caret: left open, all the note under it is code.
     private mutating func closeCode(_ line: NoteLine) -> Bool {
         let written = text.substring(with: NSRange(location: line.range.location, length: line.end - line.range.location))
-        guard caret == line.end, BlockModel.fenceMark(written) != nil, BlockModel.opensUnclosed(line.range, in: text) else { return false }
-        let indent = written.prefix { $0 == " " || $0 == "\t" }, mark = written.dropFirst(indent.count).prefix { $0 == written.dropFirst(indent.count).first }
-        let start = "\n" + indent
-        apply(Edit(range: NSRange(location: caret, length: 0), text: start + start + mark, caret: caret + (start as NSString).length))
+        guard caret == line.end, let fence = BlockModel.fenceLine(written), BlockModel.opensUnclosed(line.range, in: text) else { return false }
+        let start = "\n" + fence.indent
+        apply(Edit(range: NSRange(location: caret, length: 0), text: start + start + fence.mark, caret: caret + (start as NSString).length))
         return true
     }
 
@@ -325,7 +324,7 @@ private struct Draft {
         let joined = BlockGaps.change(selection, typing: typed, selection: selection, in: text)
         if let joined { apply(joined) }
         guard typed == " " || typed == "\t" else { return joined != nil }
-        let isSubstituted = substitute({ [joinsDashes] in TypingRules.afterSpace($0, joinsDashes: joinsDashes) }, typing: joined == nil ? typed : "")
+        let isSubstituted = substitute(TypingRules.afterSpace, typing: joined == nil ? typed : "")
         if !isSubstituted, joined == nil {
             // The space that ends a number's marker makes an item, which counts.
             guard typed == " ", endsNumber(at: caret) else { return false }
@@ -362,9 +361,9 @@ private struct Draft {
     /// One of the typing rules on the caret's line, with `typed` at its end;
     /// never in code, in the properties or in a table's row of dashes.
     @discardableResult
-    private mutating func substitute(_ rule: (String) -> TypingRules.Edit?, typing typed: String) -> Bool {
+    private mutating func substitute(_ rule: (String, Bool) -> TypingRules.Edit?, typing typed: String) -> Bool {
         let start = text.lineRange(for: NSRange(location: caret, length: 0)).location
-        guard let edit = rule(text.substring(with: NSRange(location: start, length: caret - start)) + typed),
+        guard let edit = rule(text.substring(with: NSRange(location: start, length: caret - start)) + typed, joinsDashes),
               case let line = NoteLine(at: caret, in: text), !line.isLiteral,
               EditorSyntax.table(text, line.range)?.row != 1 else { return false }
         let from = start + edit.range.location

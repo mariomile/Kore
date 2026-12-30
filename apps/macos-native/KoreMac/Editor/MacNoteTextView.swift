@@ -558,33 +558,6 @@ final class MacNoteTextView: NSTextView {
         _ = outer.scrollToVisible(convert(rect.insetBy(dx: 0, dy: -MacTokens.space6), to: outer))
     }
 
-    /// Lines that stay in sight over and under the caret a key moves.
-    private static let caretRoom: CGFloat = 3
-
-    /// After an arrow or Return: the page goes on under the caret line by line.
-    func keepRoom(around caret: Int) {
-        guard !embedded else { return scrollRangeToVisible(NSRange(location: caret, length: 0)) }
-        revealCell(at: caret, isCaret: true)
-        if !show(caret, room: Self.caretRoom * (styler?.lineHeight ?? 0)) { super.scrollRangeToVisible(NSRange(location: caret, length: 0)) }
-    }
-
-    /// Scrolls just enough to show the caret at `caret` with `room` around it.
-    /// False when it is further than a page, where AppKit's own scroll goes.
-    private func show(_ caret: Int, room: CGFloat) -> Bool {
-        guard let scroll = enclosingScrollView as? PageScrollView, scroll.documentView === self,
-              let line = glyphRect(for: NSRange(location: caret, length: 0)) ?? firstRectForLine(BlockModel.line(at: caret, in: string as NSString)) else { return false }
-        let clip = scroll.contentView, inset = scroll.contentInsets.top, height = scroll.shownHeight
-        let top = clip.bounds.minY + inset, room = max(0, min(room, (height - line.height) / 2))
-        let place = max(min(top, line.minY - room), line.maxY + room - height)
-        guard abs(place - top) < height else { return false }
-        // The page may not have its new height yet: that never takes it back up.
-        let settled = max(0, min(place, max(top, bounds.height - height)))
-        guard abs(settled - top) > 0.5 else { return true }
-        clip.scroll(to: NSPoint(x: clip.bounds.minX, y: settled - inset))
-        scroll.reflectScrolledClipView(clip)
-        return true
-    }
-
     /// The SwiftUI pieces laid over the text (header, properties, footer,
     /// cards) take their own clicks first. TextKit 2 adds its fragment views
     /// after them, above them in the subview order, and those would hand the
@@ -1866,13 +1839,6 @@ final class MacNoteTextView: NSTextView {
         breakUndoCoalescing()
     }
 
-    /// Letters typed after a pause of a second are a step of Undo of their own.
-    private func endStepAfterPause(_ replaced: NSRange) {
-        let now = CACurrentMediaTime()
-        defer { lastTyped = now }
-        if now - lastTyped > 1, replaced.location == NSNotFound, !hasMarkedText() { breakUndoCoalescing() }
-    }
-
     /// The plain insert: Return's (`press`), and MacPictureBlocks' beside pictures.
     func insertTextIgnoringPictures(_ string: String, replacementRange: NSRange) {
         super.insertText(string, replacementRange: replacementRange)
@@ -1899,41 +1865,11 @@ final class MacNoteTextView: NSTextView {
         styler.flushComposition(storage, caret: selectedRange().location)
     }
 
-    private var lastTyped: CFTimeInterval = 0
+    /// When the last letter was typed (`endStepAfterPause`).
+    var lastTyped: CFTimeInterval = 0
 
-    /// ⌘A takes the words of the block the caret is in, then the whole note.
-    override func selectAll(_ sender: Any?) {
-        let selection = selectedRange()
-        guard takenByAll != selection || selection.length == 0, let words = wordsOfBlock(around: selection) else { return super.selectAll(sender) }
-        setSelectedRange(words)
-        takenByAll = selectedRange()
-    }
-
-    /// What the first ⌘A selected.
-    private var takenByAll: NSRange?
-
-    /// The words of the block that holds all of `selection`: a code block's
-    /// lines, a table's cell, a quote's lines, else the line's. Nil when there
-    /// are none, or they are all selected already.
-    private func wordsOfBlock(around selection: NSRange) -> NSRange? {
-        guard session?.blockMode != true, selectedPost == nil, selectedPicture == nil, let styler else { return nil }
-        let text = string as NSString, line = BlockModel.line(at: selection.location, in: text), words: NSRange
-        if let fence = styler.fences.first(where: { NSLocationInRange(line.location, $0) }) {
-            let start = NSMaxRange(BlockModel.line(at: fence.location, in: text))
-            let end = BlockModel.isClosed(fence, in: text) ? BlockModel.line(at: NSMaxRange(fence) - 1, in: text).location - 1 : NSMaxRange(fence)
-            words = NSRange(location: start, length: max(0, end - start))
-        } else if EditorSyntax.table(text, line) != nil {
-            let cells = EditorSyntax.tableCells(text.substring(with: MacMarkdownStyler.trimmingNewline(line, text))).cells
-            guard let cell = cells.last(where: { line.location + $0.location <= selection.location }) else { return nil }
-            words = EditorSyntax.words(ofCell: NSRange(location: line.location + cell.location, length: cell.length), in: text)
-        } else {
-            let block = EditorSyntax.quote(text, line) ?? line
-            let start = firstWord(after: block.location) ?? block.location
-            let end = wordsEnd(of: BlockModel.line(at: max(block.location, NSMaxRange(block) - 1), in: text))
-            words = NSRange(location: start, length: max(0, end - start))
-        }
-        return words.length > 0 && words != selection && NSUnionRange(words, selection) == words ? words : nil
-    }
+    /// What the first ⌘A selected (`selectAll`).
+    var takenByAll: NSRange?
 
     /// The substitution just made, while the caret sits right after it.
     var substitution: NoteKeys.Substitution?
@@ -2112,9 +2048,8 @@ final class MacNoteTextView: NSTextView {
             return apply(kind.toggle(in: string as NSString, selection: selection, open: styler?.openPages ?? .init()))
         }
         if stepOut(of: mark) { return }
-        if let word = InlineFormat.word(in: string as NSString, at: selection.location), word.location < selection.location, selection.location < NSMaxRange(word) {
-            let edit = kind.toggle(in: string as NSString, selection: selection, open: styler?.openPages ?? .init())
-            return apply(edit.map { .init(range: $0.range, text: $0.text, selection: NSRange(location: kind.place(of: selection.location, in: string as NSString, after: $0), length: 0)) })
+        if let word = InlineFormat.word(in: string as NSString, around: selection.location) {
+            return apply(kind.toggle(in: string as NSString, selection: word, keeping: selection, open: styler?.openPages ?? .init()))
         }
         insertText(mark + mark, replacementRange: selection)
         selectBeforeCaret(0, skipping: mark.count)

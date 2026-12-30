@@ -487,13 +487,14 @@ final class EditorKeysTests: XCTestCase {
         XCTAssertEqual(h.text, "- a\n\nwords\n\nb", "the cut taken back")
     }
 
-    func testTYP08_aNewCodeBlockLeavesTheLinesBelow() {
+    func testTYP08_fenceRestylesTheLinesBelow() {
         let h = EditorHarness("|\nafter")
         defer { h.tearDown() }
+        func isAfterCode() -> Bool { isMono(h, at: (h.text as NSString).range(of: "after").location) }
         h.type("```")
+        XCTAssertTrue(isAfterCode(), "TYP-08: the lines below read as code while the fence is open")
         h.ret()
-        XCTAssertEqual(h.marked, "```\n|\n```\nafter", "TYP-08: a new block closes over the lines below")
-        let after = (h.text as NSString).range(of: "after").location
-        XCTAssertFalse(isMono(h, at: after), "TYP-08: the lines below stay words")
+        XCTAssertEqual(h.marked, "```\n|\n```\nafter", "TYP-08: Return closes the fence, with the caret in it")
+        XCTAssertFalse(isAfterCode(), "TYP-08: the lines below are words again")
     }
 }

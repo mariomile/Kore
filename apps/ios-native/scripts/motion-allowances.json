@@ -7,10 +7,6 @@
     "count": 1,
     "why": "Not motion: the cut is measured once, before the card shows."
   },
-  "size UI/Shell.swift": {
-    "count": 1,
-    "why": "Not motion: the bar is a bar on iPhone and a rail on iPad."
-  },
   "size UI/TypeLayoutViews.swift": {
     "count": 1,
     "why": "Not motion: the timeline's scale is picked and drawn anew."

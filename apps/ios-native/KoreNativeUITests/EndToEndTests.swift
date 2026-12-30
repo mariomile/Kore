@@ -702,6 +702,11 @@ final class EndToEndTests: XCTestCase {
         p(1)
         app.typeText(" and the last ones")
         app.navigationBars.buttons.firstMatch.tap()
+        // Back on the home, where the note is a card: the rows are in All notes.
+        let all = app.named("All notes")
+        XCTAssertTrue(all.waitForExistence(timeout: 8), "back on the home")
+        all.tap()
+        p(1)
         let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Swipe source'")).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 8), "back in the list")
         row.swipeLeft()
@@ -821,7 +826,10 @@ final class EndToEndTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: vault.appendingPathComponent("Notes/North ridge.md").path), "nothing is left at the old place")
         shot("type-move-done")
         app.terminate()
-        try open(note: "South face")
+        // By its words: its folder has its name, and a search finds folders too.
+        launch()
+        try search("home already", opens: "South face")
+        p(2)
         XCTAssertTrue(app.buttons["properties-summary"].firstMatch.waitForExistence(timeout: 5), "the note, with its type")
         XCTAssertFalse(move.exists, "a note in a folder of its own under the type's is at home")
         shot("type-move-at-home")
@@ -853,7 +861,7 @@ final class EndToEndTests: XCTestCase {
         app.buttons["Daily"].firstMatch.tap()
         p(2)
         // Where the file is shared from: Settings, About Kore, Speed.
-        try XCTUnwrap(shown(app.buttons.matching(identifier: "Settings")), "Settings").tap()
+        app.openSettings()
         let about = app.buttons["About Kore"].firstMatch, speed = app.buttons["Speed"].firstMatch
         XCTAssertTrue(about.waitForExistence(timeout: 8), "Settings opens")
         for _ in 0..<4 where !about.isHittable { app.swipeUp() }

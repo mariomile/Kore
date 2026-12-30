@@ -116,6 +116,21 @@ enum DatePrefs {
         }
     }
 
+    /// A day of the last week in a menu: Today, Yesterday, then its heading.
+    static func recentDay(_ date: Date, calendar: Calendar = .current) -> String {
+        if calendar.isDateInToday(date) { return "Today" }
+        return calendar.isDateInYesterday(date) ? "Yesterday" : mobileDayTitle(date)
+    }
+
+    /// `June 9` / `9 June`, no weekday and no year.
+    static func monthDay(_ date: Date, _ format: DateFormat = dateFormat) -> String {
+        switch format {
+        case .mdy: formatter("MMMM d").string(from: date)
+        case .dmy: formatter("d MMMM").string(from: date)
+        case .iso: iso(date)
+        }
+    }
+
     /// `Jun 9` / `9 Jun`, with the year away from the current one; the key
     /// for `iso` (`formatShortDate`).
     static func shortDate(_ date: Date, now: Date = .now, _ format: DateFormat = dateFormat) -> String {

@@ -52,10 +52,7 @@ final class AgentsTests: XCTestCase {
     }
 
     private func openSettings() {
-        let width = app.frame.width
-        let button = app.buttons.matching(identifier: "Settings").allElementsBoundByIndex.first { $0.exists && $0.frame.minX >= 0 && $0.frame.minX < width }
-        button?.tap()
-        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
+        app.openSettings()
         p(0.8)
     }
 

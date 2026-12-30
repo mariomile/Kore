@@ -70,11 +70,13 @@ private struct CardBody: View {
 /// The start of a note as it reads, at its own height.
 struct CardBlocks: View {
     let look: NoteLook
+    /// The paragraphs' colour; headings keep the text's.
+    var ink = Tokens.text
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             ForEach(Array(look.preview.blocks.enumerated()), id: \.offset) { _, block in
-                CardBlock(block: block, look: look)
+                CardBlock(block: block, look: look, ink: ink)
             }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -84,6 +86,7 @@ struct CardBlocks: View {
 private struct CardBlock: View {
     let block: CardPreview.Block
     let look: NoteLook
+    let ink: UIColor
     @State private var arrived = 0
 
     private static let size: CGFloat = 13
@@ -95,7 +98,7 @@ private struct CardBlock: View {
                 .font(.inter(Self.size, .semibold))
                 .textRenderer(ChipRenderer())
         case let .paragraph(text):
-            line(text)
+            line(text, color: Color(token: ink))
         case let .quote(text):
             // Set in and quieter, as in the note.
             line(text, color: Color(token: Tokens.textSecondary))
@@ -103,14 +106,14 @@ private struct CardBlock: View {
         case let .bullet(text):
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text("•").font(.inter(Self.size)).foregroundStyle(Color(token: Tokens.textMuted))
-                line(text)
+                line(text, color: Color(token: ink))
             }
         case let .task(text, done):
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 KoreIcon(name: done ? "CheckCircle" : "Circle", size: 13)
                     .foregroundStyle(Color(token: done ? Tokens.accent : Tokens.textMuted))
                     .onFirstTextLine(capHeight: Tokens.inter(Self.size).capHeight)
-                line(text, color: Color(token: done ? Tokens.textMuted : Tokens.text))
+                line(text, color: Color(token: done ? Tokens.textMuted : ink))
                     .strikethrough(done)
             }
         case let .table(rows):

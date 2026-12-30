@@ -131,7 +131,7 @@ final class DailyParityTests: XCTestCase {
         let y = header.frame.minY
         XCTAssertLessThanOrEqual(y, closed + 1, "opened, the page only comes up")
         XCTAssertTrue(row.isHittable, "its rows are shown")
-        XCTAssertLessThanOrEqual(row.frame.maxY, app.buttons["New"].firstMatch.frame.minY - 40, "clear of the tab bar and its fade")
+        XCTAssertLessThanOrEqual(row.frame.maxY, app.barFadeTop, "clear of the tab bar and its fade")
         shot("onthisday-open")
         header.tap()
         // Sample the fold as it runs.

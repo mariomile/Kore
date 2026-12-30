@@ -52,7 +52,8 @@ final class DesignShotsTests: XCTestCase {
 
         tap("Notes")
         shot("notes-home")
-        tap("All notes")
+        app.named("All notes").tap()
+        p(1)
         shot("all-notes")
         tap("View and filters")
         shot("view-sheet")
@@ -74,8 +75,7 @@ final class DesignShotsTests: XCTestCase {
 
         app.buttons["Daily"].firstMatch.tap()
         p(1.0)
-        let width = app.frame.width
-        app.buttons.matching(identifier: "Settings").allElementsBoundByIndex.first { $0.exists && $0.frame.minX >= 0 && $0.frame.minX < width }?.tap()
+        app.openSettings()
         p(1.2)
         shot("settings")
         tap("Sync")

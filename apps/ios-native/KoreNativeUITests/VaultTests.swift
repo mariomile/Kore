@@ -52,12 +52,11 @@ final class VaultTests: XCTestCase {
     }
 
     private func openSettings() {
-        wait(app.buttons["Settings"].firstMatch, "the gear")
-        app.buttons["Settings"].firstMatch.tap()
+        app.openSettings()
         p(1)
     }
 
-    /// Settings is a pushed page: back until the Daily gear shows.
+    /// Settings is a pushed page: back until its button on the Notes home shows.
     private func closeSettings() {
         // Back also opens a menu, so it isn't always listed as a plain button.
         let back = app.descendants(matching: .any).matching(identifier: "back-history")

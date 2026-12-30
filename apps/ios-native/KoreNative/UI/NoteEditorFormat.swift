@@ -125,8 +125,8 @@ extension NoteEditor.Coordinator {
             updateCapabilities(in: view)
             return
         case .askAI: askAIOnSelection(in: view); return
-        case .zoomIn: zoomBlock(at: view.selectedRange.location); return
-        case .zoomOut: zoomUp(); return
+        case .zoomIn: writingOn(in: view) { zoomBlock(at: view.selectedRange.location) }; return
+        case .zoomOut: writingOn(in: view) { zoomUp() }; return
         case .moveBranch: moveBranchOfCaret(in: view); return
         case .foldHeading: foldHeadingAtCaret(in: view); return
         case .makePage: togglePage(in: view); blocksEdited(); return
@@ -345,15 +345,10 @@ extension NoteEditor.Coordinator {
         renumber(around: edit.caret, in: view)
     }
 
-    /// Swaps the caret's block with the sibling block above or below (BlockOps.move).
+    /// Takes the caret's block, or those the selection reaches, past the one above or below.
     func moveBlock(up: Bool, in view: UITextView) {
-        let text = view.textStorage.string as NSString
-        guard let move = BlockOps.move(at: view.selectedRange.location, up: up, in: text, fences: styler.fences(in: text)) else { return }
-        view.edit(move.range, move.replacement)
-        view.selectedRange = NSRange(location: move.caret, length: 0)
-        if move.firstNumber != nil { renumber(around: move.range.location, in: view, start: move.firstNumber) }
+        guard move(blocksAtCaret(in: view), up: up) != nil else { return }
         view.scrollRangeToVisible(view.selectedRange)
-        styler.needsFullRestyle = true
     }
 
     func updateCapabilities(in view: UITextView) {
@@ -364,15 +359,16 @@ extension NoteEditor.Coordinator {
             let canStep = { step in
                 BlockOps.canShift(lines, by: step, in: text, fences: fences)
             }
-            bar.update(.init(outdent: canStep(-1), indent: canStep(1), moveUp: false, moveDown: false))
+            let blocks = blocksAtCaret(in: view)
+            bar.update(.init(outdent: canStep(-1), indent: canStep(1), moveUp: canMove(blocks, up: true), moveDown: canMove(blocks, up: false)))
             return
         }
         let line = caretLine(text, view.selectedRange.location)
         guard line.length > 0 else { bar.update(.init(outdent: false, indent: false, moveUp: false, moveDown: false)); return }
         let lineText = text.substring(with: line)
         let lead = lineText.prefix { $0 == " " || $0 == "\t" }
+        let blocks = blocksAtCaret(in: view)
         bar.update(.init(outdent: !lead.isEmpty, indent: BlockOps.canStep(blockAt: line, by: 1, in: text, fences: fences),
-                         moveUp: BlockModel.sibling(of: line, up: true, in: text, fences: styler.fences(in: text)) != nil,
-                         moveDown: BlockModel.sibling(of: line, up: false, in: text, fences: styler.fences(in: text)) != nil))
+                         moveUp: canMove(blocks, up: true), moveDown: canMove(blocks, up: false)))
     }
 }

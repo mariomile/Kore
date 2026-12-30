@@ -269,6 +269,20 @@ enum BlockModel {
         return blocks
     }
 
+    /// The block each line starts, for `blocks` and for a move: nil for an empty
+    /// line, and for the title and the properties, which nothing passes. The
+    /// lines of a quote are one, but where `picked` has only some of them.
+    static func reader(of text: NSString, fences: [NSRange], picked: [NSRange] = []) -> (_ line: NSRange) -> NSRange? {
+        let first = firstBlock(in: text), walks = LazyWalks()
+        return { line in
+            guard line.location >= first, !isBlank(text.substring(with: line)) else { return nil }
+            if let atom = atom(at: line, in: text, fences: fences, walks: walks) { return atom }
+            if let quote = EditorSyntax.quote(text, line),
+               !picked.contains(where: { NSLocationInRange($0.location, quote) && NSUnionRange($0, quote) != $0 }) { return quote }
+            return block(at: line, in: text, fences: fences, walks: walks)
+        }
+    }
+
     /// The block's first line: where an atom or a callout starts, else the line itself.
     static func head(of line: NSRange, in text: NSString, fences: [NSRange]? = nil) -> NSRange {
         guard let whole = whole(at: line, in: text, fences: fences) else { return line }

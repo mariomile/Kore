@@ -55,8 +55,7 @@ final class KeepingPropertiesTests: XCTestCase {
     /// right under the closing `---` swapped with it and became a property.
     func testNoBlockTradesPlacesWithThePropertiesOrTheTitle() {
         let moved = { (text: String, word: String, up: Bool) -> String? in
-            let note = text as NSString
-            return BlockOps.move(at: note.range(of: word).location, up: up, in: note).map { note.replacingCharacters(in: $0.range, with: $0.replacement) }
+            moving(word, up: up, in: text)
         }
         XCTAssertNil(moved(fields + "Words\nMore\n", "Words", true))
         XCTAssertNil(moved(fields + "Words", "Words", true))

@@ -56,11 +56,7 @@ struct MacEditor<Header: View>: NSViewRepresentable {
         text.onBlockKey = { [weak session] key in session?.run(key) ?? false }
         text.onMoveBlock = { [weak session] up in session?.moveBlock(up: up) ?? false }
         text.onDuplicateBlock = { [weak session] in
-            guard let session, let view = session.textView else { return }
-            if session.blockMode { session.duplicateSelectedBlocks(); return }
-            let text = view.string as NSString
-            guard text.length > 0 else { return }
-            session.duplicateBlock(at: text.lineRange(for: NSRange(location: min(view.selectedRange().location, text.length - 1), length: 0)))
+            session.map { $0.duplicate($0.blocksForKeys, follows: true) }
         }
         text.onGripLine = { [weak session] point in session?.gripLine(at: point) }
         text.inFence = { [weak session] at in session?.styler.fences.contains { NSLocationInRange(at, $0) && at > $0.location } ?? false }
@@ -710,11 +706,6 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         if handleBlockCommand(commandSelector) { return true }
         // Nothing drawn stands before the text's first letter to swap it with.
         if commandSelector == #selector(NSResponder.transpose(_:)), textView.selectedRange().location == styler.frontmatter.map(NSMaxRange) { return true }
-        // Escape steps out of a zoom when nothing else wants it (a selection collapses first).
-        if commandSelector == #selector(NSResponder.cancelOperation(_:)), styler.zoom != nil, textView.selectedRange().length == 0 {
-            zoom(in: false)
-            return true
-        }
         return false
     }
 
@@ -767,7 +758,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
 
     /// ⌥⇧↑↓ in a table's body row: the row swaps with its neighbour, the
     /// caret keeping its column. Nil when `caret` is not in a body row.
-    private func moveTableRow(at caret: Int, up: Bool) -> Bool? {
+    func moveTableRow(at caret: Int, up: Bool) -> Bool? {
         guard let view = textView else { return nil }
         let text = view.string as NSString
         guard caret < text.length else { return nil }
@@ -778,29 +769,6 @@ final class EditorSession: NSObject, NSTextViewDelegate {
             let moved = (view.string as NSString).lineRange(for: NSRange(location: row.caret, length: 0))
             view.setSelectedRange(NSRange(location: row.caret + min(caret - line.location, max(0, moved.length - 1)), length: 0))
         }
-    }
-
-    /// Swaps the caret's block with its sibling (BlockOps), one undo
-    /// step, the caret riding along; a numbered list counts on by position.
-    func moveBlock(up: Bool) -> Bool {
-        if blockMode { return moveSelectedBlocks(up: up) }
-        guard let view = textView, let storage = view.textStorage else { return false }
-        let caret = view.selectedRange().location
-        // In a table's body row the row moves inside its table; the grip moves the table.
-        if let moved = moveTableRow(at: caret, up: up) { return moved }
-        guard let move = BlockOps.move(at: caret, up: up, in: storage.string as NSString, fences: styler.fences), editStaysInZoom(move.range) else { return false }
-        let isMoved = moving(move.range, to: move.replacement) {
-            var at = move.caret
-            if move.firstNumber != nil {
-                for edit in BlockOps.renumbered(around: move.range.location, in: storage.string as NSString, start: move.firstNumber).reversed()
-                where replace(edit.range, with: edit.number) {
-                    if at > edit.range.location { at += (edit.number as NSString).length - edit.range.length }
-                }
-            }
-            rest(at: at)
-        }
-        if isMoved { view.scrollRangeToVisible(view.selectedRange()) }
-        return isMoved
     }
 
     /// A click on a task's box: an open task (to do, in progress, deferred)

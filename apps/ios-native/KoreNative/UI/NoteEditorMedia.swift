@@ -347,6 +347,7 @@ extension NoteEditor.Coordinator {
         // clean plain-text flavour beside it would lose; rich text from
         // Safari, Mail, Notes or Pages arrives as Markdown.
         let own = board.data(forPasteboardType: RichText.markdownType).flatMap { String(data: $0, encoding: .utf8) }
+            .map { WholeLines(selection, in: text) == nil ? WholeLines.landing($0, at: selection.location, in: text) : $0 }
         let incoming = own ?? RichText.markdown(from: board)
         let start = BlockOps.pasteStart(selection, in: text)
         // Lines pasted into a list item stay in that item.

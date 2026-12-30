@@ -417,8 +417,8 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
                      kind: kind,
                      canIndent: canStep(1),
                      canOutdent: canStep(-1),
-                     canMoveUp: starts.first.map { editor.canMoveBlock(at: $0, up: true) } ?? false,
-                     canMoveDown: starts.last.map { editor.canMoveBlock(at: $0, up: false) } ?? false,
+                     canMoveUp: editor.canMove(covered, up: true),
+                     canMoveDown: editor.canMove(covered, up: false),
                      isPage: starts.count == 1 && lines.first.map { EmbedSyntax.pageId($0.trimmingCharacters(in: .newlines)) != nil } == true,
                      hasPage: lines.contains { EmbedSyntax.pageId($0.trimmingCharacters(in: .newlines)) != nil },
                      isPost: post != nil,
@@ -802,25 +802,26 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
     }
 
     func move(up: Bool) {
-        guard let editor else { return }
-        var moved = starts
-        let order = up ? Array(moved.indices) : Array(moved.indices.reversed())
-        for i in order {
-            guard editor.canMoveBlock(at: moved[i], up: up) else { return }
-            let old = moved[i]
-            let new = editor.runOnBlock(up ? .moveUp : .moveDown, at: old)
-            moved[i] = new
-        }
-        starts = moved.sorted()
+        guard let editor, let landed = editor.move(covered, up: up) else { return }
+        starts = landed
+        editor.blocksEdited()
         refresh()
     }
 
+    /// Copies the selected blocks under them, those that follow one another
+    /// together; a title takes its section.
     func duplicate() {
         guard let view, let editor else { return }
-        eachBlock { start in
-            let copy = BlockOps.duplicate(editor.blockRange(at: start), in: view.textStorage.string as NSString)
-            view.edit(NSRange(location: copy.at, length: 0), copy.text)
+        let text = view.textStorage.string as NSString
+        let copies: [BlockOps.Edit] = BlockMove.runs(of: BlockMove.carried(covered, in: text, fences: editor.fences), in: text).map { run in
+            let copy = BlockOps.duplicate(NSUnionRange(run[0], run[run.count - 1]), in: text)
+            return (NSRange(location: copy.at, length: 0), copy.text)
         }
+        for copy in copies.reversed() { view.edit(copy.range, copy.replacement) }
+        starts = BlockOps.moved(starts, by: copies)
+        renumber(in: view, after: .moved)
+        editor.blocksEdited()
+        refresh()
         Haptics.impact(.light)
     }
 

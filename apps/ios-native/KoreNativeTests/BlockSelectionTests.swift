@@ -402,13 +402,13 @@ final class BlockSelectionTests: XCTestCase {
         selector.clear()
         selector.select(at(h, "let b"))
         selector.move(up: true)
-        XCTAssertEqual(h.text, "above\nmiddle\n" + code + table + "below", "a code block past a table")
+        XCTAssertEqual(h.text, "above\nmiddle\n" + code + table + "\nbelow", "a code block past a table: words right under one would be a row of it")
         XCTAssertEqual(selector.starts, [at(h, "```swift")], "still selected, whole")
         selector.move(up: true)
-        XCTAssertEqual(h.text, "above\n" + code + "middle\n" + table + "below")
+        XCTAssertEqual(h.text, "above\n" + code + "middle\n" + table + "\nbelow")
         selector.clear()
         XCTAssertTrue(drag(h, from: "one", to: "below"), "a held row lifts the table")
-        XCTAssertEqual(h.text, "above\n" + code + "middle\nbelow\n" + table.dropLast(), "and drops it whole")
+        XCTAssertEqual(h.text, "above\n" + code + "middle\n\nbelow\n" + table.dropLast(), "and drops it whole")
     }
 
     private func forgetNotice() {
@@ -601,6 +601,15 @@ final class BlockSelectionTests: XCTestCase {
         XCTAssertEqual(h.text, original, "one Undo restores the original text, got \(h.text.debugDescription)")
     }
 
+    /// A block goes past a quote whole; a line of the quote still leaves it.
+    func testNothingLandsInsideAQuote() {
+        let h = opened("Para\n\n> a\n> b\n\nEnd")
+        defer { h.tearDown() }
+        XCTAssertTrue(drag(h, from: "Para", to: "> a"), "the held block lifts")
+        XCTAssertFalse(h.text.contains("> a\n\nPara"), "the quote stays whole, got \(h.text.debugDescription)")
+        XCTAssertTrue(h.text.contains("> a\n> b"), "the quote stays whole, got \(h.text.debugDescription)")
+    }
+
     func testHoldingAnUnselectedBlockWhileSelectingCarriesItWithTheOthers() {
         let h = opened("a\nb\nc\nd")
         defer { h.tearDown() }
@@ -699,8 +708,9 @@ final class BlockSelectionTests: XCTestCase {
             let h = EditorHarness(raw: "# Title\n\n\(block)\n\nThe words after it.\n", selection: NSRange(location: 0, length: 0))
             defer { h.tearDown() }
             let at = (h.text as NSString).range(of: block).location
-            XCTAssertTrue(h.coordinator.canMoveBlock(at: at, up: false), "can move: \(block)")
-            _ = h.coordinator.runOnBlock(.moveDown, at: at)
+            h.coordinator.blockSelector?.select(at)
+            XCTAssertTrue(BlockSelectionModel.shared.state.canMoveDown, "can move: \(block)")
+            h.coordinator.blockSelector?.move(up: false)
             h.save()
             XCTAssertEqual(h.file, "# Title\n\nThe words after it.\n\n\(block)\n")
         }

@@ -242,7 +242,7 @@ extension MacNoteTextView {
         let text = string as NSString, line = BlockModel.line(at: post.range.location, in: text)
         let isNested = text.character(at: line.location) == 32 || text.character(at: line.location) == 9
         guard let session, step > 0 ? BlockModel.canIndent(line, in: text) : isNested else { NSSound.beep(); return true }
-        session.indent(post.item, by: step)
+        session.nest([post.item], by: step)
         return true
     }
 

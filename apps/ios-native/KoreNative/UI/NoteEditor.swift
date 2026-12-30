@@ -618,6 +618,7 @@ struct NoteEditor: UIViewRepresentable {
         // A hold while blocks are selected carries them all (BlockSelector.group);
         // a hold let go in place selects the block, its menu over the page.
         c.blockDrag?.group = { [weak selector] range in selector?.group(holding: range) }
+        c.blockDrag?.isSelecting = { [weak selector] in selector?.active == true }
         c.blockDrag?.groupMoved = { [weak selector] starts in selector?.moved(to: starts) }
         c.blockDrag?.heldStill = { [weak selector] start in selector?.select(start) }
         let holdMenu = BlockHoldMenu()

@@ -207,10 +207,9 @@ extension NoteEditor.Coordinator {
     /// Numbered items count by position, as Tauri's ordered lists do:
     /// each depth of the list around `location` counts up from its first
     /// item's number (a nested list from 1), after any edit that adds,
-    /// removes, moves or re-nests an item. `starts` keeps a top-level
-    /// list's first number from before a move.
-    func renumber(around location: Int, in view: UITextView, start: Int? = nil) {
-        let edits = BlockOps.renumbered(around: location, in: view.textStorage.string as NSString, start: start)
+    /// removes or re-nests an item.
+    func renumber(around location: Int, in view: UITextView) {
+        let edits = BlockOps.renumbered(around: location, in: view.textStorage.string as NSString)
         guard !edits.isEmpty else { return }
         var caret = view.selectedRange.location
         for (range, number) in edits.reversed() {

@@ -112,6 +112,10 @@ import XCTest
         view.setSelectedRange(NSRange(location: NSMaxRange(line) - 1, length: 0))
         XCTAssertEqual(view.selectedRange(), range("![[Pasted image 2.png]]"))
         XCTAssertEqual(view.selectedPicture, range("![[Pasted image 2.png]]"))
+        // The ring alone: the text highlight drew a grey strip under it.
+        XCTAssertEqual(view.selectedTextAttributes[.backgroundColor] as? NSColor, .clear)
+        view.setSelectedRange(range("words"))
+        XCTAssertNotEqual(view.selectedTextAttributes[.backgroundColor] as? NSColor, .clear)
     }
 
     func testBackspaceSelectsThePictureThenDeletesIt() {

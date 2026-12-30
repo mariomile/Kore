@@ -196,11 +196,11 @@ final class NoteLayoutManager: NSTextLayoutManager {
 extension MacNoteTextView {
     /// Whole selected blocks wear the iPhone's cards, one per block, instead
     /// of the text highlight; none puts the highlight back. A selected post
-    /// has its ring.
+    /// or picture has its ring.
     func showBlockSelection(_ blocks: [NSRange]) {
         cardedBlocks = blocks
         placeBlockCards()
-        let isHidden = !blockWashes.isEmpty || selectedPost != nil
+        let isHidden = !blockWashes.isEmpty || selectedPost != nil || selectedPicture != nil
         selectedTextAttributes = [.backgroundColor: isHidden ? NSColor.clear : MacTokens.ns(.accentSoft)]
         // AppKit places its highlight later in the same turn, so it needs no other call.
         (textLayoutManager as? NoteLayoutManager)?.hidesSelection = isHidden

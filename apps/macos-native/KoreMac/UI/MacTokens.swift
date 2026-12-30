@@ -449,7 +449,7 @@ struct PageTitle: View {
             Text(title).font(MacTokens.headline).foregroundStyle(MacTokens.text)
                 .truncationMode(.middle)
                 .fixedSize(horizontal: !shortens, vertical: true)
-            if let count { Text(count).font(MacTokens.meta).foregroundStyle(MacTokens.textSecondary).monospacedDigit().layoutPriority(-1) }
+            if let count { Text(count).font(MacTokens.meta).foregroundStyle(MacTokens.textSecondary).monospacedDigit().contentTransition(.numericText()).layoutPriority(-1) }
         }
         .lineLimit(1)
     }

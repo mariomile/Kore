@@ -798,6 +798,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         let task = "[ ]" + raw.substring(from: r.location + 3).trimmingCharacters(in: .newlines)
         let spawned = state == .done && approval == nil && !current.isClosed ? TaskRepeats.spawnLine(afterCompleting: task) : nil
         if state == .done { MainActor.assumeIsolated { MacAppearance.knock() } }
+        defer { MainActor.assumeIsolated { view.turnBox(at: line.location) } }
         view.undoManager?.beginUndoGrouping()
         defer { view.undoManager?.endUndoGrouping() }
         view.keepingCaret {

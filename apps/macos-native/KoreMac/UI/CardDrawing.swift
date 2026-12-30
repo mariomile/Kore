@@ -203,6 +203,24 @@ import AppKit
         return CGSize(width: ceil(box.width), height: ceil(box.height))
     }
 
+    /// Where a line through `words`, laid out at `width`, runs: each of their
+    /// lines from end to end, half way up its small letters.
+    static func middles(of words: NSAttributedString, width: CGFloat, lines: Int = 0) -> [(from: CGPoint, to: CGPoint)] {
+        guard words.length > 0, let font = words.attribute(.font, at: 0, effectiveRange: nil) as? NSFont else { return [] }
+        let storage = NSTextStorage(attributedString: words), manager = NSLayoutManager()
+        let room = NSTextContainer(size: CGSize(width: max(1, width), height: .greatestFiniteMagnitude))
+        room.lineFragmentPadding = 0
+        room.maximumNumberOfLines = lines
+        manager.addTextContainer(room)
+        storage.addLayoutManager(manager)
+        var found: [(from: CGPoint, to: CGPoint)] = []
+        manager.enumerateLineFragments(forGlyphRange: manager.glyphRange(for: room)) { rect, used, _, glyphs, _ in
+            let y = rect.minY + manager.location(forGlyphAt: glyphs.location).y - font.xHeight / 2
+            found.append((CGPoint(x: used.minX, y: y), CGPoint(x: used.maxX, y: y)))
+        }
+        return found
+    }
+
     static func lineHeight(_ size: CGFloat) -> CGFloat {
         let font = MacTokens.scaledInter(size)
         return ceil(font.ascender - font.descender + font.leading)

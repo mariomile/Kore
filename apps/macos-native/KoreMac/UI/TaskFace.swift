@@ -47,6 +47,9 @@ final class TaskFaceView: DrawnFace, NSViewToolTipOwner {
     /// The tone under a row that is selected or under the pointer.
     private let ground = CALayer()
     private let ink = CardInkLayer(), mark = CardInkLayer(), note = CardInkLayer()
+    /// The tick in the box and the line through the words. They stay when the
+    /// task is open again, drawn to nothing.
+    private let tick = CAShapeLayer(), strike = CAShapeLayer()
     private var pressed: Target?
     private var spoken: [DrawnPartElement] = []
 
@@ -56,7 +59,14 @@ final class TaskFaceView: DrawnFace, NSViewToolTipOwner {
     override init(frame: NSRect) {
         super.init(frame: frame)
         ground.cornerCurve = .continuous
-        layer?.sublayers = [ground, ink, mark, note]
+        layer?.sublayers = [ground, ink, strike, mark, note]
+        mark.addSublayer(tick)
+        for line in [tick, strike] {
+            line.fillColor = nil
+            line.strokeEnd = 0
+        }
+        tick.lineCap = .round
+        tick.lineJoin = .round
         change = { [weak self] in self?.hover($0) }
     }
 
@@ -84,9 +94,22 @@ final class TaskFaceView: DrawnFace, NSViewToolTipOwner {
         if let was, was.done != look.done, window != nil { land(done: look.done) }
     }
 
-    /// The tick lands: the disc grows into its place and the words fade to muted.
+    /// The tick lands: the disc grows into its place, the tick draws itself in
+    /// it, a line goes through the words as they fade to muted. Opened again,
+    /// the line goes back.
     private func land(done: Bool) {
         if done { mark.move(from: (0.6, 0), to: 1, opacity: 1, on: KoreTokensGen.Motion.bouncy) }
+        if !MacTokens.reduceMotion {
+            let spring = KoreTokensGen.Motion.smooth
+            for line in done ? [tick, strike] : [strike] {
+                let sweep = CASpringAnimation(perceptualDuration: spring.duration, bounce: 1 - spring.damping)
+                sweep.keyPath = "strokeEnd"
+                sweep.fromValue = line.presentation()?.strokeEnd ?? (done ? 0 : 1)
+                sweep.toValue = done ? 1 : 0
+                sweep.duration = sweep.settlingDuration
+                line.add(sweep, forKey: "strokeEnd")
+            }
+        }
         let fade = CATransition()
         fade.duration = KoreTokensGen.Motion.fade
         fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
@@ -109,12 +132,22 @@ final class TaskFaceView: DrawnFace, NSViewToolTipOwner {
             ink.drawing = drawing.ink
             mark.drawing = drawing.mark
             note.drawing = drawing.origin
+            tick.strokeEnd = look.done ? 1 : 0
+            strike.strokeEnd = drawing.strike == nil ? 0 : 1
+            if let line = drawing.strike { strike.path = line }
+            tint()
             speak(drawing.parts)
             tips()
         }
         guard let drawing else { return }
         ink.fit(CGRect(x: 0, y: 0, width: width, height: drawing.height), on: self)
         mark.fit(drawing.rect(of: .mark) ?? .zero, on: self)
+        strike.frame = ink.frame
+        let side = TaskDrawing.markSide * 0.75, line = TaskTick.line(side)
+        tick.frame = mark.bounds.insetBy(dx: (mark.bounds.width - side) / 2, dy: (mark.bounds.height - side) / 2)
+        tick.path = TaskTick().path(in: tick.bounds).cgPath
+        tick.lineWidth = line.lineWidth
+        for part in [tick, strike] { part.contentsScale = ink.contentsScale }
         note.fit(drawing.rect(of: .origin) ?? .zero, on: self)
     }
 
@@ -129,6 +162,8 @@ final class TaskFaceView: DrawnFace, NSViewToolTipOwner {
         CATransaction.setDisableActions(true)
         effectiveAppearance.performAsCurrentDrawingAppearance {
             ground.backgroundColor = selected ? MacTokens.ns(.accentSoft).cgColor : hovering ? MacTokens.ns(.surfaceHover).cgColor : nil
+            tick.strokeColor = MacTokens.ns(.textOnAccent).cgColor
+            strike.strokeColor = MacTokens.ns(.textMuted).cgColor
         }
         CATransaction.commit()
     }

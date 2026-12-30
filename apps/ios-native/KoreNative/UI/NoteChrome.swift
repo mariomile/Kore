@@ -1662,7 +1662,7 @@ final class NoteTextView: HistoryTextView {
         let now = CACurrentMediaTime()
         for (offset, start) in turns ?? [:] {
             // The last frame draws the task at rest.
-            if now - start > 0.5 { turns?[offset] = nil }
+            if now - start > TaskTick.duration { turns?[offset] = nil }
             guard let from = content.location(content.documentRange.location, offsetBy: offset),
                   let to = content.location(from, offsetBy: 1) else { continue }
             layout.invalidateLayout(for: NSTextRange(location: from, end: to) ?? NSTextRange(location: from))

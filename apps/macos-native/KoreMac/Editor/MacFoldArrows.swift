@@ -22,21 +22,24 @@ protocol MacFoldingLine: NSTextLayoutFragment {
     var arrowInk: MacTokens.Ink { get }
 }
 
-/// An arrow just pressed on its way to where it now points, as on the iPhone:
-/// its line is drawn again on each frame until it is there.
-@MainActor final class MacArrowTurn: NSObject {
+/// What a line draws and was just pressed, on its way to rest as on the iPhone
+/// (a fold's arrow, a task's box): drawn again on each frame until it is there.
+@MainActor final class MacLineTurn: NSObject {
     /// Where its line starts.
     let line: Int
     private let began = CACurrentMediaTime()
     private weak var view: MacNoteTextView?
     private var link: CADisplayLink?
 
-    /// Tauri's `--duration-base`.
-    private static let duration: CFTimeInterval = 0.15
+    private let duration: CFTimeInterval
+    private let redraw: (MacNoteTextView, Int) -> Void
 
-    init(line: Int, in view: MacNoteTextView) {
+    /// `duration`: Tauri's `--duration-base`, unless it says otherwise.
+    init(line: Int, in view: MacNoteTextView, duration: CFTimeInterval = 0.15, redraw: @escaping (MacNoteTextView, Int) -> Void) {
         self.line = line
         self.view = view
+        self.duration = duration
+        self.redraw = redraw
         super.init()
         link = view.displayLink(target: self, selector: #selector(step))
         link?.add(to: .main, forMode: .common)
@@ -44,16 +47,19 @@ protocol MacFoldingLine: NSTextLayoutFragment {
 
     /// What is left of the way, from 1 to 0, slowing down.
     var left: CGFloat {
-        let rest = 1 - min(1, (CACurrentMediaTime() - began) / Self.duration)
+        let rest = 1 - min(1, age / duration)
         return rest * rest
     }
+
+    /// Seconds since it began.
+    var age: CFTimeInterval { CACurrentMediaTime() - began }
 
     func stop() { link?.invalidate(); link = nil }
 
     @objc private func step() {
         // The last frame draws it at rest.
         if left == 0 || view == nil { stop() }
-        view?.redrawArrow(at: line)
+        if let view { redraw(view, line) }
     }
 }
 
@@ -121,7 +127,7 @@ extension MacNoteTextView {
     /// Swings the arrow of the line at `start` to where it now points.
     func turnArrow(at start: Int) {
         arrowTurn?.stop()
-        arrowTurn = MacTokens.reduceMotion ? nil : MacArrowTurn(line: start, in: self)
+        arrowTurn = MacTokens.reduceMotion ? nil : MacLineTurn(line: start, in: self) { $0.redrawArrow(at: $1) }
     }
 
     fileprivate func redrawArrow(at start: Int) {

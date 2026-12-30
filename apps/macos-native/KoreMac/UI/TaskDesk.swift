@@ -29,8 +29,11 @@ final class TaskDesk {
     var panel: Panel?
     /// The task in the editor dialog (Edit…).
     var edited: TaskItem?
-    /// Ticked a moment ago: drawn ticked until the list drops them.
-    private(set) var ticking: Set<TaskItem.ID> = []
+    /// Clicked a moment ago, and whether that ticked them: drawn so until the
+    /// list drops them.
+    private(set) var ticking: [TaskItem.ID: Bool] = [:]
+    /// When the last of them has been on screen long enough.
+    @ObservationIgnored private var seen = ContinuousClock.now
     /// Ticks whose rows have not left yet. Kept apart from `ticking`, which
     /// empties in the same update that brings the new list: read there, the
     /// last tick would find nothing to animate for.
@@ -347,7 +350,8 @@ final class TaskDesk {
         let ids = Set(tasks.map(\.id))
         if change.ticks {
             if tasks.contains(where: { !$0.checked }) { MacAppearance.knock() }
-            withAnimation(MacTokens.bouncy) { ticking.formUnion(ids) }
+            seen = .now + .milliseconds(450)
+            withAnimation(MacTokens.bouncy) { for task in tasks { ticking[task.id] = !task.checked } }
             settling += 1
         }
         let batch = await store.changeTasks(tasks, change.edit)
@@ -363,13 +367,20 @@ final class TaskDesk {
         }
         // The next change does not wait for the tick to be seen.
         Task {
-            try? await Task.sleep(for: .milliseconds(450))
+            _ = await ticksSeen()
             await reload()
-            ticking.subtract(ids)
+            for id in ids { ticking[id] = nil }
             try? await Task.sleep(for: .milliseconds(400))
             settling -= 1
         }
         return batch.failed == 0
+    }
+
+    /// Waits until the last tick has been seen, so a row never leaves before
+    /// its line is through it. False when the wait was called off.
+    func ticksSeen() async -> Bool {
+        while !Task.isCancelled, seen > .now { try? await Task.sleep(until: seen, clock: .continuous) }
+        return !Task.isCancelled
     }
 
     /// One change at a time: two over the same note would race.

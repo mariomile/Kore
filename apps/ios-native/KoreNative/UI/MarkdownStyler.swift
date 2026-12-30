@@ -2937,18 +2937,21 @@ final class MarkerFragment: NSTextLayoutFragment {
         switch marker.kind {
         case .task(let state):
             let age = turnAge
-            // Squeezed at the tap, a touch over, then still.
-            let size = Self.box * (age.map { 1 - 0.3 * exp(-7 * $0) * cos(12 * $0) } ?? 1)
+            let size = Self.box * TaskTick.scale(age)
             let frame = mark.insetBy(dx: (Self.box - size) / 2, dy: (Self.box - size) / 2)
             switch state {
             case .done:
                 // Tauri's ticked box: a filled accent circle with a check, the text muted, no strike.
                 context.setFillColor(Tokens.accentFill.resolvedColor(with: traits).withAlphaComponent(0.6).cgColor)
                 context.fillEllipse(in: frame)
-                let check = size * 0.62
-                UIImage.kore("Check", size: check)?
-                    .withTintColor(Tokens.textOnAccent.resolvedColor(with: traits), renderingMode: .alwaysOriginal)
-                    .draw(in: CGRect(x: frame.midX - check / 2, y: frame.midY - check / 2, width: check, height: check))
+                let check = size * 0.62, line = TaskTick.line(check)
+                context.addPath(TaskTick().path(in: CGRect(x: frame.midX - check / 2, y: frame.midY - check / 2, width: check, height: check))
+                    .trimmedPath(from: 0, to: TaskTick.drawn(age)).cgPath)
+                context.setStrokeColor(Tokens.textOnAccent.resolvedColor(with: traits).cgColor)
+                context.setLineWidth(line.lineWidth)
+                context.setLineCap(line.lineCap)
+                context.setLineJoin(line.lineJoin)
+                context.strokePath()
             case .todo:
                 UIImage.kore("Circle", size: Self.box)?
                     .withTintColor(Tokens.textMuted.resolvedColor(with: traits), renderingMode: .alwaysOriginal)

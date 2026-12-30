@@ -47,6 +47,41 @@ import XCTest
         }
     }
 
+    /// The line through a done task runs through each line of its words, never past them.
+    func testADoneTasksLineGoesThroughEachLineOfItsWords() throws {
+        let long = task("[x] The ferry leaves the north pier at seven and every other boat waits for the tide before it follows it out of the harbor.")
+        XCTAssertNil(look(task("[ ] Call the pier")).drawing(width: 700).strike)
+        for (shown, width, lines) in [(task("[x] Call the pier"), 700, 1), (long, 420, 0)] as [(TaskItem, CGFloat, Int)] {
+            let drawing = look(shown, room: .narrow).drawing(width: width), words = try XCTUnwrap(drawing.rect(of: .words))
+            let strike = try XCTUnwrap(drawing.strike)
+            var starts: [CGPoint] = []
+            strike.applyWithBlock { if $0.pointee.type == .moveToPoint { starts.append($0.pointee.points[0]) } }
+            XCTAssertEqual(starts.count, lines > 0 ? lines : Int((words.height / CardDrawing.lineHeight(MacTokens.textXs)).rounded()), shown.words)
+            XCTAssertTrue(words.insetBy(dx: -1, dy: 0).contains(strike.boundingBox), "\(strike.boundingBox) in \(words)")
+        }
+    }
+
+    /// Ticked, its tick and its line are whole at rest; opened again they are drawn to nothing.
+    func testTheTickAndTheLineFollowTheTask() throws {
+        let (view, _) = try shown(look(task("[ ] Call the pier")))
+        func lines() -> [CGFloat] {
+            let all = (view.layer?.sublayers ?? []).flatMap { [$0] + ($0.sublayers ?? []) }
+            return all.compactMap { ($0 as? CAShapeLayer)?.strokeEnd }
+        }
+        XCTAssertEqual(lines(), [0, 0])
+        for (raw, end) in [("[x] Call the pier", 1), ("[ ] Call the pier", 0)] as [(String, CGFloat)] {
+            view.show(look(task(raw)), selected: false)
+            view.layoutSubtreeIfNeeded()
+            XCTAssertEqual(lines(), [end, end], raw)
+        }
+    }
+
+    func testATickInANoteEndsAsTheIcon() {
+        XCTAssertEqual([TaskTick.drawn(0), TaskTick.drawn(1), TaskTick.drawn(nil)], [0, 1, 1])
+        XCTAssertEqual(TaskTick.scale(0), 0.7, accuracy: 0.001)
+        XCTAssertEqual(TaskTick.scale(TaskTick.duration), 1, accuracy: 0.01)
+    }
+
     private func shown(_ look: TaskLook) throws -> (TaskFaceView, NSWindow) {
         let height = look.drawing(width: 700).height
         let view = TaskFaceView(frame: NSRect(x: 0, y: 0, width: 700, height: height))

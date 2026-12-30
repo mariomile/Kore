@@ -41,8 +41,14 @@ struct TaskMark: View {
 
     var body: some View {
         switch state {
-        case .todo: KoreIcon(name: "Circle", size: size).foregroundStyle(Color(token: Tokens.textMuted))
-        case .done: KoreIcon(name: "CheckCircle", size: size).foregroundStyle(Color(token: Tokens.accent))
+        case .todo, .done:
+            // One view for both, so the tick draws itself in the ring, and back out of it.
+            KoreIcon(name: "Circle", size: size)
+                .overlay {
+                    TaskTick(form: .ring).trim(from: 0, to: state == .done ? 1 : 0).stroke(style: TaskTick.line(size))
+                        .animation(.koreSmooth, value: state)
+                }
+                .foregroundStyle(Color(token: state == .done ? Tokens.accent : Tokens.textMuted))
         case .progress, .deferred, .cancelled, .waiting:
             Canvas { canvas, area in
                 // The glyph as wide as the icons' ring, which has a margin.

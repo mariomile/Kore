@@ -47,6 +47,19 @@ extension MacNoteTextView {
         }
     }
 
+    /// Plays the box of the line at `start`, just clicked: it springs, and a tick draws itself.
+    func turnBox(at start: Int) {
+        boxTurn?.stop()
+        boxTurn = MacTokens.reduceMotion ? nil : MacLineTurn(line: start, in: self, duration: TaskTick.duration) { $0.redrawBox(at: $1) }
+    }
+
+    private func redrawBox(at start: Int) {
+        guard let manager = textLayoutManager, let place = manager.location(manager.documentRange.location, offsetBy: start),
+              let fragment = manager.textLayoutFragment(for: place), let frame = (fragment as? MacMarkerFragment)?.markerFrame else { return }
+        let page = fragment.layoutFragmentFrame.origin
+        setNeedsDisplay(frame.offsetBy(dx: page.x + textContainerOrigin.x, dy: page.y + textContainerOrigin.y).insetBy(dx: -3, dy: -3))
+    }
+
     /// The box's menu: the five states, the task's own ticked.
     func taskMenu(lineStart: Int) -> NSMenu? {
         guard onSetTask != nil, let storage = textStorage else { return nil }

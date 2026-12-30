@@ -119,6 +119,24 @@ final class TaskDeskTests: XCTestCase {
         XCTAssertEqual(desk.selection.count, 3, "still selected though every line moved")
     }
 
+    /// The tick's own write reloads the list at once: the row was gone before
+    /// its tick was seen.
+    func testATickedTaskIsShownTickedBeforeItLeaves() async throws {
+        let desk = try await desk("- [ ] one\n- [ ] two\n")
+        let task = try XCTUnwrap(store?.tasks?.first { $0.text == "one" }), clicked = ContinuousClock.now
+        desk.tick(task)
+        await desk.settled()
+        XCTAssertEqual(note, "- [x] one\n- [ ] two\n")
+        XCTAssertEqual(desk.ticking, [task.id: true])
+        let seen = await desk.ticksSeen()
+        XCTAssertTrue(seen)
+        XCTAssertGreaterThanOrEqual(clicked.duration(to: .now), .milliseconds(450))
+        let called = Task { await desk.ticksSeen() }
+        called.cancel()
+        let answer = await called.value
+        XCTAssertFalse(answer, "a page that closes loads nothing")
+    }
+
     func testTypedWordsAreKeptWhenTheSelectionMovesOn() async throws {
         let desk = try await desk("- [ ] one\n- [ ] two\n")
         desk.move(1, extending: false)

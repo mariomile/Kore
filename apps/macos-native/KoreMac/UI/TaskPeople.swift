@@ -50,12 +50,7 @@ struct TaskMark: View {
             case .todo:
                 Circle().strokeBorder(MacTokens.textSecondary, lineWidth: 1.25)
             case .done:
-                // The tick lands: the disc fills and the check grows into it.
-                ZStack {
-                    Circle().fill(MacTokens.accentFill)
-                    KoreIcon(name: "Check", size: size * 0.75).foregroundStyle(MacTokens.textOnAccent)
-                }
-                .transition(.scale(scale: 0.6).combined(with: .opacity))
+                Circle().fill(MacTokens.accentFill).transition(.scale(scale: 0.6).combined(with: .opacity))
             case .progress, .deferred, .cancelled, .waiting:
                 Canvas { canvas, area in
                     func ink(_ color: Color) -> CGColor { color.resolve(in: canvas.environment).cgColor }
@@ -65,6 +60,10 @@ struct TaskMark: View {
                     }
                 }
             }
+            // The disc fills and the tick draws itself in it.
+            TaskTick().trim(from: 0, to: state == .done ? 1 : 0).stroke(MacTokens.textOnAccent, style: TaskTick.line(size * 0.75))
+                .frame(width: size * 0.75, height: size * 0.75)
+                .animation(MacTokens.smooth, value: state)
         }
         .frame(width: size, height: size)
     }

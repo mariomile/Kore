@@ -173,7 +173,7 @@ extension VaultTools {
     /// note reads as a new definition, which the write creates.
     private func define(_ tag: String, _ next: (String?, TypeDefinition) throws -> String) throws -> NoteChange {
         let path = "tags/" + NoteType.fold(tag) + ".md"
-        let change = try vault.change(path) { text in
+        return try vault.write(path) { text in
             guard let text else { return try next(nil, TypeDefinition(tag: tag, properties: [], isNew: true)) }
             if !allowPrivate, NoteText.isPrivate(text) { throw VaultTools.ToolError.noMatch(TagToolText.privateDefinition) }
             let definition = TypeDefinition.read(tag: tag, text: text)
@@ -182,8 +182,6 @@ extension VaultTools {
             }
             return try next(text, definition)
         }
-        guard let change else { throw CocoaError(.fileWriteUnknown) }
-        return change
     }
 
     /// A definition with its `kore: tag` marker, for a note that has none yet.

@@ -40,7 +40,6 @@ final class WriteUndoTests: XCTestCase {
         let edited = try joined { try vault.edit("Plan.md") { $0 + "two\n" } }
         XCTAssertEqual(edited, NoteChange(path: "Plan.md", before: "one\n", after: "one\ntwo\n"))
         XCTAssertEqual(try joined { try vault.append("first", to: "New.md") }, NoteChange(path: "New.md", before: nil, after: "first\n"))
-        XCTAssertNil(try vault.change("None.md") { _ in nil })
         XCTAssertEqual(try vault.edit("New.md") { $0 }.isEmpty, true)
     }
 

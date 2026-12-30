@@ -41,9 +41,14 @@ extension VaultStore {
     func changeTasks(_ tasks: [TaskItem], _ edit: @escaping @Sendable (Vault, TaskItem) throws -> NoteChange) async -> TaskBatch {
         let vault = self.vault
         let batch = await Task.detached(priority: .userInitiated) { vault.change(tasks) { try edit(vault, $0) } }.value
-        for path in Set(batch.changes.map(\.path)) { wrote(path) }
+        wrote(batch.changes)
         if batch.failed > 0 { await loadTasks() }
         return batch
+    }
+
+    /// `wrote` for each note `changes` wrote, once.
+    private func wrote(_ changes: [NoteChange]) {
+        for path in Set(changes.map(\.path)) { wrote(path) }
     }
 
     /// Approves, sends back, hands over or comments on a task.
@@ -68,7 +73,7 @@ extension VaultStore {
     func undo(_ changes: [NoteChange]) async -> Bool {
         let vault = self.vault
         let ok = await Task.detached(priority: .userInitiated) { (try? vault.undo(changes)) != nil }.value
-        if ok { for path in Set(changes.map(\.path)) { wrote(path) } }
+        if ok { wrote(changes) }
         return ok
     }
 
@@ -116,7 +121,7 @@ extension VaultStore {
         let vault = self.vault
         let done = await Task.detached(priority: .userInitiated) { try? vault.moveTasks(tasks, to: target) }.value
         guard let done else { await loadTasks(); return nil }
-        for change in done { wrote(change.path) }
+        wrote(done)
         return done
     }
 

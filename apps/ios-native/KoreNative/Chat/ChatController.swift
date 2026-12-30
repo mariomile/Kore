@@ -101,7 +101,8 @@ final class ChatController {
 
     /// A note attached here is not for the model that answers: it gets the title.
     func attachesPrivate(in vault: Vault) -> Bool {
-        attached.contains { VaultTools(vault: vault, allowPrivate: model.onDevice).hidden($0.path) }
+        let tools = VaultTools(vault: vault, allowPrivate: model.onDevice)
+        return attached.contains { tools.hidden($0.path) }
     }
 
     /// Whether a cloud model may hear of the note at all.
@@ -279,7 +280,8 @@ final class ChatController {
     /// What is kept of `reply`, when the chat's model may have it back: not
     /// once a note in its steps has been made private, or can't be told.
     private func resumable(_ reply: ChatMessage, vault: Vault) -> Kept? {
-        guard let kept, kept.reply.id == reply.id, kept.model == model, kept.asked == asked(with: VaultTools(vault: vault, allowPrivate: model.onDevice)).map(\.text) else { return nil }
+        guard let kept, kept.reply.id == reply.id, kept.model == model,
+              kept.asked == asked(with: VaultTools(vault: vault, allowPrivate: model.onDevice)).map(\.text) else { return nil }
         let shareable = model.onDevice || reply.activity.allSatisfy { line in
             !VaultTools.unnamedSources.contains(line.tool) && line.paths.allSatisfy { Self.shareable($0, in: vault) }
         }

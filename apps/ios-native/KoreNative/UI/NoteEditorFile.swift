@@ -322,16 +322,18 @@ extension NoteEditor.Coordinator {
         }
     }
 
-    /// The file holds what this page took in last.
-    var isUpToDate: Bool { ((try? vault.read(path)) ?? "") == base }
+    /// Whether the text may change under the reader now; when not, the change
+    /// waits (`diskChangeWaiting`). Never under marked text (Japanese,
+    /// Chinese, dictation): reloading or merging there broke the composition.
+    /// Nor under a lifted block, which lands where the text was read.
+    private func canTakeIn(_ view: UITextView) -> Bool {
+        diskChangeWaiting = view.markedTextRange != nil || blockDrag?.isLifted == true
+        return !diskChangeWaiting
+    }
 
     func diskChanged() {
         guard let view = self.textView else { return }
-        // Never under marked text (Japanese, Chinese, dictation):
-        // reloading or merging there broke the composition. Nor under a
-        // lifted block, which lands where the text was read.
-        diskChangeWaiting = view.markedTextRange != nil || blockDrag?.isLifted == true
-        if diskChangeWaiting { return }
+        guard canTakeIn(view) else { return }
         // Sync and the lists say a note changed when its file was only
         // touched, or rewritten with what this page already shows (a
         // pull of our own push, a retried run). Reloading then threw
@@ -577,7 +579,7 @@ extension NoteEditor.Coordinator {
                     // in, merged with anything typed since this save.
                     onSaved(path, merged)
                     guard let self, let view = self.textView else { return }
-                    if self.blockDrag?.isLifted == true { self.diskChangeWaiting = true } else { self.mergeFromDisk(caret: view.selectedRange.location) }
+                    if self.canTakeIn(view) { self.mergeFromDisk(caret: view.selectedRange.location) }
                 case .clash(let theirs):
                     onSaved(path, text)
                     guard let self else { return }

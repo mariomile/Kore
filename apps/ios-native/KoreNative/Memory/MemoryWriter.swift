@@ -181,13 +181,9 @@ struct MemoryWriter {
 
     /// Writes a new note at `base`, or at its next free number; returns its path.
     private func create(_ base: String, _ text: String) throws -> String {
-        var path = try safe(base + ".md"), n = 2
+        _ = try safe(base + ".md")
         _ = try needed(runPath)
-        while try Vault.present(vault.url(for: path)) || vault.change(path, { $0 == nil ? text : nil })?.before != nil {
-            path = "\(base)-\(n).md"
-            n += 1
-        }
-        return path
+        return try vault.writeNew(text) { "\(base)\($0 > 1 ? "-\($0)" : "").md" }
     }
 
     /// The text with its trailing whitespace replaced by one newline (the kit's `replace(/\s*$/, "\n")`).
@@ -364,6 +360,21 @@ struct MemoryWriter {
 
     // MARK: forget
 
+    /// `text` without the lines that say `needle`, and those lines. What is in
+    /// its frontmatter and its title stays.
+    private static func taking(_ needle: String, outOf text: String) -> (kept: String, removed: [String]) {
+        var kept: [String] = [], removed: [String] = []
+        var inFrontmatter = false
+        for (i, line) in text.components(separatedBy: "\n").enumerated() {
+            let words = line.trimmingCharacters(in: .whitespaces)
+            let isFence = words == "---" && (i == 0 || inFrontmatter)
+            if isFence { inFrontmatter.toggle() }
+            let isKept = isFence || inFrontmatter || words.isEmpty || MemoryText.first(#"^#\s+"#, in: words) != nil
+            if !isKept, line.lowercased().contains(needle) { removed.append(line) } else { kept.append(line) }
+        }
+        return (kept.joined(separator: "\n"), removed)
+    }
+
     func forget(text: String, target: String?, reason: String?, noExclude: Bool) throws -> Written {
         let topic = Self.oneLine(text)
         guard topic.count >= 2 else { throw Failure("`text` is required (at least 2 characters)") }
@@ -399,15 +410,8 @@ struct MemoryWriter {
                         if target == nil { return nil }
                         throw Failure("Refused: \(rel) is private and cannot be modified by forget.")
                     }
-                    let lines = onDisk.components(separatedBy: "\n")
-                    var kept: [String] = []
-                    var inFrontmatter = lines.first?.trimmingCharacters(in: .whitespaces) == "---"
-                    for (i, line) in lines.enumerated() {
-                        if i == 0, inFrontmatter { kept.append(line); continue }
-                        if inFrontmatter { kept.append(line); if line.trimmingCharacters(in: .whitespaces) == "---" { inFrontmatter = false }; continue }
-                        let t = line.trimmingCharacters(in: .whitespaces)
-                        if !t.isEmpty, MemoryText.first(#"^#\s+"#, in: t) == nil, line.lowercased().contains(needle) { removed.append(line) } else { kept.append(line) }
-                    }
+                    let kept: String
+                    (kept, removed) = Self.taking(needle, outOf: onDisk)
                     guard !removed.isEmpty else { return nil }
                     // In the archive before they leave the note, once each time they differ.
                     if removed != stored {
@@ -417,7 +421,7 @@ struct MemoryWriter {
                         }
                         stored = removed
                     }
-                    return kept.joined(separator: "\n")
+                    return kept
                 }
                 for line in removed {
                     writes.append("\(rel) | \(Self.oneLine(line)) | (archived)")

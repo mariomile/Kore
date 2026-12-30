@@ -813,8 +813,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     /// Writes `state`'s mark in the task's box, one undo step. Completing a
     /// `@repeat(...)` task appends its next occurrence to the note in the
     /// same step (Tauri's createRepeatSpawner). Completing one that waits
-    /// for an ok approves it: its details are right under it. When the file
-    /// asks for something else by now, the page shows that instead.
+    /// for an ok approves it: its details are right under it.
     func setTask(lineStart: Int, to state: NoteMarks.TaskState) {
         guard let view = textView, let storage = view.textStorage else { return }
         let text = storage.string as NSString
@@ -823,32 +822,34 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         guard let item = NoteLine.onPage(raw as String).item, let current = item.task, current != state else { return }
         let r = raw.range(of: "[", options: [], range: NSRange(location: 0, length: item.marker.length))
         guard r.location != NSNotFound else { return }
-        if state == .done, current == .waiting, (try? vault.read(path)) != base,
-           !vault.stillSays(of: line.location + r.location, in: storage.string, path) {
-            if dirty { flush() } else { checkDisk() }
-            return MainActor.assumeIsolated { _ = MacSession.current?.notify(TaskDesk.changed, failed: true) }
-        }
-        let approval = state == .done && current == .waiting ? Vault.approval(at: line.location + r.location, in: storage.string) : nil
-        let edit = approval ?? (range: NSRange(location: line.location + r.location + 1, length: 1), text: state.mark)
+        let box = line.location + r.location
+        if state == .done, current == .waiting { return approve(at: box, in: view) }
         let task = "[ ]" + raw.substring(from: r.location + 3).trimmingCharacters(in: .newlines)
-        let spawned = state == .done && approval == nil && !current.isClosed ? TaskRepeats.spawnLine(afterCompleting: task) : nil
+        let spawned = state == .done && !current.isClosed ? TaskRepeats.spawnLine(afterCompleting: task) : nil
         if state == .done { MainActor.assumeIsolated { MacAppearance.knock() } }
         view.undoManager?.beginUndoGrouping()
         defer { view.undoManager?.endUndoGrouping() }
         view.keepingCaret {
-            if view.shouldChangeText(in: edit.range, replacementString: edit.text) {
-                storage.replaceCharacters(in: edit.range, with: edit.text)
-                view.didChangeText()
-            }
-            // At once: a last step that arrives next must find it approved.
-            if approval != nil { flush() }
+            view.write(state.mark, over: NSRange(location: box + 1, length: 1))
             guard let spawned else { return }
             let end = NSRange(location: storage.length, length: 0)
-            let block = (storage.string.hasSuffix("\n") ? "" : "\n") + spawned + "\n"
-            guard view.shouldChangeText(in: end, replacementString: block) else { return }
-            storage.replaceCharacters(in: end, with: block)
-            view.didChangeText()
+            view.write((storage.string.hasSuffix("\n") ? "" : "\n") + spawned + "\n", over: end)
         }
+    }
+
+    /// Approves the waiting task whose box is at `box`, one undo step. When
+    /// the file asks for something else by now, the page shows that instead.
+    private func approve(at box: Int, in view: MacNoteTextView) {
+        guard let edit = vault.approval(at: box, in: view.string, of: path, base: base) else {
+            if dirty { flush() } else { checkDisk() }
+            return MainActor.assumeIsolated { _ = MacSession.current?.notify(TaskDesk.changed, failed: true) }
+        }
+        MainActor.assumeIsolated { MacAppearance.knock() }
+        view.undoManager?.beginUndoGrouping()
+        defer { view.undoManager?.endUndoGrouping() }
+        view.keepingCaret { view.write(edit.text, over: edit.range) }
+        // At once: a last step that arrives next must find it approved.
+        flush()
     }
 
     // MARK: Save

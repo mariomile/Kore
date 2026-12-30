@@ -7,6 +7,9 @@ final class EveryPageFlowUITests: KoreFlowTestCase {
     /// Both fit the free part of the smallest screen CI has, 1280 by 695.
     private static let sizes = [("small", CGSize(width: 760, height: 520)), ("usual", CGSize(width: 1240, height: 680))]
     private static let pages = ["Pencil", "Note", "Checklist", "Chat", "Graph", "Layers"]
+    /// A task's flag is a picture that says its name as words, wider than the
+    /// flag: nothing is cut. It goes from here when the flag says it is a picture.
+    private static let known: Set<String> = ["Checklist, small | words with no room | High priority", "Checklist, usual | words with no room | High priority"]
     private static let settings = ["sync", "ai", "agents", "integrations", "appearance", "writing", "vault", "about"]
 
     override func setUp() {
@@ -40,7 +43,7 @@ final class EveryPageFlowUITests: KoreFlowTestCase {
                 let tab = element(app, "type.view.\(view)")
                 guard tab.waitForExistence(timeout: 20) else { XCTFail("the type has \(view)"); continue }
                 tab.click()
-                look(app, "Type \(view), \(name)", board: true)
+                look(app, "Type \(view), \(name)", reach: view == "timeline" ? .both : .right)
             }
             element(app, "type.view.all").click()
             pick(app, "Edit the type", from: named(app, "More"))
@@ -134,10 +137,11 @@ final class EveryPageFlowUITests: KoreFlowTestCase {
     }
 
     /// The pages that stop at a width of their own, and that width: each stands
-    /// in the middle of the pane, its title at the column's edge.
+    /// in the middle of the pane, its title at the column's edge. Activity's
+    /// column holds two panes and takes all of a window this wide.
     @MainActor func testAPageWithAColumnStandsInTheMiddle() {
         let app = launch(Self.sizes[1].1, ["-kore.mac.sidebarWidth", "260"])
-        for (page, width) in [("Activity", 720), ("Insights", 720), ("Bases", 704), ("Tasks", 816)] as [(String, CGFloat)] {
+        for (page, width) in [("Insights", 720), ("Bases", 704), ("Tasks", 816)] as [(String, CGFloat)] {
             menu(app, page)
             sleep(2)
             shot(app, "column-\(page)")
@@ -166,6 +170,26 @@ final class EveryPageFlowUITests: KoreFlowTestCase {
         }
     }
 
+    /// A personality's row has the most controls of any: they once pushed
+    /// AI in Kore past the side of a small window. So does the form of a new one.
+    @MainActor func testAPersonalityFitsASmallWindow() {
+        let app = launch(Self.sizes[0].1, ["-kore.mac.settingsPage", "ai"], vault: "KORE_UITEST_PERSONALITY_VAULT")
+        menu(app, "Settings…")
+        let model = element(app, "personality.model.quillflow")
+        XCTAssertTrue(model.waitForExistence(timeout: 10), "the row has its model")
+        reveal(app, model)
+        look(app, "Personality, small")
+        shot(app, "settings-personality-small")
+        let add = named(app, "New personality")
+        reveal(app, add)
+        add.click()
+        let form = element(app, "personality.model")
+        XCTAssertTrue(form.waitForExistence(timeout: 10), "the form of a new one opens")
+        reveal(app, form)
+        look(app, "New personality, small")
+        shot(app, "settings-personality-new-small")
+    }
+
     /// The title of a Settings page starts where its column does: something
     /// under it begins there, a word or a card, and no word begins before.
     @MainActor private func expectTitleOverItsColumn(_ app: XCUIApplication, _ page: String) {
@@ -179,14 +203,14 @@ final class EveryPageFlowUITests: KoreFlowTestCase {
 
     private func all(_ node: LayoutNode) -> [LayoutNode] { [node] + node.children.flatMap(all) }
 
-    @MainActor private func look(_ app: XCUIApplication, _ page: String, board: Bool = false) {
+    @MainActor private func look(_ app: XCUIApplication, _ page: String, reach: LayoutReach = .none) {
         sleep(2)
-        expectWholeLayout(of: app.windows.firstMatch, page: page, board: board)
+        expectWholeLayout(of: app.windows.firstMatch, page: page, reach: reach, known: Self.known)
     }
 
     /// The app in a window of `size`.
-    private func launch(_ size: CGSize, _ extra: [String] = []) -> XCUIApplication {
-        let app = launch(["-KoreWindowSize", "\(Int(size.width))x\(Int(size.height))"] + extra)
+    private func launch(_ size: CGSize, _ extra: [String] = [], vault: String = "KORE_UITEST_VAULT") -> XCUIApplication {
+        let app = launch(["-KoreWindowSize", "\(Int(size.width))x\(Int(size.height))"] + extra, vault: vault)
         let window = app.windows.firstMatch
         for _ in 0..<20 {
             let now = window.frame.size

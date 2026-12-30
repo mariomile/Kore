@@ -62,13 +62,6 @@ selected() {
   done
 }
 
-# Whether the stand-in answers this Mac, and what the app's own requests met.
-github_says() {
-  curl -sS -m 5 -o /dev/null -w 'The stand-in answers %{http_code} in %{time_total} s\n' "http://127.0.0.1:$github/repos/open/notes" 2>&1 || true
-  xcrun simctl spawn "$DEVICE" log show --last 40s --style compact \
-    --predicate 'process == "Kore Native" AND (subsystem == "com.apple.CFNetwork" OR subsystem == "com.apple.network")' 2>/dev/null | tail -40 | cut -c1-300 || true
-}
-
 # shellcheck disable=SC2086
 [ "$schemes" != apart ] || { echo $own; exit; }
 mkdir -p shots
@@ -118,8 +111,7 @@ for scheme in $schemes; do
       | xcrun swift-demangle --simplified || true
     # A skipped flow checked nothing: red too.
     grep -q "TEST EXECUTE SUCCEEDED" "$log" && grep -qE "Executed [1-9]" "$log" && ! grep -qE "Test Case .* skipped" "$log" \
-      || { echo "::error::flows red in $scheme ($group)"; red=1; echo "What the stand-in GitHub was asked:"; tail -20 "$build/github.log"
-        case "$group" in *GitHub*) github_says ;; esac; }
+      || { echo "::error::flows red in $scheme ($group)"; red=1; echo "What the stand-in GitHub was asked:"; tail -20 "$build/github.log"; }
   done
 done
 exit $red

@@ -57,7 +57,8 @@ final class EditorIMETests: XCTestCase {
         defer { h.tearDown() }
         compose(h, ["に", "日本"])
         commit(h)
-        XCTAssertEqual(h.marked, "a\n\n---\n\n日本|\n\nb", "IME-22: the divider stays")
+        // The empty line that a typed letter adds under itself is not added to a composed word, here as on any line.
+        XCTAssertEqual(h.marked, "a\n\n---\n\n日本|\nb", "IME-22: the divider stays")
     }
 
     func testIME04_returnThatCommitsACandidateIsNotAListReturn() {

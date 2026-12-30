@@ -74,6 +74,12 @@ private struct CollectionTableGrid: View {
     private static let endOfTable = "\u{0}"
     private static let peekWidth: CGFloat = 380
 
+    /// What a scroll bar that always shows (a Mac with a mouse) takes from the
+    /// page: a table filling past it would scroll with nothing more to show.
+    private static var scrollBar: CGFloat {
+        NSScroller.preferredScrollerStyle == .legacy ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy) : 0
+    }
+
     /// Where the table is scrolled to, and the row the cursor was last seen
     /// on: kept without a redraw.
     private final class Viewport {
@@ -84,7 +90,7 @@ private struct CollectionTableGrid: View {
     var body: some View {
         GeometryReader { frame in
             let peek = peeking ? min(Self.peekWidth, (frame.size.width / 2).rounded()) : 0
-            let bar = NSScroller.shownWidth
+            let bar = Self.scrollBar
             let room = frame.size.width - peek - 2 * CollectionTablePlot.gutter - bar
             let layout = self.layout(in: room)
             let here = settled(layout)
@@ -425,13 +431,5 @@ extension View {
         } else {
             self
         }
-    }
-}
-
-extension NSScroller {
-    /// What a scroll bar that always shows (a Mac with a mouse) takes from the
-    /// page: a table filling past it would scroll with nothing more to show.
-    static var shownWidth: CGFloat {
-        preferredScrollerStyle == .legacy ? scrollerWidth(for: .regular, scrollerStyle: .legacy) : 0
     }
 }

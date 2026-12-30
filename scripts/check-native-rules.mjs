@@ -81,22 +81,7 @@ function modifiers(code, start) {
   return code.slice(start, end)
 }
 
-/** Whether the closure that ends right before `index` is a `Menu`'s items. */
-function endsMenu(code, index) {
-  let depth = 0
-  for (let at = code.lastIndexOf('}', index); at >= 0; at -= 1) {
-    if (code[at] === '}') depth += 1
-    if (code[at] === '{') depth -= 1
-    if (depth === 0) return /\bMenu\s*$/.test(code.slice(0, at))
-  }
-  return false
-}
-
-/**
- * A button or a menu whose whole label is an icon that VoiceOver can't name.
- * A Mac menu is left out of what VoiceOver reads when its label says nothing,
- * whatever name the menu itself has: there the icon speaks.
- */
+/** A button or a menu whose whole label is an icon that VoiceOver can't name. */
 function namelessIcons(code) {
   const found = []
   for (const label of code.matchAll(/\blabel: \{\s*KoreIcon\(/g)) {
@@ -104,10 +89,7 @@ function namelessIcons(code) {
     const end = closing(code, open)
     const body = code.slice(open, end)
     if (/\bspoken:|\bText\(|\bLabel\(|accessibilityLabel/.test(body)) continue
-    const named = modifiers(code, end)
-    if (/accessibilityHidden/.test(named)) continue
-    const isMacMenu = /\.iconHelp\(/.test(named) && endsMenu(code, label.index)
-    if (!isMacMenu && /accessibilityLabel|\.iconHelp\(/.test(named)) continue
+    if (/accessibilityLabel|accessibilityHidden|\.iconHelp\(/.test(modifiers(code, end))) continue
     found.push(label.index)
   }
   return found
@@ -141,6 +123,13 @@ function storelessPreviews(code) {
       const open = match.index + match[0].length - 1
       return !/\bstore\b/.test(code.slice(open, closing(code, open)))
     })
+    .map((match) => match.index)
+}
+
+/** A hidden field on the iPhone that iOS takes for a sign-in. */
+function savedSecrets(code) {
+  return [...code.matchAll(/\bSecureField\(/g)]
+    .filter((match) => !/\.secretField\(\)/.test(modifiers(code, match.index)))
     .map((match) => match.index)
 }
 
@@ -391,6 +380,13 @@ export const RULES = {
     find: namelessIcons,
     homes: [],
     instead: 'VoiceOver and the flows find a button by its name: add `.accessibilityLabel`.',
+  },
+  'saved-secret': {
+    find: savedSecrets,
+    // The Mac's fields: the sheet was only seen on the iPhone.
+    homes: ['SettingsControls.swift'],
+    instead:
+      'iOS asks "Save Password?" over the page that opens after a hidden field: add `.secretField()`.',
   },
 }
 

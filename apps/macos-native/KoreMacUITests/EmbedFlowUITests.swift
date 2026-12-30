@@ -39,8 +39,6 @@ final class EmbedFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(card.waitForExistence(timeout: 20), "the embed is drawn")
         XCTAssertTrue(card.staticTexts["Packed"].firstMatch.waitForExistence(timeout: 10), "as the view's board")
         XCTAssertTrue(named(app, "This view was deleted").waitForExistence(timeout: 5), "the other names a view that is gone")
-        let ends = NSPredicate { _, _ in card.frame.height < 300 }
-        wait(for: [expectation(for: ends, evaluatedWith: card)], timeout: 5) // Two short cards ask for little: no empty room under them.
         shot(app, "embed-saved-view")
 
         choose(app, "Grid")

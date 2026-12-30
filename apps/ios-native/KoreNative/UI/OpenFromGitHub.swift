@@ -112,6 +112,7 @@ struct OpenFromGitHubSheet: View {
         pending = true
         error = nil
         publicRepo = nil
+        if SecretCure.mode == "blank" { token = "" }
         Task {
             do {
                 try await session.openFromGitHub(ref, token: secret, allowPublic: allowPublic)

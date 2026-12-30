@@ -682,6 +682,7 @@ final class MacNoteTextView: NSTextView {
 
     override func viewDidHide() {
         super.viewDidHide()
+        leavePlace()
         (textStorage?.delegate as? MacMarkdownStyler)?.tailPaused = true
     }
 
@@ -690,7 +691,13 @@ final class MacNoteTextView: NSTextView {
         guard window != nil, !isHiddenOrHasHiddenAncestor else { return }
         (textStorage?.delegate as? MacMarkdownStyler)?.tailPaused = false
         layoutColumn()
+        goBackToPlaceLeft()
         readingSoon()
+    }
+
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        if newWindow == nil { leavePlace() }
+        super.viewWillMove(toWindow: newWindow)
     }
 
     override func viewDidMoveToWindow() {
@@ -704,6 +711,7 @@ final class MacNoteTextView: NSTextView {
         PageFold.add(self)
         watchTextHeight()
         if columnStale { layoutColumn() }
+        goBackToPlaceLeft()
         clip.postsBoundsChangedNotifications = true
         placeEmbedsSoon()
         // TextKit lays the text out as it scrolls into view: the cards follow.
@@ -1047,7 +1055,10 @@ final class MacNoteTextView: NSTextView {
         }
         guard let lines = isShort ? document : near else {
             if let end = lastEnd, abs(end.used - used) < 0.5 { return end.height }
-            guard !embedded, let shown = enclosingScrollView?.contentView.bounds else { return used }
+            // With no line on screen the page stands under the text's end: it
+            // is no taller than the text, or it would stay there, blank.
+            guard !embedded, manager.textViewportLayoutController.viewportRange != nil,
+                  let shown = enclosingScrollView?.contentView.bounds else { return used }
             return max(used, shown.maxY - textContainerOrigin.y)
         }
         manager.ensureLayout(for: lines)
@@ -1214,7 +1225,7 @@ final class MacNoteTextView: NSTextView {
         guard width > 0, let container = textContainer else { return }
         container.widthTracksTextView = false
         guard abs(container.size.width - width) > 0.5 else { return }
-        if heldPlace?.isWhole != true, (textStorage?.length ?? 0) <= Self.heldLength { heldPlace = readingPlace }
+        if heldPlace?.isWhole != true, (textStorage?.length ?? 0) <= Self.heldLength { heldPlace = placeLeft?.whole ?? readingPlace }
         lastEnd = nil
         container.size = NSSize(width: width, height: container.size.height)
         // Now, before anything lays out the screen where the page stood.
@@ -1226,6 +1237,8 @@ final class MacNoteTextView: NSTextView {
     var heldPlace: ReadingPlace?
     /// The line being read before the key being carried out changed the text.
     var placeBeforeEdit: ReadingPlace?
+    /// The line being read when the page left the screen.
+    var placeLeft: ReadingPlace?
     /// What scrolls the page now is its own layout, not the reader.
     private(set) var isLayingOut = false
 

@@ -50,6 +50,23 @@ struct TextChange {
         }
         return next.wholeCaret(at: min(offset, after.count - tail))
     }
+
+    /// Where the line that starts at `start` of `old` starts in `new`: past
+    /// lines written right over it, and where they were when it is gone. An
+    /// empty line goes with the words under it.
+    static func line(_ start: Int, from old: String, to new: String) -> Int {
+        let lines = NoteMerge.lines(old), now = NoteMerge.lines(new)
+        let first = NoteMerge.lines((old as NSString).substring(to: start)).count - 1
+        let row = lines[first...].firstIndex { !$0.isEmpty } ?? first
+        var moved = row
+        for hunk in LineDiff.hunks(lines, now) where hunk.start <= row {
+            // One of the lines changed: the one that took its turn.
+            guard hunk.end <= row else { moved -= max(0, row - hunk.start - hunk.lines.count); break }
+            moved += hunk.lines.count - (hunk.end - hunk.start)
+        }
+        let end = now.prefix(max(0, moved - (row - first))).reduce(0) { $0 + $1.utf16.count + 1 }
+        return min(end, (new as NSString).length)
+    }
 }
 
 extension NSString {

@@ -539,6 +539,8 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         openPage(hiding: offset, focus: true)
         let line = (view.string as NSString).lineRange(for: NSRange(location: offset, length: 0))
         view.setSelectedRange(NSRange(location: view.firstWord(after: line.location) ?? line.location, length: 0))
+        // A page still out of sight comes back here, not where it was left.
+        view.forgetPlace()
         // Let TextKit lay out the destination before aligning it. A distant
         // fragment can still have an estimated vertical position.
         view.scrollRangeToVisible(line)
@@ -585,13 +587,14 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         // What agents wrote keeps its place until the text is read again.
         let change = TextChange(from: storage.string, to: text)
         MainActor.assumeIsolated { agentMarks.edited(change.range, change.string) }
-        keepingZoom {
-            storage.beginEditing()
-            // The styler restyles the whole note as the edit is processed.
-            storage.replaceCharacters(in: NSRange(location: 0, length: storage.length), with: text)
-            storage.endEditing()
+        view.keepingPlace(writing: text) {
+            keepingZoom {
+                // Only the lines that changed: TextKit lets go of the height of
+                // every line it is given again, and the styler styles each one.
+                storage.replaceCharacters(in: change.range, with: change.string)
+            }
+            view.setSelectedRange(NSRange(location: caret, length: 0))
         }
-        view.setSelectedRange(NSRange(location: caret, length: 0))
         history.clear()
         view.placeEmbedsSoon()
         MainActor.assumeIsolated {
@@ -1015,14 +1018,17 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         // was: before the first change it stays (a contact's details land at
         // the end); after it, it moves with the text (icon, cover, property).
         let was = view.selectedRange()
-        keepingZoom {
-            guard view.shouldChangeText(in: all, replacementString: new) else { return }
-            storage.replaceCharacters(in: all, with: new)
-            view.didChangeText()
+        view.keepingPlace(writing: new) {
+            keepingZoom {
+                guard view.shouldChangeText(in: all, replacementString: new) else { return }
+                storage.replaceCharacters(in: all, with: new)
+                view.didChangeText()
+            }
+            // Once zoomed again: the whole note shows the caret's page as a card.
+            guard storage.string == new else { return }
+            view.setSelectedRange(NSRange(location: TextChange.caret(was.location, from: old, to: new), length: 0))
         }
-        // Once zoomed again: the whole note shows the caret's page as a card.
         guard storage.string == new else { return }
-        view.setSelectedRange(NSRange(location: TextChange.caret(was.location, from: old, to: new), length: 0))
         flush()
         // One pick, not typing: the page shows it now. A beat behind, the
         // field's old value was drawn again as its card closed.

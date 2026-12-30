@@ -14,13 +14,14 @@ struct ViewGlancePicture: View {
     /// Nil while its notes are read: the ground alone, at the same size.
     let glance: ViewGlance?
     let look: Look
+    var height = Self.height
 
     var body: some View {
         drawing
             .padding(.horizontal, 8)
             .padding(.vertical, 7)
             .frame(maxWidth: .infinity, alignment: .topLeading)
-            .frame(height: Self.height, alignment: .topLeading)
+            .frame(height: height, alignment: .topLeading)
             .background(look.ground)
             .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
             .decoration { RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(look.edge) }

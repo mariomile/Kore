@@ -21,7 +21,7 @@ enum SlashCommand: Equatable {
     case math, file
     #endif
 
-    static let allCases: [SlashCommand] = [.heading1, .heading2, .heading3, .todo, .bullet, .numbered, .quote, .code, .link, .page, .date, .now, .image, .table, .divider, .embedLink, .embedHTML]
+    static let allCases: [SlashCommand] = [.heading1, .heading2, .heading3, .quote, .code, .divider, .todo, .bullet, .numbered, .table, .link, .page, .date, .now, .image, .embedLink, .embedHTML]
         + phoneOnly
         + EditorSyntax.calloutKinds.map { .callout($0) }
 
@@ -152,11 +152,12 @@ enum SlashCommand: Equatable {
     }
 
     /// Matches when a word of the title or a keyword starts with the query.
-    /// The thirteen callouts, the templates and the types wait for a query, so the bare `/` list stays short.
+    /// The bare `/` shows all there is; a type's views wait for its name, or
+    /// for its own row, so the list stays one to read.
     func matches(_ query: String) -> Bool {
         let q = query.lowercased().trimmingCharacters(in: .whitespaces)
-        if q.isEmpty { switch self { case .callout, .template, .view, .newView, .type: return false; default: break } }
-        guard !q.isEmpty else { return true }
+        if q.isEmpty { switch self { case .view, .newView: return false; default: return true } }
+        if group.words.contains(q) { return true }
         switch self {
         // By their type's words, or a view's own: "New" and "All" are nobody's.
         case .newView, .type: return keywords.contains { $0.hasPrefix(q) }
@@ -216,10 +217,11 @@ extension SlashCommand {
     }
 
     /// The commands of `all` that `query` finds with the caret where it
-    /// stands: in a table only the ones that write in the row.
+    /// stands, each group in its place: in a table only the ones that write in the row.
     static func found(_ all: [SlashCommand], by query: String, at caret: Int, in text: NSString) -> [SlashCommand] {
         let isInTable = EditorSyntax.table(text, BlockModel.line(at: caret, in: text)) != nil
-        return all.filter { $0.matches(query) && (!isInTable || $0.isInline) }
+        let found = all.filter { $0.matches(query) && (!isInTable || $0.isInline) }
+        return found.enumerated().sorted { ($0.element.group.rank, $0.offset) < ($1.element.group.rank, $1.offset) }.map(\.element)
     }
 
     /// The Solar glyph each callout kind's title shows (callouts.css).

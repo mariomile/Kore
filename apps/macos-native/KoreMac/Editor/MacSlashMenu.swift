@@ -2,9 +2,9 @@ import AppKit
 
 /// The editor's slash menu on the Mac (Tauri's slash menu): typing `/` at a
 /// line's start or after a space opens a card under the caret with the
-/// blocks a note can hold, its types' views as cards, and the vault's
-/// templates. Typing narrows it, the arrows move, Return or Tab picks, Esc
-/// leaves the slash as text.
+/// blocks a note can hold in groups, the vault's types and templates, and
+/// what the lit one makes beside them. Typing narrows it, ↑ ↓ move, with ⌥
+/// from group to group, Return or Tab picks, Esc leaves the slash as text.
 /// The commands are the iPhone's (`SlashCommand`); this is the AppKit host.
 @MainActor
 final class MacSlashController {
@@ -24,7 +24,7 @@ final class MacSlashController {
     private var closedAt: Int?
     private var templates: [NoteTemplates.Entry]?
     private let card = TypedCard()
-    private let model = SlashModel()
+    let model = SlashModel()
     private var running = false
 
     nonisolated init(vault: Vault, keepsPictures: Bool = true) {
@@ -42,35 +42,51 @@ final class MacSlashController {
             ? SlashCommand.query(in: view.string as NSString, caret: range.location) : nil
         if let closedAt, found?.range.location != closedAt { self.closedAt = nil }
         guard let found, found.range.location != closedAt, typed || current?.range.location == found.range.location else { hide(); return }
-        if !found.query.isEmpty, templates == nil { templates = NoteTemplates.list(in: vault) }
+        if templates == nil { readTemplates(now: !found.query.isEmpty) }
         let all = (SlashCommand.allCases + SlashCommand.types(types) + (templates ?? []).map { .template($0.path, $0.title) }).filter { keepsPictures || $0 != .image }
         let commands = SlashCommand.found(all, by: found.query, at: range.location, in: view.string as NSString)
         guard !commands.isEmpty else { hide(); return }
-        if current?.query != found.query { model.lit.light(0) }
+        // What joins the list later moves no light.
+        let lit = current?.query == found.query ? model.litCommand.flatMap(commands.firstIndex(of:)) : nil
         current = found
         model.commands = commands
-        readGlances()
-        if model.lit.index >= commands.count { model.lit.light(commands.count - 1) }
+        model.lit.light(lit ?? 0)
+        readLit()
         show(from: found.range.location, in: view)
+    }
+
+    /// The vault's templates: a bare `/` shows at once and they join it.
+    private func readTemplates(now: Bool) {
+        if now { templates = NoteTemplates.list(in: vault); return }
+        templates = []
+        Task { [weak self, vault] in
+            let listed = await Task.detached(priority: .userInitiated) { NoteTemplates.list(in: vault) }.value
+            guard let self, self.current != nil, !listed.isEmpty else { return }
+            self.templates = listed
+            self.update(typed: false)
+        }
     }
 
     func hide() {
         current = nil
         templates = nil
         model.glances = [:]
+        model.templates = [:]
         card.hide()
     }
 
-    /// The keys the open menu takes from the text view.
-    func handle(_ selector: Selector) -> Bool {
+    /// The keys the open menu takes from the text view. AppKit reads ⌥↑ and
+    /// ⌥↓ as two moves each: one letter, then to the paragraph's edge.
+    func handle(_ selector: Selector, option: Bool = NSApp.currentEvent?.modifierFlags.contains(.option) == true) -> Bool {
         guard current != nil, card.isOpen else { return false }
         switch selector {
-        case #selector(NSResponder.moveDown(_:)): return step(.down)
-        case #selector(NSResponder.moveUp(_:)): return step(.up)
-        case #selector(NSResponder.moveLeft(_:)): return step(.left)
-        case #selector(NSResponder.moveRight(_:)): return step(.right)
+        case #selector(NSResponder.moveDown(_:)): step(.down)
+        case #selector(NSResponder.moveUp(_:)): step(.up)
+        case #selector(NSResponder.moveToEndOfParagraph(_:)) where option: step(.groupDown)
+        case #selector(NSResponder.moveToBeginningOfParagraph(_:)) where option: step(.groupUp)
+        case #selector(NSResponder.moveForward(_:)) where option, #selector(NSResponder.moveBackward(_:)) where option: break
         case #selector(NSResponder.insertNewline(_:)), #selector(NSResponder.insertTab(_:)):
-            if model.commands.indices.contains(model.lit.index) { run(model.commands[model.lit.index]) }
+            if let command = model.litCommand { run(command) }
         case #selector(NSResponder.cancelOperation(_:)):
             closedAt = current?.range.location
             hide()
@@ -80,33 +96,43 @@ final class MacSlashController {
         return true
     }
 
-    /// Moves the light; false when the arrow is the text's.
-    private func step(_ step: SlashCommand.Step) -> Bool {
-        guard let next = SlashCommand.step(step, from: model.lit.index, in: model.commands, columns: SlashList.columns) else { return false }
-        model.lit.light(next)
-        return true
+    private func step(_ step: SlashCommand.Step) {
+        model.lit.light(SlashCommand.step(step, from: model.lit.index, in: model.commands))
     }
 
     // MARK: The card
 
-    /// Reads what the cards on show draw, a type once while the menu is open.
-    private func readGlances() {
-        guard let store = MacSession.current?.store else { return }
-        for part in SlashCommand.parts(model.commands) {
-            guard case .cards(let slashed, _) = part, model.glances[slashed.tag] == nil,
-                  let type = types.first(where: { $0.tag == slashed.tag }) else { continue }
-            model.glances[slashed.tag] = [:]
-            Task { [model] in
-                let glances = await store.glances(of: type)
-                if model.glances[slashed.tag] != nil { model.glances[slashed.tag] = glances }
-            }
+    /// Reads what the preview of the lit command draws, once while the menu is open.
+    private func readLit() {
+        switch model.litCommand {
+        case .view(let view): readGlances(of: view.type)
+        case .newView(let type), .type(let type): readGlances(of: type)
+        case .template(let path, _):
+            guard model.templates[path] == nil else { return }
+            let source = (try? vault.read(path)) ?? ""
+            model.templates[path] = NoteTemplates.expand(NoteTemplates.body(source), NoteTemplates.values(title: title(), root: vault.root))
+        default: break
+        }
+    }
+
+    private func readGlances(of slashed: SlashType) {
+        guard model.glances[slashed.tag] == nil, let store = MacSession.current?.store,
+              let type = types.first(where: { $0.tag == slashed.tag }) else { return }
+        model.glances[slashed.tag] = [:]
+        Task { [model] in
+            let glances = await store.glances(of: type)
+            if model.glances[slashed.tag] != nil { model.glances[slashed.tag] = glances }
         }
     }
 
     private func show(from offset: Int, in view: MacNoteTextView) {
-        let size = SlashList.size(SlashCommand.parts(model.commands))
+        let sections = SlashCommand.sections(model.commands)
+        let whole = SlashList.size(sections, showsPreview: true)
+        model.showsPreview = TypedCard.fits(width: whole.width, in: view.window)
+        let size = model.showsPreview ? whole : SlashList.size(sections, showsPreview: false)
         card.show(height: size.height, width: size.width, from: offset, in: view) {
             model.pick = { [weak self] command in self?.run(command) }
+            model.onLit = { [weak self] in self?.readLit() }
             return SlashList(model: model)
         }
     }

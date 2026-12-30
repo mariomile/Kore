@@ -2,13 +2,14 @@ import SwiftUI
 
 /// The editor's slash menu: typing `/` at the start of a line or after a
 /// space opens a Liquid Glass card above the caret with the blocks a note can
-/// hold. The card narrows as you type after the slash and a tap picks a row;
+/// hold, group by group. The card narrows as you type after the slash and a tap picks a row;
 /// deleting the slash or Esc closes it. A type's views are cards with their
 /// first notes drawn small, and scroll sideways.
 final class SlashMenu: UIView {
     typealias Command = SlashCommand
 
     private static let rowHeight: CGFloat = 44
+    private static let headingHeight: CGFloat = 32
     private static let maxRows: CGFloat = 6
     private static let inset = Tokens.space1 + 2
 
@@ -17,7 +18,7 @@ final class SlashMenu: UIView {
     private let scroll = UIScrollView()
     private let stack = UIStackView()
     private(set) var commands: [Command] = []
-    private var parts: [SlashPart] = []
+    private var sections: [SlashSection] = []
     /// What the cards draw, filled in as it is read.
     let glances = SlashGlances()
 
@@ -47,15 +48,21 @@ final class SlashMenu: UIView {
         accessibilityViewIsModal = false
     }
 
-    private var hasCards: Bool { parts.contains { if case .cards = $0 { true } else { false } } }
+    private var hasCards: Bool { sections.contains { if case .views = $0.group { true } else { false } } }
+
+    /// The rows of words under a heading: a type's views are its cards.
+    private func rows(_ section: SlashSection) -> [Command] {
+        commands[section.range].filter { if case .view = $0 { false } else { true } }
+    }
+
+    private func views(_ section: SlashSection) -> [SlashView] {
+        commands[section.range].compactMap { if case .view(let view) = $0 { view } else { nil } }
+    }
 
     /// The height for the commands shown now: up to six rows' worth, then it scrolls.
     var preferredHeight: CGFloat {
-        let content = parts.reduce(CGFloat.zero) { height, part in
-            switch part {
-            case .rows(let range): height + CGFloat(range.count) * Self.rowHeight
-            case .cards: height + SlashViewStrip.height
-            }
+        let content = sections.reduce(CGFloat.zero) { height, section in
+            height + (views(section).isEmpty ? Self.headingHeight : SlashViewStrip.height) + CGFloat(rows(section).count) * Self.rowHeight
         }
         let limit = hasCards ? SlashViewStrip.height + Self.maxRows / 2 * Self.rowHeight : Self.maxRows * Self.rowHeight
         return min(content, limit + (content > limit ? Self.rowHeight / 2 : 0)) + 2 * Self.inset
@@ -67,14 +74,11 @@ final class SlashMenu: UIView {
     func show(_ commands: [Command], of types: [NoteType]) {
         guard commands != self.commands else { return }
         self.commands = commands
-        parts = Command.parts(commands)
+        sections = Command.sections(commands)
         stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
-        for part in parts {
-            switch part {
-            case .rows(let range):
-                for command in commands[range] { stack.addArrangedSubview(row(command)) }
-            case .cards(let slashed, let range):
-                let views = commands[range].compactMap { if case .view(let view) = $0 { view } else { nil } }
+        for section in sections {
+            let views = views(section)
+            if case .views(let slashed) = section.group, !views.isEmpty {
                 let strip = SlashViewStrip(name: slashed.name, type: types.first { $0.tag == slashed.tag }, views: views, glances: glances) { [weak self] view in
                     Haptics.selection()
                     self?.onPick(.view(view))
@@ -82,9 +86,30 @@ final class SlashMenu: UIView {
                 let hosted = UIHostingConfiguration { strip }.margins(.all, 0).makeContentView()
                 hosted.heightAnchor.constraint(equalToConstant: SlashViewStrip.height).isActive = true
                 stack.addArrangedSubview(hosted)
+            } else {
+                stack.addArrangedSubview(heading(section.group.title))
             }
+            for command in rows(section) { stack.addArrangedSubview(row(command)) }
         }
         scroll.contentOffset = .zero
+    }
+
+    private func heading(_ title: String) -> UIView {
+        let label = UILabel()
+        label.text = title
+        label.font = Tokens.inter(13, .medium)
+        label.textColor = Tokens.textSecondary
+        label.accessibilityTraits = .header
+        label.translatesAutoresizingMaskIntoConstraints = false
+        let heading = UIView()
+        heading.addSubview(label)
+        NSLayoutConstraint.activate([
+            heading.heightAnchor.constraint(equalToConstant: Self.headingHeight),
+            label.leadingAnchor.constraint(equalTo: heading.leadingAnchor, constant: Tokens.space3),
+            label.trailingAnchor.constraint(lessThanOrEqualTo: heading.trailingAnchor, constant: -Tokens.space3),
+            label.centerYAnchor.constraint(equalTo: heading.centerYAnchor),
+        ])
+        return heading
     }
 
     private func row(_ command: Command) -> UIView {

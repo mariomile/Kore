@@ -6,62 +6,84 @@ final class SlashModel {
     /// The vault's types, for the glyph over each one's views.
     @ObservationIgnored var types: [NoteType] = []
     var commands: [SlashCommand] = []
-    var lit = LitRow()
+    var lit = LitRow() {
+        didSet { if lit.index != oldValue.index { onLit() } }
+    }
+    /// The window has room for the preview beside the list.
+    var showsPreview = true
     /// What each view shows, by its type's tag then its id, once read.
     var glances: [String: [String: ViewGlance]] = [:]
+    /// What each template would write, by its path, once lit.
+    var templates: [String: String] = [:]
     @ObservationIgnored var pick: (SlashCommand) -> Void = { _ in }
+    @ObservationIgnored var onLit: () -> Void = {}
+
+    var litCommand: SlashCommand? { commands.indices.contains(lit.index) ? commands[lit.index] : nil }
 }
 
-/// The slash menu's card: a rounded surface of 32 pt rows, each its glyph,
-/// its name and the Markdown it writes, muted on the right; a type's views
-/// are cards with their first notes drawn small.
+/// The slash menu's card: a rounded surface of 32 pt rows under their
+/// headings, each its glyph, its name and the Markdown it writes, muted on
+/// the right; beside them, what the lit one makes.
 struct SlashList: View {
     let model: SlashModel
-    static let columns = 3
-    private static let gap = MacTokens.space2
+    static let width: CGFloat = 264
     private static let headingHeight: CGFloat = 28
-    private static let cardHeight: CGFloat = ViewGlancePicture.height + 36
-    /// Taller lists scroll.
-    private static let maxHeight: CGFloat = 392
+    /// Taller lists scroll; with a preview the card keeps room for it.
+    private static let heights: ClosedRange<CGFloat> = 224...392
 
-    /// The card's size with `parts` in it.
-    static func size(_ parts: [SlashPart]) -> CGSize {
-        var height = 2 * TypedCard.inset, width: CGFloat = 264, rows = 0
-        for part in parts {
-            switch part {
-            case .rows(let range):
-                rows += range.count
-                height += CGFloat(range.count) * TypedCard.rowHeight
-            case .cards(_, let range):
-                let lines = CGFloat((range.count + columns - 1) / columns)
-                height += headingHeight + lines * cardHeight + (lines - 1) * gap + MacTokens.space1
-                width = 436
-            }
-        }
-        // Rows alone stop where the other typed cards do.
-        let limit = width == 264 ? CGFloat(TypedCard.maxRows) * TypedCard.rowHeight + 2 * TypedCard.inset : maxHeight
-        return CGSize(width: width, height: min(height, limit))
+    /// The card's size with `sections` in it.
+    static func size(_ sections: [SlashSection], showsPreview: Bool) -> CGSize {
+        let rows = sections.reduce(0) { $0 + $1.range.count }
+        let height = 2 * TypedCard.inset + CGFloat(sections.count) * headingHeight + CGFloat(rows) * TypedCard.rowHeight
+        return CGSize(width: showsPreview ? width + SlashPreview.width : width,
+                      height: min(max(height, showsPreview ? heights.lowerBound : 0), heights.upperBound))
     }
 
     var body: some View {
+        HStack(spacing: 0) {
+            list.frame(width: Self.width)
+            if model.showsPreview {
+                SlashPreview(model: model).frame(width: SlashPreview.width)
+            }
+        }
+        .background(MacTokens.surface, in: RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).strokeBorder(MacTokens.border).allowsHitTesting(false))
+        .clipShape(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous))
+    }
+
+    private var list: some View {
         ScrollViewReader { proxy in
             PageScroll {
                 VStack(alignment: .leading, spacing: 0) {
-                    ForEach(Array(SlashCommand.parts(model.commands).enumerated()), id: \.offset) { _, part in
-                        switch part {
-                        case .rows(let range): rows(range)
-                        case .cards(let type, let range): cards(type, range)
-                        }
+                    ForEach(Array(SlashCommand.sections(model.commands).enumerated()), id: \.offset) { _, section in
+                        heading(section.group).id(Self.heading(over: section.range.lowerBound))
+                        rows(section.range)
                     }
                 }
                 .padding(TypedCard.inset)
             }
             .scrollIndicators(.never)
-            .onChange(of: model.lit.index) { _, place in proxy.scrollTo(place) }
+            .onChange(of: model.lit.index) { _, place in
+                // The first row of a group brings its heading along.
+                let starts = SlashCommand.sections(model.commands).contains { $0.range.lowerBound == place }
+                if starts { proxy.scrollTo(Self.heading(over: place)) }
+                proxy.scrollTo(place)
+            }
         }
-        .background(MacTokens.surface, in: RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous).strokeBorder(MacTokens.border).allowsHitTesting(false))
-        .clipShape(RoundedRectangle(cornerRadius: MacTokens.radiusXl, style: .continuous))
+    }
+
+    private static func heading(over place: Int) -> String { "heading-\(place)" }
+
+    private func heading(_ group: SlashGroup) -> some View {
+        HStack(spacing: 6) {
+            if case .views(let type) = group, let own = model.types.first(where: { $0.tag == type.tag }) { TypeGlyph(type: own, size: 14) }
+            Text(group.title).font(MacTokens.font(MacTokens.text2xs, .medium)).foregroundStyle(MacTokens.textMuted).lineLimit(1)
+        }
+        .padding(.horizontal, MacTokens.space2)
+        .frame(height: Self.headingHeight)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+        .accessibilityIdentifier("slash.heading")
     }
 
     // MARK: Rows
@@ -70,8 +92,12 @@ struct SlashList: View {
         ForEach(range, id: \.self) { place in
             // A shorter list can reach a row before it reaches the list around it.
             if model.commands.indices.contains(place) {
-                row(model.commands[place], lit: place == model.lit.index)
-                    .modifier(Pickable(model: model, command: model.commands[place], place: place))
+                let command = model.commands[place]
+                row(command, lit: place == model.lit.index)
+                    .contentShape(Rectangle())
+                    .id(place)
+                    .onTapGesture { model.pick(command) }
+                    .onContinuousHover { if case .active = $0, let lit = model.lit.pointed(at: place) { model.lit = lit } }
             }
         }
     }
@@ -85,7 +111,7 @@ struct SlashList: View {
                 .foregroundStyle(MacTokens.text)
                 .lineLimit(1)
             Spacer(minLength: MacTokens.space2)
-            Text(command.hint)
+            Text(Self.hint(command))
                 .font(.system(size: 11, design: .monospaced))
                 .foregroundStyle(MacTokens.textMuted)
                 .lineLimit(1)
@@ -93,6 +119,13 @@ struct SlashList: View {
         .padding(.horizontal, MacTokens.space2)
         .frame(height: TypedCard.rowHeight)
         .background(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous).fill(lit ? MacTokens.surfaceHover : .clear))
+        .accessibilityElement(children: .combine)
+        .accessibilityHint(command.about)
+        .accessibilityIdentifier(Self.identifier(command))
+    }
+
+    private static func identifier(_ command: SlashCommand) -> String {
+        if case .view = command { "slash.view" } else { "slash.row" }
     }
 
     /// The Mac draws a callout with Tauri's glyph for its kind; a picture
@@ -102,74 +135,21 @@ struct SlashList: View {
         return command.icon
     }
 
+    /// Under its heading a callout is its kind alone.
     static func title(_ command: SlashCommand) -> String {
-        if case .image = command { return "Image" }
-        return command.title
-    }
-
-    // MARK: Views
-
-    private func cards(_ type: SlashType, _ range: Range<Int>) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 6) {
-                if let own = model.types.first(where: { $0.tag == type.tag }) { TypeGlyph(type: own, size: 14) }
-                Text(type.name).font(MacTokens.font(MacTokens.text2xs, .medium)).foregroundStyle(MacTokens.textSecondary).lineLimit(1)
-            }
-            .padding(.horizontal, MacTokens.space2)
-            .frame(height: Self.headingHeight)
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Self.gap), count: Self.columns), spacing: Self.gap) {
-                ForEach(range, id: \.self) { place in
-                    if model.commands.indices.contains(place), case .view(let view) = model.commands[place] {
-                        SlashViewCard(view: view, glance: model.glances[type.tag]?[view.id ?? ""], lit: place == model.lit.index)
-                            .frame(height: Self.cardHeight)
-                            .modifier(Pickable(model: model, command: .view(view), place: place))
-                    }
-                }
-            }
-            .padding(.bottom, MacTokens.space1)
+        switch command {
+        case .image: "Image"
+        case .callout(let kind): kind.capitalized
+        default: command.title
         }
     }
-}
 
-/// A command under the pointer: lit by it, picked by a click.
-private struct Pickable: ViewModifier {
-    let model: SlashModel
-    let command: SlashCommand
-    let place: Int
-
-    func body(content: Content) -> some View {
-        content
-            .contentShape(Rectangle())
-            .id(place)
-            .onTapGesture { model.pick(command) }
-            .onContinuousHover { if case .active = $0, let lit = model.lit.pointed(at: place) { model.lit = lit } }
-    }
-}
-
-/// One of a type's views: its first notes drawn small, over its name and
-/// how many it holds.
-private struct SlashViewCard: View {
-    let view: SlashView
-    let glance: ViewGlance?
-    let lit: Bool
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            ViewGlancePicture(glance: glance, look: .mac)
-            HStack(spacing: 6) {
-                KoreIcon(name: view.layout.icon, size: 14).foregroundStyle(MacTokens.textSecondary)
-                Text(view.name).font(MacTokens.font(MacTokens.textXs, .medium)).foregroundStyle(MacTokens.text).lineLimit(1)
-                Spacer(minLength: 0)
-                if let glance { Text("\(glance.count)").font(MacTokens.secondary).monospacedDigit().foregroundStyle(MacTokens.textMuted) }
-            }
-            .padding(.horizontal, MacTokens.space1)
+    /// The heading already says what a template and a type are.
+    private static func hint(_ command: SlashCommand) -> String {
+        switch command {
+        case .template, .type: ""
+        default: command.hint
         }
-        .padding(.horizontal, MacTokens.space1)
-        .padding(.top, MacTokens.space1)
-        .frame(maxHeight: .infinity, alignment: .top)
-        .background(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous).fill(lit ? MacTokens.surfaceActive : .clear))
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("slash.view")
     }
 }
 

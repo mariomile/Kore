@@ -826,6 +826,14 @@ final class EditorUIRowsBTests: XCTestCase {
         }
     }
 
+    /// The note's title stays on top: a block let go over it lands under it, and makes room nowhere else.
+    func testABlockDraggedOverTheTitleLandsUnderIt() {
+        let h = EditorHarness("# T\na\nb|")
+        defer { h.tearDown() }
+        XCTAssertTrue(drag(h, from: "b", to: "# T"))
+        XCTAssertEqual(h.text, "# T\nb\na")
+    }
+
     func testBLK19_movingASectionToAnotherNoteRemovesItHereAndAppendsThere() {
         let h = EditorHarness("intro\n## Sec\n- a\n- b\n## Next\nkeep|")
         defer { h.tearDown() }

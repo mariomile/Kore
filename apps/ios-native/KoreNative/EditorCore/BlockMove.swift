@@ -10,10 +10,12 @@ struct BlockMove {
     let landed: NSRange
     private let blocks: [NSRange], relocation: BlockOps.Relocation, numbers: [BlockOps.Edit], before: NSString, after: NSString
 
-    /// `blocks` taken to the line that starts at `target`; nil when they stay.
+    /// `blocks` taken to the line that starts at `target`; nil when they stay:
+    /// nothing goes over the note's title, nor does the title go anywhere.
     init?(_ blocks: [NSRange], to target: Int, in text: NSString, piece: (_ block: String, _ next: String?, _ previous: String?) -> String = BlockOps.reindented) {
-        let blocks = BlockOps.outermost(blocks)
-        guard let move = BlockOps.relocate(blocks, to: target, in: text, piece: piece) else { return nil }
+        let blocks = BlockOps.outermost(blocks), top = BlockModel.firstBlock(in: text)
+        guard target >= top, blocks.allSatisfy({ $0.location >= top }),
+              let move = BlockOps.relocate(blocks, to: target, in: text, piece: piece) else { return nil }
         self.init(blocks, move, to: target, in: text)
     }
 

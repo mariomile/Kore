@@ -144,15 +144,14 @@ extension MacNoteTextView {
 }
 
 extension EditorSession {
-    /// Writes `piece`, a block of another note, at the line starting at `target`,
-    /// and counts the numbered list it lands in again.
+    /// Writes `piece`, a block of another note, at the line starting at `target`.
     func setDown(_ piece: String, at target: Int) -> Bool {
         guard let view = textView else { return false }
         let landed = BlockOps.setDown(piece, at: target, in: view.string as NSString), change = TextChange(from: view.string, to: landed.text)
         guard editStaysInZoom(change.range) else { return false }
         return changingBlocks {
             guard replace(change.range, with: change.string) else { return nil }
-            return recount(around: [landed.start], after: .moved, keeping: NSRange(location: landed.start, length: 0))
+            return PostBlock.at(landed.start, in: landed.text as NSString)?.range ?? NSRange(location: landed.start, length: 0)
         }
     }
 }

@@ -13,7 +13,7 @@ extension MacNoteTextView {
         let text = string as NSString, line = BlockModel.line(at: offset, in: text)
         guard line.length > 0, line.location < textStorage.length,
               isRule(line) || textStorage.attribute(.macCard, at: line.location, effectiveRange: nil) != nil || isEmbed(line),
-              let block = styler.gripBlock(at: line, in: text), block.location == line.location else { return nil }
+              let block = BlockModel.reader(of: text, fences: styler.fences)(line), block.location == line.location else { return nil }
         return block
     }
 

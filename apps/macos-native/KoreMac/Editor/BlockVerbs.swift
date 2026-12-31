@@ -48,14 +48,15 @@ extension EditorSession {
 
     /// Whether `blocks` have a place to go up or down.
     func canMove(_ blocks: [NSRange], up: Bool, in text: NSString) -> Bool {
-        BlockMove.hasPlace(for: blocks, up: up, within: styler.zoom, in: text, fences: styler.fences) { styler.gripBlock(at: $0, in: text) }
+        BlockMove.hasPlace(for: blocks, up: up, within: styler.zoom, in: text, fences: styler.fences,
+                           block: BlockModel.reader(of: text, fences: styler.fences))
     }
 
     /// `blocks` one place up or down; false when they stay.
     @discardableResult
     func move(_ blocks: [NSRange], up: Bool) -> Bool {
         guard let text = textView?.string as NSString?,
-              let move = BlockMove(blocks, up: up, within: styler.zoom, in: text, fences: styler.fences, block: { styler.gripBlock(at: $0, in: text) }) else { return false }
+              let move = BlockMove(blocks, up: up, within: styler.zoom, in: text, fences: styler.fences, block: BlockModel.reader(of: text, fences: styler.fences)) else { return false }
         return carryOut(move)
     }
 

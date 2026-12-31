@@ -314,7 +314,7 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
     }
 
     private func follow(_ y: CGFloat) {
-        guard let card = lifted else { return }
+        guard let view, let card = lifted else { return }
         let area = cover?.frame ?? card.frame
         card.center.y = min(max(y - grab, area.minY), area.maxY)
         travel = max(travel, abs(y - liftY))
@@ -333,6 +333,9 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
             top += units[i].rect.height
             if abs(cardTop - top) < distance { distance = abs(cardTop - top); nearest = k + 1 }
         }
+        // The note's title stays on top.
+        let first = BlockModel.firstBlock(in: view.textStorage.string as NSString)
+        nearest = max(nearest, others.prefix { units[$0].range.location < first }.count)
         guard nearest != slot else { return }
         slot = nearest
         Haptics.selection()

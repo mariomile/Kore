@@ -11,7 +11,7 @@ extension EditorSession {
     private func block(at location: Int, in text: NSString) -> NSRange? {
         guard text.length > 0 else { return nil }
         let line = text.lineRange(for: NSRange(location: min(location, text.length - 1), length: 0))
-        return styler.gripBlock(at: line, in: text)
+        return BlockModel.reader(of: text, fences: styler.fences)(line)
     }
 
     /// A selection reaching into a second block grows to cover every block
@@ -58,7 +58,7 @@ extension EditorSession {
     }
 
     private func blocks(in range: NSRange, of text: NSString) -> [NSRange] {
-        BlockModel.blocks(in: range, of: text) { styler.gripBlock(at: $0, in: text) }
+        BlockModel.blocks(in: range, of: text, block: BlockModel.reader(of: text, fences: styler.fences))
     }
 
     /// ⇧↑↓ on selected blocks, a whole block a press. AppKit would move the
@@ -67,7 +67,7 @@ extension EditorSession {
     private func reachBlocks(up: Bool) {
         guard let view = textView else { return }
         let text = view.string as NSString
-        guard let reach = BlockReach.step(from: view.selectedRange(), anchor: blockAnchor, up: up, in: text, block: { styler.gripBlock(at: $0, in: text) }) else { return }
+        guard let reach = BlockReach.step(from: view.selectedRange(), anchor: blockAnchor, up: up, in: text, block: BlockModel.reader(of: text, fences: styler.fences)) else { return }
         blockAnchor = reach.anchor
         view.setSelectedRange(reach.range)
         view.scrollRangeToVisible(up ? NSRange(location: reach.range.location, length: 0) : NSRange(location: NSMaxRange(reach.range), length: 0))
@@ -134,7 +134,7 @@ extension EditorSession {
         let picked = view.selectedRange(), text = view.string as NSString
         let isThing = view.selectedSolid != nil || view.selectedPost != nil || view.selectedPicture != nil || styler.pages.contains { $0.block == picked }
         guard !isThing || leftCaret?.block == picked else { return false }
-        guard let beside = BlockReach.closest(to: up ? picked.location : NSMaxRange(picked), up: up, in: text, block: { styler.gripBlock(at: $0, in: text) }),
+        guard let beside = BlockReach.closest(to: up ? picked.location : NSMaxRange(picked), up: up, in: text, block: BlockModel.reader(of: text, fences: styler.fences)),
               styler.zoom.map({ beside.location > $0.location && NSMaxRange(beside) <= NSMaxRange($0) }) != false else { return true }
         view.setSelectedRange(beside)
         leftCaret = (beside, view.wordsEnd(of: BlockModel.line(at: beside.location, in: text)))

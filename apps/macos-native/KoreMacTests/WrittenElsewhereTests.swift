@@ -123,5 +123,11 @@ import XCTest
         defer { editors.close() }
         XCTAssertTrue(session.setDown("1. Moved\n", at: 7))
         XCTAssertEqual(view.string, "1. One\n2. Moved\n3. Two\n4. Three\n")
+        editors.close()
+        // On top of a list, from the number it starts with.
+        let (other, page, _, more) = try page("5. One\n6. Two\n")
+        defer { more.close() }
+        XCTAssertTrue(other.setDown("1. Moved\n", at: 0))
+        XCTAssertEqual(page.string, "5. Moved\n6. One\n7. Two\n")
     }
 }

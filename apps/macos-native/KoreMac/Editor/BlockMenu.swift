@@ -11,7 +11,7 @@ extension EditorSession {
         let picked = selectedBlocks()
         if picked.count > 1, picked.contains(where: { NSLocationInRange(location, $0) }) { return picked }
         let text = view.string as NSString
-        return styler.gripBlock(at: BlockModel.line(at: location, in: text), in: text).map { [$0] } ?? []
+        return BlockModel.reader(of: text, fences: styler.fences)(BlockModel.line(at: location, in: text)).map { [$0] } ?? []
     }
 
     /// The menu under `grip`.

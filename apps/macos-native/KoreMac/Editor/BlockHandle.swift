@@ -116,20 +116,6 @@ final class BlockDropLine: NSView {
     override var wantsUpdateLayer: Bool { true }
 }
 
-extension MacMarkdownStyler {
-    /// The block the grip on `line` carries: a whole code fence, table or X
-    /// card (BlockModel.atom), a whole quote or callout, else the line and
-    /// the deeper lines under it (BlockModel.block). Nil
-    /// for the frontmatter, the title heading and blank lines.
-    func gripBlock(at line: NSRange, in text: NSString) -> NSRange? {
-        guard line.length > 0, !text.substring(with: line).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
-        if let frontmatter, NSLocationInRange(line.location, frontmatter) { return nil }
-        if line.location == noteTitle(in: text)?.location { return nil }
-        if let atom = BlockModel.atom(at: line, in: text, fences: fences) { return atom }
-        return EditorSyntax.quote(text, line) ?? BlockModel.block(at: line, in: text, fences: fences)
-    }
-}
-
 // MARK: The grip in the text view
 
 extension MacNoteTextView {
@@ -285,7 +271,7 @@ extension EditorSession {
         let text = view.string as NSString
         // An open page is not a block of its own page: its title has no grip.
         guard !styler.isZoomedTitle(line, in: text),
-              let block = styler.gripBlock(at: line, in: text), editStaysInZoom(block) else { return nil }
+              let block = BlockModel.reader(of: text, fences: styler.fences)(line), editStaysInZoom(block) else { return nil }
         // A fence or a quote has one grip, on its first line.
         return text.lineRange(for: NSRange(location: block.location, length: 0))
     }
@@ -382,11 +368,11 @@ extension EditorSession {
         guard let line = view.lineLevel(with: point) ?? lastLine(in: text, below: point, view: view) else { return nil }
         let title = styler.zoomedItem(in: text)?.root
         // Under the zoomed item's own line, never over it.
-        let block = line == title ? line : styler.gripBlock(at: line, in: text) ?? BlockModel.block(at: line, in: text)
+        let read = BlockModel.reader(of: text, fences: styler.fences), block = line == title ? line : read(line) ?? BlockModel.block(at: line, in: text)
         let blockStart = text.lineRange(for: NSRange(location: block.location, length: 0))
         let rect = view.firstRectForLine(blockStart) ?? .zero
         let target = point.y < rect.midY ? block.location : NSMaxRange(block)
-        if styler.gripBlock(at: blockStart, in: text) == nil, target == block.location { return nil }
+        if read(blockStart) == nil, target == block.location { return nil }
         if let moving, target >= moving.location, target <= NSMaxRange(moving) { return nil }
         if let frontmatter = styler.frontmatter, target < NSMaxRange(frontmatter) { return nil }
         if let zoomed = styler.zoom, target < zoomed.location || target > NSMaxRange(zoomed) || target == title?.location { return nil }

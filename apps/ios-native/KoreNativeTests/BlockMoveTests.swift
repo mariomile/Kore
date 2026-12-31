@@ -20,6 +20,16 @@ final class BlockMoveTests: XCTestCase {
             .map { note.replacingCharacters(in: $0.edit.range, with: $0.edit.replacement) }
     }
 
+    /// Nothing goes over the note's title or its properties, and they go nowhere.
+    func testNothingGoesOverTheTitle() {
+        for text in ["# T\n\na\n\nb\n", "---\nid: 1\n---\n# T\na\nb\n"] {
+            let note = text as NSString, item = note.range(of: "b\n"), title = note.range(of: "# T\n")
+            for target in [0, title.location] { XCTAssertNil(BlockMove([item], to: target, in: note), "\(target) of \(text.debugDescription)") }
+            XCTAssertNil(BlockMove([title], to: note.length, in: note), "the title of \(text.debugDescription)")
+            XCTAssertNotNil(BlockMove([item], to: NSMaxRange(title), in: note), "right under it")
+        }
+    }
+
     // MARK: Sections
 
     private let plan = "# T\n\nIntro\n\n## A\n\na\n\n### Deep\n\nd\n\n## B\n\nb\n"

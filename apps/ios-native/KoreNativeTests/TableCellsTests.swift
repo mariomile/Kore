@@ -323,6 +323,28 @@ final class TableCellsTests: XCTestCase {
         }
     }
 
+    /// Throwaway: why words in the third column of a wide table have no frame.
+    func testZProbeOfTheThirdColumn() throws {
+        let more = (1...8).map { " column \($0) |" }.joined(), rule = String(repeating: "---|", count: 11)
+        for cell in ["first<br>[[2019-05-16]]", "first", "first<br>second"] {
+            for days in ["2019-05-14 | @16:30", "one | two"] {
+                let h = opened("Words\n\n| Day | Time | Seen |\(more)\n|\(rule)\n| \(days) | \(cell) |\(more)\n\nEnd")
+                defer { h.tearDown() }
+                let row = try XCTUnwrap(card(h, "first")?.cells), range = (h.text as NSString).range(of: "first")
+                let line = (h.text as NSString).lineRange(for: range), local = NSRange(location: range.location - line.location, length: 5)
+                print("[cell] \(days) | \(cell)")
+                print("[cell]  edges \(row.scroll?.edges ?? []) width \(row.scroll?.width ?? -1) offset \(row.scroll?.offset ?? -1) content \(h.coordinator.styler.contentWidth) body \(Tokens.bodySize) screen \(UIScreen.main.bounds.width)")
+                print("[cell]  cell \(row.cells[2].range) left \(row.cells[2].left) wide \(row.cells[2].width) asked \(local) letters \(Array(row.cells[2].text.string.utf16))")
+                print("[cell]  in cells \(row.rects(of: local)) letters \(row.letterRects(of: local)) page \(rects(h, "first"))")
+                EditorHarness.spin(0.3)
+                h.view.layoutIfNeeded()
+                print("[cell]  later \(rects(h, "first"))")
+                row.scroll?.reveal(2)
+                print("[cell]  shown offset \(row.scroll?.offset ?? -1) \(rects(h, "first"))")
+            }
+        }
+    }
+
     /// A day, a time or a day's link hides every letter it is written with:
     /// with no word on its line, its pill still shows whole and level with
     /// the words beside it.

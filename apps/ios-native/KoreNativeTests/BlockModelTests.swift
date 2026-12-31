@@ -224,7 +224,7 @@ final class BlockModelTests: XCTestCase {
         XCTAssertEqual(moved("3. Buy milk\n\nShipped in 2024. Next is Rome.\n", ["Shipped"], up: true), ["Shipped in 2024. Next is Rome.\n\n3. Buy milk\n", "Shipped in 2024. Next is Rome."])
         XCTAssertEqual(moved("3. Buy milk\n\n> [!note] Rule 12. Rest\n> 7. sleep\n", ["> [!note]"], up: true), ["> [!note] Rule 12. Rest\n> 7. sleep\n\n3. Buy milk\n", "> [!note] Rule 12. Rest"])
         XCTAssertEqual(moved("3. Buy milk\n\n> 12. a quote\n", ["> 12"], up: true), ["> 12. a quote\n\n3. Buy milk\n", "> 12. a quote"])
-        XCTAssertEqual(moved("- in\n  9. a\n  10. b 7. c\n  11. d\n", ["10. b", "11. d"], up: true), ["- in\n  9. b 7. c\n  10. d\n  11. a\n", "  9. b 7. c", "  10. d"], "an item set in, its own number only")
+        XCTAssertEqual(moved("- in\n  9. a\n  10. b 7. c\n  11. d\n", ["10. b", "11. d"], up: true), ["- in\n  1. b 7. c\n  2. d\n  3. a\n", "  1. b 7. c", "  2. d"], "an item set in, its own number only: a list set in counts from 1")
     }
 
     /// Whatever moves, the note keeps its lines: only list numbers and the order are new.

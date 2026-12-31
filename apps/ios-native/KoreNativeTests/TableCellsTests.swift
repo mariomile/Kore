@@ -327,21 +327,24 @@ final class TableCellsTests: XCTestCase {
     /// with no word on its line, its pill still shows whole and level with
     /// the words beside it.
     func testADayAloneOnACellsLineShowsItsWholePill() throws {
-        let more = (1...8).map { " column \($0) |" }.joined(), rule = String(repeating: "---|", count: 11)
+        let more = (1...8).map { " column \($0) |" }.joined(), rule = String(repeating: "---|", count: 10)
         // Each cell with a pill, and how many lines down it is.
         let tables: [(rows: String, first: String, scrolls: Bool, pills: [(cell: Int, line: CGFloat)])] = [
             ("| Day | Why |\n|---|---|\n| 2019-05-14 | \(Self.words) |", "for a", false, [(0, 0)]),
-            ("| Day | Time | Seen |\(more)\n|\(rule)\n| 2019-05-14 | @16:30 | first<br>[[2019-05-16]] |\(more)", "first", true, [(0, 0), (1, 0), (2, 1)]),
+            ("| Seen | Time |\(more)\n|\(rule)\n| first<br>[[2019-05-16]] | @16:30 |\(more)", "first", true, [(0, 1), (1, 0)]),
         ]
         for table in tables {
             let h = opened("Words\n\n\(table.rows)\n\nEnd")
             defer { h.tearDown() }
-            let row = try XCTUnwrap(card(h, "2019-05-14")?.cells, table.rows)
+            let row = try XCTUnwrap(card(h, table.first)?.cells, table.rows)
             XCTAssertEqual(row.scroll != nil, table.scrolls, table.rows)
             // What a wash inks (Focus mode, Find) is what keeps a font that shows.
-            row.cells[0].text.enumerateAttribute(.font, in: NSRange(location: 0, length: row.cells[0].text.length)) { font, run, _ in
-                guard let font = font as? UIFont, font.pointSize > 1 else { return }
-                XCTAssertEqual((row.cells[0].text.string as NSString).substring(with: run), "\u{A0}", "a letter under the pill of \(table.rows)")
+            for pill in table.pills where pill.line == 0 {
+                let text = row.cells[pill.cell].text
+                text.enumerateAttribute(.font, in: NSRange(location: 0, length: text.length)) { font, run, _ in
+                    guard let font = font as? UIFont, font.pointSize > 1 else { return }
+                    XCTAssertEqual((text.string as NSString).substring(with: run), "\u{A0}", "a letter under the pill in cell \(pill.cell) of \(table.rows)")
+                }
             }
             let edge = h.view.textContainerInset.left + h.view.textContainer.lineFragmentPadding
             let words = try XCTUnwrap(rects(h, table.first).first, table.rows)

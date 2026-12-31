@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { AgentActivity } from './agent-activity'
 import { fakeD1 } from './d1-fake'
+import { DeviceRegistry } from './devices'
 import { fakeKV } from './kv-fake'
 import { LIVE_PROTOCOL, PUSH_DELAY_MS, VaultLive, sendableCloseCode } from './live'
 import { PushRegistry, type ApnsSend } from './push'
@@ -145,6 +147,7 @@ describe('silent pushes', () => {
     const object = new VaultLive(
       {
         storage: {
+          get: async () => undefined,
           getAlarm: async () => null,
           setAlarm: async (at: number) => void alarms.push(at),
         },
@@ -166,6 +169,7 @@ describe('silent pushes', () => {
     const object = new VaultLive(
       {
         storage: {
+          get: async () => undefined,
           getAlarm: async () => alarm,
           setAlarm: async (at: number) => void (alarm = at),
         },
@@ -182,12 +186,82 @@ describe('silent pushes', () => {
     expect(alarm).toBeLessThanOrEqual(Date.now() + PUSH_DELAY_MS)
   })
 
+  it('sends an activity while silent pushes keep failing, and leaves the failure to Cloudflare’s retries', async () => {
+    const { local, phone } = await pushEnv()
+    const key = await phone('a'.repeat(64))
+    const { id } = (await new DeviceRegistry(local.DB).authenticate(key))!
+    await new AgentActivity(local.DB).setToken(id, 'start', {
+      token: 'c'.repeat(64),
+      env: 'production',
+      topic: 'app.kore.native.proto',
+    })
+    await new PushRegistry(local.DB).markPending(null)
+    const stored = new Map<string, unknown>()
+    const alarms: number[] = []
+    const started: string[] = []
+    const object = new VaultLive(
+      {
+        storage: {
+          get: async (name: string) => stored.get(name),
+          put: async (name: string, value: unknown) => void stored.set(name, value),
+          getAlarm: async () => null,
+          setAlarm: async (at: number) => void alarms.push(at),
+        },
+      } as never,
+      {
+        ...local,
+        // The feed's position is what a silent push reads first.
+        DB: {
+          ...local.DB,
+          batch: local.DB.batch.bind(local.DB),
+          prepare: (sql: string) => {
+            if (sql.includes('counters')) {
+              throw new Error('daily allowance spent')
+            }
+            return local.DB.prepare(sql)
+          },
+        },
+        ACTIVITY_SEND: async (push) => {
+          started.push(push.token)
+          return { status: 200, reason: null }
+        },
+      } as Env,
+    )
+    await object.schedulePush('Claude')
+    alarms.length = 0
+    await expect(object.alarm()).rejects.toThrow('daily allowance spent')
+    expect(started).toEqual(['c'.repeat(64)])
+    // Only the activity's end is due: no alarm of its own for what failed.
+    expect(alarms).toHaveLength(1)
+    expect(alarms[0]).toBeGreaterThan(Date.now() + 100_000)
+  })
+
+  it('sets no alarm when nothing can be sent, so a broken key is not tried for ever', async () => {
+    const { local, phone } = await pushEnv()
+    await phone('a'.repeat(64))
+    await new PushRegistry(local.DB).markPending(null)
+    const alarms: number[] = []
+    const object = new VaultLive(
+      {
+        storage: {
+          get: async () => undefined,
+          getAlarm: async () => null,
+          setAlarm: async (at: number) => void alarms.push(at),
+        },
+      } as never,
+      { ...local, APNS_KEY: 'not a key', APNS_KEY_ID: 'BROKEN' },
+    )
+    await expect(object.alarm()).rejects.toThrow()
+    expect(alarms).toEqual([])
+  })
+
   it('pulls a later trailing alarm forward for a new write, never pushes one back', async () => {
     const { local } = await pushEnv()
     let alarm: number | null = Date.now() + 25_000
     const object = new VaultLive(
       {
         storage: {
+          get: async () => undefined,
           getAlarm: async () => alarm,
           setAlarm: async (at: number) => void (alarm = at),
         },

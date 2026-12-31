@@ -17,7 +17,7 @@ import { LIVE_INSTANCE, liveKey } from './live'
 import { iconResponse } from './icon'
 import { handleMcp } from './mcp'
 import { htmlPage } from './page'
-import { AgentActivity, type ActivitySend } from './agent-activity'
+import type { ActivitySend } from './agent-activity'
 import { PushRegistry, apnsConfig, type ApnsSend } from './push'
 import { retireCopies } from './spelling'
 import { NoteStore } from './store'
@@ -89,8 +89,9 @@ function live(env: Env): DurableObjectStub<import('./live').VaultLive> | null {
  * (`device:<id>`) as behind and asks the live object to push them
  * (`push.ts`), without holding up the response. When `agent` (a connector over
  * MCP, never a device or an import) made the write, the phones hear it is at
- * work (`agent-activity.ts`). Marking runs for every batch, not once per request: a push sent between two batches of one request (an
- * MCP tool, a run log) clears the mark, and the later batch must set it again.
+ * work (`agent-activity.ts`). Marking runs for every batch, not once per
+ * request: a push sent between two batches of one request (an MCP tool, a run
+ * log) clears the mark, and the later batch must set it again.
  */
 function notifyLive(
   env: Env,
@@ -109,15 +110,7 @@ function notifyLive(
       ctx.waitUntil(
         new PushRegistry(env.DB)
           .markPending(writer)
-          .then(async () => {
-            if (agent !== null) {
-              // The phones are already marked behind: a failed note of the agent must not skip their push.
-              await new AgentActivity(env.DB)
-                .record(agent)
-                .catch((cause: unknown) => console.warn('Kore Cloud activity failed:', cause))
-            }
-          })
-          .then(() => channel.schedulePush())
+          .then(() => channel.schedulePush(agent))
           .catch((cause: unknown) => console.warn('Kore Cloud push failed:', cause)),
       )
     }

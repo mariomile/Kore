@@ -1,6 +1,6 @@
 import { DurableObject } from 'cloudflare:workers'
-import { AgentActivity, activityWithFetch } from './agent-activity'
-import { PUSH_EVERY_MS, PushRegistry, apnsConfig, sendWithFetch } from './push'
+import { AgentActivity, activityWithFetch, type AgentWrite } from './agent-activity'
+import { PushRegistry, apnsConfig, sendWithFetch } from './push'
 import type { Env } from './worker'
 
 /**
@@ -19,7 +19,8 @@ import type { Env } from './worker'
  * {@link VaultLive.schedulePush}, and its alarm pushes, a moment later, every
  * phone that missed a write, then comes back for any the rate limit held. The
  * same alarm starts, updates and ends an agent's Live Activity on a phone
- * (`agent-activity.ts`).
+ * (`agent-activity.ts`), from the one thing this object stores: which agent
+ * wrote last, and when.
  */
 
 /** The subprotocol the live channel speaks. */
@@ -27,6 +28,9 @@ export const LIVE_PROTOCOL = 'kore-live'
 
 /** How long after a write the pushes go: the rest of its request lands first. */
 export const PUSH_DELAY_MS = 1_000
+
+/** Where the newest agent write is kept ({@link AgentWrite}). */
+const AGENT_WRITE = 'agent-write'
 
 /** The one instance per vault. */
 export const LIVE_INSTANCE = 'vault'
@@ -65,9 +69,13 @@ export class VaultLive extends DurableObject<Env> {
   /**
    * Push the phones that missed a write, soon: one alarm covers a whole
    * burst, and a later one (a trailing push held by the limit) is pulled
-   * forward so a phone not held is not kept waiting behind it.
+   * forward so a phone not held is not kept waiting behind it. `agent` is who
+   * wrote over MCP, null for anyone else.
    */
-  async schedulePush(): Promise<void> {
+  async schedulePush(agent: string | null = null): Promise<void> {
+    if (agent !== null) {
+      await this.ctx.storage.put<AgentWrite>(AGENT_WRITE, { agent, at: Date.now() })
+    }
     await this.#alarmBy(Date.now() + PUSH_DELAY_MS)
   }
 
@@ -84,21 +92,28 @@ export class VaultLive extends DurableObject<Env> {
     if (config === null) {
       return
     }
-    const [silent, activity] = await Promise.allSettled([
+    const write = await this.ctx.storage.get<AgentWrite>(AGENT_WRITE)
+    const outcomes = await Promise.allSettled([
       new PushRegistry(this.env.DB).wake(config, this.env.APNS_SEND ?? sendWithFetch),
-      new AgentActivity(this.env.DB).wake(config, this.env.ACTIVITY_SEND ?? activityWithFetch),
+      write === undefined
+        ? null
+        : new AgentActivity(this.env.DB).wake(
+            config,
+            this.env.ACTIVITY_SEND ?? activityWithFetch,
+            write,
+          ),
     ])
     // A write during the send may have set a sooner alarm: keep it.
-    for (const outcome of [silent, activity]) {
+    for (const outcome of outcomes) {
       if (outcome.status === 'fulfilled' && outcome.value !== null) {
         await this.#alarmBy(outcome.value)
       }
     }
-    // One kind failing must not take the other down: look again soon, and say so.
-    const failed = [silent, activity].find((outcome) => outcome.status === 'rejected')
+    // One kind failing does not stop the other. It is thrown once both are done, so
+    // Cloudflare tries again a few times and then leaves it to the next write.
+    const failed = outcomes.find((outcome) => outcome.status === 'rejected')
     if (failed !== undefined) {
-      console.warn('Kore Cloud push failed:', failed.reason)
-      await this.#alarmBy(Date.now() + PUSH_EVERY_MS)
+      throw failed.reason
     }
   }
 

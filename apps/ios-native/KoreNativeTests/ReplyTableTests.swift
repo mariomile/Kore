@@ -17,6 +17,12 @@ final class ReplyTableTests: XCTestCase {
         XCTAssertEqual(next, 4, "the line after the table is left")
     }
 
+    /// The cells are the note's own (`EditorSyntax`).
+    func testCellsAreReadAsInANote() {
+        XCTAssertEqual(read(#"| Path | Note |\#n|---|---|\#n| C:\\| [a\|b](https://example.com) |"#).0?.rows, [[#"C:\\"#, "[a|b](https://example.com)"]])
+        XCTAssertEqual(read("| A |\n|---|\n| one<br>two |").0?.rows, [["one\ntwo"]])
+    }
+
     func testOtherLinesWithPipesStayText() {
         for text in ["a | b", "| a | b |\n| c | d |", "| a | b |\n|---|", "Text\n---", "a | b\n---"] {
             let (table, next) = read(text)

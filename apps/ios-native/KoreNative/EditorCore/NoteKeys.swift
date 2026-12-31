@@ -707,7 +707,7 @@ private struct Draft {
         if line.isCode {
             if !back { write("\t", over: selection) } else { unindentCode(line) }
         } else if let table = EditorSyntax.table(text, line.range) {
-            if let cell = cell(in: table.rows, back: back) { select(NSRange(location: cell, length: 0)) } else if !back { addRow(to: table.rows) }
+            if let cell = cell(in: table.rows, back: back) { select(NSRange(location: cell, length: 0)) } else if !back { addRow() }
         } else if isOneLine, let item = line.item, item.kind != .quote, back ? item.isNested : canSink(item, on: line) {
             let end = NSMaxRange(selection)
             shift(item, by: back ? -1 : 1)
@@ -729,12 +729,10 @@ private struct Draft {
     }
 
     /// An empty row under a table's last, the caret in its first cell.
-    private mutating func addRow(to rows: [NSRange]) {
-        guard let last = rows.last else { return }
-        let line = NoteLine(at: last.location, in: text), raw = text.substring(with: line.range)
-        let start = "\n" + raw.prefix { $0 == " " || $0 == "\t" } + "| "
-        let row = start + "  |" + String(repeating: "   |", count: max(0, EditorSyntax.tableCells(text.substring(with: rows[0])).cells.count - 1))
-        apply(Edit(range: NSRange(location: line.end, length: 0), text: row, caret: line.end + (start as NSString).length))
+    private mutating func addRow() {
+        guard var table = TableText(at: caret, in: text) else { return }
+        table.addRow(at: table.count)
+        if let edit = table.edit(caretIn: table.count - 1, 0) { apply(edit) }
     }
 
     /// The start of the next cell's words, or of the one before.

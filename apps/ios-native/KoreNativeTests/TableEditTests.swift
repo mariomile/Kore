@@ -146,6 +146,8 @@ final class TableEditTests: XCTestCase {
 
     func testTheBlocksIdStaysOnTheLastLine() throws {
         XCTAssertEqual(try run(.rowUp, "| A |\n|---|\n| 1 |\n| 2 | ^plan01\n", row: 3, column: 0)?.text, "| A |\n|---|\n| 2 |\n| 1 | ^plan01\n")
+        // Beside the dashes it would make the table none: the only row stays, emptied.
+        XCTAssertEqual(try run(.deleteRow, "| A |\n|---|\n| 1 | ^plan01\n", row: 2, column: 0)?.text, "| A |\n|---|\n|  | ^plan01\n")
     }
 
     // MARK: Order

@@ -187,13 +187,14 @@ final class EveryPageFlowUITests: KoreFlowTestCase {
 
     /// Each Settings page opens at its top, however far down the last one was.
     @MainActor func testTheNextSettingsPageOpensAtItsTop() {
-        let app = launch(Self.sizes[0].1, ["-kore.mac.settingsPage", "agents"])
-        menu(app, "Settings…")
+        // A page named at launch holds until the app quits, so this one is picked.
+        let app = launch(Self.sizes[0].1)
+        openSettings(app, page: "Connect Agents")
         let advanced = named(app, "Advanced"), title = element(app, "settings.title")
         XCTAssertTrue(advanced.waitForExistence(timeout: 10), "the page has its Advanced")
         reveal(app, advanced)
         app.buttons["Appearance"].firstMatch.click()
-        let theme = app.staticTexts["Theme"].firstMatch
+        let theme = named(app, "Theme")
         XCTAssertTrue(theme.waitForExistence(timeout: 10), "Appearance opens")
         sleep(1)
         XCTAssertGreaterThanOrEqual(theme.frame.minY, title.frame.maxY, "its first words stand under the title")

@@ -65,8 +65,7 @@ extension EditorSession {
             guard !copying else { return }
             view.undoManager?.beginUndoGrouping()
             defer { view.undoManager?.endUndoGrouping() }
-            let place = self.takeOut(block)
-            if blocks.count > 1 { self.placeCaret(place) }
+            self.takeOut([block])
             // Into another note: links to the block's ids follow it there.
             guard let target = grip?.landedIn, target != self.path else { return }
             let links = BlockMoveLinks.moved(Self.blockIds(in: markdown), from: self.path, to: target, in: self.tools, waiting: false)

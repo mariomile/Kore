@@ -160,6 +160,8 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNative/EditorCore/BlockMove.swift
         group: Shared
+      - path: ../ios-native/KoreNative/EditorCore/BlockRemoval.swift
+        group: Shared
       - path: ../ios-native/KoreNative/EditorCore/BlockWords.swift
         group: Shared
       - path: ../ios-native/KoreNative/EditorCore/WholeLines.swift
@@ -501,6 +503,8 @@ targets:
       - path: ../ios-native/KoreNativeTests/BlockReachTests.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/BlockMoveTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/BlockRemovalTests.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/BlockKindTests.swift
         group: Shared

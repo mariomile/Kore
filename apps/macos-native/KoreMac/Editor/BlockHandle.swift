@@ -310,18 +310,6 @@ extension EditorSession {
         }
     }
 
-    /// Takes `block` out of the note; the list it leaves counts on. Returns
-    /// where the caret goes in its place.
-    @discardableResult
-    func takeOut(_ block: NSRange) -> Int {
-        guard let storage = textView?.textStorage else { return block.location }
-        let gone = BlockOps.removal(of: block, in: storage.string as NSString)
-        guard replace(gone, with: "") else { return block.location }
-        let caret = BlockGaps.caret(afterRemovalAt: gone.location, in: storage.string as NSString)
-        if storage.length > 0 { renumber(around: min(caret, storage.length - 1)) }
-        return caret
-    }
-
     /// The caret at `location` once a block moved: a saved post stays selected.
     func rest(at location: Int) {
         guard let view = textView else { return }

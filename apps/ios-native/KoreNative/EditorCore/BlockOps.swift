@@ -478,11 +478,6 @@ enum BlockOps {
         return (NSMaxRange(block), copy)
     }
 
-    /// The span deleting `block` removes (`removals`).
-    static func removal(of block: NSRange, in text: NSString) -> NSRange {
-        removals(of: [block], in: text).first ?? block
-    }
-
     /// The spans deleting `blocks` together removes, in order, so that no
     /// empty line stays in their place: the blocks, the blank lines between
     /// two of them, the one that parted them from their neighbours, and at

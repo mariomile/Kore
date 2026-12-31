@@ -129,7 +129,7 @@ extension NoteEditor.Coordinator: BlockEditing {
             Haptics.notify(.error)
             return
         }
-        for range in BlockOps.removals(of: ranges, in: text).reversed() { view.edit(range, "") }
+        if let removal = BlockRemoval(ranges, in: text) { view.takeOut(removal) }
         for edit in links.leaving(view.textStorage.string) { view.edit(edit.range, edit.name) }
         blocksEdited()
         flush()
@@ -143,5 +143,18 @@ extension NoteEditor.Coordinator: BlockEditing {
                 if next != text { _ = try? tools.save(next, to: other, base: text) }
             }
         }
+    }
+}
+
+extension UITextView {
+    /// Takes blocks out of the note, and the caret to where it stands then.
+    /// The note as it was and as it is, for an Undo offered later.
+    @discardableResult
+    func takeOut(_ removal: BlockRemoval) -> (before: String, after: String) {
+        let before = textStorage.string, selection = removal.place(selectedRange)
+        for change in removal.edits.reversed() { edit(change.range, change.replacement) }
+        if let counted = BlockOps.merged(removal.numbers, in: textStorage.string as NSString) { edit(counted.range, counted.replacement) }
+        selectedRange = selection
+        return (before, textStorage.string)
     }
 }

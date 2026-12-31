@@ -261,6 +261,29 @@ final class BlockSelectionTests: XCTestCase {
         XCTAssertFalse(h.text.contains("Every change") || h.text.contains("Links like"), "and left this note")
     }
 
+    /// The list the blocks leave counts on, from the number it started with, and one Undo puts it all back.
+    func testTheListLeftCountsAgain() throws {
+        for (list, picked, left) in [("1. a\n2. b\n3. c\n", ["2. b"], "1. a\n2. c\n"), ("3. a\n4. b\n5. c\n", ["3. a"], "3. b\n4. c\n"),
+                                     ("1. a\n2. b\n\nWords\n\n1. c\n2. d\n3. e\n", ["1. a", "2. d"], "1. b\n\nWords\n\n1. c\n2. e\n")] {
+            for isMoved in [false, true] {
+                let h = opened(list)
+                defer { h.tearDown() }
+                let selector = try XCTUnwrap(h.coordinator.blockSelector)
+                for words in picked { selector.select(at(h, words)) }
+                if isMoved {
+                    try "# Other\n".write(to: h.root.appendingPathComponent("notes/Other.md"), atomically: true, encoding: .utf8)
+                    selector.moveToNote(NoteSummary(path: "notes/Other.md", title: "Other", preview: "", modified: .now, folder: "notes"))
+                } else {
+                    selector.remove()
+                }
+                XCTAssertEqual(h.text, left, "moved: \(isMoved)")
+                EditorHarness.spin(0.05)
+                h.view.undoManager?.undo()
+                XCTAssertEqual(h.text, list, "one Undo, moved: \(isMoved)")
+            }
+        }
+    }
+
     // MARK: Indent
 
     /// Several blocks go in and out together: words among them stay and an item

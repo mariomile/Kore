@@ -94,7 +94,7 @@ extension EditorSession {
         menu.addItem(.separator())
         menu.addItem(BlockMenuItem("Delete", icon: "Trash", destructive: true) { [weak self] in
             guard let self else { return }
-            self.fromMenu { self.delete(self.blocks(at: line.location)) }
+            self.fromMenu { self.takeOut(self.blocks(at: line.location), keepingWords: true) }
         })
         return (menu, blocks)
     }

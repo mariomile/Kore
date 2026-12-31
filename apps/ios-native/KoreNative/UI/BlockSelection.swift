@@ -835,10 +835,9 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
 
     func remove() {
         guard let view, let editor else { return }
-        let text = view.textStorage.string as NSString
-        let edits = PostBlock.removals(of: starts.map { editor.blockRange(at: $0) }, in: text)
+        let removal = BlockRemoval(editor.blockRanges(at: starts), keepingWords: true, in: view.textStorage.string as NSString)
         starts = []
-        for edit in edits.reversed() { view.edit(edit.range, edit.replacement) }
+        if let removal { view.takeOut(removal) }
         editor.blocksEdited()
         refresh()
         Haptics.impact(.medium)

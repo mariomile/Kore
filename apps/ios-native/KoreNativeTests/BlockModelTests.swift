@@ -295,7 +295,7 @@ final class BlockModelTests: XCTestCase {
 
     func testRemovalOfLastBlockTakesItsNewline() {
         let t = "a\nb" as NSString
-        XCTAssertEqual(BlockOps.removal(of: NSRange(location: 2, length: 1), in: t), NSRange(location: 1, length: 2))
+        XCTAssertEqual(BlockOps.removals(of: [NSRange(location: 2, length: 1)], in: t), [NSRange(location: 1, length: 2)])
     }
 
     // MARK: Copy link
@@ -390,7 +390,7 @@ final class BlockModelTests: XCTestCase {
                 if let move = BlockMove([block], up: up, in: t, fences: fences, block: BlockModel.reader(of: t, fences: fences)) { inside(move.edit.range, t, "move") }
             }
             for step in [1, -1] { inside(BlockOps.indent(block, by: step, unit: "\t", caret: caret, in: t).range, t, "indent") }
-            inside(BlockOps.removal(of: block, in: t), t, "removal")
+            for gone in BlockOps.removals(of: [block], in: t) { inside(gone, t, "removal") }
             _ = BlockOps.linkToLine(line, note: "N", in: t, fences: fences)
         }
     }

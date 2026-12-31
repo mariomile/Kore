@@ -91,9 +91,8 @@ extension EditorSession {
         changedOnDisk(target)
         view.undoManager?.beginUndoGrouping()
         if !copying {
-            let place = takeOut(block)
+            takeOut([block])
             retargetOwnLinks(links)
-            placeCaret(place)
         }
         registerMoveUndo(landing, in: target)
         view.undoManager?.endUndoGrouping()

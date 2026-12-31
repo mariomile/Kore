@@ -169,7 +169,7 @@ extension EditorSession {
         guard let view = textView, !blocks.isEmpty else { return false }
         var isGone = false
         // Each removal is the app's own, whatever delete key asked for it.
-        view.asOwnEdit { isGone = delete(blocks) }
+        view.asOwnEdit { isGone = takeOut(blocks, keepingWords: true) }
         return isGone
     }
 

@@ -795,6 +795,37 @@ final class EditorUIRowsBTests: XCTestCase {
         XCTAssertEqual(h.text, "a\nb\nc", "BLK-18: Undo brings the block back")
     }
 
+    /// A block that goes to a day leaves as a deleted one does: no empty line
+    /// in its place, and its list counts on. Undo puts it where it was, also
+    /// when the note has a new line by then.
+    func testABlockTakenToADayLeavesNoEmptyLineAndItsListCountsOn() throws {
+        let drop = DayDrop.shared, saved = (drop.enabled, drop.source, drop.move, drop.days, drop.cells, drop.takeBack)
+        defer { (drop.enabled, drop.source, drop.move, drop.days, drop.cells, drop.takeBack) = saved; drop.moved = nil; drop.end() }
+        let today = Calendar.current.startOfDay(for: .now)
+        drop.enabled = true
+        drop.source = today
+        drop.days = [today, try XCTUnwrap(Calendar.current.date(byAdding: .day, value: 1, to: today))]
+        drop.move = { block, _ in VaultStore.MovedBlock(path: "daily/x.md", landing: .init(piece: block, text: block, at: 0)) }
+        drop.takeBack = { _ in true }
+        for (text, left) in [("One\n\nTwo\n\nThree", "One\n\nThree"), ("One\n\nTwo", "One"), ("1. One\n2. Two\n3. Three", "1. One\n2. Three")] {
+            let h = EditorHarness(text + "|")
+            defer { h.tearDown() }
+            let blocks = try XCTUnwrap(h.coordinator.blockDrag)
+            let top = h.view.convert(CGPoint(x: 0, y: -60), to: h.window).y
+            drop.cells = [1: CGRect(x: 200, y: top - 20, width: 100, height: 40)]
+            XCTAssertTrue(blocks.begin(at: CGPoint(x: 8, y: point(h, at(h, "Two")).y)))
+            blocks.track(.changed, at: CGPoint(x: 250, y: -60))
+            EditorHarness.spin(0.1)
+            blocks.track(.ended, at: CGPoint(x: 250, y: -60))
+            EditorHarness.spin(0.9)
+            XCTAssertEqual(h.text, left)
+            h.view.edit(NSRange(location: 0, length: 0), "Zero\n\n")
+            drop.moved?.undo()
+            EditorHarness.spin(0.2)
+            XCTAssertEqual(h.text, "Zero\n\n" + text, "Undo")
+        }
+    }
+
     func testBLK19_movingASectionToAnotherNoteRemovesItHereAndAppendsThere() {
         let h = EditorHarness("intro\n## Sec\n- a\n- b\n## Next\nkeep|")
         defer { h.tearDown() }

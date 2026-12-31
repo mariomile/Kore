@@ -1260,11 +1260,12 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             let own = chips.filter { NSLocationInRange($0.index, range) }.map { $0.moved(by: -range.location) }
             if !own.isEmpty { shown.addAttribute(.koreChips, value: DateChips(own), range: whole) }
             // On the page a line's end keeps it as tall as text. A cell has
-            // none: a day alone on its line does it with its last character.
+            // none: a day alone on its line does it with its last character,
+            // a blank here, so no ink laid over the words can show it.
             for chip in own where chip.hidesText {
-                let last = NSRange(location: chip.index + chip.length - 1, length: 1)
-                let letter = ((shown.string as NSString).substring(with: last) as NSString).size(withAttributes: [.font: body]).width
-                shown.addAttributes([.font: body, .kern: chip.room - letter], range: last)
+                let last = NSRange(location: chip.index + chip.length - 1, length: 1), blank = "\u{A0}"
+                shown.replaceCharacters(in: last, with: blank)
+                shown.addAttributes([.font: body, .kern: chip.room - (blank as NSString).size(withAttributes: [.font: body]).width], range: last)
             }
             if !inline.isEmpty { shown.addAttribute(.koreImages, value: EmbedImages([], inline: inline.map { $0.moved(by: -range.location) }, indent: 0), range: whole) }
         }

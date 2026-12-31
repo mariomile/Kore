@@ -338,6 +338,11 @@ final class TableCellsTests: XCTestCase {
             defer { h.tearDown() }
             let row = try XCTUnwrap(card(h, "2019-05-14")?.cells, table.rows)
             XCTAssertEqual(row.scroll != nil, table.scrolls, table.rows)
+            // What a wash inks (Focus mode, Find) is what keeps a font that shows.
+            row.cells[0].text.enumerateAttribute(.font, in: NSRange(location: 0, length: row.cells[0].text.length)) { font, run, _ in
+                guard let font = font as? UIFont, font.pointSize > 1 else { return }
+                XCTAssertEqual((row.cells[0].text.string as NSString).substring(with: run), "\u{A0}", "a letter under the pill of \(table.rows)")
+            }
             let edge = h.view.textContainerInset.left + h.view.textContainer.lineFragmentPadding
             let words = try XCTUnwrap(rects(h, table.first).first, table.rows)
             let font = Tokens.prose(Tokens.bodySize), middle = words.maxY + font.descender - font.capHeight / 2

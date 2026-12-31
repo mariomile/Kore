@@ -947,3 +947,4 @@ ae2db1bef	apps/ios-native/KoreNativeTests/AgentIslandTests.swift#testANotePrivat
 2670c99ee	apps/ios-native/KoreNativeTests/SpokenNoteTests.swift#testWordsAreTheDaysTheHoldBeganAndWrittenAtOnce	fix(ios-native): words said into today are written at once, in the day the hold began
 f72967dd9	apps/ios-native/KoreNativeTests/TaskPostponeTests.swift#testARowThatLeftHidesUntilItsNoteIsRead	fix(ios-native): taking back one moved task leaves the others where they went
 1ec5abf4f	apps/ios-native/KoreNativeTests/PairingFlowTests.swift#testTheOrderOfTypesAndThePinsTravel	feat(native): the order of types and the pins travel with Kore Cloud
+9ccd9e73a	apps/ios-native/KoreNativeTests/PairingFlowTests.swift#testAPinTakenOutAfterALostAnswerStaysOut	fix(native): a pin changed after a lost answer stays changed on every device

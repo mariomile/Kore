@@ -48,6 +48,28 @@ final class FakeWorker: @unchecked Sendable {
         listener = try NWListener(using: .tcp, on: .any)
     }
 
+    /// The types' order and the pins (Worker 0.30.0); nil is an older Worker.
+    private var _organization: (version: Int, held: [String: Any])?
+    var organization: (version: Int, held: [String: Any])? {
+        get { lock.withLock { _organization } }
+        set { lock.withLock { _organization = newValue } }
+    }
+    /// Another device's change, right before the next one is put.
+    var organizedMeanwhile: [String: Any]?
+
+    private func organize(_ request: Request) -> (Int, Data) {
+        guard let there = organization else { return (404, json(["error": "not found"])) }
+        if request.method == "GET" { return (200, json(["version": there.version, "organization": there.held])) }
+        if let meanwhile = organizedMeanwhile {
+            organizedMeanwhile = nil
+            organization = (there.version + 1, meanwhile)
+        }
+        let body = (try? JSONSerialization.jsonObject(with: request.body)) as? [String: Any]
+        guard let held = body?["organization"] as? [String: Any], let now = organization, body?["base"] as? Int == now.version else { return (409, json(["error": "changed meanwhile"])) }
+        organization = (now.version + 1, held)
+        return (200, json(["version": now.version + 1]))
+    }
+
     /// The apps let in, by grant id, and one request waiting (Worker 0.16.0):
     /// its number is 47 and any answer ends it.
     private var _agents: [String: [String: Any]] = [:]
@@ -179,6 +201,8 @@ final class FakeWorker: @unchecked Sendable {
             let rows = lock.withLock { log }.enumerated().map { ($0.offset + 1, $0.element) }.filter { $0.0 > since }
             let changes = rows.map { ["path": $0.1.path, "source": $0.1.source, "version": $0.1.version, "seq": $0.0] as [String: Any] }
             return (200, json(["changes": changes, "cursor": rows.last?.0 ?? since, "more": false]))
+        case (_, "/sync/organization"):
+            return organize(request)
         case ("POST", "/sync/push"):
             let body = (try? JSONSerialization.jsonObject(with: request.body)) as? [String: Any]
             let writes = body?["writes"] as? [[String: Any]] ?? []
@@ -589,6 +613,41 @@ final class PairingFlowTests: XCTestCase {
             AgentIsland.tokens = [.start: "abcd0123"]
             _ = await cloud.wake(PushWake(seq: worker.seq))
             try await wait("the token is in Kore Cloud") { worker.calls.contains("POST /devices/activity-token") }
+        }
+    }
+
+    /// The types' order and the pins live in a hidden file, which never syncs:
+    /// the Mac's were not the iPhone's. They go both ways, and a change made
+    /// on each side at once loses neither.
+    func testTheOrderOfTypesAndThePinsTravel() async throws {
+        let worker = try FakeWorker(selfRevoke: true)
+        worker.organization = (3, ["typeOrder": ["trip", "book"], "pinned": [["folder": "Trips", "label": "Away"]], "pinnedPages": ["Pages/Map.html"]])
+        let url = try await worker.start()
+        defer { worker.stop() }
+        try await keepingPairing {
+            let (store, root) = try store()
+            defer { try? FileManager.default.removeItem(at: root) }
+            try FileManager.default.createDirectory(at: root.appendingPathComponent("tags"), withIntermediateDirectories: true)
+            for tag in ["book", "trip"] { try "---\nkore: tag\n---\n# \(tag)\n".write(to: root.appendingPathComponent("tags/\(tag).md"), atomically: true, encoding: .utf8) }
+            try #"{"pinned":[{"type":"book"}],"theme":"ink"}"#.write(to: root.appendingPathComponent(".kore.json"), atomically: true, encoding: .utf8)
+            await store.load()
+            XCTAssertEqual(store.types.map(\.key), ["book", "trip"])
+            let cloud = KoreCloudSync(store: store)
+            try await cloud.connect(link: tauriLink(url: url, code: worker.startPairing()))
+            defer { cloud.disconnect() }
+            try await wait("the Mac's order shows") { store.types.map(\.key) == ["trip", "book"] }
+            XCTAssertEqual(store.pins.map(\.id), ["folder:Trips", "type:book", "page:Pages/Map.html"], "its pins, and the one pinned here before")
+            XCTAssertEqual(store.pins.first?.label, "Away")
+            try await wait("the pin from here is in Kore Cloud") { worker.organization?.version == 4 }
+
+            store.moveType("book", onto: "trip")
+            try await wait("a move goes up") { worker.organization?.held["typeOrder"] as? [String] == ["book", "trip"] }
+
+            worker.organizedMeanwhile = ["typeOrder": ["book", "trip"], "pinned": [["folder": "Work"], ["folder": "Trips"], ["type": "book"]]]
+            store.unpin("folder:Trips")
+            try await wait("both changes are kept") { store.pins.map(\.id) == ["folder:Work", "type:book"] }
+            try await wait("and sent") { VaultOrganization(file: worker.organization?.held ?? [:]).pins.map(\.id) == ["folder:Work", "type:book"] }
+            XCTAssertTrue(try String(contentsOf: root.appendingPathComponent(".kore.json"), encoding: .utf8).contains("ink"), "the rest of the file stays")
         }
     }
 

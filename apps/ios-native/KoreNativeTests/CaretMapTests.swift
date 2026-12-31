@@ -70,6 +70,8 @@ final class CaretMapTests: XCTestCase {
         XCTAssertEqual(map(text).stop(pressedAt: text.range(of: "```\n\ntwo").location)?.range, text.range(of: "x"))
         let last = "```\nx\n```" as NSString
         XCTAssertEqual(map(last).stop(pressedAt: 7)?.range, NSRange(location: 9, length: 0))
+        let table = "| a |\n| - |\n| c |" as NSString
+        XCTAssertEqual(map(table).stop(pressedAt: 8)?.range, table.range(of: "| a |"), "a table's dashes")
     }
 
     func testDashesInCodeAreWords() {

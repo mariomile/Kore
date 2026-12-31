@@ -24,7 +24,8 @@ final class NoteKeysEditorTests: XCTestCase {
         // An empty note opens with its first line for the caret, and a table's dashes are out of sight.
         let expected = NoteKeyCase.all.filter { row in
             let (text, selection) = NoteKeyCase.parse(row.start)
-            return row.start == "‸" || selection.length == 0 && TableKeys.pastDashes(selection.location, from: nil, in: text as NSString) != nil
+            let line = NoteLine(at: selection.location, in: text as NSString)
+            return row.start == "‸" || selection.length == 0 && !line.isLiteral && EditorSyntax.table(text as NSString, line.range)?.row == 1
         }
         XCTAssertEqual(unreachable, expected.map(\.id), "rows the editor never pressed a key in")
     }

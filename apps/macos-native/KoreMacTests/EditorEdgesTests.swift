@@ -59,6 +59,16 @@ final class EditorEdgesTests: XCTestCase {
         XCTAssertEqual(NoteKeyCase.mark(view.string, view.selectedRange()), "above\n\n⟦---\n⟧\nbelow", "and Undo gives it back, selected")
     }
 
+    /// Out of a table's last cell too.
+    func testTheArrowsLeaveATableOntoADivider() throws {
+        let table = "| a | b |\n|---|---|\n| c | d |"
+        try run([
+            Case("→", String(table.dropLast(2)) + "‸ |\n\n---\n\nbelow", .right, gives: table + "\n\n⟦---\n⟧\nbelow"),
+            Case("←", "above\n\n---\n\n| ‸" + table.dropFirst(2), .left, gives: "above\n\n⟦---\n⟧\n" + table),
+            Case("→ off the header", "| a | b‸" + table.dropFirst(7), .right, gives: table.replacingOccurrences(of: "c", with: "‸c")),
+        ])
+    }
+
     func testALinksCardIsTakenWhole() throws {
         let card = "https://example.com/page"
         let view = try open("above‸\n\n\(card)\n\nbelow")

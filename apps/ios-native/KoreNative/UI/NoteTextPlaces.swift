@@ -223,6 +223,13 @@ extension NoteTextView {
             return
         }
         firstTap = nil
+    /// Whether a finger came down on `line` just now.
+    func isTapped(on line: NSRange) -> Bool {
+        guard let touch = scroll.touch, scroll.isTapped, let place = closestPosition(to: touch.point) else { return false }
+        let found = offset(from: beginningOfDocument, to: place)
+        return NSLocationInRange(found, line) || found == NSMaxRange(line) && found == textStorage.length
+    }
+
         guard onText, let place = closestPosition(to: point) else { return }
         let at = offset(from: beginningOfDocument, to: place)
         let hiddenID = NoteLine(at: at, in: textStorage.string as NSString).id.flatMap { isHidden($0) ? $0 : nil }

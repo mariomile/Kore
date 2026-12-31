@@ -57,7 +57,7 @@ extension MacNoteTextView {
             var at = solid
             while let stop = map.stop(beyond: at, forward: forward) {
                 if !stop.isThing {
-                    setSelectedRange(NSRange(location: { firstWord(after: $0) ?? $0 }(place(on: stop, forward: forward)), length: 0))
+                    setSelectedRange(NSRange(location: words(on: stop, forward: forward), length: 0))
                     return true
                 }
                 at = stop.range

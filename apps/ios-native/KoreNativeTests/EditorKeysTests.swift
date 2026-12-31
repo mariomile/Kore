@@ -435,14 +435,14 @@ final class EditorKeysTests: XCTestCase {
         ])
     }
 
-    /// The row of dashes under a header is no place for the caret (`TableKeys.pastDashes`).
+    /// The row of dashes under a header is no place for the caret (`CaretMap`).
     func testTheArrowsPassATablesDashes() {
         let table = "| ab | cd |\n| -- | -- |\n| e | fgh |", text = table as NSString
         let h = EditorHarness(raw: table, selection: NSRange(location: 3, length: 0))
         defer { h.tearDown() }
-        h.caret(text.range(of: "-- |\n").location)
+        h.coordinator.goToRow(isDown: true, in: h.view)
         XCTAssertEqual(h.view.selectedRange.location, text.range(of: " | fgh").location, "down")
-        h.caret(text.range(of: "-- |\n").location)
+        h.coordinator.goToRow(isDown: false, in: h.view)
         XCTAssertEqual(h.view.selectedRange.location, 3, "and up")
     }
 

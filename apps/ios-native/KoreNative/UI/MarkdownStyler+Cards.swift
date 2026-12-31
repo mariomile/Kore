@@ -66,16 +66,11 @@ extension MarkdownStyler {
         }
         guard card.first else { return }
         // The byline: the name in ink, the handle, day and pill quiet.
-        let local = NSRange(location: 0, length: content.length)
-        let labels = EditorSyntax.link.matches(in: lineText, range: local).map { $0.range(at: 1) }
-            + EditorSyntax.wiki.matches(in: lineText, range: local).map { m in
-                m.range(at: 2).location == NSNotFound ? m.range(at: 1) : NSRange(location: m.range(at: 2).location + 1, length: m.range(at: 2).length - 1)
-            }
-        for label in labels {
-            let r = NSRange(location: content.location + label.location, length: label.length)
-            // Leave what is hidden (the avatar's embed) hidden.
-            guard r.length > 0, (s.attribute(.foregroundColor, at: r.location, effectiveRange: nil) as? UIColor) != .clear else { continue }
-            s.addAttributes([.foregroundColor: Tokens.textMuted, .font: Tokens.inter(Tokens.bodySize - 2)], range: r)
+        let pairs = InlinePairs(in: content, of: text)
+        for label in (pairs.links + pairs.names).map(\.words) {
+            // Leave what is hidden (a day's chip) hidden.
+            guard (s.attribute(.foregroundColor, at: label.location, effectiveRange: nil) as? UIColor) != .clear else { continue }
+            s.addAttributes([.foregroundColor: Tokens.textMuted, .font: Tokens.inter(Tokens.bodySize - 2)], range: label)
         }
     }
 

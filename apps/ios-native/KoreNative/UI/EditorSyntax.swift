@@ -73,7 +73,7 @@ enum EditorSyntax {
     /// `[[Note]]` and `[[Note|words]]`: the note, then its `|words`.
     static let wiki = try! NSRegularExpression(pattern: #"\[\[([^\]|\n]+)(\|[^\]\n]+)?\]\]"#)
     /// `[words](address)`. The address may hold balanced parentheses (`…/Kore_(film)`).
-    static let link = try! NSRegularExpression(pattern: #"\[([^\]\n]+)\]\(((?:[^()\n]|\([^()\n]*\))+)\)"#)
+    static let link = try! NSRegularExpression(pattern: #"\[([^\]\n]+)\]\(((?:[^()\n]++|\([^()\n]*\))+)\)"#)
 
     // MARK: Dividers
 

@@ -181,6 +181,12 @@ final class EditorUIRowsBTests: XCTestCase {
         for mark in ["== b", "== d", "~~x", "~~`"] {
             XCTAssertGreaterThan((attribute(code, .font, at(code, mark)) as? UIFont)?.pointSize ?? 0, 5, "code keeps its \(mark)")
         }
+        let linked = opened("Write `[[Note]]` or `[words](https://example.com/a)`\n\nlast")
+        defer { linked.tearDown() }
+        for mark in ["[[", "]]", "[words", "](https"] {
+            XCTAssertGreaterThan((attribute(linked, .font, at(linked, mark)) as? UIFont)?.pointSize ?? 0, 5, "code keeps its \(mark)")
+        }
+        XCTAssertNil(attribute(linked, .koreLink, at(linked, "Note")), "a link in code opens nothing")
         XCTAssertNil(attribute(code, .backgroundColor, at(code, "and")), "no pen between two codes")
         XCTAssertNil(attribute(code, .strikethroughStyle, at(code, "x~~")), "nor a strike in one")
         XCTAssertNotNil(attribute(code, .backgroundColor, at(code, "pen")), "a pen over words with code still shows")

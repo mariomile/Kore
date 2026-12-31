@@ -8,111 +8,88 @@ extension MarkdownStyler {
     /// mention's pill; in a heading (`linkFont`) both keep the heading's size
     /// and weight (Tauri's `## [[Links]]` reads bold), with no pill.
     func styleInline(_ s: NSTextStorage, _ lineText: String, _ line: NSRange, active: Bool, inCard: Bool = false, linkFont headingFont: UIFont? = nil, linkWeight: Tokens.Weight = .medium) {
-        let local = NSRange(location: 0, length: line.length)
-        let at = { (r: NSRange) in NSRange(location: line.location + r.location, length: r.length) }
-        let ends = { (r: NSRange, n: Int) in
-            [NSRange(location: r.location, length: n), NSRange(location: NSMaxRange(r) - n, length: n)]
+        let text = s.mutableString, read = InlinePairs(in: line, of: text)
+        // From the line's start, as the chips count.
+        let inLine = { (r: NSRange) in NSRange(location: r.location - line.location, length: r.length) }
+        func marks(_ pair: InlinePairs.Pair) {
+            marker(s, NSRange(pair.whole.location..<pair.words.location), active: active)
+            marker(s, NSRange(NSMaxRange(pair.words)..<NSMaxRange(pair.whole)), active: active)
         }
 
-        // Each pattern runs only on a line that holds its mark: a styling
-        // pass over a long note is mostly plain lines.
-        let codes = lineText.contains("`") ? EditorSyntax.code.matches(in: lineText, range: local) : []
-        for m in codes {
-            s.addAttributes([.font: Tokens.mono(Tokens.bodySize - 2), .backgroundColor: Tokens.surfaceActive], range: at(m.range))
-            ends(m.range, 1).forEach { marker(s, at($0), active: active) }
+        let codes = read.marks[.code] ?? []
+        for code in codes {
+            s.addAttributes([.font: Tokens.mono(Tokens.bodySize - 2), .backgroundColor: Tokens.surfaceActive], range: code.whole)
+            marks(code)
         }
-        // Nothing inside a hidden comment draws or answers a tap.
-        let comments = Self.comments(lineText)
-        let shown = { (m: NSTextCheckingResult) in active || !comments.contains { NSIntersectionRange($0, m.range).length > 0 } }
-        let wikis = lineText.contains("[[") ? EditorSyntax.wiki.matches(in: lineText, range: local).filter(shown) : []
-        let links = lineText.contains("](") ? EditorSyntax.link.matches(in: lineText, range: local).filter(shown) : []
-        let urls = lineText.contains("://") ? EditorSyntax.bareURL.matches(in: lineText, range: local).filter(shown) : []
-        let plains = lineText.contains("<http") ? LinkLooks.plain.matches(in: lineText, range: local).filter(shown) : []
-        let hasStars = lineText.contains("*") || lineText.contains("_"), hasStrikes = lineText.contains("~~"), hasPens = lineText.contains("==")
-        var words = lineText
-        if hasStars || hasStrikes || hasPens {
-            // Code, comments and addresses are one blank to them: a star inside is never a mark.
-            var blanks = (codes + urls + plains).map(\.range) + comments
-            blanks += links.map { $0.range(at: 2) }
-            blanks += wikis.map { $0.range(at: 1) }
-            words = blanks.reduce(lineText) { text, blank in
-                (text as NSString).replacingCharacters(in: blank, with: String(repeating: "\u{FFFC}", count: blank.length))
+        // Run by run: what an inner mark hid stays hidden, code keeps its
+        // face, and words keep their line's size.
+        let paint = { (range: NSRange, face: (UIFont) -> UIFont) in
+            s.enumerateAttribute(.font, in: range) { value, run, _ in
+                guard let font = value as? UIFont, font.pointSize > 1,
+                      !codes.contains(where: { NSIntersectionRange($0.whole, run).length > 0 }) else { return }
+                s.addAttribute(.font, value: face(font), range: run)
             }
         }
-        if hasStars {
-            // Run by run: what an inner mark hid stays hidden, code keeps its
-            // face, and words keep their line's size.
-            let paint = { (range: NSRange, face: (UIFont) -> UIFont) in
-                s.enumerateAttribute(.font, in: at(range)) { value, run, _ in
-                    guard let font = value as? UIFont, font.pointSize > 1,
-                          !codes.contains(where: { NSIntersectionRange(at($0.range), run).length > 0 }) else { return }
-                    s.addAttribute(.font, value: face(font), range: run)
-                }
-            }
-            for m in EditorSyntax.bold.matches(in: words, range: local) {
-                paint(m.range) { Tokens.prose($0.pointSize, .semibold) }
-                ends(m.range, 2).forEach { marker(s, at($0), active: active) }
-            }
-            for m in [EditorSyntax.italic, EditorSyntax.underscored].flatMap({ $0.matches(in: words, range: local) }) {
-                paint(m.range) { Tokens.proseItalic($0.pointSize, heavy: Self.isHeavy($0)) }
-                ends(m.range, 1).forEach { marker(s, at($0), active: active) }
-            }
+        for bold in read.marks[.bold] ?? [] {
+            paint(bold.whole) { Tokens.prose($0.pointSize, .semibold) }
+            marks(bold)
         }
-        for m in hasStrikes ? EditorSyntax.strike.matches(in: words, range: local) : [] {
-            s.addAttribute(.strikethroughStyle, value: NSUnderlineStyle.single.rawValue, range: at(m.range))
-            ends(m.range, 2).forEach { marker(s, at($0), active: active) }
+        for italic in read.marks[.italic] ?? [] {
+            paint(italic.whole) { Tokens.proseItalic($0.pointSize, heavy: Self.isHeavy($0)) }
+            marks(italic)
+        }
+        for strike in read.marks[.strike] ?? [] {
+            s.addAttribute(.strikethroughStyle, value: NSUnderlineStyle.single.rawValue, range: strike.whole)
+            marks(strike)
         }
         // `==words==`: a highlighter pen in the accent's tone (Meowdown's highlight mark).
-        if hasPens {
-            for m in EditorSyntax.highlight.matches(in: words, range: local) {
-                s.addAttribute(.backgroundColor, value: Tokens.accentSoft, range: at(m.range))
-                ends(m.range, 2).forEach { marker(s, at($0), active: active) }
-            }
+        for pen in read.marks[.highlight] ?? [] {
+            s.addAttribute(.backgroundColor, value: Tokens.accentSoft, range: pen.whole)
+            marks(pen)
         }
         // Inside a link, code or a URL a date, `@` or `#` is part of that:
         // matched once here for the meta chips and the tags.
-        let taken = (wikis + codes + links + urls + plains).map(\.range) + (active ? [] : comments)
+        let links = read.names + codes + read.links + read.angled
+        let taken = (links.map(\.whole) + read.urls + read.embeds + (active ? [] : read.comments)).map(inLine)
         var chips: [DateChip] = []
         let linkFont = headingFont ?? Tokens.prose(Tokens.bodySize, linkWeight)
-        for m in wikis {
-            var target = (lineText as NSString).substring(with: m.range(at: 1))
-            // In a table's cell the pipe before the alias is escaped: `[[target\|alias]]`.
-            if m.range(at: 2).location != NSNotFound, target.hasSuffix("\\") { target.removeLast() }
-            s.addAttributes([.foregroundColor: Tokens.accent, .font: linkFont, .koreLink: target], range: at(m.range))
-            underline(s, at(m.range(at: m.range(at: 2).location == NSNotFound ? 1 : 2)))
-            ends(m.range, 2).forEach { marker(s, at($0), active: active) }
+        for name in read.names {
+            let target = InlinePairs.note(of: name, in: text)
+            s.addAttributes([.foregroundColor: Tokens.accent, .font: linkFont, .koreLink: target], range: name.whole)
+            underline(s, name.words)
             // [[target|alias]] reads as "alias".
             // `[[#Heading]]` reads `#Heading`, as in Tauri.
-            if m.range(at: 2).location != NSNotFound {
-                let targetAndPipe = NSRange(location: m.range(at: 1).location, length: m.range(at: 1).length + 1)
-                marker(s, at(targetAndPipe), active: active)
+            marks(name)
+            if name.words.location > name.whole.location + 2 {
+                continue
             } else if !active, let label = EditorSyntax.dateChipLabel(target) {
                 // `[[2026-11-16]]` reads as a chip: the link hides and keeps
                 // the chip's room on its last character.
-                let chip = DateChip(label: label, index: m.range.location, length: m.range.length)
-                s.addAttributes(hidden, range: at(m.range))
-                s.removeAttribute(.underlineStyle, range: at(m.range))
-                s.addAttribute(.kern, value: chip.width + Tokens.space1, range: NSRange(location: NSMaxRange(at(m.range)) - 1, length: 1))
+                let chip = DateChip(label: label, index: inLine(name.whole).location, length: name.whole.length)
+                s.addAttributes(hidden, range: name.whole)
+                s.removeAttribute(.underlineStyle, range: name.whole)
+                s.addAttribute(.kern, value: chip.width + Tokens.space1, range: NSRange(location: NSMaxRange(name.whole) - 1, length: 1))
                 chips.append(chip)
             } else {
                 // A path reads as the note's name, as core's pathLinkLabel:
                 // `[[Maps/Launch map.canvas]]` shows "Launch map.canvas", and a
                 // note's `.md` goes too. A heading suffix stays.
-                let t = m.range(at: 1)
                 let hash = (target as NSString).range(of: "#")
                 let path = hash.location == NSNotFound ? target : (target as NSString).substring(to: hash.location)
                 let slash = (path as NSString).range(of: "/", options: .backwards)
                 if slash.location != NSNotFound, NSMaxRange(slash) < (path as NSString).length {
-                    marker(s, at(NSRange(location: t.location, length: NSMaxRange(slash))), active: active)
+                    marker(s, NSRange(location: name.words.location, length: NSMaxRange(slash)), active: active)
                 }
                 if path.lowercased().hasSuffix(".md"), (path as NSString).length > 3 + (slash.location == NSNotFound ? 0 : NSMaxRange(slash)) {
-                    marker(s, at(NSRange(location: t.location + (path as NSString).length - 3, length: 3)), active: active)
+                    marker(s, NSRange(location: name.words.location + (path as NSString).length - 3, length: 3), active: active)
                 }
             }
         }
         if !active { chips += metaChips(s, lineText, line, taken: taken) }
         // A tag is meowdown's `.md-tag`: an accent pill behind its text,
         // 6pt of room each side.
+        let local = NSRange(location: 0, length: line.length)
+        let at = { (r: NSRange) in NSRange(location: line.location + r.location, length: r.length) }
         let tags = lineText.contains("#") ? Self.tag.matches(in: lineText, range: local) : []
         for m in tags where !taken.contains(where: { NSIntersectionRange($0, m.range).length > 0 }) {
             let name = (lineText as NSString).substring(with: NSRange(location: m.range.location + 1, length: m.range.length - 1))
@@ -126,20 +103,17 @@ extension MarkdownStyler {
             pad(NSMaxRange(m.range) - 1)
             chips.append(DateChip(label: "", index: m.range.location, tone: .tag, length: m.range.length))
         }
-        for m in urls {
-            let url = (lineText as NSString).substring(with: m.range)
-            s.addAttributes([.foregroundColor: Tokens.accent, .koreURL: url], range: at(m.range))
-            underline(s, at(m.range))
+        for url in read.urls {
+            s.addAttributes([.foregroundColor: Tokens.accent, .koreURL: text.substring(with: url)], range: url)
+            underline(s, url)
         }
-        for m in links {
-            let href = (lineText as NSString).substring(with: m.range(at: 2)).split(separator: " ").first.map(String.init) ?? ""
-            s.removeAttribute(.koreURL, range: at(m.range))
-            s.removeAttribute(.underlineStyle, range: at(m.range))
-            s.addAttributes([.foregroundColor: Tokens.accent, .koreURL: href], range: at(m.range(at: 1)))
-            underline(s, at(m.range(at: 1)))
+        for link in read.links {
+            let label = link.words, href = text.substring(with: link.address).split(separator: " ").first.map(String.init) ?? ""
+            s.addAttributes([.foregroundColor: Tokens.accent, .koreURL: href], range: label)
+            underline(s, label)
             // The link's face, keeping what the label's own Markdown did:
             // bold or italic words stay so, their hidden stars stay hidden.
-            s.enumerateAttribute(.font, in: at(m.range(at: 1))) { value, run, _ in
+            s.enumerateAttribute(.font, in: label) { value, run, _ in
                 let font = value as? UIFont
                 if let font, font.pointSize <= 1 { return }
                 var face = linkFont
@@ -147,72 +121,53 @@ extension MarkdownStyler {
                 else if let font, Self.isHeavy(font) { face = Tokens.prose(linkFont.pointSize, .semibold) }
                 s.addAttribute(.font, value: face, range: run)
             }
-            marker(s, at(NSRange(location: m.range.location, length: 1)), active: active)
-            marker(s, at(NSRange(location: NSMaxRange(m.range(at: 1)), length: NSMaxRange(m.range) - NSMaxRange(m.range(at: 1)))), active: active)
+            marks(link)
             // A named web link away from the caret is a mention: a pill with
             // the site's icon, in the text's own ink (Craft's page mention).
-            let isPicture = m.range.location > 0 && (lineText as NSString).character(at: m.range.location - 1) == 33
             // A saved moment (`[7:05](https://youtu.be/ID?t=425)`) is a
             // mention with YouTube's mark; words that are the address read plain.
-            let label = m.range(at: 1)
-            if !active, headingFont == nil, !isPicture, href.lowercased().hasPrefix("http"), EditorSyntax.cardURL(lineText) == nil,
-               !LinkLooks.namesItself((lineText as NSString).substring(with: label), href) {
-                s.addAttribute(.foregroundColor, value: Tokens.text, range: at(label))
-                s.removeAttribute(.underlineStyle, range: at(label))
-                s.addAttribute(.kern, value: Self.mentionRoom - DateChip.tagPad, range: at(NSRange(location: m.range.location, length: 1)))
-                let lastKern = (s.attribute(.kern, at: line.location + NSMaxRange(label) - 1, effectiveRange: nil) as? CGFloat) ?? 0
-                s.addAttribute(.kern, value: lastKern + DateChip.tagPad, range: at(NSRange(location: NSMaxRange(label) - 1, length: 1)))
-                var chip = DateChip(label: "", index: label.location, tone: .mention, length: label.length)
+            if !active, headingFont == nil, href.lowercased().hasPrefix("http"), EditorSyntax.cardURL(lineText) == nil,
+               !LinkLooks.namesItself(text.substring(with: label), href) {
+                s.addAttribute(.foregroundColor, value: Tokens.text, range: label)
+                s.removeAttribute(.underlineStyle, range: label)
+                s.addAttribute(.kern, value: Self.mentionRoom - DateChip.tagPad, range: NSRange(location: link.whole.location, length: 1))
+                let last = NSRange(location: NSMaxRange(label) - 1, length: 1)
+                let lastKern = (s.attribute(.kern, at: last.location, effectiveRange: nil) as? CGFloat) ?? 0
+                s.addAttribute(.kern, value: lastKern + DateChip.tagPad, range: last)
+                var chip = DateChip(label: "", index: inLine(label).location, tone: .mention, length: label.length)
                 chip.favicon = previewsAllowed ? LinkLooks.favicon(for: href) : nil
                 chip.letter = LinkLooks.moment(href) != nil ? "Y" : String(LinkLooks.host(href).prefix(1)).uppercased()
                 chips.append(chip)
             }
         }
-        for m in plains {
+        for address in read.angled {
             // `<https://…>` reads as its address: a plain link, the brackets hidden.
-            s.addAttributes([.foregroundColor: Tokens.accent, .koreURL: (lineText as NSString).substring(with: m.range(at: 1))], range: at(m.range(at: 1)))
-            underline(s, at(m.range(at: 1)))
-            marker(s, at(NSRange(location: m.range.location, length: 1)), active: active)
-            marker(s, at(NSRange(location: NSMaxRange(m.range) - 1, length: 1)), active: active)
+            s.addAttributes([.foregroundColor: Tokens.accent, .koreURL: text.substring(with: address.words)], range: address.words)
+            underline(s, address.words)
+            marks(address)
         }
-        styleMarks(s, lineText, line, active: active, comments: comments, codes: codes.map(\.range))
+        styleMarks(s, read, active: active)
         if !chips.isEmpty { s.addAttribute(.koreChips, value: DateChips(chips.sorted { $0.index < $1.index }), range: line) }
-        styleEmbeds(s, lineText, line, active: active, inCard: inCard, hidden: active ? [] : comments)
-    }
-
-    /// Whichever opens first holds the other.
-    private static let codeOrComment = try! NSRegularExpression(pattern: "`[^`\\n]+`|" + NoteMarks.comment.pattern)
-
-    /// The line's `%%comments%%`; a `%%` inside code is code.
-    static func comments(_ lineText: String) -> [NSRange] {
-        guard lineText.contains("%%") else { return [] }
-        let ns = lineText as NSString
-        return codeOrComment.matches(in: lineText, range: NSRange(location: 0, length: ns.length)).map(\.range)
-            .filter { ns.character(at: $0.location) == 37 }
+        let embeds = read.embeds.filter { embed in active || !read.comments.contains { NSIntersectionRange($0, embed).length > 0 } }
+        styleEmbeds(s, lineText, line, embeds.map(inLine), active: active, inCard: inCard)
     }
 
     /// `%%comments%%` out of sight (muted on the caret's line) and `[^1]`
     /// as a small raised number a tap opens. Last, so no other mark's
     /// font brings hidden words back into view.
-    private func styleMarks(_ s: NSTextStorage, _ lineText: String, _ line: NSRange, active: Bool, comments: [NSRange], codes: [NSRange]) {
-        let local = NSRange(location: 0, length: line.length)
-        let at = { (r: NSRange) in NSRange(location: line.location + r.location, length: r.length) }
-        for r in comments {
-            if active { s.addAttribute(.foregroundColor, value: Tokens.textMuted, range: at(r)); continue }
-            s.addAttributes(hidden, range: at(r))
+    private func styleMarks(_ s: NSTextStorage, _ read: InlinePairs, active: Bool) {
+        for comment in read.comments {
+            if active { s.addAttribute(.foregroundColor, value: Tokens.textMuted, range: comment); continue }
+            s.addAttributes(hidden, range: comment)
             // Code's or a highlight's ground, a strike: no sliver of them.
-            s.removeAttribute(.backgroundColor, range: at(r))
-            s.removeAttribute(.strikethroughStyle, range: at(r))
+            s.removeAttribute(.backgroundColor, range: comment)
+            s.removeAttribute(.strikethroughStyle, range: comment)
         }
-        let skip = codes + (active ? [] : comments)
-        let free = { (r: NSRange) in !skip.contains { NSIntersectionRange($0, r).length > 0 } }
-        guard lineText.contains("[^") else { return }
-        for m in NoteMarks.footnote.matches(in: lineText, range: local) where free(m.range) {
-            let id = m.range(at: 1)
-            marker(s, at(NSRange(location: m.range.location, length: id.location - m.range.location)), active: active)
-            marker(s, at(NSRange(location: NSMaxRange(id), length: NSMaxRange(m.range) - NSMaxRange(id))), active: active)
-            s.addAttribute(.koreFootnote, value: (lineText as NSString).substring(with: id), range: at(m.range))
-            if !active { footnoteNumber(s, at(id)) }
+        for footnote in read.footnotes {
+            marker(s, NSRange(footnote.whole.location..<footnote.words.location), active: active)
+            marker(s, NSRange(NSMaxRange(footnote.words)..<NSMaxRange(footnote.whole)), active: active)
+            s.addAttribute(.koreFootnote, value: s.mutableString.substring(with: footnote.words), range: footnote.whole)
+            if !active { footnoteNumber(s, footnote.words) }
         }
     }
 
@@ -270,56 +225,55 @@ extension MarkdownStyler {
     /// room kept by the kerning of its hidden syntax. Away from the caret the
     /// syntax takes no room; on the caret's line it shows small and quiet, as
     /// does an embed with no picture to draw.
-    private func styleEmbeds(_ s: NSTextStorage, _ lineText: String, _ line: NSRange, active: Bool, inCard: Bool, hidden comments: [NSRange]) {
-        let local = NSRange(location: 0, length: line.length)
-        guard lineText.contains("![") else { return }
-        let matches = ImageAtoms.embedPattern.matches(in: lineText, range: local).filter { m in
-            !comments.contains { NSIntersectionRange($0, m.range).length > 0 }
-        }
-        guard !matches.isEmpty else { return }
+    private func styleEmbeds(_ s: NSTextStorage, _ lineText: String, _ line: NSRange, _ embeds: [NSRange], active: Bool, inCard: Bool) {
+        guard !embeds.isEmpty else { return }
         let at = { (r: NSRange) in NSRange(location: line.location + r.location, length: r.length) }
         let ns = lineText as NSString
         // Words beside the embeds, list and quote markers aside.
         var rest = lineText
-        for m in matches.reversed() { rest = (rest as NSString).replacingCharacters(in: m.range, with: "") }
+        for embed in embeds.reversed() { rest = (rest as NSString).replacingCharacters(in: embed, with: "") }
         var words = NoteLine.onPage(rest)
         while let quoted = words.quoted { words = quoted }
         let alone = BlockModel.isBlank((rest as NSString).substring(from: words.item.map { NSMaxRange($0.marker) } ?? words.range.location))
         let round = EditorSyntax.isXByline(lineText)
         let room = contentWidth - indent(s, line) - (inCard ? Tokens.space4 : 0)
         var blocks: [EmbedImage] = [], inline: [InlineImage] = []
-        for m in matches {
-            s.removeAttribute(.koreLink, range: at(m.range))
+        // Kept as text, small and quiet: one on the web still opens.
+        let keep = { (r: NSRange) in
+            s.addAttributes([.font: Tokens.inter(13), .foregroundColor: Tokens.textMuted, .kern: 0], range: at(r))
+            if let embed = ImageEmbed.read(ns.substring(with: r)), ImageEmbed.isWeb(embed.source) { s.addAttribute(.koreURL, value: embed.source, range: at(r)) }
+        }
+        for range in embeds {
             // A video or a post is a preview card (styleLinkCard), never a picture to fetch.
-            if let embed = ImageEmbed.read(ns.substring(with: m.range)), ImageEmbed.isWeb(embed.source), LinkLooks.isPreviewable(embed.source) {
-                s.addAttributes([.font: Tokens.inter(13), .foregroundColor: Tokens.textMuted, .kern: 0], range: at(m.range))
+            if let embed = ImageEmbed.read(ns.substring(with: range)), ImageEmbed.isWeb(embed.source), LinkLooks.isPreviewable(embed.source) {
+                keep(range)
                 continue
             }
-            if let embed = ImageEmbed.read(ns.substring(with: m.range)), let pixels = images?.size(embed.source) {
-                let pulled = stretched.flatMap { $0.at == at(m.range).location ? $0 : nil }
+            if let embed = ImageEmbed.read(ns.substring(with: range)), let pixels = images?.size(embed.source) {
+                let pulled = stretched.flatMap { $0.at == at(range).location ? $0 : nil }
                 var size = EmbedImage.fitted(pixels, width: min(room, pulled?.width ?? embed.width ?? pixels.width), height: pulled == nil ? embed.height : nil,
                                              maxHeight: inCard ? EmbedImage.postMaxHeight : EmbedImage.maxHeight)
                 // A byline's face: a round tile its width square, as X draws it.
                 if round, !alone, let width = embed.width { size = CGSize(width: width, height: width) }
                 images?.reserve(embed.source, size)
                 if alone || embed.width == nil {
-                    blocks.append(EmbedImage(source: embed.source, size: size, index: m.range.location, decoded: pulled?.from ?? size))
-                    if !active { s.addAttributes(hidden, range: at(m.range)); continue }
+                    blocks.append(EmbedImage(source: embed.source, size: size, index: range.location, decoded: pulled?.from ?? size))
+                    if !active { s.addAttributes(hidden, range: at(range)); continue }
                 } else if !active {
-                    s.addAttributes(hidden, range: at(m.range))
+                    s.addAttributes(hidden, range: at(range))
                     // The hidden syntax's last character carries the picture's room.
-                    s.addAttribute(.kern, value: size.width + Tokens.space2, range: NSRange(location: NSMaxRange(at(m.range)) - 1, length: 1))
-                    inline.append(InlineImage(source: embed.source, size: size, index: m.range.location, length: m.range.length, round: round))
+                    s.addAttribute(.kern, value: size.width + Tokens.space2, range: NSRange(location: NSMaxRange(at(range)) - 1, length: 1))
+                    inline.append(InlineImage(source: embed.source, size: size, index: range.location, length: range.length, round: round))
                     continue
                 }
             }
             // Still downloading from iCloud: no raw Markdown in the card or
             // the page while it comes (it draws when it lands).
-            if !active, let embed = ImageEmbed.read(ns.substring(with: m.range)), images?.isComing(embed.source) == true {
-                s.addAttributes(hidden, range: at(m.range))
+            if !active, let embed = ImageEmbed.read(ns.substring(with: range)), images?.isComing(embed.source) == true {
+                s.addAttributes(hidden, range: at(range))
                 continue
             }
-            s.addAttributes([.font: Tokens.inter(13), .foregroundColor: Tokens.textMuted, .kern: 0], range: at(m.range))
+            keep(range)
         }
         guard !blocks.isEmpty || !inline.isEmpty else { return }
         let p = (s.attribute(.paragraphStyle, at: line.location, effectiveRange: nil) as? NSParagraphStyle ?? paragraph).mutableCopy() as! NSMutableParagraphStyle

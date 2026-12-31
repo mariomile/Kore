@@ -45,6 +45,17 @@ import XCTest
         XCTAssertNotNil(storage.attribute(.macTask, at: at(storage, "- [>]"), effectiveRange: nil), "the deferred box takes a click")
     }
 
+    // MARK: Emphasis
+
+    /// A mark inside an address is one of its letters, whatever else the line holds.
+    func testAnAddressBesideCodeKeepsItsUnderscores() {
+        let (_, storage) = styled("# A\n\nRun `x` from https://example.com/_docs_/a and **stop**.\n\nEnd.\n")
+        for mark in ["_docs", "_/a"] {
+            XCTAssertNotEqual(storage.attribute(.foregroundColor, at: at(storage, mark), effectiveRange: nil) as? NSColor, .clear, mark)
+        }
+        XCTAssertEqual(storage.attribute(.foregroundColor, at: at(storage, "**stop"), effectiveRange: nil) as? NSColor, .clear)
+    }
+
     // MARK: Comments
 
     func testACommentIsHiddenAndShowsOnTheCaretsLine() {

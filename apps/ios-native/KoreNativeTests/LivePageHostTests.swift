@@ -281,6 +281,9 @@ import XCTest
         seat.seen(true, width: 400)
         await until("the page shows both people") { await host.title == "Ada Leo" && host.phase == .shown }
         seat.seen(false, width: 0)
+        // A look at the notes begun while it was seen may still be under way,
+        // and would find Zoe: it lasts a second.
+        try await Task.sleep(for: .milliseconds(1_500))
         try vault.write("People/Zoe.md", PageVault.person("Zoe"))
         seat.notesChanged()
         try await Task.sleep(for: .seconds(1))

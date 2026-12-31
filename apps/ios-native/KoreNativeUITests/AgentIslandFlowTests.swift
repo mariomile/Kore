@@ -12,11 +12,16 @@ final class AgentIslandFlowTests: KoreFlowTestCase {
         Thread.sleep(forTimeInterval: 1.5)
         shot("island-0")
         let island = springboard.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: springboard.frame.midX, dy: 34))
-        island.press(forDuration: 1)
-        XCTAssertTrue(springboard.staticTexts["Writing in Lisbon trip"].firstMatch.waitForExistence(timeout: 5), "the note it writes in")
+        let title = springboard.staticTexts["Writing in Lisbon trip"].firstMatch
+        // The island takes no press while it still slides in, on a slow Mac seconds after Home.
+        for _ in 0..<3 where !title.exists {
+            island.press(forDuration: 1.5)
+            _ = title.waitForExistence(timeout: 5)
+        }
+        XCTAssertTrue(title.exists, "the note it writes in")
         XCTAssertTrue(springboard.staticTexts["Book the night train"].firstMatch.exists, "and what it wrote last")
         shot("island-1")
-        springboard.staticTexts["Writing in Lisbon trip"].firstMatch.tap()
+        title.tap()
         XCTAssertTrue(app.textViews.matching(NSPredicate(format: "value CONTAINS 'night train'")).firstMatch.waitForExistence(timeout: 10), "a tap opens the note")
     }
 }

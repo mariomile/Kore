@@ -107,9 +107,10 @@ struct CaretMap {
 
     /// Where a press that put the caret at `place` leaves it; nil when it
     /// stands well there. Off a line out of sight it goes back to the words
-    /// above, but not past a post.
+    /// above, but not past a post; a post it is on is the block pressed.
     func stop(pressedAt place: Int) -> Stop? {
         let line = whole(at: place)
+        if case .closed(let block) = self.line(at: place) { return Stop(range: block, isThing: true) }
         guard self.line(at: place) == .unseen, fold(line.location) == nil else { return stop(at: place, from: NSRange(), forward: false) }
         if let end = end(of: line), stop(beyond: line, forward: true) == end { return end }
         if line.location > shown.location, case .closed = self.line(at: line.location - 1) { return stop(at: place, from: NSRange(), forward: true) }

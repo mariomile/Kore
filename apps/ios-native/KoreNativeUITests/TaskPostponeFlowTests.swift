@@ -35,16 +35,19 @@ final class TaskPostponeFlowTests: KoreFlowTestCase {
         XCTAssertEqual(read(note), written, "nothing is written")
 
         // Tonight comes before Tomorrow until the evening begins.
-        drag("Call Ada", by: Calendar.current.component(.hour, from: .now) < 19 ? 180 : 120)
+        let tomorrow: CGFloat = Calendar.current.component(.hour, from: .now) < 19 ? 180 : 120
+        drag("Call Ada", by: tomorrow)
         XCTAssertTrue(app.staticTexts["Moved to tomorrow"].waitForExistence(timeout: 6), "it says where it went")
-        shot("postponed")
-        wait("the note has the day") { self.read(self.note)?.contains("Call Ada [[\(self.iso(1))]]") == true }
-        wait("it left Today") { !self.row("Call Ada, Today").exists && self.row("Call Ada, Tomorrow").exists }
-        XCTAssertTrue(row("Water the garden").exists && row("Book the train").exists, "the others stay")
-
+        // At once: on a slow Mac the notice is gone after two more looks.
         app.buttons["Undo"].firstMatch.tap()
         wait("the note is as it was") { self.read(self.note) == written }
         XCTAssertTrue(row("Call Ada, Today").waitForExistence(timeout: 6), "it is back in Today")
+
+        drag("Call Ada", by: tomorrow)
+        wait("the note has the day") { self.read(self.note)?.contains("Call Ada [[\(self.iso(1))]]") == true }
+        shot("postponed")
+        wait("it left Today") { !self.row("Call Ada, Today").exists && self.row("Call Ada, Tomorrow").exists }
+        XCTAssertTrue(row("Water the garden").exists && row("Book the train").exists, "the others stay")
     }
 
     func testAListStillScrollsAndARowStillOpens() throws {

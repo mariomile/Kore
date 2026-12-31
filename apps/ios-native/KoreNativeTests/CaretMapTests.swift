@@ -59,6 +59,7 @@ final class CaretMapTests: XCTestCase {
         XCTAssertEqual(map.stop(beyond: between.range, forward: true)?.range, note.range(of: "two"))
         XCTAssertEqual(map.stop(pressedAt: NSMaxRange(second) + 1)?.range, note.range(of: "two"), "a press under a post goes to the words under it")
         XCTAssertEqual(map.stop(pressedAt: first.location - 1)?.range, note.range(of: "one"))
+        XCTAssertEqual(map.stop(pressedAt: second.location), .init(range: second, isThing: true), "a press on a post selects it")
         let last = closed("one\n\npost a")
         XCTAssertEqual(last.stop(at: 4, from: NSRange(location: 3, length: 0), forward: true), .init(range: NSRange(location: 5, length: 6), isThing: true), "with nothing past it, it is selected")
     }

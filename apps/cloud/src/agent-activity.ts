@@ -177,12 +177,14 @@ const CLEAR_ACTIVITY = `activity_start_token = NULL, activity_start_env = NULL,
   activity_started_at = NULL, activity_pushed_at = NULL, activity_last_at = NULL`
 
 /**
- * A running activity taken over from the row `old`, with the token that reaches it
- * unless the phone has already given the new row one.
+ * What the row `old` was showing or about to, with the token that reaches it: only that
+ * of a running activity (one left over reaches nothing), and never over one the phone
+ * has already given the new row.
  */
 const TAKE_ACTIVITY = [
   ...['token', 'env', 'topic'].map(
-    (part) => `activity_update_${part} = CASE WHEN devices.activity_update_token IS NULL
+    (part) => `activity_update_${part} = CASE
+      WHEN devices.activity_update_token IS NULL AND old.activity_agent IS NOT NULL
       THEN old.activity_update_${part} ELSE devices.activity_update_${part} END`,
   ),
   ...['agent', 'next', 'started_at', 'pushed_at', 'last_at'].map(
@@ -229,10 +231,19 @@ export class AgentActivity {
     kind: ActivityTokenKind,
     target: ActivityTarget | null,
   ): Promise<void> {
+    const statements = [
+      this.#db
+        .prepare(
+          `UPDATE devices SET activity_${kind}_token = ?1, activity_${kind}_env = ?2,
+             activity_${kind}_topic = ?3 WHERE id = ?4`,
+        )
+        .bind(target?.token ?? null, target?.env ?? null, target?.topic ?? null, deviceId),
+    ]
     // One phone, one row: a token that moved to another device row takes the old row's
-    // activity with it, so only the new row drives it, to its end.
+    // activity with it, so only the new row drives it, to its end. All at once: at no
+    // moment does neither row hold the token.
     if (target !== null) {
-      await this.#db.batch([
+      statements.unshift(
         this.#db
           .prepare(
             `UPDATE devices SET ${TAKE_ACTIVITY} FROM devices AS old
@@ -244,15 +255,9 @@ export class AgentActivity {
             `UPDATE devices SET ${CLEAR_ACTIVITY} WHERE activity_${kind}_token = ?1 AND id <> ?2`,
           )
           .bind(target.token, deviceId),
-      ])
-    }
-    await this.#db
-      .prepare(
-        `UPDATE devices SET activity_${kind}_token = ?1, activity_${kind}_env = ?2,
-           activity_${kind}_topic = ?3 WHERE id = ?4`,
       )
-      .bind(target?.token ?? null, target?.env ?? null, target?.topic ?? null, deviceId)
-      .run()
+    }
+    await this.#db.batch(statements)
   }
 
   /** Forget both of `deviceId`'s tokens and whatever it was showing. */

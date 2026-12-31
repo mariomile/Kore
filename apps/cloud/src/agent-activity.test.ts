@@ -355,6 +355,14 @@ describe('AgentActivity', () => {
     expect(await state(ipad.id)).toMatchObject({ agent: 'Claude', updateToken: UPDATE_B })
   })
 
+  it('leaves behind an update token of an activity that ended before the phone paired again', async () => {
+    const { activity, state, ipad, target, activityUp } = await setup()
+    await activityUp()
+    await activity.record('Claude')
+    await activity.setToken(ipad.id, 'start', target(START_A))
+    expect(await state(ipad.id)).toMatchObject({ next: 'Claude', updateToken: null })
+  })
+
   it('starts one activity on a phone that pairs again while the start is in flight', async () => {
     const { clock, activity, config, state, phone, ipad, target } = await setup()
     const sent: ActivityPush[] = []

@@ -69,6 +69,21 @@ describe('live channel', () => {
     expect(notified).toEqual([1])
   })
 
+  it('tells every open window apart what changed: the notes, or the order and the pins', async () => {
+    const heard: string[] = []
+    const closing = {
+      send: () => {
+        throw new Error('closing')
+      },
+    }
+    const open = { send: (message: string) => void heard.push(message) }
+    const object = new VaultLive({ getWebSockets: () => [closing, open] } as never, env)
+    await object.notify(7)
+    await object.organized(3)
+    // The apps look for this start of the text.
+    expect(heard).toEqual(['{"seq":7}', '{"organization":3}'])
+  })
+
   it('is absent on a Worker deployed without it', async () => {
     const response = await worker.fetch(
       new Request('https://kore.example/sync/live', { headers: { upgrade: 'websocket' } }) as never,

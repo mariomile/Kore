@@ -16,6 +16,7 @@ import { handleStoragePlan } from './storage'
 import { LIVE_INSTANCE, liveKey } from './live'
 import { iconResponse } from './icon'
 import { handleMcp } from './mcp'
+import { handleOrganization } from './organization'
 import { htmlPage } from './page'
 import type { ActivitySend } from './agent-activity'
 import { PushRegistry, apnsConfig, type ApnsSend } from './push'
@@ -403,6 +404,19 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       env.KORE_VAULT_LAYOUT,
       owner || device?.kind === 'mac',
     )
+  }
+  if (url.pathname === '/sync/organization') {
+    await storeFor(env)
+    if (!(await maySync(bearer(request), request, env))) {
+      return Response.json({ error: 'unauthorized' }, { status: 401 })
+    }
+    return await handleOrganization(request, env.DB, (version) => {
+      ctx.waitUntil(
+        live(env)
+          ?.organized(version)
+          .catch(() => {}) ?? Promise.resolve(),
+      )
+    })
   }
   if (url.pathname.startsWith('/sync/files/')) {
     await storeFor(env)

@@ -108,6 +108,37 @@ final class BlockZoomFlowTests: XCTestCase {
         try expectZoomed("more", crumb: "Back to Topic")
     }
 
+    /// Throwaway: does a swipe that starts by the caret move it instead of selecting the block?
+    func testProbeSwipeByTheCaret() throws {
+        for (n, start) in [300, 370, 300, 370, 330, 230].enumerated() {
+            try launch(Self.day)
+            scrollDown()
+            pt(220, 300).tap()
+            p(1.5)
+            let y = try XCTUnwrap(page("probe\(n)-writing").dot(x: dots[1], from: 215, to: 420), "a nested bullet")
+            // The end of the block above, one line over the swipe.
+            pt(330, y - 34).tap()
+            p(1)
+            _ = page("probe\(n)-\(start)-before")
+            pt(CGFloat(start), y).press(forDuration: 0.02, thenDragTo: pt(CGFloat(start) - 150, y), withVelocity: .slow, thenHoldForDuration: 0.1)
+            let selected = app.buttons["block-more"].firstMatch.waitForExistence(timeout: 4)
+            _ = page("probe\(n)-\(start)-after")
+            print("PROBE swipe from \(start) at y \(y): selected \(selected)")
+            app.terminate()
+        }
+        try launch(Self.day)
+        scrollDown()
+        pt(220, 300).tap()
+        p(1.5)
+        let y = try XCTUnwrap(page("probe-gap").dot(x: dots[1], from: 215, to: 420), "a nested bullet")
+        for down in [4, 8, 10, 12, 14, 16, 18] {
+            pt(220, y - 34 + CGFloat(down)).tap()
+            p(1)
+            _ = page("probe-gap-\(down)")
+        }
+        XCTFail("PROBE done")
+    }
+
     func testAFoldedBulletOpensWithItsLines() throws {
         try launch("+ A folded point\n  - The line under it\n- Later point\n")
         let before = page("folded-before")

@@ -682,6 +682,7 @@ final class MacNoteTextView: NSTextView {
 
     override func viewDidHide() {
         super.viewDidHide()
+        leavePlace()
         (textStorage?.delegate as? MacMarkdownStyler)?.tailPaused = true
     }
 
@@ -690,7 +691,13 @@ final class MacNoteTextView: NSTextView {
         guard window != nil, !isHiddenOrHasHiddenAncestor else { return }
         (textStorage?.delegate as? MacMarkdownStyler)?.tailPaused = false
         layoutColumn()
+        goBackToPlaceLeft()
         readingSoon()
+    }
+
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        if newWindow == nil { leavePlace() }
+        super.viewWillMove(toWindow: newWindow)
     }
 
     override func viewDidMoveToWindow() {
@@ -704,6 +711,7 @@ final class MacNoteTextView: NSTextView {
         PageFold.add(self)
         watchTextHeight()
         if columnStale { layoutColumn() }
+        goBackToPlaceLeft()
         clip.postsBoundsChangedNotifications = true
         placeEmbedsSoon()
         // TextKit lays the text out as it scrolls into view: the cards follow.
@@ -754,6 +762,7 @@ final class MacNoteTextView: NSTextView {
             self.placing = false
             guard self.window != nil, !self.isHiddenOrHasHiddenAncestor else { return }
             self.settleUnseenLines()
+            self.fillPageSoon()
             self.placeEmbeds()
             if self.heldPlace != nil { self.followText() }
             self.onPlaced?()
@@ -1046,7 +1055,10 @@ final class MacNoteTextView: NSTextView {
         }
         guard let lines = isShort ? document : near else {
             if let end = lastEnd, abs(end.used - used) < 0.5 { return end.height }
-            guard !embedded, let shown = enclosingScrollView?.contentView.bounds else { return used }
+            // With no line on screen the page stands under the text's end: it
+            // is no taller than the text, or it would stay there, blank.
+            guard !embedded, manager.textViewportLayoutController.viewportRange != nil,
+                  let shown = enclosingScrollView?.contentView.bounds else { return used }
             return max(used, shown.maxY - textContainerOrigin.y)
         }
         manager.ensureLayout(for: lines)
@@ -1126,6 +1138,45 @@ final class MacNoteTextView: NSTextView {
         followText()
     }
 
+    override func textViewportLayoutControllerDidLayout(_ controller: NSTextViewportLayoutController) {
+        super.textViewportLayoutControllerDidLayout(controller)
+        followMovedLine()
+        fillPageSoon()
+    }
+
+    private var fillQueued = false
+
+    /// Lays out the page again when the lines on screen do not cover it. After
+    /// a change to the text TextKit picks them on guessed heights, and once it
+    /// has the real ones the page is empty over or under them until a scroll.
+    func fillPageSoon() {
+        guard !fillQueued, !embedded, !coversPage else { return }
+        fillQueued = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            // Each pass corrects the guesses of the one before.
+            for _ in 0..<4 where !self.coversPage { self.textLayoutManager?.textViewportLayoutController.layoutViewport() }
+            self.fillQueued = false
+        }
+    }
+
+    /// Whether the lines TextKit last put on screen reach the edges of what is
+    /// in sight, or the text's own ends.
+    private var coversPage: Bool {
+        guard let layout = textLayoutManager, let shown = layout.textViewportLayoutController.viewportRange,
+              let first = layout.textLayoutFragment(for: shown.location) else { return true }
+        let document = layout.documentRange, seen = visibleRect.offsetBy(dx: 0, dy: -textContainerOrigin.y)
+        guard !seen.isEmpty else { return true }
+        if shown.location.compare(document.location) != .orderedSame, first.layoutFragmentFrame.minY > seen.minY + 1 { return false }
+        guard shown.endLocation.compare(document.endLocation) == .orderedAscending else { return true }
+        var end = seen.maxY
+        layout.enumerateTextLayoutFragments(from: shown.endLocation, options: .reverse) { last in
+            end = last.layoutFragmentFrame.maxY
+            return false
+        }
+        return end >= seen.maxY - 1
+    }
+
     /// The column under the text and the line being read at its place, where
     /// lines were just laid out. The title's room lays out the note's first
     /// ones, far over the screen: TextKit then guesses the lines between
@@ -1174,7 +1225,7 @@ final class MacNoteTextView: NSTextView {
         guard width > 0, let container = textContainer else { return }
         container.widthTracksTextView = false
         guard abs(container.size.width - width) > 0.5 else { return }
-        if heldPlace?.isWhole != true, (textStorage?.length ?? 0) <= Self.heldLength { heldPlace = readingPlace }
+        if heldPlace?.isWhole != true, (textStorage?.length ?? 0) <= Self.heldLength { heldPlace = placeLeft?.whole ?? readingPlace }
         lastEnd = nil
         container.size = NSSize(width: width, height: container.size.height)
         // Now, before anything lays out the screen where the page stood.
@@ -1186,6 +1237,8 @@ final class MacNoteTextView: NSTextView {
     var heldPlace: ReadingPlace?
     /// The line being read before the key being carried out changed the text.
     var placeBeforeEdit: ReadingPlace?
+    /// The line being read when the page left the screen.
+    var placeLeft: ReadingPlace?
     /// What scrolls the page now is its own layout, not the reader.
     private(set) var isLayingOut = false
 
@@ -1239,9 +1292,6 @@ final class MacNoteTextView: NSTextView {
             DispatchQueue.main.async { [weak self] in
                 self?.sizeToFit()
                 self?.textLayoutManager?.textViewportLayoutController.layoutViewport()
-                // The caret stays where the line was until it is asked too.
-                self?.updateInsertionPointStateAndRestartTimer(true)
-                self?.followCaretSoon()
             }
         }
         // AppKit leaves the view at its old height when the text alone moved.
@@ -1906,8 +1956,13 @@ final class MacNoteTextView: NSTextView {
         return super.resignFirstResponder()
     }
 
+    /// A press beside a post selects it: it is the block the pointer is at. An
+    /// arrow goes on past every post in a row, and the caret of a press that
+    /// did stood in the room over or under them all, far from the pointer.
     private func outOfPosts(_ range: NSValue) -> NSValue {
-        NSValue(range: PostBlock.snap(range.rangeValue, previous: selectedRange(), in: string as NSString, zoom: styler?.zoom))
+        let proposed = range.rangeValue, text = string as NSString
+        if isPressing, proposed.length == 0, let post = PostBlock.at(proposed.location, in: text) { return NSValue(range: post.range) }
+        return NSValue(range: PostBlock.snap(proposed, previous: selectedRange(), in: text, zoom: styler?.zoom))
     }
 
     // MARK: Pictures

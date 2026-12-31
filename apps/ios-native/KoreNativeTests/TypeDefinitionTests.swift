@@ -358,4 +358,13 @@ final class TypeDefinitionTests: XCTestCase {
         XCTAssertEqual(try vault.createNote(of: type, titled: "Untitled"), "Active/Projects/Untitled 2/Untitled 2.md")
         XCTAssertEqual(try vault.createNote(of: type, titled: "Untitled"), "Active/Projects/Untitled 3/Untitled 3.md")
     }
+
+    func testATypeSaysWhatItsNotesAre() {
+        func type(_ tag: String, _ summary: String? = nil) -> NoteType {
+            NoteType(tag: tag, key: tag, icon: nil, folder: nil, summary: summary, properties: [], path: "tags/\(tag).md")
+        }
+        XCTAssertEqual(type("expedition").about, "An expedition.")
+        XCTAssertEqual(type("trip").about, "A trip.")
+        XCTAssertEqual(type("trip", "Days away").about, "Days away")
+    }
 }

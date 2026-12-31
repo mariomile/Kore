@@ -77,6 +77,28 @@ final class KeyboardRoomTests: XCTestCase {
         assertTheRoomGoes { seen.pushed }
     }
 
+    /// The first press on a hardware keyboard sends the keys away and the
+    /// writing goes on: the tab bar came back then, cut by the format bar.
+    func testTheTabBarStaysAwayWhileAHardwareKeyboardWrites() {
+        let center = NotificationCenter.default
+        center.post(name: UITextView.textDidBeginEditingNotification, object: nil)
+        center.post(name: UIResponder.keyboardWillShowNotification, object: nil)
+        center.post(name: UIResponder.keyboardDidHideNotification, object: nil)
+        XCTAssertTrue(keyboard.visible, "the keys are gone, the caret is not")
+        center.post(name: UITextView.textDidEndEditingNotification, object: nil)
+        XCTAssertFalse(keyboard.visible, "the bar is back when the writing ends")
+    }
+
+    func testTheTabBarComesBackOnceTheKeysAreDown() {
+        let center = NotificationCenter.default
+        center.post(name: UITextView.textDidBeginEditingNotification, object: nil)
+        center.post(name: UIResponder.keyboardWillShowNotification, object: nil)
+        center.post(name: UITextView.textDidEndEditingNotification, object: nil)
+        XCTAssertTrue(keyboard.visible, "the keys are still sliding")
+        center.post(name: UIResponder.keyboardDidHideNotification, object: nil)
+        XCTAssertFalse(keyboard.visible)
+    }
+
     private func assertTheRoomGoes(under page: () -> CGFloat) {
         let bottom = window.bounds.maxY
         XCTAssertTrue(field.becomeFirstResponder())

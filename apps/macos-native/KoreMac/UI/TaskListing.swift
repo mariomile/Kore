@@ -2,7 +2,7 @@ import Foundation
 
 /// The Tasks page's lists in two steps (second Astra report, item 4): every
 /// view's groups, its open count and the tags, worked out once per change of
-/// the tasks, the pins, the filters, the day or the daily layout; then the
+/// the tasks, the pins, the projects, the filters, the day or the daily layout; then the
 /// search, priority and due narrowing, for the one view on screen only.
 /// Typing in the search never groups the vault's tasks again.
 @MainActor
@@ -11,11 +11,19 @@ final class TaskListing {
     struct Source: Equatable {
         let store: ObjectIdentifier
         let tasks: Int
-        let notes: Int
+        let notes: Notes
         let filters: TaskFilters
         let person: TaskPerson
         let day: Date
         let daily: String
+    }
+
+    /// What the groups take from the vault's notes, by path. Any other change
+    /// of the notes comes with one of the tasks, or has nothing to do with
+    /// them; a linked note made later in a project counts from the next grouping.
+    struct Notes: Equatable {
+        var pins: Set<String> = []
+        var folderNotes: Set<String> = []
     }
 
     /// What one page narrows its view by.
@@ -36,24 +44,31 @@ final class TaskListing {
     private(set) var people: [TaskPerson.Choice] = []
     /// The open tasks' tags, most used first, for the filter menu.
     private(set) var tags: [TasksPage.TagCount] = []
-    /// Looked for again only when the vault's notes changed, never for a task.
-    private var folderNotes: Set<String> = []
     /// How many times every view was grouped and the tags scanned.
     private(set) var groupings = 0
 
-    /// Groups again only when `source` changed.
-    func update(_ source: Source, open openTasks: [TaskItem], done: [TaskItem], layout: DailyLayout, now: Date,
-                paths: () -> [String], resolve: (String) -> String?, pinned: () -> Set<String>) {
+    private struct NotesVersion: Equatable { let store: ObjectIdentifier, notes: Int }
+    private var notes: (of: NotesVersion, found: Notes)?
+
+    /// The pinned notes and the folder notes, looked for once per change of the list.
+    func notes(in store: VaultStore) -> Notes {
+        let version = NotesVersion(store: ObjectIdentifier(store), notes: store.notesVersion)
+        if let notes, notes.of == version { return notes.found }
+        let found = Notes(pins: Set(store.notes.filter(\.pinned).map(\.path)), folderNotes: TaskProjects.folderNotes(in: store.notes.map(\.path)))
+        notes = (version, found)
+        return found
+    }
+
+    /// Groups again only when `source` changed. `resolve` names the note path a link means.
+    func update(_ source: Source, open openTasks: [TaskItem], done: [TaskItem], layout: DailyLayout, now: Date, resolve: (String) -> String?) {
         guard source != self.source else { return }
-        if source.store != self.source?.store || source.notes != self.source?.notes { folderNotes = TaskProjects.folderNotes(in: paths()) }
         self.source = source
         groupings += 1
-        let pins = pinned()
         // Show archived lists the ticked tasks with the open ones.
         let listed = openTasks + (source.filters.archived ? done : [])
-        let projects = TaskProjects.build(tasks: listed, folderNotes: folderNotes, resolve: resolve)
+        let projects = TaskProjects.build(tasks: listed, folderNotes: source.notes.folderNotes, resolve: resolve)
         byView = Dictionary(uniqueKeysWithValues: TaskView.allCases.map { v in
-            (v, v.groups(v == .done ? done : listed, layout: layout, now: now, filters: source.filters, person: source.person, pinned: pins, projects: projects))
+            (v, v.groups(v == .done ? done : listed, layout: layout, now: now, filters: source.filters, person: source.person, pinned: source.notes.pins, projects: projects))
         })
         let countable = openTasks.filter { !$0.checked && (source.filters.checkboxes || $0.isListed) }
         open = countable.count(where: source.person.shows)

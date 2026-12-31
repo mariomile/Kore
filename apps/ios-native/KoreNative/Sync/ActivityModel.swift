@@ -228,7 +228,7 @@ final class ActivityModel {
             return left.isEmpty ? "These notes are already as they were" : "Nothing was undone. \(Self.words(left))"
         }
         // By where the session left each note, as the page lists them.
-        let notes = outcome.done.map { UndoneSession.Note(path: $0.path, change: $0.change, stayed: $0.stayed) }
+        let notes = outcome.done.map { UndoneSession.Note(path: $0.path, change: $0.change(trashed: outcome.trashed[$0.path]), stayed: $0.stayed) }
         undone.add(UndoneSession(writes: Set(session.writes.map(\.id)), atMs: nowMs, notes: notes, left: left))
         AgentInk.shared.keep(session)
         return left.isEmpty ? nil : Self.words(left)

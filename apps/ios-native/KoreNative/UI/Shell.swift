@@ -249,14 +249,18 @@ final class KeyboardWatch {
         let begin = [UITextView.textDidBeginEditingNotification, UITextField.textDidBeginEditingNotification]
         let end = [UITextView.textDidEndEditingNotification, UITextField.textDidEndEditingNotification]
         for name in begin {
-            tokens.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in self?.visible = true })
+            tokens.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                self?.editing = true
+                self?.visible = true
+            })
         }
         // The bar comes back once the keyboard is fully down: brought back on
         // end of editing it rode the sliding keyboard and then dropped.
         for name in end {
             tokens.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                guard let self, !self.keyboardUp else { return }
-                self.visible = false
+                guard let self else { return }
+                self.editing = false
+                if !self.keyboardUp { self.visible = false }
             })
         }
         // A field that posts no editing notification (the search pill) still
@@ -265,13 +269,17 @@ final class KeyboardWatch {
             self?.keyboardUp = true
             self?.visible = true
         })
+        // The keys can go while the writing goes on: the first press on a
+        // hardware keyboard sends them away and leaves the format bar.
         tokens.append(center.addObserver(forName: UIResponder.keyboardDidHideNotification, object: nil, queue: .main) { [weak self] _ in
-            self?.keyboardUp = false
-            self?.visible = false
+            guard let self else { return }
+            self.keyboardUp = false
+            self.visible = self.editing
         })
     }
 
     @ObservationIgnored private var keyboardUp = false
+    @ObservationIgnored private var editing = false
 }
 
 /// Room for the keyboard only while Kore says it is up. SwiftUI keeps its own

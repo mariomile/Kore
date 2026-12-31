@@ -78,18 +78,20 @@ struct DailyLayout: Equatable, Sendable {
     /// vault with a setup, or without two dated notes, keeps `load`'s answer.
     static func load(root: URL, files paths: [String]) -> DailyLayout {
         let current = load(root: root)
-        guard current.source == .kore, let found = infer(paths), found.folder != current.folder || found.format != current.format,
-              var file = try? vaultFile(root), !isStored(file[vaultKey]) else { return current }
-        file[vaultKey] = ["folder": found.folder, "format": found.format, "detected": true] as [String: Any]
-        do {
-            try write(file, root: root)
-            // Not from here: sync hears of writes on the main thread, which
-            // may be waiting for this very answer.
-            DispatchQueue.global().async { Vault.wrote(url(root)) }
-        } catch {
-            print("[kore-native] daily_setup_not_saved \(error.localizedDescription)")
+        guard current.source == .kore, let found = infer(paths), found.folder != current.folder || found.format != current.format else { return current }
+        return Vault.writing(url(root)) {
+            guard var file = try? vaultFile(root), !isStored(file[vaultKey]) else { return load(root: root) }
+            file[vaultKey] = ["folder": found.folder, "format": found.format, "detected": true] as [String: Any]
+            do {
+                try write(file, root: root)
+                // Not from here: sync hears of writes on the main thread, which
+                // may be waiting for this very answer.
+                DispatchQueue.global().async { Vault.wrote(url(root)) }
+            } catch {
+                print("[kore-native] daily_setup_not_saved \(error.localizedDescription)")
+            }
+            return make(folder: found.folder, format: found.format, source: .files)
         }
-        return make(folder: found.folder, format: found.format, source: .files)
     }
 
     private static func isStored(_ value: Any?) -> Bool {

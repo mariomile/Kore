@@ -36,7 +36,7 @@ final class SpokenNote {
         case .granted: break
         }
         // A private note's words go nowhere, not even to be written down.
-        guard Dictation.staysOnDevice || !Self.isPrivate(path, in: store.vault) else {
+        guard Dictation.staysOnDevice || !SpokenWords.isPrivate(path, in: store.vault) else {
             Haptics.notify(.warning)
             IntentInbox.shared.tell("Today\u{2019}s note is private, and this iPhone needs the network to understand your language", icon: "Lock")
             return
@@ -50,14 +50,6 @@ final class SpokenNote {
         showToday()
         NotificationCenter.default.post(name: .koreSpeakIn, object: path)
         listening = Task { await listen() }
-    }
-
-    /// Whether what is said would go into a private note: one there, also when
-    /// it can't be read, or one a private template is about to make.
-    static func isPrivate(_ path: String, in vault: Vault) -> Bool {
-        let file = vault.url(for: path)
-        if FileManager.default.fileExists(atPath: file.path) { return NoteText.isPrivate(at: file) }
-        return NoteText.isPrivate(NoteTemplates.seed(forPath: path, dailyDate: .now, vault: vault) ?? "")
     }
 
     /// The finger lifted, the app is left, or the recognizer had enough.

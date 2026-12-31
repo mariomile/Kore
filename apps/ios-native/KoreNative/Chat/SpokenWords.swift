@@ -16,6 +16,14 @@ struct SpokenWords: Equatable {
     /// For how many results in a row each word has stood as it is.
     private var kept: [Int] = []
 
+    /// Whether what is said would go into a private note: one there, also when
+    /// it can't be read, or one a private template is about to make.
+    static func isPrivate(_ path: String, in vault: Vault) -> Bool {
+        let file = vault.url(for: path)
+        if FileManager.default.fileExists(atPath: file.path) { return NoteText.isPrivate(at: file) }
+        return NoteText.isPrivate(NoteTemplates.seed(forPath: path, dailyDate: .now, vault: vault) ?? "")
+    }
+
     /// The recognizer's next result, all of it from the start. The same text again says nothing new.
     mutating func hear(_ text: String) {
         guard text != self.text else { return }

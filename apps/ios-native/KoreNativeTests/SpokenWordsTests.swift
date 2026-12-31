@@ -9,20 +9,20 @@ final class SpokenWordsTests: XCTestCase {
     }
 
     /// Asked before the microphone is: what can't be read counts as private.
-    @MainActor func testAPrivateDayIsKnownBeforeItsNoteIsWritten() throws {
+    func testAPrivateDayIsKnownBeforeItsNoteIsWritten() throws {
         let root = FileManager.default.temporaryDirectory.appending(path: "spoken-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: root) }
         let files = FileManager.default, vault = Vault(root: root)
         for folder in [".obsidian", "daily", "Templates"] { try files.createDirectory(at: root.appending(path: folder), withIntermediateDirectories: true) }
         let note = root.appending(path: "daily/today.md")
-        XCTAssertFalse(SpokenNote.isPrivate("daily/today.md", in: vault), "nothing there, no template")
+        XCTAssertFalse(SpokenWords.isPrivate("daily/today.md", in: vault), "nothing there, no template")
         try #"{"folder":"daily","template":"Templates/Day"}"#.write(to: root.appending(path: ".obsidian/daily-notes.json"), atomically: true, encoding: .utf8)
         try "---\nprivate: true\n---\nMorning\n".write(to: root.appending(path: "Templates/Day.md"), atomically: true, encoding: .utf8)
-        XCTAssertTrue(SpokenNote.isPrivate("daily/today.md", in: vault), "its template makes it private")
+        XCTAssertTrue(SpokenWords.isPrivate("daily/today.md", in: vault), "its template makes it private")
         try "Open to all.\n".write(to: note, atomically: true, encoding: .utf8)
-        XCTAssertFalse(SpokenNote.isPrivate("daily/today.md", in: vault))
+        XCTAssertFalse(SpokenWords.isPrivate("daily/today.md", in: vault))
         try files.setAttributes([.posixPermissions: 0], ofItemAtPath: note.path)
-        XCTAssertTrue(SpokenNote.isPrivate("daily/today.md", in: vault), "one that can't be read")
+        XCTAssertTrue(SpokenWords.isPrivate("daily/today.md", in: vault), "one that can't be read")
     }
 
     private func sure(_ words: SpokenWords) -> [String] { words.words.filter(\.isSure).map(\.text) }

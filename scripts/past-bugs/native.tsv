@@ -893,3 +893,4 @@ edab164fe	apps/macos-native/KoreMacTests/KeychainOwnerTests.swift#testABuildWith
 27906b066	apps/ios-native/KoreNativeTests/BlockSelectionTests.swift#testABlockHeldWhileTheNoteChangesMovesNothing	fix(ios-native): a block held while the note changes elsewhere goes back to its place
 39bb75eea	apps/ios-native/KoreNativeTests/BlockSelectionTests.swift#testABlockHeldWhileTheNoteChangesMovesNothing	fix(ios-native): a held block knows in a Release build too that the note changed
 61249ab2b	apps/ios-native/KoreNativeTests/TableCellsTests.swift#testADayAloneOnACellsLineShowsItsWholePill	fix(ios-native): a date or a time alone in a table's cell shows whole
+0aedeed0b	apps/ios-native/KoreNativeTests/TableCellsTests.swift#testTheWordsBeforeABreakHaveTheirPlace	fix(native): words before a line break in a table's cell have their place

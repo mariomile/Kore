@@ -129,6 +129,28 @@ extension NoteTextView {
         return bottom
     }
 
+    /// The place for a finger at `point`, where `closest` is the text view's own.
+    /// A touch in the room between two blocks belongs to the nearer one, a
+    /// card counting from edge to edge. UIKit gives some of it (the last
+    /// points under an X post's card) to the note's end or to the next card.
+    func placeTapped(_ point: CGPoint, closest: (CGPoint) -> UITextPosition?) -> UITextPosition? {
+        if let twice = placeTappedTwice(point) { return twice }
+        // On a table row whose words wrap, the words drawn there.
+        if let cell = placeInCells(at: point) { return cell }
+        let position = closest(point)
+        if let position, let cell = placeInRow(position, at: point) { return cell }
+        guard let position, let near = nearestRow(to: point.y) else { return position }
+        let answer = offset(from: beginningOfDocument, to: position)
+        let atEnd = answer == textStorage.length && near.distance > 0
+        guard !near.underNote, atEnd || near.inCard || isInCard(answer), !NSLocationInRange(answer, near.paragraph) else { return position }
+        if let there = closest(CGPoint(x: point.x, y: near.y)),
+           NSLocationInRange(offset(from: beginningOfDocument, to: there), near.paragraph) { return there }
+        // UIKit can miss a line it is asked for right after the text rewraps.
+        let text = textStorage.string as NSString, end = NSMaxRange(near.paragraph)
+        let ended = end > near.paragraph.location && text.character(at: end - 1) == 10
+        return self.position(from: beginningOfDocument, offset: ended ? end - 1 : end) ?? position
+    }
+
     /// The line on screen nearest to a height: its middle, how far it (or its
     /// card) is, its paragraph, whether that is in a card, and whether the
     /// height is on the page under the note's last block.
@@ -201,6 +223,13 @@ extension NoteTextView {
         return offset(from: word.start, to: closest) <= 1 ? word.start : word.end
     }
 
+    /// Whether a finger came down on `line` just now.
+    func isTapped(on line: NSRange) -> Bool {
+        guard let touch = scroll.touch, scroll.isTapped, let place = closestPosition(to: touch.point) else { return false }
+        let found = offset(from: beginningOfDocument, to: place)
+        return NSLocationInRange(found, line) || found == NSMaxRange(line) && found == textStorage.length
+    }
+
     /// The first of the line's words when `place` is in a marker out of sight
     /// before them, where no finger puts the caret, as on the Mac: a letter
     /// written before the hidden `# ` of a title makes it plain text. Nil
@@ -223,13 +252,6 @@ extension NoteTextView {
             return
         }
         firstTap = nil
-    /// Whether a finger came down on `line` just now.
-    func isTapped(on line: NSRange) -> Bool {
-        guard let touch = scroll.touch, scroll.isTapped, let place = closestPosition(to: touch.point) else { return false }
-        let found = offset(from: beginningOfDocument, to: place)
-        return NSLocationInRange(found, line) || found == NSMaxRange(line) && found == textStorage.length
-    }
-
         guard onText, let place = closestPosition(to: point) else { return }
         let at = offset(from: beginningOfDocument, to: place)
         let hiddenID = NoteLine(at: at, in: textStorage.string as NSString).id.flatMap { isHidden($0) ? $0 : nil }

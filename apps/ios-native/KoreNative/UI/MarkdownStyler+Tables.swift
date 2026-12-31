@@ -57,21 +57,7 @@ extension MarkdownStyler {
         // The columns take the whole line, to the point.
         p.tailIndent = 0
         s.addAttribute(.paragraphStyle, value: p, range: line)
-        padCells(s, content, table, cells, pipes, widths)
-    }
-
-    /// Lines up the columns of a row whose cells fit on their line: the
-    /// padding rides on the hidden pipe that closes each cell.
-    private func padCells(_ s: NSTextStorage, _ content: NSRange, _ table: EditorSyntax.TableLayout, _ cells: [NSRange], _ pipes: [Int], _ widths: [CGFloat]) {
-        let hasSpace = { (place: Int) in s.mutableString.character(at: content.location + place) == 32 }
-        let isHidden = { (place: Int) in (s.attribute(.font, at: content.location + place, effectiveRange: nil) as? UIFont)?.pointSize ?? 99 <= 1 }
-        for (cell, room) in zip(cells, table.rooms(after: widths)) {
-            guard var closer = pipes.first(where: { $0 >= NSMaxRange(cell) }) else { continue }
-            // TextKit places what is right after a kern halfway through it, the
-            // caret past the row's last pipe too: the space before has it then.
-            if cell.length > 1, hasSpace(closer - 1), isHidden(closer - 1), closer + 1 >= content.length || !hasSpace(closer + 1) { closer -= 1 }
-            s.addAttribute(.kern, value: room, range: NSRange(location: content.location + closer, length: 1))
-        }
+        s.padCells(content, table, cells, pipes, widths)
     }
 
     /// A row whose words wrap inside their columns: each cell taken as it is
@@ -133,25 +119,14 @@ extension MarkdownStyler {
             guard !row.columns.isEmpty, let table = composedTable, table.rows.contains(where: { $0.location == line.location }) else { return }
             let widths = EditorSyntax.cellWords(in: content, of: text, caret: NSMaxRange(edited)).map { storage.wordsWidth($0.words) }
             let (cells, pipes) = EditorSyntax.tableCells(text.substring(with: content))
-            return padCells(storage, content, table, cells, pipes, widths)
+            return storage.padCells(content, table, cells, pipes, widths)
         }
         var face = baseAttributes
         if row.first { face[.font] = Tokens.prose(Tokens.bodySize, .semibold) }
         let words = text.substring(with: content), whole = NSRange(location: 0, length: content.length)
         let copy = NSTextStorage(string: words, attributes: face)
         styleInline(copy, words, whole, active: false)
-        // What the keyboard marks the words with.
-        storage.enumerateAttributes(in: NSIntersectionRange(edited, content)) { attributes, run, _ in
-            let marks = attributes.filter { [.underlineStyle, .underlineColor, .backgroundColor].contains($0.key) }
-            copy.addAttributes(marks, range: NSRange(location: run.location - content.location, length: run.length))
-        }
-        row.cells = cells.with(EditorSyntax.tableCells(words).cells, of: whole, in: copy, words as NSString, caret: NSMaxRange(edited) - content.location,
-                               prepare: cellParagraph(in: copy, at: 0))
-        // A line more in a cell takes its room from the page at once.
-        guard let grown = row.cells?.height, grown != cells.height,
-              let p = (storage.attribute(.paragraphStyle, at: line.location, effectiveRange: nil) as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle else { return }
-        p.paragraphSpacingBefore += grown - cells.height
-        storage.addAttribute(.paragraphStyle, value: p, range: line)
+        row.cells = cells.composing(copy, at: content, in: line, of: storage, edited: edited, prepare: cellParagraph(in: copy, at: 0))
     }
 
     /// What a mention's pill adds to its words: the site's icon and the ends.

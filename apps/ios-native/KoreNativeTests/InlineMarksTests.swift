@@ -47,6 +47,22 @@ final class InlineMarksTests: XCTestCase {
         }
     }
 
+    /// A delete takes the marks with the last of their words, leaves the others
+    /// against theirs, and makes one of two that meet (`InlineMark`).
+    func testADeleteLeavesMarksAgainstTheirWords() {
+        for (before, after) in [
+            ("a **bold ‹word›** b", "a **bold** ‸ b"), ("a **‹bold› word** b", "a ‸ **word** b"), ("a ‹**word**› b", "a ‸ b"), ("a **‹word›** b", "a ‸ b"),
+            ("**one**‹ and ›**two**", "**one‸two**"), ("**one**‹ and ›*two*", "**one**‸*two*"), ("[one ‹two›](https://example.com)", "[one](https://example.com) ‸"),
+            ("**one ‹two** three› four", "**one** ‸ four"), ("[[Note|a ‹name›]]", "[[Note|a]] ‸"), ("o‹n›e", "o‸e"), ("**one ‹two**› four", "**one** ‸ four"), ("**on‹e**› four", "**on**‸ four"),
+        ] {
+            let (text, asked) = selected(before), pairs = InlinePairs(in: NSRange(location: 0, length: text.length), of: text)
+            let edit = pairs.deleting(asked, in: text)
+            XCTAssertEqual(edit.map { NoteKeyCase.mark(text.replacingCharacters(in: $0.range, with: $0.text), NSRange(location: $0.caret, length: 0)) }, after, before)
+        }
+        let (text, mark) = selected("‹**›one**")
+        XCTAssertNil(InlinePairs(in: NSRange(location: 0, length: text.length), of: text).deleting(mark, in: text), "no letter")
+    }
+
     /// ⌘B inside a word marks all of it, and the caret stays at its letter.
     func testACaretInsideAWordStaysAtItsLetter() {
         for (before, after) in [("some wo‹›rds", "some **wo‹›rds**"), ("**foo**ba‹›r", "**fooba‹›r**"), ("**one *two* th‹›ree**", "**one *two*** th‹›ree")] {

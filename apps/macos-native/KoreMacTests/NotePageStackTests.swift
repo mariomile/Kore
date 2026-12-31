@@ -1021,6 +1021,13 @@ import XCTest
                 view.doCommand(by: key)
                 XCTAssertEqual(view.string, left, "\(key) before \(from.debugDescription) in \(text.debugDescription)")
             }
+            // At the edge of the marked words the space goes outside them too.
+            for (from, key, left) in [("Dawn", wordForward, "By  \(open)reef\(close) watch"), (" watch", wordBack, "By \(open)Dawn\(close)  watch")] {
+                let text = "By " + open + "Dawn reef" + close + " watch", view = try page(text).text
+                view.setSelectedRange(NSRange(location: from == "Dawn" ? 3 : (text as NSString).range(of: from).location, length: 0))
+                view.doCommand(by: key)
+                XCTAssertEqual(view.string, left, "\(key) before \(from.debugDescription) in \(text.debugDescription)")
+            }
             // Cut and Edit > Delete, with a selection that holds only the mark that closes.
             for remove in [{ $0.cut(nil) }, { $0.delete(nil) }] as [(MacNoteTextView) -> Void] {
                 let view = try page(text).text, board = NSPasteboard.withUniqueName()
@@ -1038,6 +1045,18 @@ import XCTest
                 view.doCommand(by: key)
                 XCTAssertTrue(view.string.hasPrefix("- " + open + "Daw" + close + "\n"), "\(key) in \(view.string.debugDescription)")
             }
+        }
+    }
+
+    /// Two bolds with nothing left between them are one; two links never are.
+    func testMarksWithNothingBetweenThemAreOne() throws {
+        defer { UserDefaults.standard.removeObject(forKey: MacAppearance.marksKey) }
+        UserDefaults.standard.set(MarkdownMarks.hide.rawValue, forKey: MacAppearance.marksKey)
+        for (text, left) in [("**Dawn**x**reef**", "**Dawnreef**"), ("==Dawn==x==reef==", "==Dawnreef=="), ("[[Dawn]]x[[Reef]]", "[[Dawn]][[Reef]]"), ("**Dawn**x_reef_", "**Dawn**_reef_")] {
+            let view = try page(text).text
+            view.setSelectedRange(NSRange(location: NSMaxRange((text as NSString).range(of: "x")), length: 0))
+            view.doCommand(by: #selector(NSResponder.deleteBackward(_:)))
+            XCTAssertEqual(view.string, left, text)
         }
     }
 

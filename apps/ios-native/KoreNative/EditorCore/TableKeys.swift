@@ -234,7 +234,7 @@ enum TableKeys {
             cells.compactMap { cell, words -> Edit? in
                 let asked = NSIntersectionRange(range, words)
                 guard asked.length > 0 else { return nil }
-                let edit = CellPairs(in: cell, of: text).deleting(whole(asked, of: cell), in: text)
+                guard let edit = InlinePairs(in: cell, of: text).deleting(whole(asked, of: cell), in: text) else { return nil }
                 return edit.text.isEmpty ? closing(cell, without: edit.range) ?? edit : edit
             }
         }

@@ -104,7 +104,7 @@ extension NoteTextView {
     /// written at their edge stands outside them.
     func outOfMarks(_ offset: Int) -> Int {
         guard let line = tableLine(at: offset), let cell = cellsOnLine(line, caret: nil)?.last(where: { $0.cell.location <= offset }) else { return offset }
-        return CellPairs(in: cell.cell, of: textStorage.mutableString).out(of: offset)
+        return InlinePairs(in: cell.cell, of: textStorage.mutableString).out(of: offset)
     }
 
     /// The delete of `range` in a cell whose marks are out of sight: the letter
@@ -135,7 +135,10 @@ extension NoteTextView {
                 asked = edit.range
             }
         }
-        let edit = CellPairs(in: cells[index].cell, of: text).deleting(asked, in: text)
+        // Of marks alone nothing goes.
+        guard let edit = InlinePairs(in: cells[index].cell, of: text).deleting(asked, in: text) else {
+            return TableKeys.Edit(range: NSRange(location: selected.location, length: 0), text: "", caret: selected.location)
+        }
         return edit.range == range && edit.text.isEmpty ? nil : edit
     }
 }

@@ -161,6 +161,19 @@ final class TableCaretTests: XCTestCase {
         }
     }
 
+    /// Words deleted at the edge of bold leave their space outside it, and two
+    /// bolds with nothing left between them are one: no star ever shows.
+    func testADeleteInACellLeavesMarksAgainstTheirWords() {
+        for (cell, gone, left) in [("the **green tomatoes** look", "tomatoes", "the **green**  look"), ("the **green tomatoes** look", "green", "the  **tomatoes** look"),
+                                   ("**one**x**two**", "x", "**onetwo**"), ("[the docs](https://example.com) now", "docs", "[the](https://example.com)  now")] {
+            let h = opened("| Tool | Bed |\n|---|---|\n| rake | \(cell) |\n\nUnder it")
+            h.select(range(gone, in: h))
+            h.backspace()
+            XCTAssertTrue(h.text.contains("| rake | \(left) |"), "\(cell) without \(gone): \(h.text)")
+            XCTAssertEqual(shownSyntax(in: h), [], cell)
+        }
+    }
+
     /// A space typed at the end of the words moves the caret, as anywhere.
     func testATypedSpaceShows() {
         for table in [Self.wrapped, Self.fitting, "| Tool | Bed |\n|---|---|\n| hoe |\n\nUnder it"] {

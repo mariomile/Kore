@@ -1691,10 +1691,10 @@ final class MacNoteTextView: NSTextView {
         var selection = selectedRange()
         guard selection.length > 0, isEditable else { return }
         let removal = markRemoval(of: selection)
-        if let removal, removal.kept.isEmpty { selection = removal.range }
+        if let removal, removal.text.isEmpty { selection = removal.range }
         // What is cut keeps its ids: links to it find it where it is pasted.
         RichText.copy((string as NSString).substring(with: selection), to: clipboard)
-        if let removal, !removal.kept.isEmpty { return type(removal.kept, in: removal.range, caret: removal.caret) }
+        if let removal, !removal.text.isEmpty { return type(removal.text, in: removal.range, caret: removal.caret) }
         if !deleteSelected(selection), !press(.delete(selection)) {
             type("", in: selection, caret: selection.location)
         }

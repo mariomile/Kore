@@ -345,6 +345,35 @@ describe('AgentActivity', () => {
     ])
   })
 
+  it('keeps the update token the new row already has when the start token follows it', async () => {
+    const { activity, config, state, ipad, target, activityUp } = await setup()
+    await activity.record('Claude')
+    await activity.wake(config, fakeApns().send)
+    await activityUp()
+    await activity.setToken(ipad.id, 'update', target(UPDATE_B))
+    await activity.setToken(ipad.id, 'start', target(START_A))
+    expect(await state(ipad.id)).toMatchObject({ agent: 'Claude', updateToken: UPDATE_B })
+  })
+
+  it('starts one activity on a phone that pairs again while the start is in flight', async () => {
+    const { clock, activity, config, state, phone, ipad, target } = await setup()
+    const sent: ActivityPush[] = []
+    const send: ActivitySend = async (push) => {
+      sent.push(push)
+      if (sent.length === 1) {
+        await activity.setToken(ipad.id, 'start', target(START_A))
+      }
+      return { status: 200, reason: null }
+    }
+    await activity.record('Claude')
+    await activity.wake(config, send)
+    expect(await state(phone.id)).toMatchObject({ agent: null, next: null })
+    expect(await state(ipad.id)).toMatchObject({ agent: 'Claude', next: null })
+    clock.now += PUSH_EVERY_MS
+    await activity.wake(config, send)
+    expect(sent).toHaveLength(1)
+  })
+
   it('counts a start whose answer was lost as up: no second one, and the end reaches it', async () => {
     const { clock, activity, config, activityUp } = await setup()
     const sent: ActivityPush[] = []

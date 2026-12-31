@@ -176,19 +176,19 @@ const CLEAR_ACTIVITY = `activity_start_token = NULL, activity_start_env = NULL,
   activity_update_topic = NULL, activity_agent = NULL, activity_next = NULL,
   activity_started_at = NULL, activity_pushed_at = NULL, activity_last_at = NULL`
 
-/** A running activity and the token that reaches it, taken over from the row `old`. */
+/**
+ * A running activity taken over from the row `old`, with the token that reaches it
+ * unless the phone has already given the new row one.
+ */
 const TAKE_ACTIVITY = [
-  'activity_update_token',
-  'activity_update_env',
-  'activity_update_topic',
-  'activity_agent',
-  'activity_next',
-  'activity_started_at',
-  'activity_pushed_at',
-  'activity_last_at',
-]
-  .map((column) => `${column} = old.${column}`)
-  .join(', ')
+  ...['token', 'env', 'topic'].map(
+    (part) => `activity_update_${part} = CASE WHEN devices.activity_update_token IS NULL
+      THEN old.activity_update_${part} ELSE devices.activity_update_${part} END`,
+  ),
+  ...['agent', 'next', 'started_at', 'pushed_at', 'last_at'].map(
+    (part) => `activity_${part} = old.activity_${part}`,
+  ),
+].join(', ')
 
 interface ActivityRow {
   id: string
@@ -376,13 +376,15 @@ export class AgentActivity {
       await this.#clearNext(row.id, agent)
       return null
     }
+    // The phone may have paired again while the push was in flight: it runs on the row
+    // that holds the token now.
     await this.#db
       .prepare(
         `UPDATE devices SET activity_agent = ?1, activity_started_at = ?2, activity_pushed_at = ?2,
            activity_next = CASE WHEN activity_next = ?1 THEN NULL ELSE activity_next END
-         WHERE id = ?3`,
+         WHERE id = COALESCE((SELECT id FROM devices WHERE activity_start_token = ?4), ?3)`,
       )
-      .bind(agent, now, row.id)
+      .bind(agent, now, row.id, token)
       .run()
     return (row.activity_last_at ?? now) + ACTIVITY_QUIET_MS
   }

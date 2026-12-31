@@ -59,7 +59,7 @@ struct RecentCardFace: View {
                 if let look, look.picture == nil, !look.preview.blocks.isEmpty {
                     CardBlocks(look: look, ink: Tokens.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
-                        .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
+                        .frame(maxHeight: .infinity, alignment: .top)
                         .clipped()
                         .mask { fading }
                 } else {

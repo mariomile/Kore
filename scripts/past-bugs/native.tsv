@@ -921,3 +921,4 @@ c70834099	apps/ios-native/KoreNativeTests/NoteVersionsTests.swift#testAPrivateNo
 b1f7e2247	apps/macos-native/KoreMacTests/WrittenElsewhereTests.swift#testABlockOfAnotherNoteLandsBetweenBlocks	fix(macos): a block dragged from another note lands between blocks, never inside one
 cc79b5291	apps/macos-native/KoreMacTests/CaretFollowsTextTests.swift#testTheCaretShowsInANoteDeletedWhole	fix(macos): the caret shows in a note deleted whole
 543a777ea	apps/macos-native/KoreMacTests/WrittenElsewhereTests.swift#testSelectedWordsStaySelected	fix(native): a note written elsewhere keeps the selection and the word being composed, and is private at once
+00cb01fc3	apps/macos-native/KoreMacTests/WrittenElsewhereTests.swift#testNoBlockLandsOverTheTitle	fix(macos): a block held just over the title no longer lands at the note's foot

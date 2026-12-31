@@ -133,6 +133,28 @@ kore mcp                         # serve the vault to a local agent
 See [docs/cli.md](docs/cli.md) for every command. Notes marked private are
 invisible to it.
 
+### Rules for your agents
+
+Write your rules in a note called `AGENTS.md` at the top of the vault: where
+notes go, what to leave alone, how you like to work.
+
+```markdown
+# Agent rules
+
+- Search the vault before you answer about my work.
+- Update an existing note before you create a new one.
+- Meeting notes go in `Meetings/`. Leave `Journal/` alone.
+```
+
+Every agent connected through Kore Cloud or `kore mcp` gets that note, with a map
+of your folders, from the `vault_guide` tool, and Kore tells it to call that tool
+first. If there is no `AGENTS.md`, it gets `CLAUDE.md`. `kore guide --init` writes
+both files for you and leaves any you already have alone.
+
+Rules guide an agent, they don't block it. To keep a note away from agents, mark
+it private; to stop one from writing, connect it as read only. Don't mark
+`AGENTS.md` itself private, or your agents won't get it.
+
 ## Build from source
 
 The Mac and iPhone apps need Xcode 27. They are on their own branch, not on `master`

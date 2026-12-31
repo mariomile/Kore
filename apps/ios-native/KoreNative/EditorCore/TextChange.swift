@@ -31,7 +31,7 @@ struct TextChange {
     /// Where whole lines of the old text are in the new one; nil when the
     /// change reaches any of them.
     func moved(_ lines: NSRange) -> NSRange? {
-        if NSMaxRange(lines) <= range.location { return lines }
+        if NSMaxRange(lines) <= range.location || range.length == 0 && string.isEmpty { return lines }
         guard lines.location >= NSMaxRange(range) else { return nil }
         return NSRange(location: moved(lines.location), length: lines.length)
     }

@@ -948,3 +948,6 @@ ae2db1bef	apps/ios-native/KoreNativeTests/AgentIslandTests.swift#testANotePrivat
 f72967dd9	apps/ios-native/KoreNativeTests/TaskPostponeTests.swift#testARowThatLeftHidesUntilItsNoteIsRead	fix(ios-native): taking back one moved task leaves the others where they went
 1ec5abf4f	apps/ios-native/KoreNativeTests/PairingFlowTests.swift#testTheOrderOfTypesAndThePinsTravel	feat(native): the order of types and the pins travel with Kore Cloud
 9ccd9e73a	apps/ios-native/KoreNativeTests/PairingFlowTests.swift#testAPinTakenOutAfterALostAnswerStaysOut	fix(native): a pin changed after a lost answer stays changed on every device
+9d8d5e26b	apps/ios-native/KoreNativeTests/TextChangeTests.swift#testABlockIsFoundWhileItsOwnLinesStand	fix(native): a block moved to a day leaves a note that ends without a new line
+1c0a7540a	apps/macos-native/KoreMacTests/WrittenElsewhereTests.swift#testABlockOfAnotherNoteLandsInAnOpenPage	fix(macos): a block of another note lands in an open page too
+b6097e975	apps/macos-native/KoreMacTests/WrittenElsewhereTests.swift#testWordsAreSavedBetweenTwoComposedOnes	fix(macos): words composed one after the other are saved within two seconds

@@ -135,6 +135,35 @@ import XCTest
         }
     }
 
+    /// Words written while the next one is composed without a pause are saved between two of them.
+    func testWordsAreSavedBetweenTwoComposedOnes() throws {
+        let wait = { (seconds: TimeInterval) in RunLoop.main.run(until: Date().addingTimeInterval(seconds)) }
+        let (_, view, file, editors) = try page("One\n")
+        defer { editors.close() }
+        view.setSelectedRange(NSRange(location: 3, length: 0))
+        let none = NSRange(location: NSNotFound, length: 0)
+        for _ in 0..<3 {
+            view.setMarkedText("\u{304B}", selectedRange: NSRange(location: 1, length: 0), replacementRange: none)
+            wait(0.8)
+            view.insertText("\u{84B2}", replacementRange: view.markedRange())
+            wait(0.05)
+        }
+        view.setMarkedText("\u{304B}", selectedRange: NSRange(location: 1, length: 0), replacementRange: none)
+        EditorSession.saves.sync {}
+        XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), "One\u{84B2}\u{84B2}\u{84B2}\n")
+        view.insertText("", replacementRange: view.markedRange())
+    }
+
+    /// In an open page of a note with no newline at its end, a block of
+    /// another note lands: only the lines of that page change.
+    func testABlockOfAnotherNoteLandsInAnOpenPage() throws {
+        let (session, view, _, editors) = try page("- a\n\t- x\n- b")
+        defer { editors.close() }
+        session.zoom(into: NSRange(location: 0, length: 9))
+        XCTAssertTrue(session.setDown("- new\n", at: 4))
+        XCTAssertEqual(view.string, "- a\n\t- new\n\t- x\n- b")
+    }
+
     func testAnItemOfAnotherNoteCountsInItsNewList() throws {
         let (session, view, _, editors) = try page("1. One\n2. Two\n3. Three\n")
         defer { editors.close() }

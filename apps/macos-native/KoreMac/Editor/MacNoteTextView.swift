@@ -1933,7 +1933,7 @@ final class MacNoteTextView: NSTextView {
     private func flushComposition() {
         guard !hasMarkedText(), let storage = textStorage, let styler = storage.delegate as? MacMarkdownStyler else { return }
         styler.flushComposition(storage, caret: selectedRange().location)
-        session?.readWhatWasHeard()
+        session?.compositionEnded()
     }
 
     /// When the last letter was typed (`endStepAfterPause`).

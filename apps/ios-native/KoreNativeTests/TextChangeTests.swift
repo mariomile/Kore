@@ -48,6 +48,8 @@ final class TextChangeTests: XCTestCase {
         XCTAssertNil(block(old, now: "- one\n- Two\n- three\n"), "changed itself")
         XCTAssertNil(block(old, now: "- one\n- three\n"), "taken away")
         XCTAssertNil(block(old, now: ""))
+        let open = "- one\n- two\n\t- under", all = NSRange(location: 6, length: 14)
+        XCTAssertEqual(TextChange(from: open, to: open).moved(all), all, "nothing changed, and no newline at the end")
     }
 
     /// The same lines, each set in: a place's line is found by its count.

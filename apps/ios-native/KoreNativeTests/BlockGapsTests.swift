@@ -107,6 +107,7 @@ final class BlockGapsTests: XCTestCase {
         XCTAssertEqual(landing("- new\n  - under\n", before: "- b", in: "- a\n- b\n"), "- a\n- new\n  - under\n- b\n")
         XCTAssertEqual(landing("  - new\n", before: nil, in: "- a\n- b\n"), "- a\n- b\n  - new\n")
         XCTAssertEqual(landing("- new\n", before: nil, in: "- a\n- b"), "- a\n- b\n- new\n")
+        XCTAssertEqual(landing("- new\n", before: "- b", in: "- a\n- b"), "- a\n- new\n- b", "the last line ends as it did")
     }
 
     /// The first block stands right under the properties, or a heading: it

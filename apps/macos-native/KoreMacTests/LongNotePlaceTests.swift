@@ -37,7 +37,7 @@ import XCTest
         (1...paragraphs).map { "Line \($0) of the harbour log" + String(repeating: ", tide after tide past the old sea wall", count: $0 % 7) + "." }
     }
 
-    private func page(_ paragraphs: [String]) throws -> Page {
+    private func page(_ paragraphs: [String], size: NSSize = NSSize(width: 1000, height: 600)) throws -> Page {
         let text = "---\nstatus: active\n---\n# Harbour log\n" + paragraphs.joined(separator: "\n\n")
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("kore-place-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -45,7 +45,7 @@ import XCTest
         try text.write(to: vault.url(for: "Made up.md"), atomically: true, encoding: .utf8)
         let editor = MacEditor(path: "Made up.md", vault: vault, header: Color.clear.frame(height: 24),
                                footer: AnyView(Color.clear.frame(height: 84)), titleAccessory: AnyView(Color.clear.frame(height: 252)))
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1000, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: editor)
         window.orderFrontRegardless()
@@ -558,5 +558,119 @@ import XCTest
         styler.styleUnseenLines(in: NSRange(location: at("tide."), length: 5), of: storage)
         XCTAssertTrue(isHidden(), "in sight it hides it")
         XCTAssertFalse(styler.hasUnseenLines)
+    }
+
+    /// What an agent writes to prepare a meeting: quotes, tables, tasks and
+    /// long answers. TextKit's first guess of its height is wrong by screens.
+    private var briefing: [String] {
+        let tide = ", tide after tide past the old sea wall"
+        var lines = ["> **Meeting at the harbour.** The pilot answered" + String(repeating: tide, count: 3) + "."]
+        for part in 1...7 {
+            lines.append("## \(part). Part of the briefing")
+            lines.append("Words of part \(part)" + String(repeating: tide, count: 4 + part) + ".")
+            lines.append((1...5).map { "- **Point \($0)** of part \(part)" + String(repeating: tide, count: $0 % 4) + "." }.joined(separator: "\n"))
+            for question in 1...3 {
+                lines.append("**\(part).\(question). What does the tide do?**\n> The answer" + String(repeating: tide, count: 9) + ".\n>\n> And then" + String(repeating: tide, count: 6) + ".")
+            }
+            if part.isMultiple(of: 2) {
+                lines.append("| Pier | Tide |\n| --- | --- |\n" + (1...6).map { "| Pier \($0) | High at \($0)" + String(repeating: tide, count: $0 % 3) + " |" }.joined(separator: "\n"))
+            }
+        }
+        lines.append("## The last part")
+        lines.append((1...12).map { "- [ ] Task \($0) before the meeting" }.joined(separator: "\n") + "\n")
+        return lines
+    }
+
+    private static let narrow = NSSize(width: 704, height: 897)
+
+    /// The note's end, as reached by the outline, the keys or the scroller.
+    private func goToTheEnd(_ page: Page, by way: String) throws {
+        switch way {
+        case "outline": try XCTUnwrap(page.text.session).reveal((page.text.string as NSString).range(of: "## The last part").location)
+        case "keys": page.text.scrollToEndOfDocument(nil)
+        default: for _ in 0..<12 { scroll(page, to: .infinity); wait(0.03) }
+        }
+        wait(0.5)
+    }
+
+    /// Another writer's text lands in the file, and the vault's watcher says so.
+    private func writeElsewhere(_ new: String, on page: Page) throws {
+        try new.write(to: page.root.appendingPathComponent("Made up.md"), atomically: true, encoding: .utf8)
+        NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: "Made up.md")
+    }
+
+    private enum Change: CaseIterable { case word, partLess, partMore, everyPart, justAbove, aboveAndBelow }
+
+    private func changed(_ old: String, _ change: Change) -> String {
+        let text = old as NSString, from = text.range(of: "## 2.").location
+        let part = text.substring(with: NSRange(location: from, length: text.range(of: "## 3.").location - from))
+        return switch change {
+        case .word: old.replacingOccurrences(of: "Words of part 1", with: "More words of part 1")
+        case .partLess: old.replacingOccurrences(of: part, with: "")
+        case .partMore: old.replacingOccurrences(of: part, with: part + part)
+        case .justAbove: old.replacingOccurrences(of: "## 5.", with: "Words written right over the title.\n\n## 5.")
+        case .aboveAndBelow: old.replacingOccurrences(of: "status: active", with: "status: active\nseason: winter") + "\nWords under it all."
+        case .everyPart: old.replacingOccurrences(of: "Words of part", with: "Other and more words of part")
+        }
+    }
+
+    /// Throwaway: the way back that was red once, many times over, two thirds
+    /// of them on a busy Mac. A page that lands elsewhere prints its moves.
+    func testZProbeOfTheWayBack() throws {
+        let cores = ProcessInfo.processInfo.activeProcessorCount
+        var bad = 0
+        for round in 0..<90 { try autoreleasepool { if try comesBackElsewhere(round, busy: (round % 3) * cores, printing: bad < 4) { bad += 1 } } }
+        XCTAssertEqual(bad, 0, "the page came back elsewhere, of 90 times")
+    }
+
+    private func comesBackElsewhere(_ round: Int, busy: Int, printing: Bool) throws -> Bool {
+        let until = Date().addingTimeInterval(3)
+        for _ in 0..<busy {
+            Thread.detachNewThread {
+                var sum = 0.0
+                while Date() < until { for step in 0..<20_000 { sum += Double(step).squareRoot() } }
+                if sum < 0 { print(sum) }
+            }
+        }
+        let change: Change = round % 9 == 8 ? .word : .partLess
+        let page = try page(briefing, size: Self.narrow), content = try XCTUnwrap(page.window.contentView)
+        defer { page.window.close() }
+        try goToTheEnd(page, by: "outline")
+        let start = try place((page.text.string as NSString).range(of: "Task 1 before"), on: page)
+        var log: [String] = [], last = page.clip.bounds.minY
+        let began = CFAbsoluteTimeGetCurrent()
+        func note(_ name: String) {
+            let now = page.clip.bounds.minY, text = page.text
+            let spent = Int((CFAbsoluteTimeGetCurrent() - began) * 1000)
+            log.append("\(spent) ms \(name): page at \(now), view \(text.frame.height), clip \(page.clip.bounds.height), TextKit \(page.layout.usageBoundsForTextContainer.maxY)")
+            log.append("     held \(text.heldPlace.map { String(describing: $0) } ?? "no"), own \(text.isLayingOut), window \(text.window != nil)")
+            if abs(now - last) > 20 {
+                for call in Thread.callStackSymbols.dropFirst(3).prefix(34) { log.append("        by " + String(call.dropFirst(4).prefix(150))) }
+            }
+            last = now
+        }
+        let center = NotificationCenter.default
+        let watches = [
+            center.addObserver(forName: NSView.boundsDidChangeNotification, object: page.clip, queue: nil) { _ in MainActor.assumeIsolated { note("bounds") } },
+            center.addObserver(forName: NSView.frameDidChangeNotification, object: page.text, queue: nil) { _ in MainActor.assumeIsolated { note("frame") } },
+        ]
+        defer { watches.forEach(center.removeObserver) }
+        note("at the end")
+        page.window.contentView = NSView()
+        note("away")
+        wait(0.3)
+        try writeElsewhere(changed(page.text.string, change), on: page)
+        note("written")
+        wait(0.3)
+        note("coming back")
+        page.window.contentView = content
+        note("back")
+        wait(0.6)
+        let now = try place((page.text.string as NSString).range(of: "Task 1 before"), on: page)
+        note("settled")
+        let isElsewhere = abs(now - start) > 2
+        print("[probe] round \(round), \(busy) busy, \(change): \(start) then \(now)\(isElsewhere ? " BAD" : "")")
+        if round == 0 || (isElsewhere && printing) { for line in log { print("[probe]   " + line) } }
+        return isElsewhere
     }
 }

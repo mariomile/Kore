@@ -151,18 +151,30 @@ export async function apnsJwt(config: ApnsConfig, now: number): Promise<string> 
   return jwt
 }
 
-/** One background push over APNs' HTTP/2 API. */
-export const sendWithFetch: ApnsSend = async ({ host, token, jwt, topic, seq }) => {
-  const origin = host.includes('://') ? host : `https://${host}`
-  const response = await fetch(`${origin}/3/device/${token}`, {
+/** One push to APNs, as it goes over the wire. */
+export interface ApnsRequest {
+  host: string
+  token: string
+  jwt: string
+  /** The `apns-push-type` header: `background`, `liveactivity`. */
+  pushType: string
+  topic: string
+  priority: 5 | 10
+  body: unknown
+}
+
+/** One push over APNs' HTTP/2 API. */
+export async function postToApns(push: ApnsRequest): Promise<ApnsAnswer> {
+  const origin = push.host.includes('://') ? push.host : `https://${push.host}`
+  const response = await fetch(`${origin}/3/device/${push.token}`, {
     method: 'POST',
     headers: {
-      authorization: `bearer ${jwt}`,
-      'apns-push-type': 'background',
-      'apns-priority': '5',
-      'apns-topic': topic,
+      authorization: `bearer ${push.jwt}`,
+      'apns-push-type': push.pushType,
+      'apns-priority': String(push.priority),
+      'apns-topic': push.topic,
     },
-    body: JSON.stringify({ aps: { 'content-available': 1 }, kore: { seq } }),
+    body: JSON.stringify(push.body),
   })
   const reason = response.ok
     ? null
@@ -170,8 +182,25 @@ export const sendWithFetch: ApnsSend = async ({ host, token, jwt, topic, seq }) 
   return { status: response.status, reason }
 }
 
+/** One background push over APNs' HTTP/2 API. */
+export const sendWithFetch: ApnsSend = async ({ host, token, jwt, topic, seq }) =>
+  await postToApns({
+    host,
+    token,
+    jwt,
+    pushType: 'background',
+    topic,
+    priority: 5,
+    body: { aps: { 'content-available': 1 }, kore: { seq } },
+  })
+
+/** The APNs server a token's push goes to: the config's own (a fake APNs), else its environment's. */
+export function apnsHostFor(config: ApnsConfig, env: PushEnv): string {
+  return config.host ?? APNS_HOST[env] ?? APNS_HOST.production
+}
+
 /** Whether Apple says the token will never work again. */
-function isDeadToken(answer: ApnsAnswer): boolean {
+export function isDeadToken(answer: ApnsAnswer): boolean {
   return (
     answer.status === 410 ||
     (answer.status === 400 &&
@@ -184,7 +213,7 @@ function isDeadToken(answer: ApnsAnswer): boolean {
  * APNs failed for now (no answer, 429, 5xx). Anything else, such as a bad
  * provider key, would fail the same way every time.
  */
-function isRetryable(answer: ApnsAnswer): boolean {
+export function isRetryable(answer: ApnsAnswer): boolean {
   return answer.status === 0 || answer.status === 429 || answer.status >= 500
 }
 
@@ -285,7 +314,7 @@ export class PushRegistry {
           .bind(sentAt, device.id)
           .run()
         const answer = await send({
-          host: config.host ?? APNS_HOST[device.push_env] ?? APNS_HOST.production,
+          host: apnsHostFor(config, device.push_env),
           token: device.push_token,
           jwt,
           topic: device.push_topic ?? config.topic,

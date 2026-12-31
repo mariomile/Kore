@@ -1,5 +1,6 @@
 import { DurableObject } from 'cloudflare:workers'
-import { PushRegistry, apnsConfig, sendWithFetch } from './push'
+import { AgentActivity, activityWithFetch } from './agent-activity'
+import { PUSH_EVERY_MS, PushRegistry, apnsConfig, sendWithFetch } from './push'
 import type { Env } from './worker'
 
 /**
@@ -16,7 +17,9 @@ import type { Env } from './worker'
  *
  * It also sends the silent pushes (`push.ts`): a write asks for one with
  * {@link VaultLive.schedulePush}, and its alarm pushes, a moment later, every
- * phone that missed a write, then comes back for any the rate limit held.
+ * phone that missed a write, then comes back for any the rate limit held. The
+ * same alarm starts, updates and ends an agent's Live Activity on a phone
+ * (`agent-activity.ts`).
  */
 
 /** The subprotocol the live channel speaks. */
@@ -81,13 +84,21 @@ export class VaultLive extends DurableObject<Env> {
     if (config === null) {
       return
     }
-    const next = await new PushRegistry(this.env.DB).wake(
-      config,
-      this.env.APNS_SEND ?? sendWithFetch,
-    )
+    const [silent, activity] = await Promise.allSettled([
+      new PushRegistry(this.env.DB).wake(config, this.env.APNS_SEND ?? sendWithFetch),
+      new AgentActivity(this.env.DB).wake(config, this.env.ACTIVITY_SEND ?? activityWithFetch),
+    ])
     // A write during the send may have set a sooner alarm: keep it.
-    if (next !== null) {
-      await this.#alarmBy(next)
+    for (const outcome of [silent, activity]) {
+      if (outcome.status === 'fulfilled' && outcome.value !== null) {
+        await this.#alarmBy(outcome.value)
+      }
+    }
+    // One kind failing must not take the other down: look again soon, and say so.
+    const failed = [silent, activity].find((outcome) => outcome.status === 'rejected')
+    if (failed !== undefined) {
+      console.warn('Kore Cloud push failed:', failed.reason)
+      await this.#alarmBy(Date.now() + PUSH_EVERY_MS)
     }
   }
 

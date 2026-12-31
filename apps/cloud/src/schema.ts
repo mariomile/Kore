@@ -401,6 +401,20 @@ export const MIGRATIONS: readonly string[] = [
   'ALTER TABLE devices ADD COLUMN push_topic TEXT',
   'ALTER TABLE devices ADD COLUMN push_sent_at TEXT',
   'ALTER TABLE devices ADD COLUMN push_pending INTEGER NOT NULL DEFAULT 0',
+  // A phone's Live Activity tokens (the one that starts an activity and the
+  // one of the activity running now) and what the activity is showing
+  // (`agent-activity.ts`): an agent at work with the app closed.
+  'ALTER TABLE devices ADD COLUMN activity_start_token TEXT',
+  'ALTER TABLE devices ADD COLUMN activity_start_env TEXT',
+  'ALTER TABLE devices ADD COLUMN activity_start_topic TEXT',
+  'ALTER TABLE devices ADD COLUMN activity_update_token TEXT',
+  'ALTER TABLE devices ADD COLUMN activity_update_env TEXT',
+  'ALTER TABLE devices ADD COLUMN activity_update_topic TEXT',
+  'ALTER TABLE devices ADD COLUMN activity_agent TEXT',
+  'ALTER TABLE devices ADD COLUMN activity_next TEXT',
+  'ALTER TABLE devices ADD COLUMN activity_started_at INTEGER',
+  'ALTER TABLE devices ADD COLUMN activity_pushed_at INTEGER',
+  'ALTER TABLE devices ADD COLUMN activity_last_at INTEGER',
 ]
 
 /**

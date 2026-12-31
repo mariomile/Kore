@@ -323,6 +323,37 @@ final class TableCellsTests: XCTestCase {
         }
     }
 
+    /// A day, a time or a day's link hides every letter it is written with:
+    /// with no word on its line, its pill still shows whole and level with
+    /// the words beside it.
+    func testADayAloneOnACellsLineShowsItsWholePill() throws {
+        let more = (1...8).map { " column \($0) |" }.joined(), rule = String(repeating: "---|", count: 11)
+        // Each cell with a pill, and how many lines down it is.
+        let tables: [(rows: String, first: String, scrolls: Bool, pills: [(cell: Int, line: CGFloat)])] = [
+            ("| Day | Why |\n|---|---|\n| 2019-05-14 | \(Self.words) |", "for a", false, [(0, 0)]),
+            ("| Day | Time | Seen |\(more)\n|\(rule)\n| 2019-05-14 | @16:30 | first<br>[[2019-05-16]] |\(more)", "first", true, [(0, 0), (1, 0), (2, 1)]),
+        ]
+        for table in tables {
+            let h = opened("Words\n\n\(table.rows)\n\nEnd")
+            defer { h.tearDown() }
+            let row = try XCTUnwrap(card(h, "2019-05-14")?.cells, table.rows)
+            XCTAssertEqual(row.scroll != nil, table.scrolls, table.rows)
+            let edge = h.view.textContainerInset.left + h.view.textContainer.lineFragmentPadding
+            let words = try XCTUnwrap(rects(h, table.first).first, table.rows)
+            let font = Tokens.prose(Tokens.bodySize), middle = words.maxY + font.descender - font.capHeight / 2
+            EditorHarness.spin(0.1)
+            let page = Drawing(h.view)
+            for pill in table.pills {
+                let center = middle + pill.line * words.height, reach = DateChip.height / 2 + 4
+                // Inside the pill, before its words and past its round corner.
+                let left = edge + row.cells[pill.cell].left + DateChip.radius + 1
+                let drawn = try XCTUnwrap(page.span(at: left, in: center - reach...center + reach), "no pill in cell \(pill.cell) of \(table.rows)")
+                XCTAssertEqual(drawn.upperBound - drawn.lowerBound, DateChip.height, accuracy: 1.5, "cut in cell \(pill.cell) of \(table.rows)")
+                XCTAssertEqual((drawn.lowerBound + drawn.upperBound) / 2, center, accuracy: 1.5, "not level in cell \(pill.cell) of \(table.rows)")
+            }
+        }
+    }
+
     /// A key in a cell draws its own row again, not the table.
     func testAKeyRestylesOneRow() throws {
         let h = opened()

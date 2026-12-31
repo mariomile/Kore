@@ -56,7 +56,16 @@ export class VaultLive extends DurableObject<Env> {
 
   /** Tell every open window that the vault changed up to `seq`. */
   async notify(seq: number): Promise<void> {
-    const message = JSON.stringify({ seq })
+    this.#tell({ seq })
+  }
+
+  /** Tell every open window that the types' order or the pins changed (`organization.ts`). */
+  async organized(version: number): Promise<void> {
+    this.#tell({ organization: version })
+  }
+
+  #tell(news: { seq: number } | { organization: number }): void {
+    const message = JSON.stringify(news)
     for (const socket of this.ctx.getWebSockets()) {
       try {
         socket.send(message)

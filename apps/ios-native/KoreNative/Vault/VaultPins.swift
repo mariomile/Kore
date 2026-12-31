@@ -232,6 +232,8 @@ extension VaultStore {
     }
 
     func movePin(_ id: String, onto target: String) {
+        // A type dragged from its own section over a pin moves nothing.
+        guard pins.contains(where: { $0.id == id }) else { return }
         updatePins { VaultPin.moved(id, onto: target, in: $0) }
     }
 

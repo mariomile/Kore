@@ -98,6 +98,43 @@ final class PinsTests: XCTestCase {
         shot("types-order")
     }
 
+    /// A pin takes the place it is dragged to. A type let go outside the tiles
+    /// stays where it was, also when a pin is dragged over the types after it.
+    func testADragLetGoOutsideMovesNothingLater() {
+        let types = app.descendants(matching: .any)["home-types"].firstMatch, label = app.descendants(matching: .any)["home-types-label"].firstMatch
+        func moving(_ name: String) -> XCUIElement { app.descendants(matching: .any)["Reorder \(name)"].firstMatch }
+        func order() -> [String] {
+            ["Book", "Meeting", "Person", "Project"].sorted { (moving($0).frame.minY, moving($0).frame.minX) < (moving($1).frame.minY, moving($1).frame.minX) }
+        }
+        app.buttons["Edit"].firstMatch.tap()
+        p(0.8)
+        /// The tile under the x on its corner.
+        func pin(_ name: String) -> XCUICoordinate {
+            app.buttons["Unpin \(name)"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).withOffset(CGVector(dx: -70, dy: 40))
+        }
+        func place(_ name: String) -> CGPoint { app.buttons["Unpin \(name)"].firstMatch.frame.origin }
+        XCTAssertLessThan(place("Daily").x, place("Projects").x)
+        pin("Projects").press(forDuration: 0.8, thenDragTo: pin("Daily"), withVelocity: 200, thenHoldForDuration: 0.4)
+        p(1)
+        XCTAssertLessThan(place("Projects").x, place("Daily").x, "a pin takes the other's place")
+        for _ in 0..<30 where !(types.exists && types.frame.minY + 40 < app.barFadeTop) {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55)), withVelocity: .slow, thenHoldForDuration: 0.1)
+            p(0.6)
+        }
+        label.buttons["Edit"].tap()
+        p(0.8)
+        let before = order()
+        moving("Meeting").press(forDuration: 0.8, thenDragTo: label.buttons["Done"], withVelocity: 200, thenHoldForDuration: 0.4)
+        p(1)
+        XCTAssertEqual(order(), before, "let go on the heading")
+        shot("types-drag-outside")
+        XCTAssertGreaterThan(place("Project").y, 40, "the pin is still on the screen")
+        pin("Project").press(forDuration: 0.8, thenDragTo: moving("Book").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)), withVelocity: 200, thenHoldForDuration: 0.6)
+        p(1)
+        shot("types-pin-over")
+        XCTAssertEqual(order(), before, "a pin over the types moves none")
+    }
+
     func testSearchOpensAndCancelIsTheHomeAgain() {
         tap("Search notes", 1.5)
         let field = app.textFields.matching(NSPredicate(format: "hasKeyboardFocus == true")).firstMatch

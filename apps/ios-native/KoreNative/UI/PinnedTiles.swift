@@ -12,7 +12,6 @@ struct PinnedTiles: View {
     @Environment(VaultStore.self) private var store
     @State private var editing = false
     @State private var adding = false
-    @State private var dragging: String?
 
     var body: some View {
         let notes = store.pinned, pins = store.shownPins
@@ -35,7 +34,7 @@ struct PinnedTiles: View {
                     PinMenuButton(pinned: true) { store.unpin(pin.id) }
                     if pin.kind == .type, let type = store.type(pin.target) { RemoveTypeButton { removeType(type) } }
                 }
-                .onDrop(of: [.text], delegate: TileDrop(target: pin.id, dragging: $dragging, move: store.movePin))
+                .onDrop(of: [.text], delegate: TileDrop(target: pin.id, move: store.movePin))
             }
             ForEach(notes) { note in
                 let shown = store.pinnedRow(note)
@@ -61,7 +60,7 @@ struct PinnedTiles: View {
                                    @ViewBuilder menu: () -> some View) -> some View {
         if editing {
             tile
-                .modifier(DragsTile(id: id, dragging: $dragging))
+                .modifier(DragsTile(id: id))
                 .overlay(alignment: .topTrailing) {
                     Button {
                         Haptics.selection()
@@ -139,38 +138,51 @@ private struct UnpinMark: View {
 /// The whole tile is its own handle; a pinned note, without an `id`, stays put.
 struct DragsTile: ViewModifier {
     let id: String?
-    @Binding var dragging: String?
 
     func body(content: Content) -> some View {
         if let id {
             content
                 .contentShape(.dragPreview, PlaceTile.shape)
-                .onDrag {
-                    dragging = id
-                    return NSItemProvider(object: id as NSString)
-                }
+                .onDrag { TileItem.make(id) }
         } else {
             content
         }
     }
 }
 
+/// What a tile's drag carries. The item itself says which tile it is: kept
+/// beside the drag, a tile let go outside the others would still be there
+/// when something else is dragged over them.
+private enum TileItem {
+    private static let mark = "app.kore.tile"
+
+    static func make(_ id: String) -> NSItemProvider {
+        let item = NSItemProvider(object: id as NSString)
+        item.registerDataRepresentation(forTypeIdentifier: mark, visibility: .ownProcess) { done in
+            done(Data(), nil)
+            return nil
+        }
+        item.suggestedName = id
+        return item
+    }
+
+    static func id(in info: DropInfo) -> String? {
+        info.itemProviders(for: [.text]).first { $0.registeredTypeIdentifiers.contains(mark) }?.suggestedName
+    }
+}
+
 /// A tile dragged over another of its section takes that tile's place.
 struct TileDrop: DropDelegate {
     let target: String
-    @Binding var dragging: String?
     let move: (String, String) -> Void
 
     func dropEntered(info: DropInfo) {
-        guard let dragging, dragging != target else { return }
+        guard let dragging = TileItem.id(in: info), dragging != target else { return }
         Haptics.selection()
         withAnimation(.koreSnappy) { move(dragging, target) }
     }
 
     func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .move) }
 
-    func performDrop(info: DropInfo) -> Bool {
-        dragging = nil
-        return true
-    }
+    func performDrop(info: DropInfo) -> Bool { true }
 }

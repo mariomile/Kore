@@ -30,7 +30,6 @@ struct NotesHomeList: View, Equatable {
     @State private var hasMemory = false
     /// The types are put in order.
     @State private var ordering = false
-    @State private var dragging: String?
 
     /// As many as the menu of the bar's Notes shows, and an empty search.
     static let recentCount = 6
@@ -136,7 +135,7 @@ struct NotesHomeList: View, Equatable {
             TilePairs {
                 ForEach(store.types, id: \.key) { type in
                     typeSlot(type, moves: moves)
-                        .onDrop(of: [.text], delegate: TileDrop(target: type.key, dragging: $dragging, move: store.moveType))
+                        .onDrop(of: [.text], delegate: TileDrop(target: type.key, move: store.moveType))
                 }
             }
             .padding(.horizontal, Tokens.screenMargin)
@@ -150,7 +149,7 @@ struct NotesHomeList: View, Equatable {
         let tile = PlaceTile(icon: type.symbol ?? "Sym-widget", glyph: type.glyph, title: type.name, subtitle: noteCountLabel(store.noteCount(ofType: type.key)))
         if moves {
             tile
-                .modifier(DragsTile(id: type.key, dragging: $dragging))
+                .modifier(DragsTile(id: type.key))
                 .overlay(alignment: .trailing) {
                     KoreIcon(name: "List", size: 18)
                         .foregroundStyle(Color(token: Tokens.textMuted))

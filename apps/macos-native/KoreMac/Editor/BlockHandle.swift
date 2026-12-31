@@ -234,7 +234,8 @@ extension MacNoteTextView {
     func lineLevel(with point: NSPoint) -> NSRange? {
         guard let storage = textStorage, storage.length > 0, point.y >= textTop else { return nil }
         let column = textContainerOrigin.x + (textContainer?.lineFragmentPadding ?? 0)
-        let index = characterIndexForInsertion(at: NSPoint(x: column + 1, y: point.y))
+        // AppKit takes a point in the room above the first line for the text's end.
+        let index = characterIndexForInsertion(at: NSPoint(x: column + 1, y: max(point.y, textContainerOrigin.y)))
         guard index != NSNotFound else { return nil }
         let text = storage.string as NSString
         var line = BlockModel.line(at: index, in: text)

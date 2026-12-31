@@ -156,16 +156,19 @@ final class SidebarArrangeFlowUITests: KoreFlowTestCase {
     func testAFoldersArrowClosesIt() {
         let app = launchFresh()
         fold(app, ["Folders"])
-        let parent = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'sidebar.branch.'")).firstMatch
-        XCTAssertTrue(parent.waitForExistence(timeout: 15), "a folder with folders has its arrow")
+        // The row's identifier covers its arrow: the arrow is told by its name.
+        let arrow = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'sidebar.folder.' AND label BEGINSWITH 'Expand '")).firstMatch
+        XCTAssertTrue(arrow.waitForExistence(timeout: 15), "a folder with folders has its arrow")
+        let name = arrow.label.dropFirst("Expand ".count)
         let folders = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'sidebar.folder.'"))
         let closed = folders.count
-        parent.click()
+        arrow.click()
+        let back = app.buttons["Collapse \(name)"].firstMatch
+        XCTAssertTrue(back.waitForExistence(timeout: 5), "open, the arrow closes it")
         sleep(1)
-        let open = folders.count
         shot(app, "sidebar-branch")
-        XCTAssertNotEqual(open, closed, "the arrow shows or hides what is inside")
-        parent.click()
+        XCTAssertGreaterThan(folders.count, closed, "the arrow shows what is inside")
+        back.click()
         sleep(1)
         XCTAssertEqual(folders.count, closed, "and back")
     }

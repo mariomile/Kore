@@ -447,7 +447,6 @@ struct SidebarRow: View {
         // Faded, not removed: still reachable by VoiceOver.
         .opacity(hovering ? 1 : 0.001)
         .accessibilityLabel(branch.wrappedValue ? "Collapse \(label)" : "Expand \(label)")
-        .accessibilityIdentifier("sidebar.branch.\(label)")
     }
 }
 

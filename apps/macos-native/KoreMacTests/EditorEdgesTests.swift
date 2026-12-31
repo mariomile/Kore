@@ -45,6 +45,8 @@ final class EditorEdgesTests: XCTestCase {
             Case("Delete over it", "above‸\n\n---\n\nbelow", .delete, gives: "above\n\n⟦---\n⟧\nbelow"),
             Case("letters on it", "above‸\n\n---\n\nbelow", .down, .type("x"), gives: "above\n\n---\n\nx‸\n\nbelow"),
             Case("letters after one just typed", "above\n\n--‸", .type("-"), .type("x"), gives: "above\n\n---\nx‸"),
+            Case("letters after three stars", "above\n\n***‸", .type("b"), gives: "above\n\n***b‸"),
+            Case("letters after a divider of stars", "above\n\n* * *‸", .type("b"), gives: "above\n\n* * *\n\nb‸"),
             Case("Return on it", "above‸\n\n---", .down, .enter, gives: "above\n\n---\n‸"),
             Case("⇧Return on it", "above‸\n\n---", .down, .lineBreak, gives: "above\n\n---\n‸"),
             Case("Esc on it", "above‸\n\n---\n\nbelow", .down, .escape, gives: "above\n\n---\n\n‸below"),

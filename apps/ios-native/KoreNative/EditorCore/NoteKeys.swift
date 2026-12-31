@@ -47,7 +47,8 @@ enum NoteKeys {
         /// which it goes after.
         var shut: [NSRange] = []
         /// Dividers, pictures and cards are one thing for the keys beside them
-        /// (`DrawnLine`). The Mac's view sees to its own.
+        /// (`DrawnLine`). Not on the Mac: with its Markdown in sight they are
+        /// text, and only its view knows what it draws (`SolidBlocks`).
         var keepsThingsWhole = false
     }
 

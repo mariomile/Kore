@@ -194,8 +194,11 @@ enum BlockOps {
     private static func needsBreak(_ above: String?, _ below: String?, isApart: Bool, over: @autoclosure () -> String?) -> Bool {
         guard let above, let below, !BlockModel.isBlank(above), !BlockModel.isBlank(below) else { return false }
         // Of a section the last line, not the title it starts with.
-        guard !BlockModel.isHeading(above.split(whereSeparator: \.isNewline).last.map(String.init) ?? above) else { return false }
-        if isApart, !(BlockModel.isItem(above) && BlockModel.isItem(below)) { return true }
+        let last = above.split(whereSeparator: \.isNewline).last.map(String.init) ?? above
+        guard !BlockModel.isHeading(last) else { return false }
+        // Items of one list, also where the one above ends with words set in under it.
+        let isAfterItem = BlockModel.isItem(above) || last.first == " " || last.first == "\t"
+        if isApart, !(isAfterItem && BlockModel.isItem(below)) { return true }
         return over().map { BlockGaps.runsOn(below, under: $0) } ?? false
     }
 

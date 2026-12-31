@@ -931,3 +931,6 @@ b1f7e2247	apps/macos-native/KoreMacTests/WrittenElsewhereTests.swift#testABlockO
 cc79b5291	apps/macos-native/KoreMacTests/CaretFollowsTextTests.swift#testTheCaretShowsInANoteDeletedWhole	fix(macos): the caret shows in a note deleted whole
 543a777ea	apps/macos-native/KoreMacTests/WrittenElsewhereTests.swift#testSelectedWordsStaySelected	fix(native): a note written elsewhere keeps the selection and the word being composed, and is private at once
 00cb01fc3	apps/macos-native/KoreMacTests/WrittenElsewhereTests.swift#testNoBlockLandsOverTheTitle	fix(macos): a block held just over the title no longer lands at the note's foot
+ac354b6f9	apps/macos-native/KoreMacTests/BlockSelectTests.swift#testTheListADeletedItemLeavesCountsOnFromItsFirstNumber	fix(native): blocks leave a note one way, and the list they leave counts on
+00e0a91ce	apps/ios-native/KoreNativeTests/EditorImagesTests.swift#testAPictureHeldWhileTheNoteChangesIsLetGo	fix(native): a picture held while the note changes is let go as it was
+128e56240	apps/ios-native/KoreNativeTests/BlockMoveTests.swift#testNothingGoesOverTheTitle	fix(native): no block goes over the note's title

@@ -170,6 +170,12 @@ export function endPayload(state: ActivityState, now: number): ActivityPayload {
   }
 }
 
+/** Every Live Activity column of a device row, emptied: it shows nothing and can reach nothing. */
+const CLEAR_ACTIVITY = `activity_start_token = NULL, activity_start_env = NULL,
+  activity_start_topic = NULL, activity_update_token = NULL, activity_update_env = NULL,
+  activity_update_topic = NULL, activity_agent = NULL, activity_next = NULL,
+  activity_started_at = NULL, activity_pushed_at = NULL, activity_last_at = NULL`
+
 interface ActivityRow {
   id: string
   activity_start_token: string | null
@@ -209,12 +215,12 @@ export class AgentActivity {
     kind: ActivityTokenKind,
     target: ActivityTarget | null,
   ): Promise<void> {
-    // One phone, one token: a token that moved to another device row leaves the old one.
+    // One phone, one row: a token that moved to another device row takes the old row's
+    // activity with it, so the old row cannot keep driving one beside the new row's.
     if (target !== null) {
       await this.#db
         .prepare(
-          `UPDATE devices SET activity_${kind}_token = NULL, activity_${kind}_env = NULL,
-             activity_${kind}_topic = NULL WHERE activity_${kind}_token = ?1 AND id <> ?2`,
+          `UPDATE devices SET ${CLEAR_ACTIVITY} WHERE activity_${kind}_token = ?1 AND id <> ?2`,
         )
         .bind(target.token, deviceId)
         .run()
@@ -231,13 +237,7 @@ export class AgentActivity {
   /** Forget both of `deviceId`'s tokens and whatever it was showing. */
   async forget(deviceId: string): Promise<void> {
     await this.#db
-      .prepare(
-        `UPDATE devices SET activity_start_token = NULL, activity_start_env = NULL,
-           activity_start_topic = NULL, activity_update_token = NULL, activity_update_env = NULL,
-           activity_update_topic = NULL, activity_agent = NULL, activity_next = NULL,
-           activity_started_at = NULL, activity_pushed_at = NULL, activity_last_at = NULL
-         WHERE id = ?1`,
-      )
+      .prepare(`UPDATE devices SET ${CLEAR_ACTIVITY} WHERE id = ?1`)
       .bind(deviceId)
       .run()
   }
@@ -325,6 +325,15 @@ export class AgentActivity {
     send: ActivitySend,
   ): Promise<number | null> {
     const token = row.activity_start_token as string
+    // Nothing runs on this phone, so an update token here is one from an activity that ended;
+    // the new activity sends its own once it is up.
+    await this.#db
+      .prepare(
+        `UPDATE devices SET activity_update_token = NULL, activity_update_env = NULL,
+           activity_update_topic = NULL WHERE id = ?1`,
+      )
+      .bind(row.id)
+      .run()
     const answer = await send({
       host: apnsHostFor(config, row.activity_start_env ?? 'production'),
       token,
@@ -365,23 +374,25 @@ export class AgentActivity {
     const lastAt = row.activity_last_at ?? now
     const endsAt = lastAt + ACTIVITY_QUIET_MS
     const token = row.activity_update_token
-    if (token !== null) {
-      const answer = await send({
-        host: apnsHostFor(config, row.activity_update_env ?? 'production'),
-        token,
-        jwt,
-        topic: activityTopic(row.activity_update_topic, config),
-        priority: 5,
-        body: updatePayload(stateAt(agent, row.activity_started_at ?? now, lastAt), now),
-      }).catch((): ApnsAnswer => ({ status: 0, reason: null }))
-      if (isDeadToken(answer)) {
-        // The activity is gone from the phone: it is ready for the next start.
-        await this.#finish(row.id)
-        return null
-      }
-      if (isRetryable(answer)) {
-        return Math.min(now + PUSH_EVERY_MS, endsAt)
-      }
+    if (token === null) {
+      // The activity's own token has not come yet: keep what is due until it does.
+      return Math.min(now + PUSH_EVERY_MS, endsAt)
+    }
+    const answer = await send({
+      host: apnsHostFor(config, row.activity_update_env ?? 'production'),
+      token,
+      jwt,
+      topic: activityTopic(row.activity_update_topic, config),
+      priority: 5,
+      body: updatePayload(stateAt(agent, row.activity_started_at ?? now, lastAt), now),
+    }).catch((): ApnsAnswer => ({ status: 0, reason: null }))
+    if (isDeadToken(answer)) {
+      // The activity is gone from the phone: it is ready for the next start.
+      await this.#finish(row.id, row.activity_last_at)
+      return null
+    }
+    if (isRetryable(answer)) {
+      return Math.min(now + PUSH_EVERY_MS, endsAt)
     }
     await this.#db
       .prepare(
@@ -417,19 +428,26 @@ export class AgentActivity {
         return now + PUSH_EVERY_MS
       }
     }
-    await this.#finish(row.id)
+    await this.#finish(row.id, row.activity_last_at)
     return null
   }
 
-  /** Forget what a phone shows and its update token, which died with the activity. */
-  async #finish(deviceId: string): Promise<void> {
+  /**
+   * Forget what a phone shows and its update token, which died with the activity.
+   * An agent write newer than `lastAt` (the one this decision was made on) landed
+   * while the push was in flight: it is kept, and starts the next activity.
+   */
+  async #finish(deviceId: string, lastAt: number | null): Promise<void> {
     await this.#db
       .prepare(
-        `UPDATE devices SET activity_agent = NULL, activity_next = NULL, activity_started_at = NULL,
-           activity_pushed_at = NULL, activity_last_at = NULL, activity_update_token = NULL,
-           activity_update_env = NULL, activity_update_topic = NULL WHERE id = ?1`,
+        `UPDATE devices SET activity_agent = NULL, activity_started_at = NULL,
+           activity_pushed_at = NULL, activity_update_token = NULL, activity_update_env = NULL,
+           activity_update_topic = NULL,
+           activity_next = CASE WHEN activity_last_at IS ?2 THEN NULL ELSE activity_next END,
+           activity_last_at = CASE WHEN activity_last_at IS ?2 THEN NULL ELSE activity_last_at END
+         WHERE id = ?1`,
       )
-      .bind(deviceId)
+      .bind(deviceId, lastAt)
       .run()
   }
 

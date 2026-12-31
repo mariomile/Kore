@@ -667,6 +667,25 @@ describe('an agent at work on the phone', () => {
     }
   })
 
+  it('still schedules the silent push when noting the agent’s write fails', async () => {
+    const { scheduled } = await pushingEnv()
+    const phone = await pairedPhone()
+    try {
+      const agent = await connectAgent({ name: 'Claude phone', access: 'write' })
+      await env.DB.prepare('ALTER TABLE devices RENAME COLUMN activity_last_at TO broken').run()
+      try {
+        await write(agent, 'Note while the activity table is broken')
+        await Promise.all(waits.splice(0))
+      } finally {
+        await env.DB.prepare('ALTER TABLE devices RENAME COLUMN broken TO activity_last_at').run()
+      }
+      expect(scheduled()).toBeGreaterThan(0)
+      await fetchWorker(`/devices/${phone.id}`, { method: 'DELETE', headers: owner })
+    } finally {
+      release()
+    }
+  })
+
   it('is off without an APNs key: the write goes through and nothing is sent', async () => {
     const { sent } = await pushingEnv()
     Reflect.deleteProperty(env, 'APNS_KEY')

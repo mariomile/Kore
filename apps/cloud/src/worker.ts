@@ -109,7 +109,14 @@ function notifyLive(
       ctx.waitUntil(
         new PushRegistry(env.DB)
           .markPending(writer)
-          .then(async () => agent !== null && (await new AgentActivity(env.DB).record(agent)))
+          .then(async () => {
+            if (agent !== null) {
+              // The phones are already marked behind: a failed note of the agent must not skip their push.
+              await new AgentActivity(env.DB)
+                .record(agent)
+                .catch((cause: unknown) => console.warn('Kore Cloud activity failed:', cause))
+            }
+          })
           .then(() => channel.schedulePush())
           .catch((cause: unknown) => console.warn('Kore Cloud push failed:', cause)),
       )

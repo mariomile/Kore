@@ -54,7 +54,9 @@ async function setup() {
   const seconds = () => Math.floor(clock.now / 1000)
   const target = (token: string, env: PushEnv = 'production') => ({ token, env, topic: TOPIC })
   await activity.setToken(phone.id, 'start', target(START_A))
-  await activity.setToken(phone.id, 'update', target(UPDATE_A))
+  /** The activity's own token, which the phone sends once the start has landed. */
+  const activityUp = async (token = UPDATE_A) =>
+    await activity.setToken(phone.id, 'update', target(token))
   const state = async (id: string) =>
     await binding
       .prepare(
@@ -68,7 +70,7 @@ async function setup() {
         updateToken: string | null
         startToken: string | null
       }>()
-  return { clock, binding, phone, ipad, activity, config, seconds, target, state }
+  return { clock, binding, phone, ipad, activity, config, seconds, target, state, activityUp }
 }
 
 describe('activity tokens', () => {
@@ -129,10 +131,11 @@ describe('AgentActivity', () => {
   })
 
   it('starts one activity per sitting, then updates every 60 s while the agent keeps writing', async () => {
-    const { clock, activity, config, seconds } = await setup()
+    const { clock, activity, config, seconds, activityUp } = await setup()
     const apns = fakeApns()
     await activity.record('Claude')
     await activity.wake(config, apns.send)
+    await activityUp()
     const startedAt = seconds()
     clock.now += 20_000
     await activity.record('Claude')
@@ -166,10 +169,11 @@ describe('AgentActivity', () => {
   })
 
   it('updates at once, after a short pause, when another agent takes over', async () => {
-    const { clock, activity, config, state, phone } = await setup()
+    const { clock, activity, config, state, phone, activityUp } = await setup()
     const apns = fakeApns()
     await activity.record('Claude')
     await activity.wake(config, apns.send)
+    await activityUp()
     clock.now += 2_000
     await activity.record('ChatGPT')
     expect(await activity.wake(config, apns.send)).toBe(clock.now - 2_000 + ACTIVITY_TAKEOVER_MS)
@@ -182,10 +186,11 @@ describe('AgentActivity', () => {
   })
 
   it('ends 120 s after the last agent write, and the phone is ready for the next start', async () => {
-    const { clock, activity, config, seconds, state, phone } = await setup()
+    const { clock, activity, config, seconds, state, phone, activityUp } = await setup()
     const apns = fakeApns()
     await activity.record('Claude')
     await activity.wake(config, apns.send)
+    await activityUp()
     const startedAt = seconds()
     clock.now += 30_000
     await activity.record('Claude')
@@ -243,13 +248,14 @@ describe('AgentActivity', () => {
   })
 
   it('treats a dead update token as an activity that is gone, ready for the next start', async () => {
-    const { clock, activity, config, state, phone } = await setup()
+    const { clock, activity, config, state, phone, activityUp } = await setup()
     let dead = false
     const apns = fakeApns(() =>
       dead ? { status: 400, reason: 'BadDeviceToken' } : { status: 200, reason: null },
     )
     await activity.record('Claude')
     await activity.wake(config, apns.send)
+    await activityUp()
     dead = true
     clock.now += ACTIVITY_UPDATE_EVERY_MS
     await activity.record('Claude')
@@ -294,13 +300,14 @@ describe('AgentActivity', () => {
   })
 
   it('keeps retrying an end that Apple could not take, then lets it go', async () => {
-    const { clock, activity, config, state, phone } = await setup()
+    const { clock, activity, config, state, phone, activityUp } = await setup()
     let down = false
     const apns = fakeApns(() =>
       down ? { status: 500, reason: 'InternalServerError' } : { status: 200, reason: null },
     )
     await activity.record('Claude')
     await activity.wake(config, apns.send)
+    await activityUp()
     down = true
     clock.now += ACTIVITY_QUIET_MS
     expect(await activity.wake(config, apns.send)).toBe(clock.now + PUSH_EVERY_MS)
@@ -310,15 +317,109 @@ describe('AgentActivity', () => {
     expect((await state(phone.id))?.agent).toBeNull()
   })
 
-  it('forgets both tokens, and a token that moved to another device leaves the old one', async () => {
-    const { activity, ipad, phone, state, target } = await setup()
+  it('forgets both tokens, and a token that moved to another device takes the old row with it', async () => {
+    const { activity, ipad, phone, state, target, activityUp } = await setup()
+    await activityUp()
     await activity.setToken(ipad.id, 'start', target(START_A))
-    expect((await state(phone.id))?.startToken).toBeNull()
+    expect(await state(phone.id)).toMatchObject({ startToken: null, updateToken: null })
     expect((await state(ipad.id))?.startToken).toBe(START_A)
     await activity.forget(ipad.id)
     expect(await state(ipad.id)).toMatchObject({ startToken: null, updateToken: null })
-    expect((await state(phone.id))?.updateToken).toBe(UPDATE_A)
-    expect(UPDATE_B).not.toBe(UPDATE_A)
-    expect(START_B).not.toBe(START_A)
+  })
+
+  it('lets a phone that paired again start fresh: the old row cannot keep driving its activity', async () => {
+    const { clock, activity, config, state, phone, ipad, target, activityUp } = await setup()
+    const apns = fakeApns()
+    await activity.record('Claude')
+    await activity.wake(config, apns.send)
+    await activityUp()
+    // The same phone pairs again as a new device and hands over its start token.
+    await activity.setToken(ipad.id, 'start', target(START_A))
+    expect(await state(phone.id)).toMatchObject({ agent: null, next: null, updateToken: null })
+    clock.now += ACTIVITY_UPDATE_EVERY_MS
+    await activity.record('Claude')
+    await activity.wake(config, apns.send)
+    expect(apns.sent.map((push) => [push.token, push.body.aps['event']])).toEqual([
+      [START_A, 'start'],
+      [START_A, 'start'],
+    ])
+  })
+
+  it('keeps a write that lands while the end is in flight, and starts the next activity on it', async () => {
+    const { clock, activity, config, state, phone, activityUp } = await setup()
+    const apns = fakeApns()
+    await activity.record('Claude')
+    await activity.wake(config, apns.send)
+    await activityUp()
+    clock.now += ACTIVITY_QUIET_MS
+    const ending: ActivitySend = async (push) => {
+      apns.sent.push(push)
+      clock.now += 500
+      await activity.record('ChatGPT')
+      return { status: 200, reason: null }
+    }
+    expect(await activity.wake(config, ending)).toBeNull()
+    expect(await state(phone.id)).toMatchObject({ agent: null, next: 'ChatGPT', updateToken: null })
+    await activity.wake(config, apns.send)
+    expect(apns.sent.at(-1)?.body.aps).toMatchObject({
+      event: 'start',
+      'content-state': { agent: 'ChatGPT' },
+    })
+  })
+
+  it('keeps a write that lands while a dead update token is found out', async () => {
+    const { clock, activity, config, state, phone, activityUp } = await setup()
+    const apns = fakeApns()
+    await activity.record('Claude')
+    await activity.wake(config, apns.send)
+    await activityUp()
+    clock.now += ACTIVITY_UPDATE_EVERY_MS
+    await activity.record('Claude')
+    const dying: ActivitySend = async () => {
+      clock.now += 500
+      await activity.record('ChatGPT')
+      return { status: 410, reason: 'Unregistered' }
+    }
+    await activity.wake(config, dying)
+    expect(await state(phone.id)).toMatchObject({ agent: null, next: 'ChatGPT' })
+  })
+
+  it('holds a takeover until the update token comes, instead of marking it shown', async () => {
+    const { clock, activity, config, state, phone, activityUp } = await setup()
+    const apns = fakeApns()
+    await activity.record('Claude')
+    await activity.wake(config, apns.send)
+    clock.now += ACTIVITY_TAKEOVER_MS
+    await activity.record('ChatGPT')
+    expect(await activity.wake(config, apns.send)).toBe(clock.now + PUSH_EVERY_MS)
+    expect(await state(phone.id)).toMatchObject({ agent: 'Claude', next: 'ChatGPT' })
+    await activityUp()
+    clock.now += PUSH_EVERY_MS
+    await activity.wake(config, apns.send)
+    expect(apns.sent).toHaveLength(2)
+    expect(apns.sent[1]).toMatchObject({ token: UPDATE_A })
+    expect(apns.sent[1]?.body.aps['content-state']).toMatchObject({ agent: 'ChatGPT' })
+    expect(await state(phone.id)).toMatchObject({ agent: 'ChatGPT', next: null })
+  })
+
+  it('drops an update token left from an ended activity before the next one starts', async () => {
+    const { clock, activity, config, state, phone, activityUp } = await setup()
+    const apns = fakeApns()
+    await activity.record('Claude')
+    await activity.wake(config, apns.send)
+    await activityUp()
+    clock.now += ACTIVITY_QUIET_MS
+    await activity.wake(config, apns.send) // the end
+    // A late post of the ended activity's token lands after the end.
+    await activityUp(UPDATE_B)
+    clock.now += 5_000
+    await activity.record('Claude')
+    await activity.wake(config, apns.send) // the next start
+    expect((await state(phone.id))?.updateToken).toBeNull()
+    clock.now += ACTIVITY_UPDATE_EVERY_MS
+    await activity.record('Claude')
+    await activity.wake(config, apns.send)
+    expect(apns.sent.filter((push) => push.token === UPDATE_B)).toEqual([])
+    expect(await state(phone.id)).toMatchObject({ agent: 'Claude' })
   })
 })

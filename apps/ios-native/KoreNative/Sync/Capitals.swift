@@ -30,6 +30,9 @@ extension Vault {
         return listed.joined(separator: "/")
     }
 
+    /// The ones of `paths` that have a file, listed under that very name.
+    func listed(among paths: Set<String>) -> [String] { paths.filter { listing(of: $0) == $0 } }
+
     /// The old path of a move that changed only capitals is the file itself:
     /// it takes the new name, `kept`, instead of going to the trash. False
     /// when the two are files of their own.

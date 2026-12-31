@@ -480,7 +480,7 @@ private struct AddProviderSheet: View {
                             FieldLabel(text: requiresKey ? "API key" : "API key (optional)")
                             SecureField(info.keyPlaceholder, text: $apiKey)
                                 .textContentType(.password)
-                                .textInputAutocapitalization(.never).autocorrectionDisabled()
+                                .secretField()
                                 .koreField()
                                 .onChange(of: apiKey) { unverified = false }
                                 .accessibilityIdentifier("ai-api-key")

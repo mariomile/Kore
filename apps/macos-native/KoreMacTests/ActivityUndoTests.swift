@@ -24,7 +24,7 @@ final class ActivityUndoTests: XCTestCase {
 
     // MARK: Cases
 
-    func testUndoRenamePutsTheNoteBackAndTrashesTheNewName() async throws {
+    func testUndoRenameMovesTheNoteBack() async throws {
         write("A.md", "# A\nfirst\n")
         commit("Kore sync")
         git("mv", "A.md", "B.md")
@@ -34,9 +34,10 @@ final class ActivityUndoTests: XCTestCase {
         let outcome = SessionUndo.apply(steps, in: vault)
         XCTAssertEqual(outcome.left, [])
         XCTAssertEqual(read("A.md"), "# A\nfirst\n")
-        XCTAssertNil(read("B.md"), "the renamed file went to the trash")
+        XCTAssertNil(read("B.md"))
         XCTAssertEqual(outcome.restored, ["A.md"])
-        XCTAssertEqual(outcome.removed, ["B.md"])
+        XCTAssertEqual(outcome.departures, [Departure(path: "B.md", movedTo: "A.md")])
+        XCTAssertTrue(outcome.trashed.isEmpty, "the one file moved, no copy of it is left")
     }
 
     func testARecreatedOldNameLeavesBothNotes() async throws {
@@ -64,7 +65,7 @@ final class ActivityUndoTests: XCTestCase {
         write("A.md", "# A\nmade meanwhile\n")
         let outcome = SessionUndo.apply(steps, in: vault)
         XCTAssertEqual(outcome.left.map(\.path), ["A.md"])
-        XCTAssertTrue(outcome.restored.isEmpty && outcome.removed.isEmpty)
+        XCTAssertTrue(outcome.restored.isEmpty && outcome.trashed.isEmpty)
         XCTAssertEqual(read("A.md"), "# A\nmade meanwhile\n")
         XCTAssertEqual(read("B.md"), "# A\nfirst\n", "B is still there and readable")
     }
@@ -81,7 +82,7 @@ final class ActivityUndoTests: XCTestCase {
         let steps = await plannedSteps()
         let outcome = SessionUndo.apply(steps, in: vault)
         XCTAssertEqual(outcome.left.map(\.path), ["Old/A.md"])
-        XCTAssertTrue(outcome.removed.isEmpty)
+        XCTAssertTrue(outcome.trashed.isEmpty)
         XCTAssertEqual(read("B.md"), "# A\nfirst\n", "B is not trashed after the failed write")
     }
 
@@ -109,7 +110,7 @@ final class ActivityUndoTests: XCTestCase {
         XCTAssertEqual(steps[0].action, .renameBack(to: "note.md", "# note\nfirst\n"))
         let outcome = SessionUndo.apply(steps, in: vault)
         XCTAssertEqual(outcome.left, [])
-        XCTAssertTrue(outcome.removed.isEmpty, "the one file is renamed back, never trashed")
+        XCTAssertTrue(outcome.trashed.isEmpty, "the one file is renamed back, never trashed")
         XCTAssertEqual(outcome.departures.map(\.movedTo), outcome.restored, "and its page goes with it")
         let names = try FileManager.default.contentsOfDirectory(atPath: root.path).filter { $0.hasSuffix(".md") }
         XCTAssertTrue(names.contains("note.md"), "\(names)")
@@ -124,7 +125,7 @@ final class ActivityUndoTests: XCTestCase {
         let steps = await plannedSteps()
         let outcome = SessionUndo.apply(steps, in: vault)
         XCTAssertEqual(outcome.left, [])
-        XCTAssertEqual(outcome.removed, ["New.md"])
+        XCTAssertEqual(outcome.trashed, ["New.md": ".trash/New.md"])
         XCTAssertEqual(outcome.departures, [Departure(path: "New.md")])
         XCTAssertNil(read("New.md"))
     }

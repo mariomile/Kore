@@ -38,6 +38,114 @@ final class SaveShapeTests: XCTestCase {
         XCTAssertEqual(store.notes.first?.path, "A.md")
     }
 
+    /// What another device or app wrote counts the same way, and once for all.
+    func testNotesFromOutsideChangeTheListsOnce() async throws {
+        let store = try await store(["A.md": "# A\n", "B.md": "# B\n", "C.md": "# C\n", "daily/2026-01-02.md": "Day\n", "daily/2026-01-03.md": "Day\n"])
+        func write(_ path: String, _ text: String) throws { try text.write(to: root.appendingPathComponent(path), atomically: true, encoding: .utf8) }
+        let text = "# New A\n\nOpening line.\n" + String(repeating: "Words. ", count: 60)
+        try write("A.md", text)
+        try write("D.md", "---\ntags: [book]\n---\n# D\n")
+        try write("daily/2026-01-02.md", "Another day\n")
+        for path in ["B.md", "daily/2026-01-03.md"] { try FileManager.default.removeItem(at: root.appendingPathComponent(path)) }
+        let before = store.revision
+        await store.tookIn(["A.md", "D.md", "daily/2026-01-02.md"], removed: ["B.md", "daily/2026-01-03.md"])
+        XCTAssertEqual(store.revision, before + 1)
+        XCTAssertEqual(store.notes.map(\.path), ["A.md", "D.md", "C.md"])
+        XCTAssertEqual(store.notes.first?.title, "New A")
+        XCTAssertEqual(store.days.map(\.path), ["daily/2026-01-02.md"])
+        XCTAssertEqual(store.noteTags["D.md"], ["book"])
+
+        try write("A.md", text + "More")
+        await store.tookIn(["A.md"], removed: [])
+        XCTAssertEqual(store.revision, before + 1, "words nothing else shows")
+    }
+
+    /// A save while a note from outside is read is never undone by it.
+    func testASaveDuringAReadingFromOutsideStays() async throws {
+        let store = try await store(["A.md": "# A\n"])
+        let vault = store.vault
+        let reading = Task { await store.tookIn(["A.md"], removed: []) }
+        await Task.yield()
+        _ = try vault.save("# Typed\n", to: "A.md", base: "# A\n")
+        store.didSave(path: "A.md", text: "# Typed\n")
+        await reading.value
+        XCTAssertEqual(store.notes.first?.title, "Typed")
+    }
+
+    /// Nor is one of a note taken away while the others beside it are read.
+    func testANoteSavedAgainAfterItWasTakenAwayStays() async throws {
+        let store = try await store(["A.md": "# A\n", "B.md": "# B\n", "C.md": "# C\n"])
+        for path in ["A.md", "C.md"] { try FileManager.default.removeItem(at: root.appendingPathComponent(path)) }
+        let reading = Task { await store.tookIn(["B.md"], removed: ["A.md", "C.md"]) }
+        await Task.yield()
+        try "# Typed\n".write(to: root.appendingPathComponent("A.md"), atomically: true, encoding: .utf8)
+        store.didSave(path: "A.md", text: "# Typed\n")
+        await reading.value
+        XCTAssertEqual(Set(store.notes.map(\.title)), ["Typed", "B"])
+    }
+
+    /// A note taken away may be back before the list hears it was gone: its
+    /// file says whether it goes, for a few notes and for a big batch.
+    func testANoteBackBeforeTheListHearsItWasGoneStays() async throws {
+        for takeIn in [{ await $0.tookIn([], removed: ["A.md", "C.md"]) }, { await $0.notesChangedOnDisk([], removed: ["A.md", "C.md"]) }] as [@MainActor (VaultStore) async -> Void] {
+            let store = try await store(["A.md": "# A\n", "B.md": "# B\n", "C.md": "# C\n"])
+            for path in ["A.md", "C.md"] { try FileManager.default.removeItem(at: root.appendingPathComponent(path)) }
+            _ = try store.vault.save("# Typed\n", to: "A.md", base: "")
+            store.didSave(path: "A.md", text: "# Typed\n")
+            await takeIn(store)
+            XCTAssertEqual(Set(store.notes.map(\.title)), ["Typed", "B"])
+            VaultIndex.forget(root)
+        }
+    }
+
+    /// A new note may take the name of one just taken away.
+    func testANewNoteWhereOneWasTakenAwayStays() async throws {
+        let store = try await store(["Untitled.md": "# Old\n", "B.md": "# B\n"])
+        try FileManager.default.removeItem(at: root.appendingPathComponent("Untitled.md"))
+        let reading = Task { await store.tookIn(["B.md"], removed: ["Untitled.md"]) }
+        await Task.yield()
+        XCTAssertEqual(store.newNote()?.path, "Untitled.md")
+        await reading.value
+        XCTAssertEqual(store.notes.map(\.path).sorted(), ["B.md", "Untitled.md"])
+    }
+
+    /// Saved with the words the list already shows, it changes no list: a big
+    /// batch being read must notice the save all the same.
+    func testANoteSavedAsItWasDuringABigBatchStays() async throws {
+        let store = try await store(["A.md": "# A\n", "B.md": "# B\n"])
+        store.didSave(path: "A.md", text: "# A\n")
+        try FileManager.default.removeItem(at: root.appendingPathComponent("A.md"))
+        let isRead = expectation(description: "the batch is being read"), hold = DispatchSemaphore(value: 0)
+        isRead.assertForOverFulfill = false
+        let batch = Task {
+            await store.notesChangedOnDisk(["B.md"], removed: ["A.md"]) { vault, path in
+                if path == "B.md" { isRead.fulfill(); hold.wait() }
+                return vault.indexed(path)
+            }
+        }
+        await fulfillment(of: [isRead], timeout: 10)
+        let seen = store.notesVersion
+        _ = try store.vault.save("# A\n", to: "A.md", base: "")
+        store.didSave(path: "A.md", text: "# A\n")
+        XCTAssertEqual(store.notesVersion, seen, "the list is as it was")
+        // Once for this read, once for the one the save calls for.
+        for _ in 0..<2 { hold.signal() }
+        await batch.value
+        XCTAssertEqual(Set(store.notes.map(\.path)), ["A.md", "B.md"])
+    }
+
+    /// A Mac's disk finds a renamed file under its old capitals too: the old
+    /// name goes from the list all the same.
+    func testANoteRenamedInItsCapitalsHasOneRow() async throws {
+        let store = try await store(["report.md": "# Report\n"])
+        XCTAssertTrue(renameOnDisk(root.appendingPathComponent("report.md"), root.appendingPathComponent("Report.md")))
+        await store.tookIn(["Report.md"], removed: ["report.md"])
+        XCTAssertEqual(store.notes.map(\.path), ["Report.md"])
+        XCTAssertTrue(renameOnDisk(root.appendingPathComponent("Report.md"), root.appendingPathComponent("report.md")))
+        await store.notesChangedOnDisk(["report.md"], removed: ["Report.md"])
+        XCTAssertEqual(store.notes.map(\.path), ["report.md"])
+    }
+
     func testWhatOtherPagesShowCounts() async throws {
         let store = try await store(["A.md": "# A\n", "B.md": "# B\n"])
         var text = "# A\n\nOpening line.\n" + String(repeating: "Words. ", count: 60)

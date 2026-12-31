@@ -37,7 +37,7 @@ import XCTest
         (1...paragraphs).map { "Line \($0) of the harbour log" + String(repeating: ", tide after tide past the old sea wall", count: $0 % 7) + "." }
     }
 
-    private func page(_ paragraphs: [String]) throws -> Page {
+    private func page(_ paragraphs: [String], size: NSSize = NSSize(width: 1000, height: 600)) throws -> Page {
         let text = "---\nstatus: active\n---\n# Harbour log\n" + paragraphs.joined(separator: "\n\n")
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("kore-place-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -45,7 +45,7 @@ import XCTest
         try text.write(to: vault.url(for: "Made up.md"), atomically: true, encoding: .utf8)
         let editor = MacEditor(path: "Made up.md", vault: vault, header: Color.clear.frame(height: 24),
                                footer: AnyView(Color.clear.frame(height: 84)), titleAccessory: AnyView(Color.clear.frame(height: 252)))
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1000, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: editor)
         window.orderFrontRegardless()
@@ -253,6 +253,31 @@ import XCTest
         let moved = NSRange(location: line.location + (words as NSString).length, length: line.length)
         XCTAssertEqual((page.text.string as NSString).substring(with: moved), "Line 80 ", "the words are in")
         XCTAssertEqual(try place(moved, on: page), start, accuracy: 2, "the line being read is where it was")
+    }
+
+    /// Two blocks that start with the same words: the one that is open stays
+    /// open while the note changes elsewhere, until it is taken out itself.
+    func testAnOpenBlockStaysTheOneOfTwoAlike() throws {
+        let page = try page(["- Call\n\t- the pilot\n- Call\n\t- the harbour", "Last words."]), session = try XCTUnwrap(page.text.session)
+        func shown() -> String? { session.styler.zoom.map { (page.text.string as NSString).substring(with: $0).trimmingCharacters(in: .newlines) } }
+        func write(_ old: String, _ new: String) throws {
+            try writeElsewhere(page.text.string.replacingOccurrences(of: old, with: new), on: page)
+            wait(0.3)
+        }
+        let text = page.text.string as NSString
+        session.zoom(into: text.range(of: "- Call\n\t- the harbour\n"))
+        wait(0.3)
+        XCTAssertEqual(shown(), "- Call\n\t- the harbour")
+        try write("Last words.", "Last words of all.")
+        XCTAssertEqual(shown(), "- Call\n\t- the harbour", "a line under it changed elsewhere")
+        session.rewrite { $0.replacingOccurrences(of: "status: active", with: "status: active\nseason: winter") }
+        wait(0.3)
+        XCTAssertEqual(shown(), "- Call\n\t- the harbour", "a property changed")
+        try write("- Call\n\t- the harbour", "- Call them\n\t- the harbour")
+        XCTAssertEqual(shown(), "- Call them\n\t- the harbour", "its own first line changed")
+        try write("- Call them\n\t- the harbour\n", "")
+        XCTAssertNil(shown(), "taken out, the whole note shows")
+        XCTAssertNil(page.text.zoomBar)
     }
 
     /// The heading over the first line in sight gets its arrow as that line
@@ -558,5 +583,314 @@ import XCTest
         styler.styleUnseenLines(in: NSRange(location: at("tide."), length: 5), of: storage)
         XCTAssertTrue(isHidden(), "in sight it hides it")
         XCTAssertFalse(styler.hasUnseenLines)
+    }
+
+    // MARK: Written elsewhere
+
+    /// What an agent writes to prepare a meeting: quotes, tables, tasks and
+    /// long answers. TextKit's first guess of its height is wrong by screens.
+    private var briefing: [String] {
+        let tide = ", tide after tide past the old sea wall"
+        var lines = ["> **Meeting at the harbour.** The pilot answered" + String(repeating: tide, count: 3) + "."]
+        for part in 1...7 {
+            lines.append("## \(part). Part of the briefing")
+            lines.append("Words of part \(part)" + String(repeating: tide, count: 4 + part) + ".")
+            lines.append((1...5).map { "- **Point \($0)** of part \(part)" + String(repeating: tide, count: $0 % 4) + "." }.joined(separator: "\n"))
+            for question in 1...3 {
+                lines.append("**\(part).\(question). What does the tide do?**\n> The answer" + String(repeating: tide, count: 9) + ".\n>\n> And then" + String(repeating: tide, count: 6) + ".")
+            }
+            if part.isMultiple(of: 2) {
+                lines.append("| Pier | Tide |\n| --- | --- |\n" + (1...6).map { "| Pier \($0) | High at \($0)" + String(repeating: tide, count: $0 % 3) + " |" }.joined(separator: "\n"))
+            }
+        }
+        lines.append("## The last part")
+        lines.append((1...12).map { "- [ ] Task \($0) before the meeting" }.joined(separator: "\n") + "\n")
+        return lines
+    }
+
+    private static let narrow = NSSize(width: 704, height: 897)
+
+    /// Words are drawn in the window, not only laid out somewhere.
+    private func expectWords(_ page: Page, _ step: String, line: UInt = #line) {
+        let shown = page.clip.bounds.offsetBy(dx: 0, dy: -page.text.textContainerOrigin.y)
+        var rows = 0
+        if let drawn = page.layout.textViewportLayoutController.viewportRange {
+            page.layout.enumerateTextLayoutFragments(from: drawn.location, options: []) { fragment in
+                guard fragment.rangeInElement.location.compare(drawn.endLocation) == .orderedAscending else { return false }
+                rows += fragment.textLineFragments.filter {
+                    let row = $0.typographicBounds.offsetBy(dx: 0, dy: fragment.layoutFragmentFrame.minY)
+                    return row.height > 2 && row.maxY > shown.minY && row.minY < shown.maxY
+                }.count
+                return true
+            }
+        }
+        XCTAssertGreaterThan(rows, 3, "\(step): words are in sight, the page at \(page.clip.bounds.minY) of \(page.text.frame.height)", line: line)
+    }
+
+    /// The note's end, as reached by the outline, the keys or the scroller.
+    private func goToTheEnd(_ page: Page, by way: String) throws {
+        switch way {
+        case "outline": try XCTUnwrap(page.text.session).reveal((page.text.string as NSString).range(of: "## The last part").location)
+        case "keys": page.text.scrollToEndOfDocument(nil)
+        default: for _ in 0..<12 { scroll(page, to: .infinity); wait(0.03) }
+        }
+        wait(0.5)
+    }
+
+    /// Another writer's text lands in the file, and the vault's watcher says so.
+    private func writeElsewhere(_ new: String, on page: Page) throws {
+        try new.write(to: page.root.appendingPathComponent("Made up.md"), atomically: true, encoding: .utf8)
+        NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: "Made up.md")
+    }
+
+    private enum Change: CaseIterable { case word, partLess, partMore, everyPart, justAbove, aboveAndBelow }
+
+    private func changed(_ old: String, _ change: Change) -> String {
+        let text = old as NSString, from = text.range(of: "## 2.").location
+        let part = text.substring(with: NSRange(location: from, length: text.range(of: "## 3.").location - from))
+        return switch change {
+        case .word: old.replacingOccurrences(of: "Words of part 1", with: "More words of part 1")
+        case .partLess: old.replacingOccurrences(of: part, with: "")
+        case .partMore: old.replacingOccurrences(of: part, with: part + part)
+        case .justAbove: old.replacingOccurrences(of: "## 5.", with: "Words written right over the title.\n\n## 5.")
+        case .aboveAndBelow: old.replacingOccurrences(of: "status: active", with: "status: active\nseason: winter") + "\nWords under it all."
+        case .everyPart: old.replacingOccurrences(of: "Words of part", with: "Other and more words of part")
+        }
+    }
+
+    /// The note is written elsewhere (sync, an agent) while its end is read:
+    /// the page stood under the text it had just got, blank.
+    func testAWriteFromElsewhereLeavesTheEndInSight() throws {
+        for way in ["outline", "keys", "scroller"] {
+            for change in way == "outline" ? Change.allCases : [.partLess] {
+                let page = try page(briefing, size: Self.narrow), step = "\(way), \(change)"
+                try goToTheEnd(page, by: way)
+                let task = (page.text.string as NSString).range(of: "Task 1 before"), start = try place(task, on: page)
+                let new = changed(page.text.string, change)
+                try writeElsewhere(new, on: page)
+                XCTAssertEqual(page.text.string, new, "the page took it")
+                let moved = (new as NSString).range(of: "Task 1 before")
+                XCTAssertEqual(try place(moved, on: page), start, accuracy: 2, "\(step): the line stays at once")
+                wait(0.8)
+                XCTAssertEqual(try place(moved, on: page), start, accuracy: 2, "\(step): and once it settled")
+                expectWords(page, step)
+                try expectWhole(page, step)
+                scroll(page, to: page.clip.bounds.minY - 300)
+                wait(0.3)
+                expectWords(page, "\(step), scrolled up a little")
+            }
+        }
+    }
+
+    /// Longer than a note held whole, its height is a guess: its end stays too.
+    func testAWriteFromElsewhereLeavesAVeryLongNotesEndInSight() throws {
+        var long = briefing
+        for _ in 0..<3 { long = briefing.dropLast(8) + long }
+        for change in Change.allCases {
+            let page = try page(long, size: Self.narrow)
+            XCTAssertGreaterThan((page.text.string as NSString).length, MacNoteTextView.heldLength)
+            try goToTheEnd(page, by: "keys")
+            let start = try place((page.text.string as NSString).range(of: "Task 1 before"), on: page)
+            let new = changed(page.text.string, change)
+            try writeElsewhere(new, on: page)
+            wait(0.8)
+            XCTAssertEqual(try place((new as NSString).range(of: "Task 1 before"), on: page), start, accuracy: 2, "\(change): the line stays")
+            expectWords(page, "very long, \(change)")
+        }
+    }
+
+    /// Halfway down the line being read stays, with the caret in it. At the
+    /// top the page stays at the top.
+    func testAWriteFromElsewhereLeavesTheLineBeingRead() throws {
+        for change in Change.allCases {
+            let page = try page(briefing, size: Self.narrow), old = page.text.string as NSString
+            let title = old.range(of: "## 5.")
+            page.text.scrollRangeToVisible(title)
+            wait(0.4)
+            scroll(page, to: try XCTUnwrap(page.text.firstRectForLine(title)).minY - 8)
+            let word = old.range(of: "5.1. What does")
+            page.text.setSelectedRange(NSRange(location: word.location + 9, length: 0))
+            wait(0.4)
+            let start = try place(title, on: page), new = changed(old as String, change)
+            try writeElsewhere(new, on: page)
+            wait(0.6)
+            XCTAssertEqual(try place((new as NSString).range(of: "## 5."), on: page), start, accuracy: 2, "\(change): the line stays")
+            let line = (new as NSString).lineRange(for: (new as NSString).range(of: "5.1. What does"))
+            XCTAssertTrue(NSLocationInRange(page.text.selectedRange().location, line), "\(change): the caret stays in its line")
+            try expectWhole(page, "\(change), halfway")
+
+            scroll(page, to: 0)
+            wait(0.3)
+            try writeElsewhere(new + "One more line.\n", on: page)
+            wait(0.4)
+            XCTAssertEqual(page.clip.bounds.minY, 0, "\(change): the top stays the top")
+            expectWords(page, "\(change), at the top")
+        }
+    }
+
+    /// The lines being read are taken out with all those under them: the page
+    /// stops at the end of what is left.
+    func testTheLinesBeingReadAreTakenOutElsewhere() throws {
+        for title in ["## 5.", "## 1."] {
+            let page = try page(briefing, size: Self.narrow), old = page.text.string as NSString, from = old.range(of: title)
+            page.text.scrollRangeToVisible(from)
+            wait(0.4)
+            scroll(page, to: try XCTUnwrap(page.text.firstRectForLine(from)).minY - 8)
+            wait(0.4)
+            try writeElsewhere(old.substring(to: from.location), on: page)
+            wait(0.6)
+            XCTAssertTrue(page.clip.bounds.intersects(try XCTUnwrap(page.text.firstRectForLine(NSRange(location: from.location - 3, length: 0)))), "\(title): the last words left are in sight")
+            XCTAssertEqual(page.clip.bounds.minY, page.clip.constrainBoundsRect(page.clip.bounds).minY, accuracy: 1, "\(title): no lower than the page goes")
+        }
+    }
+
+    /// A property changed in the app, then undone, while the note's end is
+    /// read: the line stays both times, and so does the caret.
+    func testAPropertyChangedLeavesTheLineBeingRead() throws {
+        for (old, new) in [("status: active", "status: active\nseason: winter"), ("status: active", "status: on")] {
+            let page = try page(briefing, size: Self.narrow), session = try XCTUnwrap(page.text.session), before = page.text.string
+            try goToTheEnd(page, by: "keys")
+            func task() -> NSRange { (page.text.string as NSString).range(of: "Task 1 before") }
+            page.text.setSelectedRange(NSRange(location: task().location, length: 0))
+            wait(0.2)
+            let start = try place(task(), on: page)
+            for isUndone in [false, true] {
+                if isUndone { session.history.manager.undo() } else { session.rewrite { $0.replacingOccurrences(of: old, with: new) } }
+                XCTAssertEqual(page.text.string == before, isUndone, "\(new): one step")
+                for seconds in [0, 0.6] {
+                    wait(seconds)
+                    XCTAssertEqual(try place(task(), on: page), start, accuracy: 2, "\(new), undone \(isUndone): the line stays")
+                }
+                XCTAssertEqual(page.text.selectedRange(), NSRange(location: task().location, length: 0), "\(new), undone \(isUndone): the caret stays")
+                expectWords(page, "\(new), undone \(isUndone)")
+                try expectWhole(page, "\(new), undone \(isUndone)")
+            }
+        }
+    }
+
+    /// Another writer's lines land while words are being typed at the end:
+    /// both are kept, the caret stays after the words, and they stay in sight.
+    func testAWriteFromElsewhereWhileTyping() throws {
+        func type(_ words: String) { for letter in words { page.text.insertText(String(letter), replacementRange: NSRange(location: NSNotFound, length: 0)) } }
+        func typed(_ text: String) -> String { text.replacingOccurrences(of: "Task 12 before the meeting", with: "Task 12 before the meeting, Tide in") }
+        let page = try page(briefing, size: Self.narrow), old = page.text.string
+        try goToTheEnd(page, by: "keys")
+        page.text.setSelectedRange(NSRange(location: NSMaxRange((old as NSString).range(of: "Task 12 before the meeting")), length: 0))
+        // Once, before the page changes: a Release build reads `old` again as the page's live text.
+        let theirs = changed(old, .partMore), both = typed(theirs)
+        type(", Tide")
+        try writeElsewhere(theirs, on: page)
+        type(" in")
+        wait(1.5)
+        let odd = TextChange(from: both, to: page.text.string)
+        XCTAssertTrue(page.text.string == both, "both are kept, but at \(odd.range): \(odd.string.debugDescription)")
+        XCTAssertEqual(page.text.selectedRange().location, NSMaxRange((both as NSString).range(of: ", Tide in")), "the caret is after the words")
+        expectWords(page, "while typing")
+        let caret = try XCTUnwrap(page.text.caretRect())
+        XCTAssertTrue(page.clip.bounds.contains(NSPoint(x: caret.midX, y: caret.midY)), "the caret is in sight")
+    }
+
+    /// Close to the longest note held whole (`heldLength`): another writer's
+    /// words, then a key and a scrolled frame, each stay inside its time.
+    func testAWriteFromElsewhereKeepsUpOnALongNote() throws {
+        func time(_ work: () throws -> Void) rethrows -> Double {
+            let began = DispatchTime.now().uptimeNanoseconds
+            try work()
+            return Double(DispatchTime.now().uptimeNanoseconds - began) / 1e6
+        }
+        func median(_ times: [Double]) -> Double { times.sorted()[times.count / 2] }
+        var long = briefing
+        for _ in 0..<2 { long = briefing.dropLast(8) + long }
+        let page = try page(long, size: Self.narrow)
+        try goToTheEnd(page, by: "keys")
+        page.text.setSelectedRange(NSRange(location: (page.text.string as NSString).length, length: 0))
+        var writes: [Double] = [], keys: [Double] = [], frames: [Double] = []
+        let old = page.text.string as NSString, words = old.range(of: "Words of part 4")
+        for round in 0..<9 {
+            let new = old.replacingCharacters(in: words, with: "Words \(round) of part 4")
+            writes.append(try time { try writeElsewhere(new, on: page); page.window.displayIfNeeded() })
+            wait(0.1)
+        }
+        for _ in 0..<30 {
+            keys.append(time {
+                page.text.insertText("x", replacementRange: NSRange(location: NSNotFound, length: 0))
+                page.window.displayIfNeeded()
+            })
+            wait(0.02)
+        }
+        for step in 0..<30 {
+            let from = page.clip.bounds.minY
+            frames.append(time { scroll(page, to: from - (step < 15 ? 40 : -40)); page.window.displayIfNeeded() })
+        }
+        print("[e2e] \((page.text.string as NSString).length) characters: written elsewhere in \(median(writes)) ms, at most \(writes.max() ?? 0); a key \(median(keys)) ms, at most \(keys.max() ?? 0); a frame \(median(frames)) ms, at most \(frames.max() ?? 0)")
+        // A property of the note, in the app and elsewhere, now longer, now shorter.
+        let status = ["done for the winter", "on", "active and well", "off", "active"]
+        var was = "active"
+        page.text.session?.flush()
+        wait(0.5)
+        let properties = try status.enumerated().map { index, now in
+            let new = page.text.string.replacingOccurrences(of: "status: \(was)\n", with: "status: \(now)\n")
+            was = now
+            defer { wait(0.3) }
+            return try time {
+                if index.isMultiple(of: 2) { try XCTUnwrap(page.text.session).rewrite { _ in new } } else { try writeElsewhere(new, on: page) }
+                page.window.displayIfNeeded()
+            }
+        }
+        print("[e2e] a property in \(properties) ms")
+        XCTAssertTrue(page.text.string.contains("status: active\n"))
+        XCTAssertLessThan(median(properties), 50)
+        XCTAssertLessThan(median(writes), 50)
+        XCTAssertLessThan(median(keys), 16)
+        XCTAssertLessThan(median(frames), 8.3)
+    }
+
+    /// The page leaves the window, is written elsewhere, and comes back.
+    func testTheEndIsInSightWhenThePageComesBack() throws {
+        for way in ["outline", "keys", "scroller"] {
+            let changes: [Change?] = way == "outline" ? [nil, .word, .partLess] : [.word]
+            for change in changes {
+                let page = try page(briefing, size: Self.narrow), content = try XCTUnwrap(page.window.contentView)
+                try goToTheEnd(page, by: way)
+                let start = try place((page.text.string as NSString).range(of: "Task 1 before"), on: page)
+                page.window.contentView = NSView()
+                wait(0.3)
+                if let change { try writeElsewhere(changed(page.text.string, change), on: page) }
+                wait(0.3)
+                let step = "\(way), away and back, \(change.map { "\($0)" } ?? "not written")"
+                page.window.contentView = content
+                wait(0.6)
+                expectWords(page, step)
+                let task = (page.text.string as NSString).range(of: "Task 1 before")
+                XCTAssertEqual(try place(task, on: page), start, accuracy: 2, "\(step): the line stays")
+            }
+        }
+    }
+
+    /// A link to a heading opens it in a page that is away, and had come back
+    /// to its line before.
+    func testAHeadingOpenedWhileThePageIsAway() throws {
+        let page = try page(briefing, size: Self.narrow), content = try XCTUnwrap(page.window.contentView)
+        try goToTheEnd(page, by: "keys")
+        let title = (page.text.string as NSString).range(of: "## 3.")
+        for isOpened in [false, true] {
+            page.window.contentView = NSView()
+            wait(0.3)
+            if isOpened { try XCTUnwrap(page.text.session).reveal(title.location) }
+            page.window.contentView = content
+            wait(0.6)
+        }
+        XCTAssertTrue(page.clip.bounds.intersects(try XCTUnwrap(page.text.firstRectForLine(title))), "the heading is in sight, the page at \(page.clip.bounds.minY)")
+    }
+
+    /// Whatever scrolled the page under its text's end, words come into sight.
+    func testAPageUnderItsTextComesBackToIt() throws {
+        for past in [6_000.0, 9_000, 20_000] {
+            let page = try page(briefing, size: Self.narrow)
+            page.clip.setBoundsOrigin(NSPoint(x: 0, y: past))
+            page.text.enclosingScrollView?.reflectScrolledClipView(page.clip)
+            wait(0.5)
+            expectWords(page, "at \(past)")
+        }
     }
 }

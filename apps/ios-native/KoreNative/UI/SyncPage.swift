@@ -445,8 +445,7 @@ struct ConnectGitHubSheet: View {
                     }
                 }
                 SecureField("", text: $wizard.token, prompt: Text("github_pat_…").foregroundStyle(Color(token: Tokens.textMuted)))
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
+                    .secretField()
                     .submitLabel(.go)
                     .onSubmit { Task { await wizard.saveToken() } }
                     .foregroundStyle(Color(token: Tokens.text))

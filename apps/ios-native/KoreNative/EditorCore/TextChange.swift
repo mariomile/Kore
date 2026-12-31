@@ -28,6 +28,14 @@ struct TextChange {
         return offset >= NSMaxRange(range) ? offset + grown : min(offset, NSMaxRange(range) + grown)
     }
 
+    /// Where whole lines of the old text are in the new one; nil when the
+    /// change reaches any of them.
+    func moved(_ lines: NSRange) -> NSRange? {
+        if NSMaxRange(lines) <= range.location { return lines }
+        guard lines.location >= NSMaxRange(range) else { return nil }
+        return NSRange(location: moved(lines.location), length: lines.length)
+    }
+
     /// Where a caret at `offset` of `old` stands once another writer made it
     /// `new`: by the words it stood by, and never inside an emoji, where the
     /// next key would cut it in two.
@@ -49,6 +57,43 @@ struct TextChange {
             }
         }
         return next.wholeCaret(at: min(offset, after.count - tail))
+    }
+
+    /// Where the line that starts at `start` of `old` starts in `new`: past
+    /// lines written right over it, and where they were when it is gone. An
+    /// empty line goes with the words under it.
+    static func line(_ start: Int, from old: String, to new: String) -> Int {
+        let lines = NoteMerge.lines(old), now = NoteMerge.lines(new)
+        let first = NoteMerge.lines((old as NSString).substring(to: start)).count - 1
+        let row = lines[first...].firstIndex { !$0.isEmpty } ?? first
+        return self.start(ofRow: Self.row(row, of: lines, in: now).row - (row - first), in: now)
+    }
+
+    /// The same for a line that is still there, its words changed or not; nil
+    /// when it was taken out.
+    static func lineThere(_ start: Int, from old: String, to new: String) -> Int? {
+        let lines = NoteMerge.lines(old), now = NoteMerge.lines(new)
+        let found = row(NoteMerge.lines((old as NSString).substring(to: start)).count - 1, of: lines, in: now)
+        return found.isThere ? self.start(ofRow: found.row, in: now) : nil
+    }
+
+    /// The row of `now` that row `row` of `lines` is, or the one after where it was.
+    private static func row(_ row: Int, of lines: [String], in now: [String]) -> (row: Int, isThere: Bool) {
+        var moved = row
+        for hunk in LineDiff.hunks(lines, now) where hunk.start <= row {
+            guard hunk.end <= row else {
+                // One of the lines changed: the one that took its turn.
+                let past = row - hunk.start - hunk.lines.count
+                return (moved - max(0, past), past < 0)
+            }
+            moved += hunk.lines.count - (hunk.end - hunk.start)
+        }
+        return (moved, true)
+    }
+
+    private static func start(ofRow row: Int, in lines: [String]) -> Int {
+        let before = lines.prefix(max(0, row)).reduce(0) { $0 + $1.utf16.count + 1 }
+        return row < lines.count ? before : max(0, before - 1)
     }
 }
 

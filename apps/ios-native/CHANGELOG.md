@@ -10,6 +10,22 @@ such title, or the first change.
 `scripts/testflight.sh` refuses to upload a version without that shape. Plain
 words for the person using the app: what they can now do, what works better.
 
+## 0.3.59 (2026-12-31)
+
+> Kore stays quick while your agents write many notes
+
+### Faster
+- Kore stays quick while your agents or sync write many notes at once.
+
+### Fixed
+- iOS no longer asks to save a token or an API key as a password.
+- With a hardware keyboard, the bar at the bottom stays away while you write.
+- A note saved again right after sync took it away keeps its place in your lists.
+- Undo of what an agent renamed gives the note its old name back and leaves no copy in the Trash. Put back leaves none either.
+- A type whose name starts with a vowel is called right: "An expedition".
+- A date or a time alone in a table's cell shows whole.
+- Words before a line break in a table's cell are lit when you select them, and a tap on them puts the caret where you tapped.
+
 ## 0.3.58 (2026-12-30)
 
 > A bar with four icons, each with a menu of its own, and Notes that opens on cards
@@ -37,8 +53,6 @@ words for the person using the app: what they can now do, what works better.
 - Tables written without outer pipes, with a named link or with a line break in a cell show as tables in a note too.
 - Columns set to the center or to the right are drawn there.
 - Columns stay in line beside code, days, links and tags.
-- A date or a time alone in a table's cell shows whole.
-- Words before a line break in a table's cell are lit when you select them, and a tap on them puts the caret where you tapped.
 - A block you carry to the foot of the page scrolls it before your finger reaches the bar.
 - Kore no longer closes when you undo, or a sync changes, the lines under a block you opened on its own.
 - A block you hold while the note changes from another device goes back to its place, and nothing else moves.

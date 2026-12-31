@@ -7,9 +7,6 @@ final class EveryPageFlowUITests: KoreFlowTestCase {
     /// Both fit the free part of the smallest screen CI has, 1280 by 695.
     private static let sizes = [("small", CGSize(width: 760, height: 520)), ("usual", CGSize(width: 1240, height: 680))]
     private static let pages = ["Pencil", "Note", "Checklist", "Chat", "Graph", "Layers"]
-    /// A task's flag is a picture that says its name as words, wider than the
-    /// flag: nothing is cut. It goes from here when the flag says it is a picture.
-    private static let known: Set<String> = ["Checklist, small | words with no room | High priority", "Checklist, usual | words with no room | High priority"]
     private static let settings = ["sync", "ai", "agents", "integrations", "appearance", "writing", "vault", "about"]
 
     override func setUp() {
@@ -201,7 +198,7 @@ final class EveryPageFlowUITests: KoreFlowTestCase {
 
     @MainActor private func look(_ app: XCUIApplication, _ page: String, reach: LayoutReach = .none) {
         sleep(2)
-        expectWholeLayout(of: app.windows.firstMatch, page: page, reach: reach, known: Self.known)
+        expectWholeLayout(of: app.windows.firstMatch, page: page, reach: reach)
     }
 
     /// The app in a window of `size`.

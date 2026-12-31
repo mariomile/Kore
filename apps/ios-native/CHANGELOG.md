@@ -12,9 +12,11 @@ words for the person using the app: what they can now do, what works better.
 
 ## 0.3.58 (2026-12-30)
 
-> A type's views inside your notes, and what each agent did, session by session
+> A bar with four icons, each with a menu of its own, and Notes that opens on cards
 
 ### New
+- **[Notes] A bar with four icons:** Daily, Notes, Tasks and Chat. Hold one for its menu; the last row makes something new there.
+- **[Note] Notes opens on cards:** the notes you opened last, what you pinned and your folders, with search and New note at the top.
 - Put a type's view in a note: type `/` and the type's name, or pick Show in a note from the type page. Change the view in one place and it changes wherever it shows, with Undo; Change only here keeps it apart. Update Kore on your Mac and iPhone before you put views in notes.
 - Make a new type on the iPhone, from a name and a ready scheme. Its views have an order, the first one opens with the type, and search finds them.
 - Remove a type from its menu, with Undo. Its notes, tags and values stay as they are.
@@ -30,15 +32,18 @@ words for the person using the app: what they can now do, what works better.
 - Tick a task, in Tasks or in a note, and its check draws itself.
 - Pinch a picture in a note to resize it. It rests at a third, half and all of the page.
 - Change a tag's view and the titles go to their new place, so you never lose the note you were looking at.
-- Put your types in order: Edit beside Types, then drag one by its handle.
+- Put your types in order: Edit beside Types, then drag one to its place.
 - Every table in a note shows its rows and columns, the empty ones too, and `/table` starts with three rows.
 - Hold a cell and pick Table to sort by its column, move the row or the column, and line a column up left, center or right.
 - Drag a task to the right to give it another day: tonight, tomorrow, Monday or any other. It flies to where that day is, and Undo brings it back.
-- Hold + and speak: your words come up at the end of today's note as you say them, from any tab. Lift your finger and they are written, with Undo.
+- Hold the microphone on Daily and speak: your words come up at the end of today's note as you say them. Lift your finger and they are written, with Undo. A tap still records. On iPad, hold + from any tab.
 - Type `/` and see everything a note can hold, in groups: text, lists, media, your types, templates and callouts.
 - Pinch a note and it becomes the list of its headings, each with how many words it holds. Tap one, or spread your fingers over it, and the note opens there.
 - Open an earlier version of a note and slide along the ribbon under it: the note goes back and forth, word by word, with who wrote each version.
 - While an agent such as Claude writes in your notes, the Dynamic Island and the Lock Screen show who it is, the note it is in and the last words it wrote, also with Kore closed. A tap opens the note. It needs Kore Cloud with push turned on.
+- A new note makes no file until you write in it, and you can choose its folder first.
+- Search starts with cards of your recent notes, and names the folders that match.
+- Record for today from the microphone on Daily.
 
 ### Fixed
 - A `|` typed in a cell stays in it, and adding rows or columns keeps a table's alignment, its indent and the spaces in its cells.
@@ -59,7 +64,11 @@ words for the person using the app: what they can now do, what works better.
 - Columns set to the center or to the right are drawn there.
 - Columns stay in line beside code, days, links and tags.
 - A block you carry to the foot of the page scrolls it before your finger reaches the bar.
+- Kore no longer closes when you undo, or a sync changes, the lines under a block you opened on its own.
+- A block you hold while the note changes from another device goes back to its place, and nothing else moves.
+- A search opened from a link answers while a large vault is read for the first time.
 - A diagram, a formula, an embed or a view shows as its card with the caret on the line under it, also right after you add it.
+- A word you are still composing, as in Japanese or Chinese, is saved when you leave the note or the app.
 
 ## 0.3.57 (2026-12-29)
 

@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Daily: the day's daily note, in the same file the Mac app and Obsidian
 /// use, laid out like Kore's iPhone Daily (mobile/screens/daily.tsx): the
-/// month as the title, settings on the left, the week number on the right,
+/// month as the title, the week number and the mic on the right,
 /// the week strip, then the day in the accent above its page. The file is
 /// born with the first keystroke, never on open, so browsing days leaves no
 /// empty notes behind (Kore's rule).
@@ -19,8 +19,6 @@ struct TodayScreen: View {
     @Environment(VaultStore.self) private var store
     @Environment(\.openNote) private var openNote
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// An update whose notes aren't read: a dot on the Settings button.
-    @State private var unread = UnreadUpdate.shared
     /// Kept, so the strip and the header move on at midnight by themselves.
     @State private var today = Calendar.current.startOfDay(for: .now)
     /// The day the page has come to rest on.
@@ -37,11 +35,8 @@ struct TodayScreen: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            // The settings disc sits on the 16 margin (a 44 target around a
-            // 36 disc), the last pill ends on it.
             header
-                .padding(.leading, KoreLayout.margin - 4)
-                .padding(.trailing, KoreLayout.margin)
+                .padding(.horizontal, KoreLayout.margin)
             WeekStrip(today: today, selected: Binding(get: { heading ?? day }, set: go(to:)), browsed: $browsed) { day in
                 // The disk is not observed: a save has the dots ask it again.
                 _ = store.revision
@@ -80,7 +75,7 @@ struct TodayScreen: View {
             }
         }
         .pullToSearch()
-        .showsNote(store.daily.path(for: heading ?? day))
+        .shows(.note(store.daily.path(for: heading ?? day)))
         .toolbar(.hidden, for: .navigationBar)
         // Unseen: names the day in a note's back history.
         // A page swiped to rest moves the strip back to its own week.
@@ -88,7 +83,6 @@ struct TodayScreen: View {
         .navigationTitle(DatePrefs.mobileDayTitle(heading ?? day))
         .navigationDestination(for: NoteSummary.self) { NoteDestination(note: $0).id($0.path).pageSurface() }
         .koreFeedback(.selection, trigger: day)
-        .navigationDestination(for: SettingsRoute.self) { _ in SettingsScreen().pageSurface() }
         // Back from Settings: the pages repaint with any theme change.
         .onAppear { AppearanceSignal.shared.commit() }
         .sheet(isPresented: $showMonth) {
@@ -162,31 +156,8 @@ struct TodayScreen: View {
     }
 
     private var header: some View {
-        // The month stands beside Settings on every day, so the Today pill
-        // never cuts its name; what blocks are doing is said in the middle.
+        // The month stands on the margin; what blocks are doing is said in the middle.
         HeaderColumns {
-            // Pushed onto the Daily stack's path, so a rebuild of the page
-            // under it never drops it.
-            NavigationLink(value: SettingsRoute()) {
-                KoreIcon(name: "Settings", size: 18)
-                    .foregroundStyle(Color(token: Tokens.text))
-                    .frame(width: 36, height: 36)
-                    .background(Circle().fill(Color(token: Tokens.surfaceHover)))
-                    // An update not read yet waits here, not over the page.
-                    .overlay(alignment: .topTrailing) {
-                        if unread.since != nil { UnreadDot().offset(x: 1, y: -1) }
-                    }
-                    .animation(.koreSnappy, value: unread.since)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(PressScaleStyle())
-            .simultaneousGesture(TapGesture().onEnded { PerfBench.untilNextFrame("action.settingsOpen") })
-            .accessibilityLabel("Settings")
-            .accessibilityValue(unread.since == nil ? "" : "Update notes not read")
-            .opacity(DayDrop.shared.active ? 0 : 1)
-            .allowsHitTesting(!DayDrop.shared.active)
-
             // Selected blocks: how many and Done take the month's and the pills' place.
             WhileSelecting { BlockSelectionCount().headerCentred(true) } otherwise: { monthButton.headerCentred(dropTitle != nil) }
             WhileSelecting { BlockSelectionDone().buttonStyle(HeaderPillStyle()) } otherwise: { pills }
@@ -233,7 +204,7 @@ struct TodayScreen: View {
 
     private var pills: some View {
         let week = IsoWeek(date: visible).week
-        return HStack(spacing: 6) {
+        return HStack(spacing: Tokens.space2) {
             // Away from today, a pill brings you back.
             if !onToday {
             Button { go(to: .now) } label: {
@@ -256,6 +227,13 @@ struct TodayScreen: View {
             }
             .buttonStyle(HeaderPillStyle())
             .accessibilityLabel("Open week \(week)")
+            // Held, it writes what is said; a tap records it.
+            SpeakButton(label: "Record for today", tap: { IntentInbox.shared.record = true }, showToday: { go(to: .now) }) { listening in
+                KoreIcon(name: "Microphone", size: 18)
+                    .foregroundStyle(Color(token: listening ? Tokens.surface : Tokens.text))
+                    .frame(width: KoreLayout.target, height: KoreLayout.target)
+                    .background(Circle().fill(Color(token: listening ? Tokens.text : Tokens.surfaceHover)))
+            }
         }
         .opacity(DayDrop.shared.active ? 0 : 1)
         .allowsHitTesting(!DayDrop.shared.active)
@@ -273,25 +251,24 @@ struct TodayScreen: View {
 
 }
 
-/// The header's pills: a 32 capsule in a 44 target.
+/// The header's pills.
 private struct HeaderPillStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .lineLimit(1)
             .fixedSize()
             .padding(.horizontal, Tokens.space3)
-            .frame(minWidth: 32, minHeight: 32)
+            .frame(minWidth: KoreLayout.target, minHeight: KoreLayout.target)
             .background(Capsule().fill(Color(token: Tokens.surfaceHover)))
-            .frame(minHeight: 44)
-            .contentShape(Rectangle())
+            .contentShape(Capsule())
             .scaleEffect(configuration.isPressed ? 0.92 : 1)
             .animation(.koreSnappy, value: configuration.isPressed)
     }
 }
 
-/// Three columns: the leading and trailing views at their own size, the
-/// middle one centred on the row (`headerCentred`) or beside the leading one,
-/// shrinking before it runs under either side.
+/// Two columns: the trailing view at its own size, the other centred on the
+/// row (`headerCentred`) or on its leading edge, shrinking before it runs
+/// under the trailing one.
 private struct HeaderColumns: Layout {
     var spacing: CGFloat = Tokens.space2
 
@@ -301,15 +278,13 @@ private struct HeaderColumns: Layout {
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        guard subviews.count == 3 else { return }
-        let centred = subviews[1][HeaderCentred.self]
-        let leading = subviews[0].sizeThatFits(.unspecified).width + spacing
-        let trailing = subviews[2].sizeThatFits(.unspecified).width + spacing
-        let room = max(0, bounds.width - (centred ? 2 * max(leading, trailing) : leading + trailing))
-        let width = min(subviews[1].sizeThatFits(ProposedViewSize(width: room, height: bounds.height)).width, room)
-        subviews[0].place(at: CGPoint(x: bounds.minX, y: bounds.midY), anchor: .leading, proposal: .unspecified)
-        subviews[2].place(at: CGPoint(x: bounds.maxX, y: bounds.midY), anchor: .trailing, proposal: .unspecified)
-        subviews[1].place(at: CGPoint(x: centred ? bounds.midX - width / 2 : bounds.minX + leading, y: bounds.midY), anchor: .leading,
+        guard subviews.count == 2 else { return }
+        let centred = subviews[0][HeaderCentred.self]
+        let trailing = subviews[1].sizeThatFits(.unspecified).width + spacing
+        let room = max(0, bounds.width - (centred ? 2 * trailing : trailing))
+        let width = min(subviews[0].sizeThatFits(ProposedViewSize(width: room, height: bounds.height)).width, room)
+        subviews[1].place(at: CGPoint(x: bounds.maxX, y: bounds.midY), anchor: .trailing, proposal: .unspecified)
+        subviews[0].place(at: CGPoint(x: centred ? bounds.midX - width / 2 : bounds.minX, y: bounds.midY), anchor: .leading,
                           proposal: ProposedViewSize(width: width, height: bounds.height))
     }
 }
@@ -592,17 +567,5 @@ extension WeekStrip {
               let start = calendar.dateInterval(of: .weekOfYear, for: shown(selected: selected, browsed: browsed, calendar: calendar))?.start
         else { return selected }
         return calendar.date(byAdding: .day, value: 3, to: start) ?? selected
-    }
-}
-
-/// Settings on the Daily stack (Tauri's settings screen, with back).
-struct SettingsRoute: Hashable {}
-
-/// Settings pushed: its Close pops it.
-private struct SettingsScreen: View {
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        SettingsSheet(pushed: { dismiss() })
     }
 }

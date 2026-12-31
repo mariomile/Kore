@@ -204,7 +204,15 @@ extension Vault {
     /// `values` (a board lane's, a calendar day's) come last and win; the
     /// whole note is written once, so a failure leaves no half-made note.
     func createNote(of type: NoteType, titled title: String, in folder: String? = nil, members: [String]? = nil,
-                    values: [String: FrontmatterValue] = [:]) throws -> String {
+                    values: [String: FrontmatterValue] = [:], besides reserved: Set<String> = []) throws -> String {
+        let note = newNote(of: type, titled: title, in: folder, members: members, values: values, besides: reserved)
+        return try writeNewNote(note.text, named: note.name, in: note.folder, besides: reserved)
+    }
+
+    /// That note before it is written. `reserved` are the paths of notes that
+    /// have no file yet: a folder per note keeps clear of theirs too.
+    func newNote(of type: NoteType, titled title: String = "Untitled", in folder: String? = nil, members: [String]? = nil,
+                 values: [String: FrontmatterValue] = [:], besides reserved: Set<String> = []) -> NewNote {
         let trimmed = title.replacingOccurrences(of: "/", with: "-").trimmingCharacters(in: .whitespaces)
         var stem = trimmed.isEmpty ? "Untitled" : trimmed
         // A folder per note: the folder and the file take the next free name
@@ -213,7 +221,10 @@ extension Vault {
         if folder == nil, type.isFolderNoteHome {
             var n = 1
             let base = stem
-            while FileManager.default.fileExists(atPath: url(for: type.folder(forNew: stem)).path) {
+            func isTaken(_ home: String) -> Bool {
+                FileManager.default.fileExists(atPath: url(for: home).path) || reserved.contains { $0.hasPrefix(home + "/") }
+            }
+            while isTaken(type.folder(forNew: stem)) {
                 n += 1
                 stem = "\(base) \(n)"
             }
@@ -224,7 +235,7 @@ extension Vault {
         let body = startingBody(of: type, titled: trimmed == "Untitled" ? "" : trimmed)
         if !body.isEmpty { typed += (typed.hasSuffix("\n") ? "\n" : "\n\n") + body + "\n" }
         typed = values.keys.sorted().reduce(typed) { NoteText.settingProperty($0, key: $1, value: values[$1]) }
-        return try writeNewNote(typed, named: stem, in: place)
+        return NewNote(text: typed, name: stem, folder: place)
     }
 }
 

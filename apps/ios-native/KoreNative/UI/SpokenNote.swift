@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// Hold + and speak: the words come up at the end of today's note as they are
+/// Hold the microphone and speak: the words come up at the end of today's note as they are
 /// said, and are part of it once the finger lifts.
 @MainActor @Observable
 final class SpokenNote {
@@ -19,10 +19,10 @@ final class SpokenNote {
     @ObservationIgnored private var paragraph: UIHostingController<SpokenParagraph>?
     @ObservationIgnored private var store: VaultStore?
     @ObservationIgnored private var listening: Task<Void, Never>?
-    /// + is held again while the last words are being written: it listens right after them.
+    /// It is held again while the last words are being written: it listens right after them.
     @ObservationIgnored private var next: (() -> Void)?
 
-    /// The finger stayed on +. `showToday` brings today's note on screen.
+    /// The finger stayed on the button. `showToday` brings today's note on screen.
     func begin(in store: VaultStore, showToday: @escaping () -> Void) {
         guard phase != .closing else { next = { [weak self] in self?.begin(in: store, showToday: showToday) }; return }
         guard phase == .idle, store.loaded else { return }
@@ -30,8 +30,8 @@ final class SpokenNote {
         switch Dictation.access {
         case .refused: return refuse()
         case .unknown:
-            // The question takes the finger off +: the next hold listens.
-            Task { if await Dictation.askAccess() { IntentInbox.shared.tell("Hold + again and speak", icon: "Microphone") } else { refuse() } }
+            // The question takes the finger off: the next hold listens.
+            Task { if await Dictation.askAccess() { IntentInbox.shared.tell("Hold again and speak", icon: "Microphone") } else { refuse() } }
             return
         case .granted: break
         }
@@ -256,12 +256,16 @@ private struct VoiceMark: View {
     }
 }
 
-// MARK: - The + button
+// MARK: - The button
 
-/// + as the bar shows it: a tap opens New, a hold listens until the finger lifts.
-struct NewButton: View {
-    let new: () -> Void
+/// A round button that listens while it is held, until the finger lifts: the
+/// microphone on Daily and the iPad's New. A tap does its own thing.
+struct SpeakButton<Face: View>: View {
+    let label: String
+    let tap: () -> Void
     let showToday: () -> Void
+    /// Told while it listens.
+    @ViewBuilder let face: (Bool) -> Face
     private let spoken = SpokenNote.shared
     @State private var isPressed = false
     @Environment(VaultStore.self) private var store
@@ -269,31 +273,27 @@ struct NewButton: View {
 
     var body: some View {
         let isListening = spoken.phase == .listening
-        KoreIcon(name: isListening ? "Microphone" : "Plus", size: 26)
-            .foregroundStyle(Color(token: Tokens.surface))
-            .contentTransition(.opacity)
-            .frame(width: 48, height: 48)
-            .background(Circle().fill(Color(token: Tokens.text)))
+        face(isListening)
             .contentShape(Circle())
             .scaleEffect(isListening ? 1.12 : isPressed ? 0.92 : 1)
             .animation(.koreSnappy, value: isListening)
             .animation(.koreSnappy, value: isPressed)
-            .gesture(NewPress(pressed: { isPressed = $0 }, tap: new, hold: speak, letGo: spoken.end))
+            .gesture(SpeakPress(pressed: { isPressed = $0 }, tap: tap, hold: speak, letGo: spoken.end))
             // Left with the finger still down: what was said is kept.
             .onChange(of: scene) { if scene != .active { spoken.end() } }
             .accessibilityElement()
             .accessibilityAddTraits(.isButton)
-            .accessibilityLabel("New")
+            .accessibilityLabel(label)
             .accessibilityHint("Hold and speak to write in today\u{2019}s note")
-            .accessibilityAction(.default, new)
+            .accessibilityAction(.default, tap)
             .accessibilityAction(named: isListening ? "Stop listening" : "Speak into today\u{2019}s note") { isListening ? spoken.end() : speak() }
     }
 
     private func speak() { spoken.begin(in: store, showToday: showToday) }
 }
 
-/// The touch on +, short or held, read by the bar's own kind of recognizer.
-private struct NewPress: UIGestureRecognizerRepresentable {
+/// The touch on it, short or held, read by the bar's own kind of recognizer.
+private struct SpeakPress: UIGestureRecognizerRepresentable {
     let pressed: (Bool) -> Void
     let tap: () -> Void
     let hold: () -> Void
@@ -309,7 +309,7 @@ private struct NewPress: UIGestureRecognizerRepresentable {
     func makeUIGestureRecognizer(context: Context) -> TabPressRecognizer {
         let press = TabPressRecognizer()
         press.touched = pressed
-        // A finger already on its way (a pinch that starts on the bar) isn't holding +.
+        // A finger already on its way (a pinch that starts on the bar) isn't holding it.
         press.holdReach = 10
         press.delegate = context.coordinator
         return press

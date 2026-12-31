@@ -1,7 +1,7 @@
 import XCTest
 
 /// The Pinned card on the Notes home, its Add folder or type sheet, the
-/// home search handing off to All notes, and Pin in a folder's actions
+/// home's search, and Pin in a folder's actions
 /// (bench/screenshots/v27-*). Pins write `.kore.json`, so run it on a copy
 /// of bench/make-types-vault.py's vault.
 ///
@@ -65,44 +65,49 @@ final class PinsTests: XCTestCase {
         XCTAssertFalse(app.buttons["Add folder or type"].firstMatch.exists)
     }
 
-    /// The types not pinned go in the order they are dragged into, which the vault keeps.
+    /// The types go in the order they are dragged into, which the vault keeps.
     func testTypesArePutInOrder() {
-        let label = app.descendants(matching: .any)["home-types-label"].firstMatch
-        XCTAssertTrue(label.waitForExistence(timeout: 5))
-        XCTAssertLessThan(row("Book").frame.minY, row("Meeting").frame.minY, "by name until moved")
+        let types = app.descendants(matching: .any)["home-types"].firstMatch, label = app.descendants(matching: .any)["home-types-label"].firstMatch
+        func reveal() {
+            for _ in 0..<6 where !(types.exists && types.frame.maxY < app.barFadeTop) { app.swipeUp(velocity: .slow) }
+            p(0.8)
+        }
+        func type(_ name: String) -> XCUIElement { types.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "\(name), ")).firstMatch }
+        /// Two to a row, from the left.
+        func isBefore(_ one: XCUIElement, _ other: XCUIElement) -> Bool { (one.frame.minY, one.frame.minX) < (other.frame.minY, other.frame.minX) }
+        reveal()
+        XCTAssertTrue(isBefore(type("Book"), type("Meeting")), "by name until moved")
         label.buttons["Edit"].tap()
         p(0.8)
-        func handle(_ type: String) -> XCUIElement { app.descendants(matching: .any)["Reorder \(type)"].firstMatch }
-        XCTAssertTrue(handle("Meeting").exists)
+        func moving(_ name: String) -> XCUIElement { app.descendants(matching: .any)["Reorder \(name)"].firstMatch }
+        XCTAssertTrue(moving("Meeting").exists)
         shot("types-edit")
-        handle("Meeting").press(forDuration: 0.6, thenDragTo: handle("Book"), withVelocity: 200, thenHoldForDuration: 0.4)
+        moving("Meeting").press(forDuration: 0.8, thenDragTo: moving("Book"), withVelocity: 200, thenHoldForDuration: 0.4)
         p(1)
-        XCTAssertLessThan(row("Meeting").frame.minY, row("Book").frame.minY, "it takes the other's place")
+        XCTAssertTrue(isBefore(moving("Meeting"), moving("Book")), "it takes the other's place")
         label.buttons["Done"].tap()
         p(0.8)
-        XCTAssertFalse(handle("Meeting").exists, "its rows are places again")
-        XCTAssertTrue(row("Meeting, 2 notes").exists, "with their counts")
+        XCTAssertFalse(moving("Meeting").exists, "its tiles are places again")
+        XCTAssertTrue(type("Meeting").label.hasSuffix("2 notes"), "with their counts")
         app.terminate()
         app.launch()
         app.buttons["Notes"].firstMatch.tap()
         p(1.2)
-        XCTAssertLessThan(row("Meeting").frame.minY, row("Book").frame.minY, "the order is kept")
+        reveal()
+        XCTAssertTrue(isBefore(type("Meeting"), type("Book")), "the order is kept")
         shot("types-order")
     }
 
-    func testSearchOpensAllNotesAndSwipesBack() {
+    func testSearchOpensAndCancelIsTheHomeAgain() {
         tap("Search notes", 1.5)
         let field = app.textFields.matching(NSPredicate(format: "hasKeyboardFocus == true")).firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 3), "search is focused")
         app.typeText("Atlas")
         p(1)
-        shot("v27-all-notes-search")
-        app.typeText("\n")
-        p(0.5)
-        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5))
-        start.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5)))
-        p(1.2)
-        XCTAssertTrue(app.staticTexts["Pinned"].firstMatch.waitForExistence(timeout: 3), "swipe back lands on the home")
+        shot("v27-home-search")
+        app.buttons["Cancel"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Cancel"].firstMatch.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Pinned"].firstMatch.isHittable, "Cancel is the home again")
     }
 
     func testFolderActionsPin() {

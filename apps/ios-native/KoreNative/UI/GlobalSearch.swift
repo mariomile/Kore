@@ -42,7 +42,7 @@ private struct GlobalSearchRows: View, Equatable {
                     // The note opens on the words that found it.
                     IntentInbox.shared.anchor = words.isEmpty ? nil : NoteAnchor(path: note.path, spot: .words(words))
                     open(note)
-                }, swipe: true) { NoteRow(note: note, words: marked, place: NotePlace.line(path: note.path, typeName: typeOf(note.path)?.name) ?? "") }
+                }, swipe: true) { SearchNoteRow(note: note, words: marked, place: NotePlace.line(path: note.path, typeName: typeOf(note.path)?.name) ?? "") }
                 .opacity(arrived ? 1 : 0)
                 .offset(y: arrived || reduceMotion ? 0 : Tokens.space3)
                 .animation(arrived && !reduceMotion ? .koreSmooth.delay(turn * 0.016) : .koreFade, value: arrived)
@@ -53,12 +53,51 @@ private struct GlobalSearchRows: View, Equatable {
     }
 }
 
+/// A note search found, with its first picture before its words.
+private struct SearchNoteRow: View {
+    let note: NoteSummary
+    let words: [String]
+    let place: String
+
+    var body: some View {
+        NoteLookReader(note: note) { look in
+            HStack(spacing: Tokens.space3) {
+                if let picture = look?.picture {
+                    CardPicture(file: picture.file)
+                        .frame(width: KoreLayout.target, height: KoreLayout.target)
+                        .clipShape(RoundedRectangle(cornerRadius: Tokens.radiusXl, style: .continuous))
+                }
+                NoteRow(note: note, words: words, place: place)
+            }
+        }
+    }
+}
+
+/// What search shows before a word is typed: the notes opened last, as cards.
+private struct SearchStart: View {
+    let zoom: Namespace.ID
+    let open: (NoteSummary) -> Void
+    @Environment(VaultStore.self) private var store
+
+    var body: some View {
+        let lately = store.lately(NotesHomeList.recentCount)
+        if !lately.notes.isEmpty {
+            HomeHeading(lately.heading)
+            CardColumns(items: lately.notes, content: CardItem.note) { note in
+                NoteRowButton(note: note, zoom: zoom, open: open) { NoteCard(note: note) }
+            }
+            .padding(.horizontal, Tokens.screenMargin)
+            .padding(.bottom, Tokens.space4)
+        }
+    }
+}
+
 /// Global search, over whatever is showing. It opens in place, on the field a
 /// pull drew out (`PulledSearchField`), and gives that field back as it
 /// closes, so its cover is put up and taken down with no motion of its own.
 /// The field is focused, with the same ranked results and operators as All
-/// notes' search, and the notes changed last (pinned on top) while it is
-/// empty. The pages the words name come first. Opening a result closes it and
+/// notes' search, and the notes opened last, as cards, while it is empty.
+/// The pages and folders the words name come first. Opening a result closes it and
 /// the note or page opens; Cancel leaves the screen
 /// underneath as it was (mobile/global-search-sheet.tsx).
 struct GlobalSearchSheet: View {
@@ -81,8 +120,8 @@ struct GlobalSearchSheet: View {
     @State private var query = ""
     /// The last answer; nil until the first one, and while the field is empty.
     @State private var results: FoundNotes?
-    /// The recent notes, pinned on top, worked out once for a list of notes.
-    @State private var recentOnce = Once<Int, [NoteSummary]>()
+    /// The vault's folders, worked out once for a list of notes.
+    @State private var foldersOnce = Once<Int, [FolderHit]>()
     @State private var place = ScrollPosition(edge: .top)
     /// The progress line shows under a miss only while the keyboard hides the pill.
     @State private var keyboard = KeyboardWatch()
@@ -97,8 +136,9 @@ struct GlobalSearchSheet: View {
     var body: some View {
         let typed = searchText.trimmingCharacters(in: .whitespaces)
         let found = typed.isEmpty ? nil : results
-        // The first letter leaves the recent notes there until its answer lands.
-        let notes = found?.notes ?? recentOnce(store.notesVersion) { store.notes.filter(\.pinned) + store.notes.filter { !$0.pinned } }
+        // The first letter leaves the cards there until its answer lands.
+        let notes = found?.notes ?? []
+        let folders = found.map { answer in foldersOnce(store.notesVersion) { FolderHit.all(of: store.notes) }.named(by: answer.words) } ?? []
         let pages = pagesHere.named(by: found?.words ?? ""), livePages = store.pages.named(found?.words ?? "")
         let views = store.types.views(named: found?.words ?? "")
         VStack(spacing: 0) {
@@ -130,7 +170,11 @@ struct GlobalSearchSheet: View {
                 ViewHitCard(hits: views) { hit in leave { IntentInbox.shared.type = TypeOpening(key: hit.type.key, view: hit.view.id) } }
                     .padding(.top, views.isEmpty || (pages.isEmpty && livePages.isEmpty) ? 0 : Tokens.space4)
                     .opacity(arrived ? 1 : 0)
-                if !(pages.isEmpty && views.isEmpty), !notes.isEmpty {
+                SearchFolderCard(folders: folders) { folder in leave { NotificationCenter.default.post(name: .koreOpenFolder, object: folder.path) } }
+                    .padding(.top, folders.isEmpty || (pages.isEmpty && livePages.isEmpty && views.isEmpty) ? 0 : Tokens.space4)
+                    .opacity(arrived ? 1 : 0)
+                if found == nil { SearchStart(zoom: zoom, open: leave(for:)).opacity(arrived ? 1 : 0) }
+                if !(pages.isEmpty && views.isEmpty && folders.isEmpty), !notes.isEmpty {
                     SectionLabel(text: "Notes")
                         .padding(.horizontal, Tokens.sectionInset)
                         .padding(.top, Tokens.space4)
@@ -141,7 +185,7 @@ struct GlobalSearchSheet: View {
             }
             .scrollPosition($place)
             .scrollDismissesKeyboard(.immediately)
-            .overlay { emptyState(typed: typed, answered: found != nil, found: !notes.isEmpty || !pages.isEmpty || !livePages.isEmpty || !views.isEmpty).opacity(arrived ? 1 : 0) }
+            .overlay { emptyState(typed: typed, answered: found != nil, found: !notes.isEmpty || !folders.isEmpty || !pages.isEmpty || !livePages.isEmpty || !views.isEmpty).opacity(arrived ? 1 : 0) }
         }
         .background(Color(token: Tokens.surfaceApp).ignoresSafeArea().opacity(arrived ? 1 : 0).animation(.koreFade, value: arrived))
         .presentationBackground(.clear)
@@ -186,8 +230,8 @@ struct GlobalSearchSheet: View {
             EmptyState(title: reading == nil ? "No matches" : "No matches yet", icon: "SearchOff",
                        message: "Nothing in your vault matches “\(typed)”" + (reading == nil ? "." : " yet.")
                            + (reading.map { keyboard.visible ? "\n" + $0.label : "" } ?? ""))
-        } else if store.loaded, !found, !answered {
-            EmptyState(title: "No notes yet", icon: "Notes", message: "Tap + to write your first one.")
+        } else if store.loaded, store.notes.isEmpty, !answered {
+            EmptyState(title: "No notes yet", icon: "Notes", message: "Write your first one from Notes.")
         }
     }
 

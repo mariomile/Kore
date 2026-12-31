@@ -77,7 +77,7 @@ struct NoteEditorScreen: View {
                 // After the page is on screen: the lists sorted by last
                 // opened redraw for it, and that work must not delay the note.
                 try? await Task.sleep(for: .milliseconds(500))
-                store.recordOpen(note.path)
+                if draft == nil { store.recordOpen(note.path) }
             }
             .onChange(of: store.types) { _, types in chrome.fileTypes = types }
             .modifier(BacklinksLoader(path: note.path, backlinks: $backlinks))
@@ -87,11 +87,12 @@ struct NoteEditorScreen: View {
     }
 
     private var editor: some View {
-        NoteEditor(path: note.path, vault: store.vault, placeholder: IsoWeek(path: note.path)?.prompt(), folder: note.folder, backlinks: backlinks, chrome: chrome, onOpenLink: { openNote(link: $0, in: store) }, suggest: { store.suggestions(for: $0) }, suggestTags: { store.tagSuggestions(for: $0) }, typeOf: { store.types(of: $0).first }, onTag: { addingTag = true }, resolve: { store.resolve($0) }, seed: { NoteTemplates.seed(forPath: note.path, dailyDate: store.dailyDate(of: note.path), vault: store.vault) }, onSaved: { path, text in
+        NoteEditor(path: note.path, vault: store.vault, placeholder: IsoWeek(path: note.path)?.prompt(), folder: note.folder, backlinks: backlinks, chrome: chrome, onOpenLink: { openNote(link: $0, in: store) }, suggest: { store.suggestions(for: $0) }, suggestTags: { store.tagSuggestions(for: $0) }, typeOf: { store.types(of: $0).first }, onTag: { addingTag = true }, resolve: { store.resolve($0) }, seed: { NoteTemplates.seed(forPath: note.path, dailyDate: store.dailyDate(of: note.path), vault: store.vault) }, draft: draft?.text, onSaved: { path, text in
             store.didSave(path: path, text: text)
-        }, onTitleSettled: { title, old in
-            // The page was left with a new title line: the file takes it.
-            let vault = store.vault, note = note
+        }, onTitleSettled: { path, title, old in
+            // The page was left with a new title line: the file takes it,
+            // at the name it has by now.
+            let vault = store.vault, note = path == note.path ? note : store.summary(at: path)
             guard !NoteTemplates.isTemplate(note.path, in: vault) else { return }
             let stem = TitleRename.stem(for: title, currentStem: NoteNaming.stem(note.path), byFileName: vault.naming.byFileName, taken: { name in
                       let folder = (note.path as NSString).deletingLastPathComponent
@@ -140,15 +141,26 @@ struct NoteEditorScreen: View {
         // Where the note lives (Tauri's two nearest folders, #863), then its
         // title and section, centred in the bar; while blocks are selected, how many.
         ToolbarItem(placement: .principal) {
-            NoteBarMiddle(title: note.displayTitle, folder: note.folder, chrome: chrome, pageMiddle: middle)
+            if let draft {
+                DraftFolderButton(folder: draft.folder) { folder in
+                    Task {
+                        do { try await store.moveDraft(note.path, to: folder) } catch { Operations.shared.fail("Moving note", error.localizedDescription) }
+                    }
+                }
+            } else {
+                NoteBarMiddle(title: note.displayTitle, folder: note.folder, chrome: chrome, pageMiddle: middle)
+            }
         }
         // And Done in the place of ⋯.
         if blocks.active {
             ToolbarItem(placement: .topBarTrailing) { BlockSelectionDone() }
-        } else {
+        } else if draft == nil {
             noteItems
         }
     }
+
+    /// Set while this is a new note with nothing written yet.
+    private var draft: NoteDraft? { store.drafts[note.path] }
 
     /// The note's own actions.
     @ToolbarContentBuilder private var noteItems: some ToolbarContent {
@@ -338,15 +350,18 @@ struct NoteEditor: UIViewRepresentable {
     /// What a note with no file yet starts from (a periodic note's template);
     /// shown, never written until the note is edited.
     var seed: (() -> String?)? = nil
+    /// What a new note starts from until its first save makes the file (`NoteDraft`).
+    var draft: String? = nil
     /// A save landed: the path it went to, and the note's text.
     let onSaved: (_ path: String, _ text: String) -> Void
     /// The note page was left with a changed title line (the words).
-    var onTitleSettled: ((_ title: String, _ old: String?) -> Void)? = nil
+    var onTitleSettled: ((_ path: String, _ title: String, _ old: String?) -> Void)? = nil
 
     func makeCoordinator() -> Coordinator {
         let c = Coordinator(path: path, vault: vault, outside: outside?.file, chrome: chrome, onOpenLink: onOpenLink, suggest: suggest, suggestTags: suggestTags, typeOf: typeOf, onTag: onTag, resolve: resolve, seed: seed, onSaved: onSaved)
         c.onTitleSettled = onTitleSettled
         c.leave = outside
+        c.draft = draft
         return c
     }
 
@@ -680,8 +695,9 @@ struct NoteEditor: UIViewRepresentable {
         if let selector = coordinator.blockSelector { BlockSelectionModel.shared.release(selector) }
         coordinator.hideSlash()
         coordinator.liveMarks?.disappeared()
-        coordinator.closePostWords()
+        coordinator.settleWords()
         coordinator.flush()
+        if coordinator.draft != nil { coordinator.chrome.store?.dropDraft(coordinator.path) }
         coordinator.closed = true
         coordinator.postReads.forEach { $0.cancel() }
         coordinator.settleTitle()
@@ -798,6 +814,8 @@ struct NoteEditor: UIViewRepresentable {
         /// The template text shown on a note that has no file yet.
         let seedProvider: (() -> String?)?
         var seedText: String?
+        /// A new note's starting text, until it has a file.
+        var draft: String?
 
         init(path: String, vault: Vault, outside: OutsideFile? = nil, chrome: NoteChromeModel, onOpenLink: @escaping (String) -> Void, suggest: @escaping (String) -> [NoteSummary], suggestTags: @escaping (String) -> [String], typeOf: @escaping (String) -> NoteType?, onTag: (() -> Void)?, resolve: @escaping (String) -> NoteSummary?, seed: (() -> String?)?, onSaved: @escaping (_ path: String, _ text: String) -> Void) {
             self.resolve = resolve
@@ -820,7 +838,7 @@ struct NoteEditor: UIViewRepresentable {
         /// The title line's words when the note opened, and what to do with
         /// a different one when the page is left.
         var titleAtOpen: String?
-        var onTitleSettled: ((_ title: String, _ old: String?) -> Void)?
+        var onTitleSettled: ((_ path: String, _ title: String, _ old: String?) -> Void)?
 
         /// A file change that arrived while a word was being composed,
         /// applied once it is committed.

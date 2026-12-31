@@ -211,9 +211,9 @@ enum SettingsSection: CaseIterable {
 /// Settings: a list of pages with a vault card and a search field, as the
 /// Kore iPhone app has it (mobile/settings-home.tsx), each page its own screen.
 struct SettingsSheet: View {
-    /// A page to open straight away (the sync pill opens Sync).
+    /// A page to open straight away (the sync row in Notes opens Sync).
     var start: SettingsPage?
-    /// Pushed onto the Daily stack with a back button, as Tauri's settings
+    /// Pushed onto the Notes stack with a back button, as Tauri's settings
     /// screen, instead of a sheet: `close` pops it.
     var pushed: (() -> Void)?
 
@@ -664,5 +664,17 @@ struct KoreFootedSection<Content: View, Footer: View>: View {
                 .foregroundStyle(Color(token: Tokens.textSecondary))
                 .padding(.horizontal, KoreLayout.cardContent)
         }
+    }
+}
+
+/// Settings on the Notes stack, with back.
+struct SettingsRoute: Hashable {}
+
+/// Settings pushed: its Close pops it.
+struct SettingsScreen: View {
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        SettingsSheet(pushed: { dismiss() })
     }
 }

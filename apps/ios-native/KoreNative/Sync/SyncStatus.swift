@@ -41,7 +41,7 @@ struct SyncStatusLine: Equatable {
     let label: String
     let detail: String?
 
-    /// `Synced` is the resting state: the floating pill hides, Settings still says it.
+    /// `Synced` is the resting state: the mark on the bar hides, Settings still says it.
     var quiet: Bool { kind == .synced }
 
     /// `nil` before this iPhone has a Kore Cloud to speak of or has synced once.
@@ -101,6 +101,18 @@ struct SyncStatusLine: Equatable {
         return SyncStatusLine(.review, "Not uploaded", count == 1
             ? "Kore Cloud didn’t take a note. It stays on this device, and Kore sends it again."
             : "Kore Cloud didn’t take \(count.formatted()) notes. They stay on this device, and Kore sends them again.")
+    }
+
+    /// The line in the words of the row over the notes, `reviews` being how
+    /// many of them hold two versions.
+    func row(reviews: Int) -> String {
+        switch kind {
+        case .offline: "Offline, your changes wait here"
+        case .error: "Sync stopped, see why"
+        case .review where reviews == 1: "One note to review"
+        case .review where reviews > 1: "\(reviews.formatted()) notes to review"
+        case .synced, .syncing, .review: label
+        }
     }
 
     private init(_ kind: Kind, _ label: String, _ detail: String?) {

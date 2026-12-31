@@ -1,11 +1,11 @@
 import QuickLook
 import SwiftUI
 
-/// The Notes tab, vault v2 (bench/spec/vault-v2): a home with search, the
-/// pinned folders, types and notes, and one row "All notes". All notes has
+/// The Notes tab, vault v2 (bench/spec/vault-v2): a home of cards
+/// (NotesHomeList), and All notes behind it. All notes has
 /// three views, Notes | Folders | Types, and one sheet, View, for list or
 /// cards, the sort and the filters. A folder opens its page; a folder that is a type's home
-/// shows that type's notes, and "+" makes a new one there. A type opens the
+/// shows that type's notes, and its button makes a new one there. A type opens the
 /// list of its notes.
 struct NoteListScreen: View {
     @Environment(VaultStore.self) private var store
@@ -59,7 +59,6 @@ struct NoteListScreen: View {
     @State private var removing: TypeRemoval?
     /// The type this page was on until it was removed.
     @State private var goneType: String?
-    /// A write from the page that failed, said at the bottom.
     /// Settings, Notes: the tab opens on the folders instead of the home.
     @AppStorage(AppTab.foldersKey) private var openOnFolders = false
     @State private var placed = false
@@ -163,8 +162,6 @@ struct NoteListScreen: View {
             }
         }
     }
-    /// A page of the tab, pushed as its own card: All notes (with its
-    /// search focused, or filtered by tags), a folder, a type.
     /// The page's name in a note's back history: its folder, its type, or Notes.
     private var pageTitle: String {
         if let folder { return (folder as NSString).lastPathComponent }
@@ -179,7 +176,6 @@ struct NoteListScreen: View {
         var typeView: String?
         var tags: [String] = []
         var query = ""
-        var focusSearch = false
         /// Sets an opening asked for from elsewhere apart from the same page
         /// already there, which may stand on another view.
         var request: UUID?
@@ -278,7 +274,7 @@ struct NoteListScreen: View {
                 if let typeKey {
                     typeScreen(typeKey)
                 } else if home && folder == nil {
-                    homeScreen(notes)
+                    homeScreen
                 } else if let folder {
                     folderScreen(folder, notes: notes, files: shownFiles)
                 } else {
@@ -296,7 +292,8 @@ struct NoteListScreen: View {
         .contentMargins(.bottom, KoreTabBar.clearance, for: .scrollContent)
         .hidesTabBarOnScroll()
         .background(Color(token: Tokens.surfaceApp))
-        .pullToSearch(fieldLeads: home && folder == nil && typeKey == nil)
+        .pullToSearch()
+        .shows(place)
         .overlay {
             if let empty = emptyState(notes, files: shownFiles) {
                 empty.padding(.top, 120)
@@ -325,10 +322,6 @@ struct NoteListScreen: View {
             guard !placed else { return }
             placed = true
             if isRoot, openOnFolders { home = false; segment = .folders }
-            // All notes from the home's search field arrives with its search focused.
-            if entry?.focusSearch == true {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { searchFocused = true }
-            }
         }
         .onChange(of: openOnFolders) { _, on in
             guard isRoot else { return }
@@ -353,8 +346,7 @@ struct NoteListScreen: View {
         .task(id: IntentInbox.shared.search) {
             guard isRoot, let words = IntentInbox.shared.search else { return }
             IntentInbox.shared.search = nil
-            path = NavigationPath()
-            go(Place(query: words))
+            go(Place(query: words), alone: true)
         }
         // The Notes tab tapped while on its root: back to the home.
         .onReceive(NotificationCenter.default.publisher(for: .koreNotesHome)) { _ in
@@ -468,20 +460,27 @@ struct NoteListScreen: View {
 
     // MARK: Places
 
-    /// Opens a page of the tab as a pushed card, with Back and swipe back.
-    private func go(_ place: Place) {
-        PerfBench.untilNextFrame(place.timer)
-        path.append(place)
+    /// Puts a page over this one, on the turn after the tap: in the same one,
+    /// soon after a change of tab, the stack now and then took the page and
+    /// never showed it. `timer` counts from there to the frame that shows it;
+    /// `alone` closes what is open in the tab first.
+    private func push(_ page: some Hashable, timer: String? = nil, alone: Bool = false) {
+        Task {
+            if let timer { PerfBench.untilNextFrame(timer) }
+            var pages = alone ? NavigationPath() : path
+            pages.append(page)
+            path = pages
+        }
     }
+
+    /// Opens a page of the tab as a pushed card, with Back and swipe back.
+    private func go(_ place: Place, alone: Bool = false) { push(place, timer: place.timer, alone: alone) }
 
     private func go(folder toFolder: String? = nil, type toType: String? = nil) {
         go(Place(folder: toFolder, typeKey: toType))
     }
 
-    private func go(_ route: FileRoute) {
-        PerfBench.untilNextFrame("action.open.file")
-        path.append(route)
-    }
+    private func go(_ route: FileRoute) { push(route, timer: "action.open.file") }
 
     private func back() {
         if isRoot {
@@ -500,29 +499,39 @@ struct NoteListScreen: View {
     }
 
     private func openTag(_ tag: String) {
-        path = NavigationPath()
-        go(Place(tags: [tag]))
+        go(Place(tags: [tag]), alone: true)
     }
 
     // MARK: Home
 
-    @ViewBuilder private func homeScreen(_ notes: [NoteSummary]) -> some View {
-        // As Tauri's: the search field leads, no large title above it. The
-        // home has no results of its own: the field hands off to All notes,
-        // which arrives with its search focused. One search, one list.
-        Button { go(Place(focusSearch: true)) } label: {
-            SearchPill(placeholder: SearchPill.anything, text: .constant(""), focused: $searchFocused)
-                .allowsHitTesting(false)
-                .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .contentShape(Capsule())
-        .accessibilityLabel("Search notes")
-        .padding(.horizontal, Tokens.space4)
-        .padding(.top, Tokens.space1)
-        .padding(.bottom, Tokens.space4)
-        NotesHomeList(open: openPin, allNotes: { go() }, canvases: { go(FileRoute.canvases) }, livePages: { go(FileRoute.livePages) }, memory: { go(FileRoute.memory) }, activity: { go(FileRoute.activity) }, recentlyDeleted: { go(FileRoute.recentlyDeleted) }, openNote: { path.append($0) }, removeType: askToRemove)
+    private var homeScreen: some View {
+        NotesHomeList(zoom: zoomID, open: openPin, allNotes: { go() }, page: openPage, openNote: openRow, newNote: { create() }, removeType: askToRemove)
             .equatable()
+    }
+
+    private func openPage(_ page: NotesHomeList.Page) {
+        switch page {
+        case .canvases: go(FileRoute.canvases)
+        case .livePages: go(FileRoute.livePages)
+        case .memory: go(FileRoute.memory)
+        case .activity: go(FileRoute.activity)
+        case .recentlyDeleted: go(FileRoute.recentlyDeleted)
+        case .settings: push(SettingsRoute(), timer: "action.settingsOpen")
+        }
+    }
+
+    /// A new note where this page is, opened over it.
+    private func create(values: [String: FrontmatterValue] = [:]) {
+        Haptics.impact(.light)
+        push(store.newDraft(at: place, values: values))
+    }
+
+    /// The folder or the type this page is of.
+    private var place: TabFront.Shown? { folder.map(TabFront.Shown.folder) ?? typeKey.map(TabFront.Shown.type) }
+
+    /// The page's own way to write, last in its bar.
+    private func newNoteButton(in name: String, create: @escaping () -> Void) -> some View {
+        KoreIconButton(icon: "NotePlus", label: "New note in \(name)", action: create)
     }
 
     private func openPin(_ pin: VaultPin) {
@@ -682,6 +691,7 @@ struct NoteListScreen: View {
         // the subfolders lead, A to Z, then the folder's own notes.
         topBar(title: folderTitle(current, count: notes.count)) {
             pinMenu(VaultPin(kind: .folder, target: current))
+            newNoteButton(in: store.folderLabel(current)) { create() }
         }
         .padding(.bottom, Tokens.space3)
         HStack {
@@ -756,6 +766,7 @@ struct NoteListScreen: View {
             Spacer(minLength: 0)
             typeSearchButton(type)
             typeSettingsMenu(type)
+            newNoteButton(in: type.name) { createTyped(type) }
         }
         .pushedBar()
     }
@@ -769,18 +780,13 @@ struct NoteListScreen: View {
             Button {
                 if let definition = store.note(at: type.path) ?? store.vault.summary(of: type.path) {
                     Perf.shared.begin("note_open")
-                    path.append(definition)
+                    push(definition)
                 }
             } label: { MenuLabel("Open its note", icon: "Note") }
             if let home = type.homeFolder {
                 Button { go(folder: home) } label: { MenuLabel("Open \((home as NSString).lastPathComponent)", icon: "Folder") }
             }
-            Button {
-                if let note = store.newNote(of: type, values: shownView.map { TypeLens.starting($0, type.properties) } ?? [:]) {
-                    Haptics.impact(.light)
-                    path.append(note)
-                }
-            } label: { MenuLabel("New \(type.name)", icon: "Plus") }
+            Button { createTyped(type) } label: { MenuLabel("New \(type.name)", icon: "Plus") }
             PinMenuButton(pinned: pinned) {
                 Haptics.impact(.light)
                 store.togglePin(pin)
@@ -793,6 +799,11 @@ struct NoteListScreen: View {
             glassLabel("MoreHorizontal")
         }
         .accessibilityLabel("\(type.name) settings")
+    }
+
+    /// A new note of the type, with what the view on screen asks for.
+    private func createTyped(_ type: NoteType) {
+        create(values: shownView.map { TypeLens.starting($0, type.properties) } ?? [:])
     }
 
     private func askToRemove(_ type: NoteType) { removing = store.removal(of: type) }
@@ -896,8 +907,7 @@ struct NoteListScreen: View {
         folderAction = nil
         switch action {
         case .newNote:
-            if let type = store.type(homedIn: current), let note = store.newNote(of: type, in: nil) { path.append(note) }
-            else if let note = store.newNote(in: current) { path.append(note) }
+            create()
         case .newFolder:
             naming = NameAsk(title: current.isEmpty ? "New folder" : "New subfolder", save: createFolder)
         case .pin:
@@ -1024,7 +1034,7 @@ struct NoteListScreen: View {
 
     /// A row opens its note, and a daily note's row its day.
     private func openRow(_ note: NoteSummary) {
-        if let day = store.dailyDate(of: note.path) { NotificationCenter.default.post(name: .koreOpenDay, object: day) } else { path.append(note) }
+        if let day = store.dailyDate(of: note.path) { NotificationCenter.default.post(name: .koreOpenDay, object: day) } else { push(note) }
     }
 
     /// The rows in groups of days while the newest or the oldest lead; one
@@ -1344,12 +1354,12 @@ struct NoteListScreen: View {
         }
         if let folder {
             guard !hasSubfolders(folder) else { return nil }
-            return EmptyState(title: "Empty folder", icon: "Folder", message: "Tap ••• to write a note here.")
+            return EmptyState(title: "Empty folder", icon: "Folder", message: "The button at the top right writes a note here.")
         }
         if filterCount > 0 {
             return EmptyState(title: "No matches", icon: "SearchOff", message: "No note fits these filters.")
         }
-        return EmptyState(title: "No notes yet", icon: "Notes", message: "Tap + to write your first one.")
+        return EmptyState(title: "No notes yet", icon: "Notes", message: "Write your first one from Notes.")
     }
 }
 
@@ -1592,6 +1602,9 @@ private struct NotesDestinations: ViewModifier {
                 .navigationDestination(for: NoteListScreen.Place.self) { place in
                     NoteListScreen(path: $path, entry: place, zoom: zoom).id(place).pageSurface()
                 }
+                .navigationDestination(for: SettingsRoute.self) { _ in SettingsScreen().pageSurface() }
+                // Back from Settings: the pages repaint with any theme change.
+                .onAppear { AppearanceSignal.shared.commit() }
         } else {
             content
         }

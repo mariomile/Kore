@@ -866,10 +866,9 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         unsavedSince = first
         let work = DispatchWorkItem { [weak self] in
             guard let self else { return }
-            // A word still being composed is not text yet.
+            // A word still being composed is not text yet: the save waits for it (`compositionEnded`).
             guard self.textView?.hasMarkedText() == true else { return self.flush() }
-            self.unsavedSince = nil
-            self.scheduleSave()
+            self.pending = nil
         }
         pending = work
         DispatchQueue.main.asyncAfter(deadline: min(.now() + 0.35, first + 2), execute: work)
@@ -1178,8 +1177,14 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         if disk != textView?.string { set(disk) }
     }
 
+    /// The word being composed is text now, or gone: what waited for it goes on.
+    func compositionEnded() {
+        if dirty, pending == nil { scheduleSave() }
+        readWhatWasHeard()
+    }
+
     /// Once the last save under way has ended, or the word being composed.
-    func readWhatWasHeard() {
+    private func readWhatWasHeard() {
         guard heardMeanwhile, saving == 0 else { return }
         heardMeanwhile = false
         checkDisk()

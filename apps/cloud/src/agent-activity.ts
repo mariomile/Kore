@@ -176,6 +176,20 @@ const CLEAR_ACTIVITY = `activity_start_token = NULL, activity_start_env = NULL,
   activity_update_topic = NULL, activity_agent = NULL, activity_next = NULL,
   activity_started_at = NULL, activity_pushed_at = NULL, activity_last_at = NULL`
 
+/** A running activity and the token that reaches it, taken over from the row `old`. */
+const TAKE_ACTIVITY = [
+  'activity_update_token',
+  'activity_update_env',
+  'activity_update_topic',
+  'activity_agent',
+  'activity_next',
+  'activity_started_at',
+  'activity_pushed_at',
+  'activity_last_at',
+]
+  .map((column) => `${column} = old.${column}`)
+  .join(', ')
+
 interface ActivityRow {
   id: string
   activity_start_token: string | null
@@ -216,14 +230,21 @@ export class AgentActivity {
     target: ActivityTarget | null,
   ): Promise<void> {
     // One phone, one row: a token that moved to another device row takes the old row's
-    // activity with it, so the old row cannot keep driving one beside the new row's.
+    // activity with it, so only the new row drives it, to its end.
     if (target !== null) {
-      await this.#db
-        .prepare(
-          `UPDATE devices SET ${CLEAR_ACTIVITY} WHERE activity_${kind}_token = ?1 AND id <> ?2`,
-        )
-        .bind(target.token, deviceId)
-        .run()
+      await this.#db.batch([
+        this.#db
+          .prepare(
+            `UPDATE devices SET ${TAKE_ACTIVITY} FROM devices AS old
+             WHERE devices.id = ?2 AND old.activity_${kind}_token = ?1 AND old.id <> ?2`,
+          )
+          .bind(target.token, deviceId),
+        this.#db
+          .prepare(
+            `UPDATE devices SET ${CLEAR_ACTIVITY} WHERE activity_${kind}_token = ?1 AND id <> ?2`,
+          )
+          .bind(target.token, deviceId),
+      ])
     }
     await this.#db
       .prepare(
@@ -342,13 +363,16 @@ export class AgentActivity {
       priority: 10,
       body: startPayload(stateAt(agent, now, row.activity_last_at ?? now), now),
     }).catch((): ApnsAnswer => ({ status: 0, reason: null }))
-    if (isRetryable(answer)) {
+    // No answer at all is not a refusal: the activity may be up, and a second start
+    // would put another beside it. It counts as started.
+    const unknown = answer.status === 0
+    if (!unknown && isRetryable(answer)) {
       return now + PUSH_EVERY_MS
     }
     if (isDeadToken(answer)) {
       await this.#dropToken(row.id, 'start', token)
     }
-    if (answer.status < 200 || answer.status >= 300) {
+    if (!unknown && (answer.status < 200 || answer.status >= 300)) {
       await this.#clearNext(row.id, agent)
       return null
     }

@@ -327,7 +327,7 @@ describe('AgentActivity', () => {
     expect(await state(ipad.id)).toMatchObject({ startToken: null, updateToken: null })
   })
 
-  it('lets a phone that paired again start fresh: the old row cannot keep driving its activity', async () => {
+  it('keeps driving the activity of a phone that paired again, from its new row only', async () => {
     const { clock, activity, config, state, phone, ipad, target, activityUp } = await setup()
     const apns = fakeApns()
     await activity.record('Claude')
@@ -336,12 +336,35 @@ describe('AgentActivity', () => {
     // The same phone pairs again as a new device and hands over its start token.
     await activity.setToken(ipad.id, 'start', target(START_A))
     expect(await state(phone.id)).toMatchObject({ agent: null, next: null, updateToken: null })
-    clock.now += ACTIVITY_UPDATE_EVERY_MS
-    await activity.record('Claude')
-    await activity.wake(config, apns.send)
+    expect(await state(ipad.id)).toMatchObject({ agent: 'Claude', updateToken: UPDATE_A })
+    clock.now += ACTIVITY_QUIET_MS
+    expect(await activity.wake(config, apns.send)).toBeNull()
     expect(apns.sent.map((push) => [push.token, push.body.aps['event']])).toEqual([
       [START_A, 'start'],
+      [UPDATE_A, 'end'],
+    ])
+  })
+
+  it('counts a start whose answer was lost as up: no second one, and the end reaches it', async () => {
+    const { clock, activity, config, activityUp } = await setup()
+    const sent: ActivityPush[] = []
+    let lost = true
+    const send: ActivitySend = async (push) => {
+      sent.push(push)
+      if (lost) {
+        throw new Error('connection lost')
+      }
+      return { status: 200, reason: null }
+    }
+    await activity.record('Claude')
+    expect(await activity.wake(config, send)).toBe(clock.now + ACTIVITY_QUIET_MS)
+    lost = false
+    await activityUp()
+    clock.now += ACTIVITY_QUIET_MS
+    await activity.wake(config, send)
+    expect(sent.map((push) => [push.token, push.body.aps['event']])).toEqual([
       [START_A, 'start'],
+      [UPDATE_A, 'end'],
     ])
   })
 

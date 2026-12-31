@@ -133,6 +133,8 @@ import XCTest
             view.setSelectedRange(NSRange(location: 0, length: 0))
             try await scroll(view, by: 120, frames: 50, "scrolled away")
             XCTAssertFalse(isOnScreen(view), "its line is off the screen")
+            // The first ⌘A takes the block, the second the note.
+            view.selectAll(nil)
             view.selectAll(nil)
             view.deleteBackward(nil)
             for step in ["deleted", "back from elsewhere"] {

@@ -324,6 +324,39 @@ final class TableCellsTests: XCTestCase {
     }
 
     /// Throwaway: why words in the third column of a wide table have no frame.
+    private func say(_ line: String) { XCTFail(line.replacingOccurrences(of: "\n", with: " / ")) }
+
+    /// Throwaway: what is drawn where each pill of the wide table should be.
+    func testZProbeOfTheWidePills() throws {
+        let more = (1...8).map { " column \($0) |" }.joined(), rule = String(repeating: "---|", count: 10)
+        let h = opened("Words\n\n| Seen | Time |\(more)\n|\(rule)\n| first<br>[[2019-05-16]] | @16:30 |\(more)\n\nEnd")
+        defer { h.tearDown() }
+        let row = try XCTUnwrap(card(h, "first")?.cells)
+        let edge = h.view.textContainerInset.left + h.view.textContainer.lineFragmentPadding
+        let words = try XCTUnwrap(rects(h, "first").first)
+        let font = Tokens.prose(Tokens.bodySize), middle = words.maxY + font.descender - font.capHeight / 2
+        EditorHarness.spin(0.1)
+        let page = Drawing(h.view)
+        say("[pill] words \(words) middle \(middle) edge \(edge) pill \(DateChip.height) row \(row.height) scroll \(row.scroll?.offset ?? -1) of \(row.scroll?.width ?? -1) view \(h.view.bounds)")
+        for index in 0...1 {
+            let cell = row.cells[index]
+            let fonts = (0..<cell.text.length).map { (cell.text.attribute(.font, at: $0, effectiveRange: nil) as? UIFont)?.pointSize ?? 0 }
+            let kerns = (0..<cell.text.length).map { (cell.text.attribute(.kern, at: $0, effectiveRange: nil) as? NSNumber)?.doubleValue ?? 0 }
+            let chips = (cell.text.attribute(.koreChips, at: 0, effectiveRange: nil) as? DateChips)?.chips ?? []
+            say("[pill] cell \(index) left \(cell.left) wide \(cell.width) letters \(Array(cell.text.string.utf16)) fonts \(fonts) kerns \(kerns) chips \(chips.map { "\($0.index) \($0.label) \($0.width)" })")
+            for reach in [CGFloat(4), DateChip.radius + 1, 40] {
+                let x = edge + cell.left + reach, from = words.minY - 14
+                // Each run of rows in one colour, from over the row to under it.
+                var runs: [String] = [], last: [UInt8] = []
+                for y in stride(from: from, through: words.maxY + words.height + 26, by: 0.5) {
+                    let colour = page.pixel(x, y)
+                    if colour != last { runs.append(String(format: "%.1f:%d-%d-%d", y - middle, colour[0], colour[1], colour[2])); last = colour }
+                }
+                say("[pill] cell \(index) at \(reach): \(runs.joined(separator: " "))")
+            }
+        }
+    }
+
     func testZProbeOfTheThirdColumn() throws {
         let more = (1...8).map { " column \($0) |" }.joined(), rule = String(repeating: "---|", count: 11)
         for cell in ["first<br>[[2019-05-16]]", "first", "first<br>second"] {
@@ -332,15 +365,15 @@ final class TableCellsTests: XCTestCase {
                 defer { h.tearDown() }
                 let row = try XCTUnwrap(card(h, "first")?.cells), range = (h.text as NSString).range(of: "first")
                 let line = (h.text as NSString).lineRange(for: range), local = NSRange(location: range.location - line.location, length: 5)
-                print("[cell] \(days) | \(cell)")
-                print("[cell]  edges \(row.scroll?.edges ?? []) width \(row.scroll?.width ?? -1) offset \(row.scroll?.offset ?? -1) content \(h.coordinator.styler.contentWidth) body \(Tokens.bodySize) screen \(UIScreen.main.bounds.width)")
-                print("[cell]  cell \(row.cells[2].range) left \(row.cells[2].left) wide \(row.cells[2].width) asked \(local) letters \(Array(row.cells[2].text.string.utf16))")
-                print("[cell]  in cells \(row.rects(of: local)) letters \(row.letterRects(of: local)) page \(rects(h, "first"))")
+                say("[cell] \(days) | \(cell)")
+                say("[cell]  edges \(row.scroll?.edges ?? []) width \(row.scroll?.width ?? -1) offset \(row.scroll?.offset ?? -1) content \(h.coordinator.styler.contentWidth) body \(Tokens.bodySize) screen \(UIScreen.main.bounds.width)")
+                say("[cell]  cell \(row.cells[2].range) left \(row.cells[2].left) wide \(row.cells[2].width) asked \(local) letters \(Array(row.cells[2].text.string.utf16))")
+                say("[cell]  in cells \(row.rects(of: local)) letters \(row.letterRects(of: local)) page \(rects(h, "first"))")
                 EditorHarness.spin(0.3)
                 h.view.layoutIfNeeded()
-                print("[cell]  later \(rects(h, "first"))")
+                say("[cell]  later \(rects(h, "first"))")
                 row.scroll?.reveal(2)
-                print("[cell]  shown offset \(row.scroll?.offset ?? -1) \(rects(h, "first"))")
+                say("[cell]  shown offset \(row.scroll?.offset ?? -1) \(rects(h, "first"))")
             }
         }
     }

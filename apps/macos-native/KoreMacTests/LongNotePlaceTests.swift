@@ -867,6 +867,66 @@ import XCTest
         }
     }
 
+    /// Throwaway: the way back that was red once, many times over, two thirds
+    /// of them on a busy Mac. A page that lands elsewhere prints its moves.
+    func testZProbeOfTheWayBack() throws {
+        let cores = ProcessInfo.processInfo.activeProcessorCount
+        var bad = 0
+        for round in 0..<90 { try autoreleasepool { if try comesBackElsewhere(round, busy: (round % 3) * cores, printing: bad < 4) { bad += 1 } } }
+        XCTAssertEqual(bad, 0, "the page came back elsewhere, of 90 times")
+    }
+
+    private func comesBackElsewhere(_ round: Int, busy: Int, printing: Bool) throws -> Bool {
+        let until = Date().addingTimeInterval(3)
+        for _ in 0..<busy {
+            Thread.detachNewThread {
+                var sum = 0.0
+                while Date() < until { for step in 0..<20_000 { sum += Double(step).squareRoot() } }
+                if sum < 0 { print(sum) }
+            }
+        }
+        let change: Change = round % 9 == 8 ? .word : .partLess
+        let page = try page(briefing, size: Self.narrow), content = try XCTUnwrap(page.window.contentView)
+        defer { page.window.close() }
+        try goToTheEnd(page, by: "outline")
+        let start = try place((page.text.string as NSString).range(of: "Task 1 before"), on: page)
+        var log: [String] = [], last = page.clip.bounds.minY
+        let began = CFAbsoluteTimeGetCurrent()
+        func note(_ name: String) {
+            let now = page.clip.bounds.minY, text = page.text
+            let spent = Int((CFAbsoluteTimeGetCurrent() - began) * 1000)
+            log.append("\(spent) ms \(name): page at \(now), view \(text.frame.height), clip \(page.clip.bounds.height), TextKit \(page.layout.usageBoundsForTextContainer.maxY)")
+            log.append("     held \(text.heldPlace.map { String(describing: $0) } ?? "no"), left \(text.placeLeft != nil), own \(text.isLayingOut), window \(text.window != nil)")
+            if abs(now - last) > 20 {
+                for call in Thread.callStackSymbols.dropFirst(3).prefix(34) { log.append("        by " + String(call.dropFirst(4).prefix(150))) }
+            }
+            last = now
+        }
+        let center = NotificationCenter.default
+        let watches = [
+            center.addObserver(forName: NSView.boundsDidChangeNotification, object: page.clip, queue: nil) { _ in MainActor.assumeIsolated { note("bounds") } },
+            center.addObserver(forName: NSView.frameDidChangeNotification, object: page.text, queue: nil) { _ in MainActor.assumeIsolated { note("frame") } },
+        ]
+        defer { watches.forEach(center.removeObserver) }
+        note("at the end")
+        page.window.contentView = NSView()
+        note("away")
+        wait(0.3)
+        try writeElsewhere(changed(page.text.string, change), on: page)
+        note("written")
+        wait(0.3)
+        note("coming back")
+        page.window.contentView = content
+        note("back")
+        wait(0.6)
+        let now = try place((page.text.string as NSString).range(of: "Task 1 before"), on: page)
+        note("settled")
+        let isElsewhere = abs(now - start) > 2
+        print("[probe] round \(round), \(busy) busy, \(change): \(start) then \(now)\(isElsewhere ? " BAD" : "")")
+        if round == 0 || (isElsewhere && printing) { for line in log { print("[probe]   " + line) } }
+        return isElsewhere
+    }
+
     /// A link to a heading opens it in a page that is away, and had come back
     /// to its line before.
     func testAHeadingOpenedWhileThePageIsAway() throws {

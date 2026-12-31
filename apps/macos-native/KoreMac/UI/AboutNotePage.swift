@@ -30,6 +30,7 @@ struct AboutNotePage<Content: View>: View {
             if !visibility.split {
                 AboutNoteTitle(about: about)
                     .frame(minHeight: 32)
+                    .clearsWindowControls()
                     .padding(.leading, NotesTable.inset)
                     .padding(.trailing, PaneCorner.room)
             }

@@ -55,6 +55,9 @@ jobs:
           # Before 0.2.60 there were no live pages: the same file without their part.
           grep -rqE --exclude=Bench.swift "struct LivePageFile|LivePageMemory" ../base/apps/macos-native/KoreMac ../base/apps/ios-native/KoreNative ../base/apps/native-core ||
             perl -0pi -e 's/        let page = "Pages\/People 1\.html".*?page still beside[^\n]*\n//s' ../base/apps/macos-native/KoreMac/App/Bench.swift
+          # Before 0.2.65 the closed sidebar did not come out over the page.
+          grep -rq --exclude=Bench.swift "SidebarPeek" ../base/apps/macos-native/KoreMac ||
+            sed -i '' '/sidebarPeek/d' ../base/apps/macos-native/KoreMac/App/Bench.swift
           for root in "$PWD" "$PWD/../base"; do
             ( cd "$root/apps/macos-native"
               # Only for a Mac still on 26: an older base may use macOS 27 names bare.

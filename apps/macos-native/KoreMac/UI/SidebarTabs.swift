@@ -144,6 +144,7 @@ struct CollapsedRail: View {
     /// its buttons; the page's own gutter is part of them.
     static var width: CGFloat { 48 - MacLook.current.gutter }
     @Environment(MacSession.self) private var session
+    @Environment(VaultStore.self) private var store
     @State private var room = NavFit.room(inStrip: .infinity)
 
     var body: some View {
@@ -160,7 +161,19 @@ struct CollapsedRail: View {
                 }
             }
             .padding(.top, MacTokens.space3)
-            Spacer(minLength: 0)
+            SidebarEdge().frame(maxHeight: .infinity)
+            // The strip over the page names the agents at work; with the tabs
+            // in the sidebar that is where their sentences are.
+            if session.tabsInSidebar {
+                ForEach(session.agents.picture) { agent in
+                    Button { session.sidebarPeek.show() } label: {
+                        AgentAvatar(agent: agent.agent, working: agent.isWorking).frame(width: 32, height: 32).contentShape(Circle())
+                    }
+                    .buttonStyle(.korePlain)
+                    .iconHelp("\(agent.agent) \(agent.line(daily: store.daily))")
+                    .transition(.opacity)
+                }
+            }
             Button { session.showsSidebar = true } label: {
                 RoundedRectangle(cornerRadius: 3, style: .continuous)
                     .fill(MacTokens.accentFill)
@@ -177,6 +190,7 @@ struct CollapsedRail: View {
         .padding(.top, MacTokens.space1)
         .padding(.leading, SidebarAxis.inset)
         .frame(width: Self.width, alignment: .leading)
+        .overlay(alignment: .leading) { SidebarEdge().frame(width: SidebarAxis.inset) }
         // The height it is given, not the one its buttons would like.
         .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
         .onGeometryChange(for: Int.self) { NavFit.room(inStrip: $0.size.height) } action: { room = $0 }

@@ -39,6 +39,7 @@ struct OutsideHeader: View {
             }
             if visibility.split, let pane { SplitPaneCorner(pane: pane, route: route) }
         }
+        .clearsWindowControls(ofPane: visibility.split)
         .padding(.leading, visibility.split ? MacTokens.space3 : NotesTable.inset)
         // A lone pane's split button sits in the page's own corner.
         .padding(.trailing, visibility.split ? MacTokens.space3 : PaneCorner.room(for: route))

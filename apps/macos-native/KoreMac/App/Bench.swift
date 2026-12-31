@@ -629,6 +629,9 @@ struct Bench {
         let accent = UserDefaults.standard.string(forKey: MacAppearance.accentKey)
         var steps: [(String, () -> Void)] = [
             ("sidebarClose", { session.showsSidebar = false }),
+            // No pointer on the runner: it stays out until it is put away.
+            ("sidebarFloat", { session.sidebarPeek.holdsPointer = { true }; session.sidebarPeek.show() }),
+            ("sidebarSink", { session.sidebarPeek.hide() }),
             ("sidebarOpen", { session.showsSidebar = true }),
             ("monthOpen", { session.showsMonth = true }),
             ("monthClose", { session.showsMonth = false }),

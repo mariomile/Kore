@@ -2,7 +2,8 @@ import AppKit
 import SwiftUI
 
 /// The edge between the sidebar and the page, open or closed: drag to resize
-/// it, past its narrowest to close it, out of the strip to open it;
+/// it, past its narrowest to close it, out of the strip to open it (a sidebar
+/// over the page stays, pulled by its own);
 /// double-click for the default width, or to open the strip. The page always keeps 360 pt
 /// (EDITOR_MIN_WIDTH_PX).
 struct SidebarResizeHandle: View {
@@ -46,7 +47,7 @@ struct SidebarResizeHandle: View {
 
     private func follow(_ travel: CGFloat) {
         let window = NSApp.keyWindow?.frame.width ?? 1280
-        var now = drag ?? SidebarDrag(start: edge, open: session.showsSidebar, room: window - 360 - 2 * MacTokens.space2)
+        var now = drag ?? SidebarDrag(start: edge, open: session.sidebarInSight, room: window - 360 - 2 * MacTokens.space2)
         let width = now.width(after: travel)
         drag = now
         if now.open != session.showsSidebar { MacAppearance.knock(.alignment) }

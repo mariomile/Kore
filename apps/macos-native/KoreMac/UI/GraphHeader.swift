@@ -46,6 +46,7 @@ struct GraphHeader<Options: View>: View {
                 }
             GraphOptionsButton(options: options)
         }
+        .clearsWindowControls()
         .padding(.leading, NotesTable.inset)
         .padding(.trailing, visibility.split ? MacTokens.space4 : PaneCorner.room)
         .frame(height: visibility.split ? MacTokens.titleBar : MacTokens.pageBar)

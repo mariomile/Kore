@@ -21,6 +21,7 @@ struct LivePagesPage: View {
                 StripButton(icon: "Plus", help: "New live page", action: session.newLivePage)
                     .accessibilityIdentifier("livePages.new")
             }
+            .clearsWindowControls()
             .padding(.leading, NotesTable.inset)
             .padding(.trailing, visibility.split ? MacTokens.space6 : PaneCorner.room(for: .livePages))
             .frame(height: MacTokens.pageBar)

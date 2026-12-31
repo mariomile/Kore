@@ -88,6 +88,7 @@ struct TasksPage: View {
                             .accessibilityIdentifier("tasks.new")
                     }
                 }
+                .clearsWindowControls()
                 .frame(height: MacTokens.pageBar)
                 if searching { FilterField(text: $filter, placeholder: "Search or #tag…", width: 220).padding(.bottom, MacTokens.space2) }
                 HStack(spacing: MacTokens.space2) {

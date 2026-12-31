@@ -111,6 +111,7 @@ struct ChatPage: View {
             .fixedSize()
             .iconHelp("Chat options")
         }
+        .clearsWindowControls()
         .padding(.leading, MacTokens.space3)
         .padding(.trailing, visibility.split ? MacTokens.space3 : PaneCorner.room(for: .chat))
         .frame(height: 44)

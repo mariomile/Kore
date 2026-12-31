@@ -642,6 +642,8 @@ struct PaneRoot: View {
                     PaneTitle(route: page.place(in: session), about: about)
                     SplitPaneCorner(pane: page.pane, route: page.route)
                 }
+                .clearsWindowControls(ofPane: true)
+                .environment(\.paneID, page.pane)
                 .padding(.horizontal, MacTokens.space3)
                 .frame(height: MacTokens.titleBar)
                 // No line under it: space and tone part it from the page.
@@ -653,6 +655,7 @@ struct PaneRoot: View {
                 .overlay(alignment: .topTrailing) { PageCorner(page: page) }
                 .onPreferenceChange(AboutNote.Key.self) { about = $0 }
         }
+        .measuresWindowControls()
     }
 }
 

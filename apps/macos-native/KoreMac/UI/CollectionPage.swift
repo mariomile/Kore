@@ -136,6 +136,7 @@ struct CollectionPage: View {
                     .foregroundStyle(MacTokens.textMuted)
                     .accessibilityIdentifier("type.count")
             }
+            .clearsWindowControls()
             // Tabs and tools on one line when they fit, the tools below the
             // tabs when the page is narrow (as Kore wraps them).
             ViewThatFits(in: .horizontal) {

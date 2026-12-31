@@ -104,6 +104,7 @@ private struct ConflictNotePage: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .clearsWindowControls()
         .padding(.leading, MacTokens.pageGutter)
         .padding(.trailing, trailing)
         .padding(.vertical, MacTokens.space3)

@@ -1259,6 +1259,13 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             // What is drawn at a character counts from the paragraph's start.
             let own = chips.filter { NSLocationInRange($0.index, range) }.map { $0.moved(by: -range.location) }
             if !own.isEmpty { shown.addAttribute(.koreChips, value: DateChips(own), range: whole) }
+            // On the page a line's end keeps it as tall as text. A cell has
+            // none: a day alone on its line does it with its last character.
+            for chip in own where chip.hidesText {
+                let last = NSRange(location: chip.index + chip.length - 1, length: 1)
+                let letter = ((shown.string as NSString).substring(with: last) as NSString).size(withAttributes: [.font: body]).width
+                shown.addAttributes([.font: body, .kern: chip.room - letter], range: last)
+            }
             if !inline.isEmpty { shown.addAttribute(.koreImages, value: EmbedImages([], inline: inline.map { $0.moved(by: -range.location) }, indent: 0), range: whole) }
         }
         for key in [NSAttributedString.Key.koreChips, .koreImages, .backgroundColor, .strikethroughStyle, .underlineStyle] { s.removeAttribute(key, range: line) }
@@ -1856,10 +1863,10 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             } else if !active, let label = EditorSyntax.dateChipLabel(target) {
                 // `[[2026-11-16]]` reads as a chip: the link hides and keeps
                 // the chip's room on its last character.
-                let chip = DateChip(label: label, index: m.range.location)
+                let chip = DateChip(label: label, index: m.range.location, length: m.range.length)
                 s.addAttributes(hidden, range: at(m.range))
                 s.removeAttribute(.underlineStyle, range: at(m.range))
-                s.addAttribute(.kern, value: chip.width + Tokens.space1, range: NSRange(location: NSMaxRange(at(m.range)) - 1, length: 1))
+                s.addAttribute(.kern, value: chip.room, range: NSRange(location: NSMaxRange(at(m.range)) - 1, length: 1))
                 chips.append(chip)
             } else {
                 // A path reads as the note's name, as core's pathLinkLabel:
@@ -2003,10 +2010,10 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         let local = NSRange(location: 0, length: ns.length)
         var chips: [DateChip] = []
         func chip(_ range: NSRange, _ label: String, icon: String? = nil, tone: DateChip.Tone = .accent) {
-            let made = DateChip(label: label, index: range.location, icon: icon, tone: tone)
+            let made = DateChip(label: label, index: range.location, icon: icon, tone: tone, length: range.length)
             let at = NSRange(location: line.location + range.location, length: range.length)
             s.addAttributes(hidden, range: at)
-            s.addAttribute(.kern, value: made.width + Tokens.space1, range: NSRange(location: NSMaxRange(at) - 1, length: 1))
+            s.addAttribute(.kern, value: made.room, range: NSRange(location: NSMaxRange(at) - 1, length: 1))
             chips.append(made)
         }
         let free = { (r: NSRange) in !taken.contains { NSIntersectionRange($0, r).length > 0 } }
@@ -2377,8 +2384,9 @@ struct DateChip {
     let index: Int
     var icon: String? = nil
     var tone: Tone = .accent
-    /// A tag's length: its pill sits behind its own text.
-    var length: Int = 0
+    /// How many characters it stands for: a tag's and a mention's pill sits
+    /// behind them, any other is drawn in their place.
+    var length: Int
     /// A mention's site icon, and the letter its tile shows until the icon arrives.
     var favicon: String? = nil
     var letter: String = ""
@@ -2400,6 +2408,11 @@ struct DateChip {
         ceil((label as NSString).size(withAttributes: [.font: Self.font]).width) + 2 * Tokens.space2
             + (icon == nil ? 0 : Self.iconSize + Self.iconGap)
     }
+
+    /// What the line keeps for it, on the last of the characters it hides.
+    var room: CGFloat { width + Tokens.space1 }
+
+    var hidesText: Bool { tone != .tag && tone != .mention }
 
     /// Tauri's date chip: the tag's shape in a neutral fill and the text's ink.
     var fill: UIColor {
@@ -2809,7 +2822,7 @@ final class MarkerFragment: NSTextLayoutFragment {
         if chips != nil {
             let traits = host?.traitCollection ?? UITraitCollection.current
             UIGraphicsPushContext(context)
-            for (chip, rect) in chipFrames where chip.tone == .tag || chip.tone == .mention {
+            for (chip, rect) in chipFrames where !chip.hidesText {
                 let pill = rect.offsetBy(dx: point.x, dy: point.y)
                 chip.fill.resolvedColor(with: traits).setFill()
                 UIBezierPath(roundedRect: pill, cornerRadius: chip.tone == .mention ? pill.height / 2 : DateChip.radius).fill()
@@ -2881,7 +2894,7 @@ final class MarkerFragment: NSTextLayoutFragment {
             // Tauri's date chip: 6pt corners, a neutral fill.
             let traits = host?.traitCollection ?? UITraitCollection.current
             UIGraphicsPushContext(context)
-            for (chip, rect) in chipFrames where chip.tone != .tag && chip.tone != .mention {
+            for (chip, rect) in chipFrames where chip.hidesText {
                 let frame = rect.offsetBy(dx: point.x, dy: point.y)
                 chip.fill.resolvedColor(with: traits).setFill()
                 UIBezierPath(roundedRect: frame, cornerRadius: DateChip.radius).fill()

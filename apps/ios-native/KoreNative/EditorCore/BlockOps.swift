@@ -191,7 +191,10 @@ enum BlockOps {
         let whole = over + "\n" + words as NSString, end = (over as NSString).length
         let from = NSRange(location: end + 1, length: (words as NSString).length)
         guard let move = relocate([from], to: target == text.length ? end : target, in: whole, piece: reindented) else { return (whole as String, from.location) }
-        return (whole.replacingCharacters(in: move.edit.range, with: move.edit.replacement), move.landed.location)
+        let landed = whole.replacingCharacters(in: move.edit.range, with: move.edit.replacement) as NSString
+        // Set down over the last line, it leaves that one ending as it did.
+        let isOpen = target < text.length && !text.hasSuffix("\n")
+        return (isOpen ? landed.substring(to: landed.length - 1) : landed as String, move.landed.location)
     }
 
     /// A list item takes the depth of where it lands, as Tauri's block move

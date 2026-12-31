@@ -291,7 +291,9 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         // Only the hidden properties say something else: the note under them just moves.
         let properties = editedProperties(text, editedRange, delta: delta)
         if let properties { frontmatter = properties }
-        var whole = twinned || touched.contains("```") || touched.contains("~~~") || ((lines.location == 0 || frontmatter == nil && text.hasPrefix("---")) && touched.hasPrefix("---")) || (properties == nil && frontmatter.map { lines.location <= NSMaxRange($0) } ?? false)
+        var whole = twinned || touched.contains("```") || touched.contains("~~~") || (properties == nil && frontmatter.map { lines.location <= NSMaxRange($0) } ?? false)
+        // Lines can also close the properties of a note that only opened them.
+        if !whole { whole = frontmatter != Self.frontmatterRange(text) || (frontmatter == nil && allowsPreviews(text) != previewsAllowed) }
         // Before the whole note restyles too: the zoom and a post's open words
         // are not read from the text again, they only move with it.
         shiftBlocks(at: editedRange.location, removed: editedRange.length - delta, by: delta, in: text)
@@ -338,6 +340,9 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
             range = NSUnionRange(range, card.item)
             if card.item.location > 0 { range = NSUnionRange(range, text.paragraphRange(for: NSRange(location: card.item.location - 1, length: 0))) }
         }
+        // A card is drawn from all the lines of its fence, on the first. With
+        // the caret among them they show as written.
+        for fence in fences where NSIntersectionRange(fence, lines).length > 0 && caret.map({ NSLocationInRange($0, fence) }) != true { range = NSUnionRange(range, fence) }
         // A table's columns are as wide as its widest cells: its rows restyle
         // together, unless an edit's new words leave the columns in place.
         tableRows(after: tableChange, touching: range, in: textStorage).forEach { range = NSUnionRange(range, $0) }

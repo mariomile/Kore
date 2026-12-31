@@ -406,10 +406,10 @@ enum Command {
     },
     /// Write memory through the vault's own cyber-brain script
     /// (`kore brain remember --kind=fact --text=…`); `status` reports the
-    /// kit, `trust` allows its current script, `upgrade` installs the kit
-    /// Kore ships
+    /// kit, `trust` allows its current script and `untrust` takes that back,
+    /// `upgrade` installs the kit Kore ships
     Brain {
-        /// `status`, `trust`, `upgrade`, or the kit's own command and --option=value
+        /// `status`, `trust`, `untrust`, `upgrade`, or the kit's own command and --option=value
         /// arguments (remember, loop open|update|close, decision new, check)
         #[arg(
             trailing_var_arg = true,
@@ -478,7 +478,7 @@ enum Command {
         #[arg(long)]
         sources: bool,
         /// Go ahead with a pass that was paused because it would delete
-        /// many notes (at least 100, or a quarter of the vault)
+        /// many notes (20 or more; notes moved unchanged don't count)
         #[arg(long)]
         confirm_deletions: bool,
     },
@@ -837,59 +837,7 @@ fn run(cli: &Cli) -> Result<(), CliError> {
         Command::Sync {
             sources,
             confirm_deletions,
-        } => {
-            let runner = mcp::ProcessRunner {
-                exe: std::env::current_exe()?,
-                graph: graph.root.clone(),
-                records: false,
-            };
-            let sync = vault_sync::VaultSync::open(&graph.root, runner, Default::default())?;
-            let mut report = if *confirm_deletions {
-                sync.sync_confirming_deletions()?
-            } else {
-                sync.sync()?
-            };
-            if *sources {
-                // A journaled write like an agent's: committed, pushed, and
-                // re-run over the same window if the Mac's push wins the race.
-                let args = commands::sources::replay_args(&graph.root);
-                let output = mcp::Runner::run(&sync, &args, None);
-                eprint!("{}", output.text);
-                if !output.success {
-                    return Err(CliError::runtime(
-                        "kore sources failed; nothing was committed",
-                    ));
-                }
-                report = sync.sync()?;
-            }
-            if cli.json {
-                let json = serde_json::to_string_pretty(&report)
-                    .map_err(|err| CliError::runtime(err.to_string()))?;
-                println!("{json}");
-                return Ok(());
-            }
-            if let Some(offline) = &report.offline {
-                return Err(CliError::runtime(format!("remote unreachable: {offline}")));
-            }
-            if let Some(paused) = &report.paused {
-                return Err(CliError::runtime(paused.message()));
-            }
-            println!(
-                "Pulled {}, pushed {}, replayed {} commit(s){}.",
-                report.pulled,
-                report.pushed,
-                report.replayed,
-                if report.reindexed {
-                    "; index refreshed"
-                } else {
-                    ""
-                }
-            );
-            for dropped in &report.dropped {
-                eprintln!("kore: dropped a write that no longer applies: {dropped}");
-            }
-            Ok(())
-        }
+        } => commands::sync::run(&graph.root, *sources, *confirm_deletions, cli.json),
     }
 }
 

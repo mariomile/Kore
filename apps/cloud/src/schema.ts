@@ -1,4 +1,5 @@
 import { USUAL_KEYS } from '@kore/core/cyber-brain/topic'
+import { OPEN_TASK_BOXES } from '@kore/core/tasks/shared-task'
 
 /** While one writer keeps editing a note, its history keeps one snapshot per this many minutes. */
 export const SNAPSHOT_MINUTES = 10
@@ -33,7 +34,7 @@ export const FILE_NAME = `replace(path, rtrim(path, replace(path, '/', '')), '')
  * `[>]`). A partial index holds just these, so listing tasks never reads the
  * whole vault; SQLite can use it only for a query that repeats these exact terms.
  */
-export const OPEN_TASK_NOTES = `deleted = 0 AND (instr(source, '[ ] ') + instr(source, '[/] ') + instr(source, '[?] ') + instr(source, '[>] ')) > 0`
+export const OPEN_TASK_NOTES = `deleted = 0 AND (${OPEN_TASK_BOXES.map((box) => `instr(source, '${box}')`).join(' + ')}) > 0`
 
 /** A memory's monthly run logs, as a GLOB: `System/runs/2026-12.md`. */
 const RUN_LOGS = '*/runs/[0-9][0-9][0-9][0-9]-[0-9][0-9].md'
@@ -119,7 +120,9 @@ export const SCHEMA: readonly string[] = [
   `CREATE INDEX IF NOT EXISTS notes_title ON notes(title COLLATE NOCASE)`,
   `CREATE INDEX IF NOT EXISTS notes_file_name ON notes(${FILE_NAME} COLLATE NOCASE)`,
   `CREATE INDEX IF NOT EXISTS notes_daily ON notes(daily)`,
-  `CREATE INDEX IF NOT EXISTS notes_open_tasks ON notes(path) WHERE ${OPEN_TASK_NOTES}`,
+  // The index of Workers before 0.28 left out a box that a tab or the line ends.
+  `DROP INDEX IF EXISTS notes_open_tasks`,
+  `CREATE INDEX IF NOT EXISTS notes_open_boxes ON notes(path) WHERE ${OPEN_TASK_NOTES}`,
   `CREATE INDEX IF NOT EXISTS notes_block_ids ON notes(path) WHERE ${BLOCK_ID_NOTES}`,
   // Agents waiting for a yes inside Kore (`approvals.ts`).
   `CREATE TABLE IF NOT EXISTS approvals (
@@ -161,7 +164,8 @@ export const SCHEMA: readonly string[] = [
     deleted INTEGER NOT NULL,
     device TEXT,
     replaced_by_device TEXT,
-    why TEXT
+    why TEXT,
+    moved_to TEXT
   )`,
   `CREATE INDEX IF NOT EXISTS note_versions_path ON note_versions(path, replaced_at)`,
   `CREATE INDEX IF NOT EXISTS note_versions_age ON note_versions(replaced_at)`,
@@ -394,6 +398,9 @@ export const MIGRATIONS: readonly string[] = [
   // the same name in one push), so the guard and the trash leave it out.
   'ALTER TABLE notes ADD COLUMN moved_to TEXT',
   'ALTER TABLE files ADD COLUMN moved_to TEXT',
+  // On the version a move kept at the old path: where the note went, which the
+  // tombstone forgets when another note takes the path (`purge.ts`).
+  'ALTER TABLE note_versions ADD COLUMN moved_to TEXT',
   // A phone's APNs token, its server and app, when it was last pushed and
   // whether it missed a write since (`push.ts`): background sync.
   'ALTER TABLE devices ADD COLUMN push_token TEXT',
@@ -401,6 +408,10 @@ export const MIGRATIONS: readonly string[] = [
   'ALTER TABLE devices ADD COLUMN push_topic TEXT',
   'ALTER TABLE devices ADD COLUMN push_sent_at TEXT',
   'ALTER TABLE devices ADD COLUMN push_pending INTEGER NOT NULL DEFAULT 0',
+  // How each imported item's note was written (`NoteOrigin` in `connector-notes.ts`).
+  'ALTER TABLE x_posts ADD COLUMN origin TEXT',
+  'ALTER TABLE readwise_books ADD COLUMN origin TEXT',
+  'ALTER TABLE granola_meetings ADD COLUMN origin TEXT',
 ]
 
 /**
@@ -411,20 +422,25 @@ export const MIGRATIONS: readonly string[] = [
  * as the owner (`author` null), so with the writer alone a phone replacing
  * the Mac's text within ten minutes left no copy of it (2026-12-13 audit). A
  * restore states its reason (`why`), so the text it replaces is always kept
- * too. A run log that only grew keeps no copy: the new text holds all of the
- * old one, and a copy per run would fill the database (400 KB each by the end
- * of a busy month). The trigger's earlier forms are dropped for this one.
+ * too, and so is the first text after a deletion: it tells whether the deleted
+ * note came back (`purge.ts`). A run log that only grew keeps no copy: the new
+ * text holds all of the old one, and a copy per run would fill the database
+ * (400 KB each by the end of a busy month). The trigger's earlier forms are
+ * dropped for this one.
  */
 export const AFTER_MIGRATIONS: readonly string[] = [
   `DROP TRIGGER IF EXISTS notes_snapshot`,
   `DROP TRIGGER IF EXISTS notes_snapshot_device`,
   `DROP TRIGGER IF EXISTS notes_snapshot_v3`,
-  `CREATE TRIGGER IF NOT EXISTS notes_snapshot_v4 BEFORE UPDATE OF version ON notes
+  `DROP TRIGGER IF EXISTS notes_snapshot_v4`,
+  `CREATE TRIGGER IF NOT EXISTS notes_snapshot_v5 BEFORE UPDATE OF version ON notes
     WHEN old.deleted = 0 AND (
       new.deleted = 1
       OR old.author IS NOT new.author
       OR old.device IS NOT new.device
       OR old.why IS NOT new.why
+      OR (SELECT v.deleted FROM note_versions v WHERE v.path = old.path
+        ORDER BY v.replaced_at DESC, v.id DESC LIMIT 1) = 1
       OR NOT EXISTS (
         SELECT 1 FROM note_versions v WHERE v.path = old.path
           AND v.replaced_at > strftime('%Y-%m-%dT%H:%M:%fZ', new.updated_at, '-${SNAPSHOT_MINUTES} minutes')
@@ -433,8 +449,21 @@ export const AFTER_MIGRATIONS: readonly string[] = [
       AND substr(new.source, 1, length(old.source)) = old.source)
   BEGIN
     INSERT INTO note_versions(path, version, source, author, written_at, replaced_at, replaced_by,
-      deleted, device, replaced_by_device, why)
+      deleted, device, replaced_by_device, why, moved_to)
     VALUES (old.path, old.version, old.source, old.author, old.updated_at, new.updated_at,
-      new.author, new.deleted, old.device, new.device, old.why);
+      new.author, new.deleted, old.device, new.device, old.why, new.moved_to);
   END`,
+  `CREATE INDEX IF NOT EXISTS note_versions_moved ON note_versions(moved_to) WHERE moved_to IS NOT NULL`,
+  // The moves of older Workers, as far as a tombstone still tells of them; once, as in `SCHEMA`.
+  `UPDATE note_versions SET moved_to = (SELECT moved_to FROM notes WHERE notes.path = note_versions.path)
+     WHERE id IN (
+       SELECT max(v.id)
+       FROM (SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM counters WHERE name = 'versions_moved'))
+       CROSS JOIN notes CROSS JOIN note_versions v ON v.path = notes.path
+       WHERE notes.deleted = 1 AND notes.moved_to IS NOT NULL AND v.deleted = 1
+       GROUP BY v.path
+     )`,
+  // From the version after this one on, a deletion that was a move says so.
+  `INSERT OR IGNORE INTO counters(name, value)
+     SELECT 'versions_moved', coalesce(max(id), 0) FROM note_versions`,
 ]

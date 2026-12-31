@@ -1,5 +1,6 @@
 import { hasWords, phraseOf } from './link-names'
-import { FILE_NAME, frontmatterOf } from './schema'
+import { fileLookups, foldingOf, parameters, titleLookups } from './name-lookup'
+import { frontmatterOf } from './schema'
 
 /** A note at the other end of a link: what it is, without its body. */
 export interface LinkedNote {
@@ -32,9 +33,10 @@ const LINKED_COLUMNS = linkedColumns()
 /**
  * A note's text with every way to end a link's target made one (`]]`), so
  * `[[Plan|x]]`, `[[Plan#Goals]]` and `[[Plan.md]]` all hold `[[plan]]`, and
- * `[[Planning]]` does not. Spaces and Markdown's escapes go too.
+ * `[[Planning]]` does not. Spaces and Markdown's escapes go too. `folded` is
+ * the text with its letters folded.
  */
-function linkTextOf(column: string): string {
+function linkTextOf(folded: string): string {
   return [
     ['\\', ''],
     [' ', ''],
@@ -42,26 +44,24 @@ function linkTextOf(column: string): string {
     ['#', ']]'],
     ['.md]]', ']]'],
     ['[[/', '[['],
-  ].reduce((text, [from, to]) => `replace(${text}, '${from}', '${to}')`, `lower(${column})`)
+  ].reduce((text, [from, to]) => `replace(${text}, '${from}', '${to}')`, folded)
 }
 
-/** `text` as SQLite's `lower` has it, which folds ASCII capitals only. */
-function asciiLower(text: string): string {
-  return text.replaceAll(/[A-Z]/g, (letter) => letter.toLowerCase())
+/** `key`, folded, as {@link linkTextOf} spells a link to it. */
+function linkText(key: string): string {
+  return `[[${key.replaceAll(/[\\ ]/g, '')}]]`
 }
 
-/** `target` as {@link linkTextOf} spells a link to it. */
-function linkText(target: string): string {
-  return `[[${asciiLower(target).replaceAll(/[\\ ]/g, '')}]]`
+/** SQL for whether any of `terms` holds, in halves: a chain of ORs is as deep as it is long, and D1 has a limit. */
+function anyOf(terms: readonly string[]): string {
+  const half = Math.ceil(terms.length / 2)
+  return terms.length <= 2
+    ? terms.join(' OR ')
+    : `(${anyOf(terms.slice(0, half))}) OR (${anyOf(terms.slice(half))})`
 }
 
 /** The most values D1 binds to one query. */
 const MAX_BOUND = 100
-
-/** `?1, ?2, …` for a list bound as parameters. */
-function parameters(values: readonly unknown[]): string {
-  return values.map((_, index) => `?${index + 1}`).join(', ')
-}
 
 /** Where the paths in `folder` start and end: `0` is the character after `/`. */
 export function folderRange(folder: string): readonly [start: string, end: string] {
@@ -82,38 +82,24 @@ export class LinkedNotes {
 
   /**
    * The live notes at any of `paths`, and those titled as one of `names` or in
-   * a file called so (at most 40 of each). May return more than was asked for:
-   * SQLite folds ASCII capitals alone, so the caller compares with foldKey.
+   * a file called so (at most 40 of each). A path is compared in its exact
+   * spelling, a name as foldKey has it, or nearly: the caller has the last word.
    */
   async named(paths: readonly string[], names: readonly string[]): Promise<LinkedNote[]> {
-    const accented = names.filter((name) => /\P{ASCII}/u.test(name) && hasWords(name))
-    // One lookup per index: an empty `IN ()` would walk the whole one it names.
-    const lookups: [where: string, values: readonly string[]][] = [
-      ['path IN', paths],
-      ['title COLLATE NOCASE IN', names],
-      [`${FILE_NAME} COLLATE NOCASE IN`, names.map((name) => `${name}.md`)],
+    const lookups = [
+      ...(paths.length === 0 ? [] : [{ where: `path IN (${parameters(paths)})`, values: paths }]),
+      ...titleLookups(names),
+      ...fileLookups(names),
     ]
-    const queries = lookups
-      .filter(([, values]) => values.length > 0)
-      .map(([where, values]) =>
-        this.#db
-          .prepare(
-            `SELECT ${LINKED_COLUMNS} FROM notes WHERE ${where} (${parameters(values)}) AND +deleted = 0`,
-          )
-          .bind(...values),
-      )
-    if (accented.length > 0) {
-      queries.push(
-        this.#db
-          .prepare(
-            `SELECT ${LINKED_COLUMNS} FROM notes WHERE id IN (
-               SELECT rowid FROM notes_fts WHERE notes_fts MATCH ?1 LIMIT 200
-             ) AND +deleted = 0`,
-          )
-          .bind(`title : (${accented.map((name) => `^${phraseOf(name)}`).join(' OR ')})`),
-      )
-    }
-    const found = await Promise.all(queries.map(async (query) => await query.all<LinkedNote>()))
+    const found = await Promise.all(
+      lookups.map(
+        async ({ where, values }) =>
+          await this.#db
+            .prepare(`SELECT ${LINKED_COLUMNS} FROM notes WHERE ${where} AND +deleted = 0`)
+            .bind(...values)
+            .all<LinkedNote>(),
+      ),
+    )
     return [
       ...new Map(found.flatMap(({ results }) => results).map((note) => [note.path, note])).values(),
     ]
@@ -186,6 +172,7 @@ export class LinkedNotes {
     if (searchable.length === 0) {
       return []
     }
+    const folding = foldingOf(searchable)
     const words = [
       ['[[', '|'],
       ['"', ' '],
@@ -194,9 +181,9 @@ export class LinkedNotes {
       [',', ' '],
     ].reduce(
       (text, [from, to]) => `replace(${text}, '${from}', '${to}')`,
-      `lower(${frontmatterOf('source')})`,
+      folding.column(frontmatterOf('source')),
     )
-    const isNamed = searchable.map((_, index) => `instr(words, ?${index + 2}) > 0`).join(' OR ')
+    const isNamed = anyOf(searchable.map((_, index) => `instr(words, ?${index + 2}) > 0`))
     const { results } = await this.#db
       .prepare(
         `SELECT ${LINKED_COLUMNS} FROM notes WHERE id IN (
@@ -204,12 +191,12 @@ export class LinkedNotes {
              SELECT id, ${words} AS words FROM notes WHERE id IN (
                SELECT rowid FROM notes_meta WHERE notes_meta MATCH ?1 LIMIT 1000
              ) AND +deleted = 0
-           ) ORDER BY ${isNamed} DESC LIMIT 100
+           ) ORDER BY (${isNamed}) DESC LIMIT 100
          )`,
       )
       .bind(
         `alias* AND (${searchable.map(phraseOf).join(' OR ')})`,
-        ...searchable.map((name) => ` ${asciiLower(name)}`),
+        ...searchable.map((name) => ` ${folding.key(name)}`),
       )
       .all<LinkedNote>()
     return results
@@ -245,7 +232,8 @@ export class LinkedNotes {
     relation: string | null,
     limit: number,
   ): Promise<LinkingNote[]> {
-    const searchable = targets.filter(hasWords)
+    const folding = foldingOf(targets)
+    const searchable = [...new Set(targets.filter(hasWords).map(folding.key))]
     if (searchable.length === 0) {
       return []
     }
@@ -256,16 +244,17 @@ export class LinkedNotes {
         ? ` UNION SELECT rowid FROM notes_fts WHERE notes_fts MATCH ?${searchable.length + 3}`
         : ''
     const isLinked = (column: string): string =>
-      searchable.map((_, index) => `instr(${column}, ?${index + 3}) > 0`).join(' OR ')
+      anyOf(searchable.map((_, index) => `instr(${column}, ?${index + 3}) > 0`))
     const { results } = await this.#db
       .prepare(
         // The newest are picked first, so only their texts are read a second time.
+        // A body starts with the last 3 characters of the properties, if any: too few for a link.
         `SELECT path, title, tags, daily, updatedAt, frontmatter, (${isLinked('body')}) AS isInText FROM (
            SELECT ${LINKED_COLUMNS},
-             ${linkTextOf(`substr(source, length(${frontmatterOf('source')}) + 4)`)} AS body
+             ${linkTextOf(folding.column(`substr(source, length(${frontmatterOf('source')}) + 1)`))} AS body
            FROM notes WHERE id IN (
              SELECT id FROM (
-               SELECT id, updated_at, ${linkTextOf('source')} AS whole FROM notes WHERE id IN (
+               SELECT id, updated_at, ${linkTextOf(folding.column('source'))} AS whole FROM notes WHERE id IN (
                  SELECT rowid FROM notes_meta WHERE notes_meta MATCH ?1${inText}
                ) AND +deleted = 0
              ) WHERE ${isLinked('whole')} ORDER BY updated_at DESC LIMIT ?2

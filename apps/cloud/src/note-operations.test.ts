@@ -458,7 +458,7 @@ describe('apply_note_operations', () => {
     const refused: [Json[], RegExp][] = [
       [[], /1 to 20/],
       [Array.from({ length: 21 }, () => good), /1 to 20/],
-      [[good, { op: 'complete_task', task: 'ab12cd' }], /append_to_note[\s\S]*\[1\]\.op/],
+      [[good, { op: 'complete_task', task: 'ab12cd' }], /operations\.1\.op[\s\S]*append_to_note/],
       [
         [
           { ...good, id: 'a' },
@@ -469,7 +469,7 @@ describe('apply_note_operations', () => {
       [[{ ...good, markdown: 'x'.repeat(100_001) }], /smaller batches/],
       [[good, { ...good, dry_run: true }], /"2" has its own `dry_run`/],
       [[good, { ...good, idempotency_key: 'mine' }], /"2" has its own `idempotency_key`/],
-      [[good, { ...good, text: 'x' }], /"2" has `text`[\s\S]*note, markdown/],
+      [[good, { ...good, text: 'x' }], /"2"[\s\S]*`text`[\s\S]*append_to_note/],
     ]
     for (const [operations, message] of refused) {
       expect(await call('apply_note_operations', { operations, idempotency_key: 'k' })).toEqual({
@@ -499,4 +499,36 @@ it('a write that changes nothing says so and leaves the revision alone', async (
     replayed: true,
   })
   expect(vault().notes).toEqual(notes)
+})
+
+describe('the key of a single call', () => {
+  const args = { note: 'Note 0', markdown: 'Added.' }
+
+  it('is never that of an operation of a batch', async () => {
+    const lookalikes = ['["batch","1"]', 'own:["batch","1"]']
+    for (const idempotency_key of lookalikes) {
+      expect(await call('append_to_note', { ...args, idempotency_key })).not.toHaveProperty(
+        'replayed',
+      )
+    }
+    const [result] = await apply([{ op: 'append_to_note', ...args }])
+    expect(result).not.toHaveProperty('replayed')
+    expect((await sourceOf('n0'))?.match(/Added\./g)).toHaveLength(3)
+    for (const idempotency_key of lookalikes) {
+      expect(await call('append_to_note', { ...args, idempotency_key })).toHaveProperty('replayed')
+    }
+  })
+
+  it('and that of a batch still find the receipts an older Worker left', async () => {
+    const [part] = await apply([{ op: 'append_to_note', id: 'a', ...args }])
+    const single = await call('append_to_note', { ...args, idempotency_key: 'one' })
+    const { sqlite } = database
+    // As Worker 0.27 stored them.
+    const stored = sqlite.prepare('SELECT id, key, request FROM operations ORDER BY key').all()
+    const request = '11abc48e51d68a49a1e13e61354697ed44abd754c16c1b4ccffdbe234b54a2ae'
+    expect(stored).toEqual([
+      { id: part?.operation_id, key: '["batch","a"]', request },
+      { id: single.operation_id, key: 'one', request },
+    ])
+  })
 })

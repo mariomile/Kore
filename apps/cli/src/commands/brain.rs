@@ -6,10 +6,11 @@
 //! loop or decision written through Kore (its chat, `kore mcp` for ChatGPT
 //! or Grok) lands exactly as one Claude Code writes, with its run record
 //! and commit. Kore adds three things and nothing else: only the kit's
-//! write commands pass ([`kore_kit_script::check_kit_args`]), the run
-//! record is signed with the calling agent's name, and the script runs only
-//! once the user allowed its current content (`kore brain trust`; `kore
-//! brain untrust` takes that back).
+//! write commands pass, and none into a private note
+//! ([`kore_kit_script::kit_argv`]), the run record is signed with the calling
+//! agent's name, and the script runs only once the user allowed its current
+//! content (`kore brain trust`; `kore brain untrust` takes that back, for
+//! good).
 //!
 //! `kore brain` alone (or `kore brain status`) reports whether the kit is on,
 //! whether its script is allowed and which kit Kore ships; `kore brain
@@ -20,10 +21,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-use kore_kit_script::{
-    agent_slug, bundled, check_kit_args, check_kit_target, detect, keep_trust_after_upgrade, trust,
-    trust_state, untrust, untrusted_message, Kit, TrustState,
-};
+use kore_kit_script::{bundled, detect, kit_argv, untrusted_message, Kit, Permissions, TrustState};
 use serde_json::json;
 
 use crate::error::CliError;
@@ -42,23 +40,29 @@ const NO_KIT: &str =
     "this vault has no cyber-brain contract (`cyber_brain:` in the frontmatter of AGENTS.md)";
 
 pub fn run(graph: &Graph, json: bool, args: &[String]) -> Result<(), CliError> {
-    let kit = detect(&graph.root).ok_or_else(|| CliError::Usage(NO_KIT.to_string()))?;
-    match args.first().map(String::as_str) {
-        None | Some("status") => status(&graph.root, &kit, json),
-        Some("trust") => allow(&graph.root, &kit, json, &args[1..]),
-        Some("untrust") => disallow(&graph.root, &kit, json, &args[1..]),
-        Some("upgrade") => upgrade(&graph.root, &kit, json),
-        Some(_) => write(&graph.root, &kit, json, args),
+    let root = &graph.root;
+    let machine = Permissions::on_this_machine()?;
+    let command = args.first().map(String::as_str);
+    if command == Some("untrust") {
+        return disallow(&machine, root, json, &args[1..]);
+    }
+    let kit = detect(root).ok_or_else(|| CliError::Usage(NO_KIT.to_string()))?;
+    match command {
+        None | Some("status") => status(&machine, root, &kit, json),
+        Some("trust") => allow(&machine, root, &kit, json, &args[1..]),
+        Some("upgrade") => upgrade(&machine, root, &kit, json),
+        Some(_) => write(&machine, root, &kit, json, args),
     }
 }
 
-fn state_of(root: &Path, kit: &Kit) -> Result<TrustState, CliError> {
-    trust_state(root, kit)
+fn state_of(machine: &Permissions, root: &Path, kit: &Kit) -> Result<TrustState, CliError> {
+    machine
+        .state(root, kit)
         .map_err(|err| CliError::runtime(format!("could not read {}: {err}", kit.scripts_dir())))
 }
 
-fn status(root: &Path, kit: &Kit, json: bool) -> Result<(), CliError> {
-    let state = state_of(root, kit)?;
+fn status(machine: &Permissions, root: &Path, kit: &Kit, json: bool) -> Result<(), CliError> {
+    let state = state_of(machine, root, kit)?;
     if json {
         println!(
             "{}",
@@ -85,8 +89,14 @@ fn status(root: &Path, kit: &Kit, json: bool) -> Result<(), CliError> {
 /// Allow the script as it is on disk. `--digest=<hex>` is what the user was
 /// shown: refused when the scripts changed since, so what runs is what was
 /// approved.
-fn allow(root: &Path, kit: &Kit, json: bool, args: &[String]) -> Result<(), CliError> {
-    let state = state_of(root, kit)?;
+fn allow(
+    machine: &Permissions,
+    root: &Path,
+    kit: &Kit,
+    json: bool,
+    args: &[String],
+) -> Result<(), CliError> {
+    let state = state_of(machine, root, kit)?;
     for arg in args {
         let Some(shown) = arg.strip_prefix("--digest=") else {
             return Err(CliError::Usage(format!(
@@ -99,7 +109,8 @@ fn allow(root: &Path, kit: &Kit, json: bool, args: &[String]) -> Result<(), CliE
             ));
         }
     }
-    trust(root, state.digest())
+    machine
+        .trust(root, state.digest())
         .map_err(|err| CliError::runtime(format!("could not record the allowed script: {err}")))?;
     if json {
         println!(
@@ -113,23 +124,40 @@ fn allow(root: &Path, kit: &Kit, json: bool, args: &[String]) -> Result<(), CliE
 }
 
 /// Take the permission back: no memory is written until the script is allowed
-/// again.
-fn disallow(root: &Path, kit: &Kit, json: bool, args: &[String]) -> Result<(), CliError> {
+/// again. A vault whose contract declares no kit, or not one Kore can read,
+/// takes the refusal too: a kit may come back with the next sync.
+fn disallow(
+    machine: &Permissions,
+    root: &Path,
+    json: bool,
+    args: &[String],
+) -> Result<(), CliError> {
     if let Some(arg) = args.first() {
         return Err(CliError::Usage(format!(
             "`kore brain untrust` takes no `{arg}`"
         )));
     }
-    untrust(root)
+    machine
+        .untrust(root)
         .map_err(|err| CliError::runtime(format!("could not take the permission back: {err}")))?;
-    status(root, kit, json)
+    if let Some(kit) = detect(root) {
+        return status(machine, root, &kit, json);
+    }
+    if json {
+        println!("{}", json!({ "kit": null, "trust": "new" }));
+    } else {
+        println!("no memory script runs here until you allow it");
+    }
+    Ok(())
 }
 
 /// Bring the vault's kit to the one Kore ships, with the kit's own `upgrade`
 /// run from a temporary copy: it rewrites the scripts, the skills, the SPEC
 /// and the managed block of `AGENTS.md`, and keeps what the user wrote.
-fn upgrade(root: &Path, kit: &Kit, json: bool) -> Result<(), CliError> {
-    let was_trusted = trust_state(root, kit).is_ok_and(|state| state.is_trusted());
+fn upgrade(machine: &Permissions, root: &Path, kit: &Kit, json: bool) -> Result<(), CliError> {
+    let was_trusted = machine
+        .state(root, kit)
+        .is_ok_and(|state| state.is_trusted());
     let shipped = tempfile::tempdir()
         .and_then(|dir| bundled::write_bundled_kit(dir.path()).map(|()| dir))
         .map_err(|err| CliError::runtime(format!("could not unpack the kit: {err}")))?;
@@ -141,38 +169,29 @@ fn upgrade(root: &Path, kit: &Kit, json: bool) -> Result<(), CliError> {
     ];
     run_kit(&script, root, &argv, UPGRADE_TIMEOUT)?;
     let kit = detect(root).ok_or_else(|| CliError::runtime(NO_KIT))?;
-    keep_trust_after_upgrade(root, &kit, was_trusted)
+    machine
+        .keep_after_upgrade(root, &kit, was_trusted)
         .map_err(|err| CliError::runtime(format!("could not allow the new script: {err}")))?;
-    status(root, &kit, json)
+    status(machine, root, &kit, json)
 }
 
-/// The kit's argv with the run record signed by the calling agent: the
-/// agent's own name when a tool call runs this (`kore mcp` sets it), else
-/// `kore`. A caller-supplied `--agent` never survives, so an agent cannot
-/// sign as another.
-fn signed_args(args: &[String], agent: Option<&str>) -> Vec<String> {
-    let words = args.iter().take_while(|arg| !arg.starts_with("--")).count();
-    let mut signed: Vec<String> = args[..words].to_vec();
-    signed.push(format!("--agent={}", agent_slug(agent.unwrap_or("kore"))));
-    signed.extend(
-        args[words..]
-            .iter()
-            .filter(|arg| *arg != "--agent" && !arg.starts_with("--agent="))
-            .cloned(),
-    );
-    signed
-}
-
-fn write(root: &Path, kit: &Kit, json: bool, args: &[String]) -> Result<(), CliError> {
-    check_kit_args(args).map_err(CliError::Usage)?;
-    check_kit_target(root, kit, args).map_err(CliError::runtime)?;
-    let state = state_of(root, kit)?;
+fn write(
+    machine: &Permissions,
+    root: &Path,
+    kit: &Kit,
+    json: bool,
+    args: &[String],
+) -> Result<(), CliError> {
+    // The calling agent signs: its own name when a tool call runs this (`kore
+    // mcp` sets it), else `kore`, never an `--agent` the arguments claim.
+    let agent = std::env::var(crate::write::AGENT_ENV).ok();
+    let agent = agent.as_deref().unwrap_or("kore");
+    let argv = kit_argv(root, kit, Some(agent), args).map_err(CliError::Usage)?;
+    let state = state_of(machine, root, kit)?;
     if !state.is_trusted() {
         return Err(CliError::runtime(untrusted_message(&state)));
     }
     let script = script_path(root, kit)?;
-    let agent = std::env::var(crate::write::AGENT_ENV).ok();
-    let argv = signed_args(args, agent.as_deref());
     let stdout = run_kit(&script, root, &argv, TIMEOUT)?;
     let output = stdout.trim();
     if json {
@@ -364,22 +383,9 @@ fn run_bounded(
 mod tests {
     use super::*;
 
+    #[cfg(unix)]
     fn strings(words: &[&str]) -> Vec<String> {
         words.iter().map(|word| (*word).to_string()).collect()
-    }
-
-    #[test]
-    fn the_calling_agent_signs_and_a_forged_agent_is_dropped() {
-        let signed = signed_args(
-            &strings(&["loop", "open", "--agent=boss", "--title=x", "--agent"]),
-            Some("ChatGPT"),
-        );
-        assert_eq!(
-            signed,
-            strings(&["loop", "open", "--agent=chatgpt", "--title=x"])
-        );
-        let plain = signed_args(&strings(&["remember", "--text=a"]), None);
-        assert_eq!(plain, strings(&["remember", "--agent=kore", "--text=a"]));
     }
 
     #[test]
@@ -409,6 +415,8 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn runs_only_an_allowed_script_and_relays_its_refusal() {
+        let config = tempfile::tempdir().expect("tempdir");
+        let machine = &Permissions::in_folder(config.path().to_path_buf());
         let dir = tempfile::tempdir().expect("tempdir");
         let root = dir.path();
         std::fs::write(
@@ -428,7 +436,7 @@ mod tests {
         let args = strings(&["remember", "--text=hello"]);
 
         // Never allowed: refused before Node runs.
-        let refused = write(root, &kit, false, &args).expect_err("untrusted");
+        let refused = write(machine, root, &kit, false, &args).expect_err("untrusted");
         assert!(refused.to_string().contains("new on this Mac"));
 
         if resolve_node().is_none() {
@@ -436,27 +444,33 @@ mod tests {
         }
         let stale = strings(&["--digest=0000"]);
         assert!(
-            allow(root, &kit, false, &stale).is_err(),
+            allow(machine, root, &kit, false, &stale).is_err(),
             "not what was shown"
         );
         let shown = [format!(
             "--digest={}",
-            state_of(root, &kit).expect("state").digest()
+            state_of(machine, root, &kit).expect("state").digest()
         )];
-        allow(root, &kit, false, &shown).expect("allow");
-        write(root, &kit, true, &args).expect("runs");
-        let secret = write(root, &kit, false, &strings(&["remember", "--text=secret"]))
-            .expect_err("kit refusal");
+        allow(machine, root, &kit, false, &shown).expect("allow");
+        write(machine, root, &kit, true, &args).expect("runs");
+        let secret = write(
+            machine,
+            root,
+            &kit,
+            false,
+            &strings(&["remember", "--text=secret"]),
+        )
+        .expect_err("kit refusal");
         assert_eq!(secret.to_string(), "looks like a secret");
 
-        disallow(root, &kit, false, &[]).expect("untrust");
-        let taken_back = write(root, &kit, false, &args).expect_err("no longer allowed");
+        disallow(machine, root, false, &[]).expect("untrust");
+        let taken_back = write(machine, root, &kit, false, &args).expect_err("no longer allowed");
         assert!(taken_back.to_string().contains("no longer allowed"));
-        allow(root, &kit, false, &shown).expect("allow again");
+        allow(machine, root, &kit, false, &shown).expect("allow again");
 
         // Editing the script takes the permission back.
         std::fs::write(root.join("System/scripts/brain.mjs"), "console.log(1)\n").expect("edit");
-        let changed = write(root, &kit, false, &args).expect_err("changed");
+        let changed = write(machine, root, &kit, false, &args).expect_err("changed");
         assert!(changed.to_string().contains("changed since"));
     }
 
@@ -464,6 +478,8 @@ mod tests {
     #[test]
     fn upgrade_installs_the_shipped_kit_and_keeps_it_allowed() {
         let Some(node) = resolve_node() else { return };
+        let config = tempfile::tempdir().expect("tempdir");
+        let machine = &Permissions::in_folder(config.path().to_path_buf());
         let shipped = tempfile::tempdir().expect("tempdir");
         bundled::write_bundled_kit(shipped.path()).expect("kit");
         let dir = tempfile::tempdir().expect("tempdir");
@@ -483,11 +499,24 @@ mod tests {
         std::fs::write(&agents, format!("{old}\nMy own line\n")).expect("old contract");
         std::fs::write(root.join("System/scripts/brain.mjs"), "// an old kit\n").expect("old");
 
-        upgrade(&root, &detect(&root).expect("kit"), true).expect("upgrade");
+        upgrade(machine, &root, &detect(&root).expect("kit"), true).expect("upgrade");
         let kit = detect(&root).expect("kit");
         assert_eq!(kit.version, bundled::bundled_version());
-        assert!(state_of(&root, &kit).expect("state").is_trusted());
+        assert!(state_of(machine, &root, &kit).expect("state").is_trusted());
         let contract = std::fs::read_to_string(&agents).expect("contract");
         assert!(contract.contains("My own line"));
+
+        // Taken back, it stays so: an upgrade is not a new yes.
+        let trusted = || state_of(machine, &root, &kit).expect("state").is_trusted();
+        disallow(machine, &root, true, &[]).expect("untrust");
+        upgrade(machine, &root, &kit, true).expect("upgrade again");
+        assert!(!trusted());
+        allow(machine, &root, &kit, true, &[]).expect("allow");
+        assert!(trusted());
+
+        std::fs::remove_file(&agents).expect("no contract");
+        disallow(machine, &root, true, &[]).expect("untrust with no kit");
+        std::fs::write(&agents, contract).expect("contract");
+        assert!(!trusted());
     }
 }

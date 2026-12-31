@@ -1,122 +1,82 @@
-import type { ToolInputSchema } from '@kore/core/tasks/task-tools'
+import type { AgentTool, ToolDefinition } from '@kore/core/agent-tools/define-tool'
+import { defineTool } from '@kore/core/agent-tools/define-tool'
+import { z } from 'zod'
 import type { ToolCaller } from './caller'
-import type { NoteTarget } from './note-writes'
+import { isNoteFolder } from './note'
 import type { NoteStore } from './store'
-import { ToolError } from './tool-error'
 
-/** What a tool is, and how each one describes and reads its arguments. */
+/** What a tool of the Worker is, and the arguments several of them take. */
 
-export type Args = Record<string, unknown>
+/** The arguments of a call as they came in. */
+export type Args = Readonly<Record<string, unknown>>
 
-export interface Tool {
-  name: string
-  description: string
-  /** Its arguments, as JSON Schema. */
-  inputSchema: ToolInputSchema
-  annotations: { readOnlyHint: boolean; destructiveHint: false; idempotentHint: boolean }
-  run: (store: NoteStore, args: Args, caller: ToolCaller) => Promise<unknown>
+export type Tool = AgentTool<NoteStore, ToolCaller>
+
+/** {@link defineTool} for a tool over the notes in Kore Cloud. */
+export function cloudTool<Shape extends z.ZodRawShape>(
+  tool: ToolDefinition<NoteStore, ToolCaller, Shape>,
+): Tool {
+  return defineTool(tool)
 }
 
-export const noteSchema = {
-  type: 'string',
-  description: 'A date (YYYY-MM-DD), path or title',
+/** An argument that may be left out, or sent as `null`: some clients name every argument there is. */
+export function optional<Schema extends z.ZodType>(
+  schema: Schema,
+): z.ZodPreprocess<z.ZodOptional<Schema>> {
+  return z.preprocess((value) => value ?? undefined, schema.optional())
 }
+
+/** Text that says something. */
+export const filled = z.string().refine((text) => text.trim() !== '', 'is empty')
+
+export const noteArg = filled.describe('A date (YYYY-MM-DD), path or title')
+
 /** Every note-write tool takes it; see {@link ToolCaller.why}. */
-export const whySchema = {
-  type: 'string',
-  description: "Why, in one short sentence in the user's language; Kore shows it",
-}
-/** What the note tools that change an existing note take; see {@link requireRevision}. */
-export const expectedRevisionSchema = {
-  type: 'integer',
-  minimum: 1,
-  description: 'The `revision` you read: refused if changed since',
+export const whyArg = optional(
+  z.string().describe('One short sentence for the user, in their language'),
+)
+
+/** What the note tools that change an existing note take; see `requireRevision`. */
+export const expectedRevisionArg = optional(
+  z.int().min(1).describe('The `revision` you read; refused if it changed'),
+)
+
+/** How many of something to answer with: `fallback` unless asked, and `max` when asked for more. */
+export function limitArg(fallback: number, max: number, description = `Default ${fallback}`) {
+  return optional(z.int().min(1).describe(description)).transform((limit) =>
+    Math.min(limit ?? fallback, max),
+  )
 }
 
-export function limitSchema(fallback: number) {
-  return {
-    type: 'integer',
-    minimum: 1,
-    description: `Default ${fallback}`,
-  }
+/** {@link limitArg} whose schema names the `max`, for one an agent may want to reach. */
+export function cappedArg(fallback: number, max: number, description = `Default ${fallback}`) {
+  const count = z.int().min(1).meta({ maximum: max, description })
+  return optional(count).transform((limit) => Math.min(limit ?? fallback, max))
 }
 
-export function stringArg(args: Args, key: string): string | undefined {
-  const value = args[key]
-  if (value === undefined || value === null) {
-    return undefined
-  }
-  if (typeof value !== 'string') {
-    throw new ToolError(`\`${key}\` must be a string`)
-  }
-  return value
+/** A list of texts, empty when left out. */
+export function listArg(description: string) {
+  return optional(z.array(z.string()).describe(description)).transform((list) => list ?? [])
 }
 
-export function requiredArg(args: Args, key: string): string {
-  const value = stringArg(args, key)
-  if (value === undefined || value.trim() === '') {
-    throw new ToolError(`\`${key}\` is required`)
-  }
-  return value
+/** A key made up by the client; see `receipts.ts`. */
+export function keyArg(maxLength: number) {
+  return filled.refine(
+    ({ length }) => length <= maxLength,
+    `must have at most ${maxLength} characters`,
+  )
 }
 
-/** The note a write is for, and the revision the caller read it at. */
-export function noteTarget(args: Args): NoteTarget {
-  return { note: requiredArg(args, 'note'), expectedRevision: expectedRevision(args) }
-}
+/** A path in the vault without the slashes around it; empty for the vault itself. */
+export const placeArg = z.string().transform((path) =>
+  path
+    .normalize('NFC')
+    .trim()
+    .replaceAll(/^\/+|\/+$/g, ''),
+)
 
-export function expectedRevision(args: Args): number | undefined {
-  const value = args.expected_revision
-  if (value === undefined || value === null) {
-    return undefined
-  }
-  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 1) {
-    throw new ToolError('`expected_revision` must be the whole number read_note gave as `revision`')
-  }
-  return value
-}
+/** Why {@link isNoteFolder} refused a folder. */
+export const NOT_A_FOLDER = 'is not a folder of the vault, such as "projects/acme"'
 
-export function positiveArg(args: Args, key: string): number | undefined {
-  const value = args[key]
-  if (value === undefined || value === null) {
-    return undefined
-  }
-  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 1) {
-    throw new ToolError(`\`${key}\` must be a positive integer`)
-  }
-  return value
-}
-
-export function limitArg(args: Args, fallback: number, max: number): number {
-  return Math.min(positiveArg(args, 'limit') ?? fallback, max)
-}
-
-export function recordArg(args: Args, key: string): Record<string, unknown> {
-  const value = args[key]
-  if (value === undefined || value === null) {
-    return {}
-  }
-  if (typeof value !== 'object' || Array.isArray(value)) {
-    throw new ToolError(`\`${key}\` must be an object`)
-  }
-  return value as Record<string, unknown>
-}
-
-export function stringsArg(args: Args, key: string): string[] {
-  const value = args[key]
-  if (value === undefined || value === null) {
-    return []
-  }
-  if (!Array.isArray(value) || value.some((item) => typeof item !== 'string')) {
-    throw new ToolError(`\`${key}\` must be a list of strings`)
-  }
-  return value as string[]
-}
-
-/** The annotations of a tool that reads, and of one that writes. */
-export const READS = { readOnlyHint: true, destructiveHint: false, idempotentHint: true } as const
-export const WRITES = {
-  readOnlyHint: false,
-  destructiveHint: false,
-  idempotentHint: false,
-} as const
+/** A folder of the vault. */
+export const folderArg = placeArg.refine(isNoteFolder, NOT_A_FOLDER)

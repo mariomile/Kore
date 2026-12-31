@@ -43,6 +43,7 @@ pub mod set;
 pub mod show;
 pub mod skills;
 pub mod sources;
+pub mod sync;
 pub mod tag;
 pub mod tags;
 pub mod task;

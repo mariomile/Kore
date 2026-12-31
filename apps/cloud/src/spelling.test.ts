@@ -146,7 +146,7 @@ describe('the copies made before', () => {
     expect((await store.changes(0, 10)).changes.map(({ path }) => path)).toEqual([NOTE])
     // It is neither a lost note nor one to restore.
     expect(await store.deletionPressure(60 * 60_000)).toMatchObject({ live: 1, recentlyDeleted: 0 })
-    expect(await store.trash(10)).toEqual([])
+    expect(await store.history.trash(10)).toEqual([])
     expect((await store.followMoves(COPY))?.path).toBe(NOTE)
   })
 

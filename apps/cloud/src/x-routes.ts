@@ -1,29 +1,26 @@
-import { handleApplyPost } from './connector-apply'
-import { handleSettingsPut } from './connector-settings'
+import { z } from 'zod'
 import { escapeHtml, htmlPage } from './page'
 import type { NoteStore } from './store'
-import {
-  XError,
-  type XEnv,
-  X_SPEC,
-  disconnect,
-  finishConnect,
-  startConnect,
-  xStatus,
-} from './x-account'
+import { finishConnect, startConnect, XError, type XEnv } from './x-account'
+
+const connectSchema = z.object({
+  clientId: z.string().trim().catch(''),
+  clientSecret: z.string().trim().nullable().catch(null),
+  timeZone: z.string().catch(''),
+})
 
 /**
- * `/x/*`, the X bookmark sync (`x-bookmarks.ts`): connect, status, sync now
- * and disconnect for the owner and paired devices (the Worker checks the key
- * first), and `/x/callback`, X sending the browser back, checked by its state.
+ * The routes only X has, its sign-in: `POST /x/connect` with
+ * `{ clientId, clientSecret?, timeZone }` answers X's sign-in URL, and X sends
+ * the browser back to `GET /x/callback`, checked by its state, which keeps the
+ * tokens. `null` for any other route.
  */
-export async function handleX(
+export async function handleXSignIn(
   request: Request,
   env: XEnv,
   store: NoteStore,
-  ctx: ExecutionContext,
-  sync: () => Promise<void>,
-): Promise<Response> {
+  startSync: () => void,
+): Promise<Response | null> {
   const url = new URL(request.url)
   if (url.pathname === '/x/callback' && request.method === 'GET') {
     const code = url.searchParams.get('code')
@@ -33,7 +30,7 @@ export async function handleX(
     }
     try {
       const account = await finishConnect(env, store, url.origin, code, state)
-      ctx.waitUntil(sync().catch((cause: unknown) => console.warn('X bookmarks:', cause)))
+      startSync()
       return htmlPage(
         `<h1>X connected.</h1><p class="muted">@${account.username.replaceAll(/\W/g, '')}'s bookmarks are on their way to Input/X. You can go back to Kore.</p>`,
       )
@@ -43,38 +40,17 @@ export async function handleX(
     }
   }
   if (url.pathname === '/x/connect' && request.method === 'POST') {
-    const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
-    const clientId = typeof body.clientId === 'string' ? body.clientId.trim() : ''
-    if (clientId === '') {
+    const body = connectSchema.safeParse(await request.json().catch(() => null)).data
+    if (body === undefined || body.clientId === '') {
       return Response.json({ error: 'clientId is required' }, { status: 400 })
     }
-    const secret = typeof body.clientSecret === 'string' ? body.clientSecret.trim() : ''
-    const timeZone =
-      typeof body.timeZone === 'string' && body.timeZone !== '' ? body.timeZone : 'UTC'
     return Response.json(
       await startConnect(env, url.origin, {
-        clientId,
-        clientSecret: secret === '' ? null : secret,
-        timeZone,
+        clientId: body.clientId,
+        clientSecret: body.clientSecret || null,
+        timeZone: body.timeZone || 'UTC',
       }),
     )
   }
-  if (url.pathname === '/x/connect' && request.method === 'DELETE') {
-    await disconnect(env.DB)
-    return new Response(null, { status: 204 })
-  }
-  if (url.pathname === '/x/settings' && request.method === 'PUT') {
-    return await handleSettingsPut(request, env.DB, store, X_SPEC, () => xStatus(env.DB))
-  }
-  if (url.pathname === '/x/apply' && request.method === 'POST') {
-    return await handleApplyPost(env.DB, store, X_SPEC, () => xStatus(env.DB))
-  }
-  if (url.pathname === '/x/status' && request.method === 'GET') {
-    return Response.json(await xStatus(env.DB))
-  }
-  if (url.pathname === '/x/sync' && request.method === 'POST') {
-    await sync()
-    return Response.json(await xStatus(env.DB))
-  }
-  return Response.json({ error: 'not found' }, { status: 404 })
+  return null
 }

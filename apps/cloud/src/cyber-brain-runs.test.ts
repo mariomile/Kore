@@ -196,10 +196,10 @@ describe('a month of agent work', () => {
   it('keeps no copy of a log that only grew, and one of a log that lost text', async () => {
     const path = `System/runs/${month()}.md`
     await run('append_to_note', { note: 'Atlas', markdown: 'More.' })
-    expect(await store.history(path, 10)).toEqual([])
+    expect(await store.history.of(path, 10)).toEqual([])
     const { version } = (await store.get(path))!
     await store.write({ path, source: '# Runs\n', baseVersion: version })
-    expect(await store.history(path, 10)).toHaveLength(1)
+    expect(await store.history.of(path, 10)).toHaveLength(1)
   })
 })
 

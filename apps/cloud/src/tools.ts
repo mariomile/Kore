@@ -11,7 +11,7 @@ import { READING_TOOLS } from './reading-tools'
 import { asWriteTool, STATUS_TOOL } from './receipt-tools'
 import type { NoteStore } from './store'
 import { taskVault } from './task-vault'
-import { type Args, type Tool, WRITES, READS } from './tool'
+import type { Args, Tool } from './tool'
 import { type ToolErrorCode, reportFailure } from './tool-error'
 import { TYPE_TOOLS } from './type-tools'
 
@@ -51,10 +51,7 @@ marked private never reach Kore Cloud.`
 
 /** The shared task tools, over this Worker's notes. */
 const SHARED_TASK_TOOLS: readonly Tool[] = TASK_TOOLS.map((tool) => ({
-  name: tool.name,
-  description: tool.description,
-  inputSchema: tool.inputSchema,
-  annotations: tool.writes ? WRITES : READS,
+  ...tool,
   run: async (store, args, caller) =>
     await tool.run(taskVault(store, caller), args, {
       agent: caller.agent,
@@ -65,14 +62,13 @@ const SHARED_TASK_TOOLS: readonly Tool[] = TASK_TOOLS.map((tool) => ({
 
 /** A tool as it is offered: a write says what became of it, and can be repeated or only tried. */
 function offered(tool: Tool): Tool {
-  return tool.annotations.readOnlyHint ? tool : asWriteTool(tool)
+  return tool.writes ? asWriteTool(tool) : tool
 }
 
-const NOTE_WRITES = NOTE_TOOLS.map(asWriteTool)
 const VAULT_TOOLS = [
   ...READING_TOOLS,
-  ...NOTE_WRITES,
-  batchTool(NOTE_WRITES),
+  ...NOTE_TOOLS.map(offered),
+  batchTool(NOTE_TOOLS),
   ...TYPE_TOOLS.map(offered),
   STATUS_TOOL,
   STATS_TOOL,
@@ -83,7 +79,7 @@ const ALL_TOOLS = [...VAULT_TOOLS, ...CYBER_BRAIN_TOOLS.map(offered)]
 /** The tools this caller may see: read-only agents get no write tools. */
 export function toolsFor(caller: Caller, cyberBrain = false): readonly Tool[] {
   const catalog = cyberBrain ? ALL_TOOLS : VAULT_TOOLS
-  return caller.canWrite ? catalog : catalog.filter((tool) => tool.annotations.readOnlyHint)
+  return caller.canWrite ? catalog : catalog.filter((tool) => !tool.writes)
 }
 
 /** A tool's answer, and its outcome as `call-stats.ts` counts it. */
@@ -111,7 +107,7 @@ async function runTool(
   args: Args,
   caller: ToolCaller,
 ): Promise<Answered> {
-  if (!tool.annotations.readOnlyHint && !caller.canWrite) {
+  if (tool.writes && !caller.canWrite) {
     return refused(
       'This agent was connected to Kore read-only. Ask the owner to reconnect it with write access.',
       'PERMISSION',
@@ -121,7 +117,7 @@ async function runTool(
     const value = await tool.run(store, args, caller)
     return {
       result: { content: [{ type: 'text', text: JSON.stringify(value) }] },
-      outcome: tool.annotations.readOnlyHint ? 'ok' : outcomeOf(value),
+      outcome: tool.writes ? outcomeOf(value) : 'ok',
     }
   } catch (cause) {
     const { message, code, details } = reportFailure(tool.name, cause, caller.trace.id)

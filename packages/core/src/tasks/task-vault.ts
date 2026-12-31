@@ -1,3 +1,4 @@
+import { ToolRefusal } from '../agent-tools/tool-refusal'
 import { isTemplatePath } from '../graph/paths'
 import { compareTaskPriority, type TaskPriority } from '../indexing/task-priority'
 import {
@@ -66,17 +67,6 @@ export interface TaskCaller {
   readonly newId: string
 }
 
-/** A refusal the agent should read, not a crash. */
-export class TaskToolError extends Error {
-  constructor(
-    message: string,
-    /** `notFound` when no one task or note answers the name given. */
-    readonly kind: 'refused' | 'notFound' = 'refused',
-  ) {
-    super(message)
-  }
-}
-
 /** A name as an `@assignee` ("Claude Code" is `claude-code`), or null when it can't be one. */
 function slugOf(name: string): string | null {
   const slug = name
@@ -92,7 +82,7 @@ function slugOf(name: string): string | null {
 export function assigneeSlug(name: string): string {
   const slug = slugOf(name)
   if (slug === null) {
-    throw new TaskToolError(`"${name}" can’t name an agent: pass a name such as "Ada".`)
+    throw new ToolRefusal(`"${name}" can’t name an agent: pass a name such as "Ada".`)
   }
   return slug
 }
@@ -161,7 +151,7 @@ export async function findTask(vault: TaskVault, reference: string): Promise<Fou
   }
   const [only, ...others] = found
   if (only === undefined) {
-    throw new TaskToolError(`No task matches "${wanted}". Look it up with list_tasks.`, 'notFound')
+    throw new ToolRefusal(`No task matches "${wanted}". Look it up with list_tasks.`, 'notFound')
   }
   if (others.length > 0) {
     const places = found
@@ -170,7 +160,7 @@ export async function findTask(vault: TaskVault, reference: string): Promise<Fou
         ({ note, task }) =>
           `${task.id === null ? '' : `${task.id} `}"${task.text}" in ${note.path}`,
       )
-    throw new TaskToolError(`Several tasks match "${wanted}": ${places.join('; ')}.`, 'notFound')
+    throw new ToolRefusal(`Several tasks match "${wanted}": ${places.join('; ')}.`, 'notFound')
   }
   return only
 }
@@ -202,7 +192,7 @@ export async function changeTask(
   return await vault.edit(note.path, (source) => {
     const task = sameTask(readSharedTasks(source), seen)
     if (task === undefined) {
-      throw new TaskToolError(`"${seen.text}" just changed in ${note.path}. Look it up again.`)
+      throw new ToolRefusal(`"${seen.text}" just changed in ${note.path}. Look it up again.`)
     }
     const today = caller.now.toISOString().slice(0, 10)
     const next = patchSharedTask(source, task, patch(task), id, today)
@@ -248,7 +238,7 @@ export function refuseApproval(before: string, after: string): void {
   for (const task of waiting(before)) {
     const kept = left.findIndex(({ id, text }) => id === task.id && text === task.text)
     if (kept === -1) {
-      throw new TaskToolError(
+      throw new ToolRefusal(
         `Only the user can close "${task.text}" (#approve). Use complete_task to send it for their ok, or update_task to change it.`,
       )
     }

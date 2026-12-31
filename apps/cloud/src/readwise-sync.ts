@@ -1,30 +1,35 @@
-import { frontmatterId, ownsFile } from '@kore/core/connectors/owns'
-import { renderNotePlacement } from '@kore/core/connectors/pattern'
-import type { ConnectorNote } from '@kore/core/connectors/types'
+import { ownsFile } from '@kore/core/connectors/owns'
 import { propertyText } from '@kore/core/connectors/note-shape'
 import {
   fetchReadwisePage,
+  hasReadwiseMarks,
   READWISE_NOTE_SHAPE,
   READWISE_TYPE_TAG,
   readwiseCategoryName,
   readwiseConnector,
   readwiseTypePageSource,
   verifyReadwiseToken,
+  type ReadwisePage,
 } from '@kore/core/connectors/readwise'
+import type { ConnectorNote } from '@kore/core/connectors/types'
+import { knownNote, noteCarrying, pathsFor, rememberPath, type NoteRow } from './connector-notes'
+import {
+  createNote,
+  forgetFailed,
+  newAccount,
+  recognizeNote,
+  tryItem,
+  type CloudConnector,
+  type ConnectorAccount,
+  type Run,
+} from './connector-run'
 import {
   CONNECTOR_AUTHORS,
-  connectorOffers,
-  ensureConnectorType,
+  inFolder,
   noteTags,
-  readConnectorSettings,
-  handleSettingsPut,
   type CloudConnectorSpec,
-  type ConnectorSettings,
 } from './connector-settings'
-import { applyStatus, handleApplyPost, runApply } from './connector-apply'
-import { knownNotePath, rememberNotePath } from './connector-notes'
-import { dropLease, deleteSetting, readSetting, saveSetting, takeLease } from './settings-row'
-import type { NoteStore, StoredNote } from './store'
+import type { StoredNote } from './store'
 
 /**
  * Readwise highlights into the vault from Kore Cloud, so they land with the Mac
@@ -35,20 +40,11 @@ import type { NoteStore, StoredNote } from './store'
  * `./connector-settings`), new highlights added to its list, a file the
  * Obsidian plugin wrote adopted instead of copied.
  *
- * - `POST /readwise/connect` with `{ token }` (owner or a paired device)
- *   checks the token and keeps it; the first run reads the whole export.
- * - The cron (every 15 minutes) and `POST /readwise/sync` read what changed
- *   since the last full pass, one export page at a time, at most
- *   {@link BOOKS_PER_RUN} documents per run, so a large first import spreads
- *   over runs. `GET /readwise/status` says how it went; `DELETE
- *   /readwise/connect` forgets the token (the notes stay).
- * - `PUT /readwise/settings` changes the settings (any subset), answering the
- *   status, which carries them; `POST /readwise/apply` brings the notes
- *   already written in line with them (`./connector-apply`).
+ * The first run reads the whole export, the later ones what changed since the
+ * last full pass: one export page at a time, at most {@link BOOKS_PER_RUN}
+ * documents per run, so a large first import spreads over runs. The run and
+ * the routes are every source's (`./connector-run`, `./connector-routes`).
  */
-
-/** Who the vault's history names for every write the sync makes. */
-const READWISE_AUTHOR = CONNECTOR_AUTHORS.readwise
 
 /** The Readwise block of connector settings: the plugin's notes when nothing is chosen. */
 const READWISE_SPEC: CloudConnectorSpec = {
@@ -63,9 +59,10 @@ const READWISE_SPEC: CloudConnectorSpec = {
   },
   shape: READWISE_NOTE_SHAPE,
   typePage: readwiseTypePageSource,
-  author: READWISE_AUTHOR,
+  author: CONNECTOR_AUTHORS.readwise,
   table: 'readwise_books',
-  lease: 'readwise:run',
+  owns: (source, item) => ownsFile(source, item, readwiseConnector.idKey),
+  adopts: hasReadwiseMarks,
   fileName: (stem, ordinal) => (ordinal === 1 ? stem : `${stem} ${ordinal}`),
   fieldsOf: (values) => ({
     category: readwiseCategoryName(propertyText(values.category)),
@@ -73,16 +70,12 @@ const READWISE_SPEC: CloudConnectorSpec = {
   }),
 }
 
-const ACCOUNT_KEY = 'readwise:account'
-
 /** Documents one run places: well inside a cron's 30 s and CPU allowance. */
 const BOOKS_PER_RUN = 60
 /** Export pages one run reads: Readwise allows 20 export calls a minute. */
 const PAGES_PER_RUN = 4
-/** Same-name files tried before giving up on a document. */
-const MAX_ORDINAL = 20
 
-export interface ReadwiseAccount {
+interface ReadwiseAccount extends ConnectorAccount {
   token: string
   /** Start of the last finished pass: the next pass reads what changed after it (minus overlap). */
   since: string | null
@@ -92,85 +85,15 @@ export interface ReadwiseAccount {
    * read again next run and may have shifted).
    */
   pass: { startedAt: string; cursor: string | null; done: string[] } | null
-  created: number
   updated: number
-  lastRunAt: string | null
-  lastError: string | null
 }
 
-export interface ReadwiseEnv {
-  DB: D1Database
-  /** Tests only: Readwise in place of readwise.io. */
-  READWISE_FETCH?: typeof fetch
-}
-
-function readwiseFetch(env: ReadwiseEnv): typeof fetch {
-  return env.READWISE_FETCH ?? fetch
-}
-
-export async function readReadwiseAccount(db: D1Database): Promise<ReadwiseAccount | null> {
-  return await readSetting<ReadwiseAccount>(db, ACCOUNT_KEY)
-}
-
-/** Check and keep the token; a new token for the same vault keeps the progress. */
-export async function connectReadwise(env: ReadwiseEnv, token: string): Promise<void> {
-  await verifyReadwiseToken(token, readwiseFetch(env))
-  const previous = await readReadwiseAccount(env.DB)
-  const account: ReadwiseAccount = {
-    token,
-    since: previous?.since ?? null,
-    pass: previous?.pass ?? null,
-    created: previous?.created ?? 0,
-    updated: previous?.updated ?? 0,
-    lastRunAt: previous?.lastRunAt ?? null,
-    lastError: null,
-  }
-  await saveSetting(env.DB, ACCOUNT_KEY, account)
-}
-
-export async function disconnectReadwise(db: D1Database): Promise<void> {
-  await deleteSetting(db, ACCOUNT_KEY)
-}
-
-/** What the apps show on the Readwise row of Integrations. */
-export async function readwiseStatus(db: D1Database): Promise<Record<string, unknown>> {
-  const account = await readReadwiseAccount(db)
-  if (account === null) {
-    return { connected: false }
-  }
-  const settings = await readConnectorSettings(db, READWISE_SPEC)
-  return {
-    connected: true,
-    folder: settings.folder,
-    settings,
-    offers: connectorOffers(READWISE_SPEC),
-    ...(await applyStatus(db, READWISE_SPEC)),
-    importing: account.pass !== null && account.since === null,
-    created: account.created,
-    updated: account.updated,
-    lastRunAt: account.lastRunAt,
-    lastError: account.lastError,
-  }
-}
-
-function candidatePath(settings: ConnectorSettings, note: ConnectorNote, ordinal: number): string {
-  const { dir, stem } = renderNotePlacement(
-    settings.pattern,
-    note.fields,
-    `Readwise ${note.sourceId}`,
-  )
-  const name = `${READWISE_SPEC.fileName(stem, ordinal)}.md`
-  return [settings.folder, dir, name].filter((part) => part !== '').join('/')
-}
+type ReadwiseRun = Run<ReadwiseAccount>
 
 /** The text of the document's first highlight: what finds a plugin file named differently. */
 function firstHighlight(note: ConnectorNote): string | null {
   const text = note.passage?.split('\n')[0]?.trim() ?? ''
   return text.split(/\s+/).length < 4 ? null : text
-}
-
-function isNoteOf(note: ConnectorNote, stored: StoredNote | null): stored is StoredNote {
-  return stored !== null && ownsFile(stored.source, note, readwiseConnector.idKey)
 }
 
 /**
@@ -181,30 +104,27 @@ function isNoteOf(note: ConnectorNote, stored: StoredNote | null): stored is Sto
  * of its first highlight. Only notes under the settings' folder are adopted.
  */
 async function existingNote(
-  env: ReadwiseEnv,
-  store: NoteStore,
-  settings: ConnectorSettings,
+  { store, spec, settings }: ReadwiseRun,
   note: ConnectorNote,
+  recorded: NoteRow | null,
 ): Promise<StoredNote | null> {
-  const recorded = await knownNotePath(env.DB, READWISE_SPEC, note.sourceId)
-  const stored = recorded === null ? null : await store.get(recorded)
-  if (isNoteOf(note, stored)) {
+  const isIts = (hit: StoredNote | null): hit is StoredNote =>
+    hit !== null && spec.owns(hit.source, note)
+  const stored = recorded === null ? null : await store.get(recorded.path)
+  if (isIts(stored)) {
     return stored
   }
-  const carriesId = (hit: StoredNote): boolean =>
-    frontmatterId(hit.source, readwiseConnector.idKey) === note.sourceId
-  const byId = (await store.containing(`readwise id ${note.sourceId}`, 10)).find(carriesId)
-  if (byId !== undefined) {
+  const byId = await noteCarrying(store, spec, [note.sourceId])
+  if (byId !== null) {
     return byId
   }
-  const natural = await store.get(candidatePath(settings, note, 1))
-  if (isNoteOf(note, natural)) {
+  const [first = ''] = pathsFor(spec, settings, note.sourceId, note.fields)
+  const natural = await store.get(first)
+  if (isIts(natural)) {
     return natural
   }
   const adoptable = (hit: StoredNote | null): hit is StoredNote =>
-    hit !== null &&
-    (settings.folder === '' || hit.path.startsWith(`${settings.folder}/`)) &&
-    isNoteOf(note, hit)
+    isIts(hit) && inFolder(hit.path, settings.folder)
   const byTitle = await store.byTitle(note.title)
   if (adoptable(byTitle)) {
     return byTitle
@@ -217,205 +137,135 @@ async function existingNote(
   return hits.find((hit) => adoptable(hit) && hit.source.includes(text)) ?? null
 }
 
-type Placement = 'created' | 'updated' | 'unchanged'
-
-async function mergeInto(
-  env: ReadwiseEnv,
-  store: NoteStore,
-  stored: StoredNote,
-  note: ConnectorNote,
-): Promise<Placement> {
-  await rememberNotePath(env.DB, READWISE_SPEC, note.sourceId, stored.path)
-  const merged = note.merge(stored.source)
-  if (merged === null || merged === stored.source) {
-    return 'unchanged'
-  }
-  const outcome = await store.write({
-    path: stored.path,
-    source: merged,
-    baseVersion: stored.version,
-    author: READWISE_AUTHOR,
-  })
-  if (outcome.status !== 'ok') {
-    throw new Error(`${stored.path} changed while Readwise wrote it; the next run tries again.`)
-  }
-  return 'updated'
-}
-
 /** Put one document's highlights in the vault: merged into its note, else a new note. */
-async function place(
-  env: ReadwiseEnv,
-  store: NoteStore,
-  settings: ConnectorSettings,
-  note: ConnectorNote,
-): Promise<Placement> {
-  const existing = await existingNote(env, store, settings, note)
-  if (existing !== null) {
-    return await mergeInto(env, store, existing, note)
-  }
-  // A free name next to any unrelated file that holds the natural one, which is never touched.
-  for (let ordinal = 1; ordinal <= MAX_ORDINAL; ordinal += 1) {
-    const path = candidatePath(settings, note, ordinal)
-    const outcome = await store.write({
-      path,
-      source: note.source,
-      baseVersion: 0,
-      author: READWISE_AUTHOR,
-    })
-    if (outcome.status === 'ok') {
-      await rememberNotePath(env.DB, READWISE_SPEC, note.sourceId, path)
-      return 'created'
-    }
-  }
-  throw new Error(`No free note name for the Readwise document "${note.title}".`)
-}
-
-/**
- * One run: go on with the pass in progress, or start one over what changed
- * since the last. Never throws: the error is kept for `/readwise/status` and
- * the next run goes on from where this one stopped.
- */
-export async function syncReadwise(
-  env: ReadwiseEnv,
-  store: NoteStore,
-  now: Date = new Date(),
-): Promise<void> {
-  const lease = await takeLease(env.DB, READWISE_SPEC.lease, now)
-  if (lease === null) {
+async function place(run: ReadwiseRun, note: ConnectorNote): Promise<void> {
+  const { db, store, spec, account } = run
+  const { sourceId: id, title, fields, source } = note
+  const recorded = await knownNote(db, spec, id)
+  const existing = await existingNote(run, note, recorded)
+  if (existing === null) {
+    // A free name next to any unrelated file that holds the natural one, which is never touched.
+    await createNote(run, { id, title, fields, source })
     return
   }
-  try {
-    await runApply(env.DB, store, READWISE_SPEC)
-    await runSync(env, store, now)
-  } finally {
-    await dropLease(env.DB, READWISE_SPEC.lease, lease)
+  const { path, version } = existing
+  if (recorded === null) {
+    await recognizeNote(run, { id, title }, existing)
+  } else if (recorded.path !== path) {
+    await rememberPath(db, spec, id, path)
   }
-}
-
-async function runSync(env: ReadwiseEnv, store: NoteStore, now: Date): Promise<void> {
-  const account = await readReadwiseAccount(env.DB)
-  if (account === null) {
+  const merged = note.merge(existing.source)
+  if (merged === null || merged === existing.source) {
     return
   }
-  const pass = account.pass ?? { startedAt: now.toISOString(), cursor: null, done: [] }
-  account.pass = pass
-  const since =
-    account.since === null
-      ? null
-      : new Date(new Date(account.since).getTime() - readwiseConnector.overlapMs)
-  const settings = await readConnectorSettings(env.DB, READWISE_SPEC)
-  let books = 0
-  try {
-    for (let pages = 0; pages < PAGES_PER_RUN && books < BOOKS_PER_RUN; pages += 1) {
-      const page = await fetchReadwisePage({
-        fetchFn: readwiseFetch(env),
-        token: account.token,
-        tags: noteTags(settings),
-        shape: settings,
-        since,
-        cursor: pass.cursor,
-      })
-      const left = page.notes.filter((note) => !pass.done.includes(note.sourceId))
-      const batch = left.slice(0, BOOKS_PER_RUN - books)
-      for (const note of batch) {
-        const outcome = await place(env, store, settings, note)
-        if (outcome === 'created') {
-          account.created += 1
-        } else if (outcome === 'updated') {
-          account.updated += 1
+  const { author } = spec
+  const outcome = await store.write({ path, source: merged, baseVersion: version, author })
+  if (outcome.status !== 'ok') {
+    throw new Error(`${path} changed while Readwise wrote it`)
+  }
+  account.updated += 1
+}
+
+/** Every document on `page`, each with what it takes to place it. */
+function itemsOf(run: ReadwiseRun, page: ReadwisePage) {
+  return [
+    ...page.notes.map((note) => ({
+      id: note.sourceId,
+      name: note.title,
+      work: async () => await place(run, note),
+    })),
+    ...page.unreadable.map(({ id, title }) => ({
+      id,
+      name: title,
+      work: async () => {
+        throw new Error('Readwise sent it in a shape Kore can’t read')
+      },
+    })),
+  ]
+}
+
+/** Readwise, asked through `fetchFn`. */
+export function readwiseSource(fetchFn: typeof fetch): CloudConnector<ReadwiseAccount> {
+  const fetchPage = async (
+    { account, settings }: ReadwiseRun,
+    query: Pick<Parameters<typeof fetchReadwisePage>[0], 'since' | 'cursor' | 'ids'>,
+  ): Promise<ReadwisePage> => {
+    const { token } = account
+    const look = { tags: noteTags(settings), shape: settings }
+    return await fetchReadwisePage({ fetchFn, token, ...look, ...query })
+  }
+  return {
+    spec: READWISE_SPEC,
+    upgrade: (stored) => stored,
+    status: (account, settings) => ({
+      folder: settings.folder,
+      importing: account.pass !== null && account.since === null,
+      created: account.created,
+      updated: account.updated,
+    }),
+    async connect({ token, timeZone }, previous) {
+      await verifyReadwiseToken(token, fetchFn)
+      if (previous?.token === token) {
+        return { ...previous, timeZone }
+      }
+      // Maybe another account, whose older highlights the last pass never saw: all of it is read.
+      const { created, updated, lastRunAt } = previous ?? { ...newAccount(), updated: 0 }
+      return {
+        ...newAccount(),
+        token,
+        timeZone,
+        since: null,
+        pass: null,
+        created,
+        updated,
+        lastRunAt,
+      }
+    },
+    /** Go on with the pass in progress, or start one over what changed since the last. */
+    async read(run) {
+      const { account, now } = run
+      const pass = account.pass ?? { startedAt: now.toISOString(), cursor: null, done: [] }
+      account.pass = pass
+      const since =
+        account.since === null
+          ? null
+          : new Date(new Date(account.since).getTime() - readwiseConnector.overlapMs)
+      let books = 0
+      for (let pages = 0; pages < PAGES_PER_RUN && books < BOOKS_PER_RUN; pages += 1) {
+        const page = await fetchPage(run, { since, cursor: pass.cursor })
+        const left = itemsOf(run, page).filter(({ id }) => !pass.done.includes(id))
+        const batch = left.slice(0, BOOKS_PER_RUN - books)
+        for (const { work, ...item } of batch) {
+          await tryItem(run, item, work)
+          pass.done.push(item.id)
+          books += 1
         }
-        pass.done.push(note.sourceId)
-        books += 1
+        if (batch.length < left.length) {
+          // The run's share is spent mid-page: the next run reads this page again.
+          return
+        }
+        if (page.next === null) {
+          account.since = pass.startedAt
+          account.pass = null
+          return
+        }
+        pass.cursor = page.next
+        pass.done = []
       }
-      if (batch.length < left.length) {
-        // The run's share is spent mid-page: the next run reads this page again.
-        break
+    },
+    async retry(run, ids) {
+      const page = await fetchPage(run, { since: null, cursor: null, ids })
+      const items = itemsOf(run, page)
+      for (const { work, ...item } of items) {
+        await tryItem(run, item, work)
       }
-      if (page.next === null) {
-        account.since = pass.startedAt
-        account.pass = null
-        break
+      // Gone from Readwise, or left without highlights.
+      const sent = new Set(items.map(({ id }) => id))
+      for (const id of ids) {
+        if (!sent.has(id)) {
+          forgetFailed(run, id)
+        }
       }
-      pass.cursor = page.next
-      pass.done = []
-    }
-    account.lastError = null
-  } catch (cause) {
-    account.lastError = cause instanceof Error ? cause.message : String(cause)
-    console.warn('Readwise:', account.lastError)
-  } finally {
-    await saveProgress(env.DB, account, now)
+    },
   }
-}
-
-/**
- * Keep this run's progress on the account as it is now: a disconnect or a
- * new token saved while the run went on is never overwritten.
- */
-async function saveProgress(db: D1Database, run: ReadwiseAccount, now: Date): Promise<void> {
-  const current = await readReadwiseAccount(db)
-  if (current === null) {
-    return
-  }
-  const { since, pass, created, updated, lastError } = run
-  await saveSetting(db, ACCOUNT_KEY, {
-    ...current,
-    since,
-    pass,
-    created,
-    updated,
-    lastError,
-    lastRunAt: now.toISOString(),
-  } satisfies ReadwiseAccount)
-}
-
-/** `/readwise/*` for the owner and paired devices (the Worker checks the key first). */
-export async function handleReadwise(
-  request: Request,
-  env: ReadwiseEnv,
-  ctx: ExecutionContext,
-  sync: () => Promise<void>,
-  store: () => Promise<NoteStore>,
-): Promise<Response> {
-  const url = new URL(request.url)
-  if (url.pathname === '/readwise/connect' && request.method === 'POST') {
-    const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
-    const token = typeof body.token === 'string' ? body.token.trim() : ''
-    if (token === '') {
-      return Response.json({ error: 'token is required' }, { status: 400 })
-    }
-    try {
-      await connectReadwise(env, token)
-    } catch (cause) {
-      const message = cause instanceof Error ? cause.message : 'Readwise refused the token'
-      return Response.json({ error: message }, { status: 400 })
-    }
-    await ensureConnectorType(
-      await store(),
-      READWISE_SPEC,
-      await readConnectorSettings(env.DB, READWISE_SPEC),
-    )
-    ctx.waitUntil(sync().catch((cause: unknown) => console.warn('Readwise:', cause)))
-    return Response.json(await readwiseStatus(env.DB))
-  }
-  if (url.pathname === '/readwise/connect' && request.method === 'DELETE') {
-    await disconnectReadwise(env.DB)
-    return new Response(null, { status: 204 })
-  }
-  if (url.pathname === '/readwise/settings' && request.method === 'PUT') {
-    return await handleSettingsPut(request, env.DB, await store(), READWISE_SPEC, () =>
-      readwiseStatus(env.DB),
-    )
-  }
-  if (url.pathname === '/readwise/apply' && request.method === 'POST') {
-    return await handleApplyPost(env.DB, await store(), READWISE_SPEC, () => readwiseStatus(env.DB))
-  }
-  if (url.pathname === '/readwise/status' && request.method === 'GET') {
-    return Response.json(await readwiseStatus(env.DB))
-  }
-  if (url.pathname === '/readwise/sync' && request.method === 'POST') {
-    await sync()
-    return Response.json(await readwiseStatus(env.DB))
-  }
-  return Response.json({ error: 'not found' }, { status: 404 })
 }

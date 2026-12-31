@@ -34,12 +34,14 @@ interface Meeting {
  */
 function fakeGranola(meetings: Meeting[]) {
   const details: string[] = []
+  const hooks = { onList: async (): Promise<void> => {} }
   const fetcher = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input))
     if (new Headers(init?.headers).get('authorization') !== `Bearer ${TOKEN}`) {
       return Response.json({ message: 'unauthorized' }, { status: 401 })
     }
     if (url.pathname === '/v1/notes') {
+      await hooks.onList()
       const size = Number(url.searchParams.get('page_size'))
       const start = Number(url.searchParams.get('cursor') ?? 0)
       const after = Date.parse(url.searchParams.get('created_after') ?? '1970-01-01')
@@ -70,7 +72,7 @@ function fakeGranola(meetings: Meeting[]) {
       summary_markdown: meeting.pending === true ? null : '### Decisions\n\n- Ship it',
     })
   }) as typeof fetch
-  return { fetcher, details }
+  return { fetcher, details, hooks }
 }
 
 async function setup(meetings: Meeting[]) {
@@ -323,5 +325,116 @@ describe('Granola meetings', () => {
     const daily = (await store.get(`daily/${day}.md`))?.source ?? ''
     expect(daily).toMatch(/\[\[Meetings\/.+ Standup\|Standup\]\]/)
     expect(daily).not.toContain('[[Granola/')
+  })
+
+  it('applies the settings to a note known by the meeting’s other id, once', async () => {
+    const uuid = '5211b93d-d2a8-43ba-ac2f-50f9973af269'
+    const { env, call, connect, store } = await setup([{ ...STANDUP, uuid }])
+    await store.write({
+      path: 'Granola/standup.md',
+      source: `---\ngranola_id: ${uuid}\ndate: 2026-12-20\n---\n# Standup\n\nmine\n`,
+      baseVersion: 0,
+      author: 'Marta',
+    })
+    await connect()
+    const put = {
+      method: 'PUT',
+      body: JSON.stringify({ pattern: '{date} {title}', folder: 'Calls' }),
+    }
+    await call('/granola/settings', put)
+    await call('/granola/apply', { method: 'POST' })
+    expect((await store.get('Calls/standup.md'))?.source).toContain('- Granola\n')
+    const latest = async () =>
+      await env.DB.prepare('SELECT MAX(seq) AS seq FROM notes').first<{ seq: number }>()
+    const before = await latest()
+    await call('/granola/apply', { method: 'POST' })
+    expect(await latest()).toEqual(before)
+  })
+
+  it('applies the settings to the notes an earlier Worker knew by either id', async () => {
+    const uuid = '5211b93d-d2a8-43ba-ac2f-50f9973af269'
+    const { env, call, connect, store } = await setup([{ ...STANDUP, uuid }, KICKOFF])
+    const source = `---\ngranola_id: ${uuid}\ndate: 2026-12-20\n---\n# Standup\n\nmine\n`
+    await store.write({ path: 'Granola/standup.md', source, baseVersion: 0, author: 'Marta' })
+    await connect()
+    await env.DB.prepare('UPDATE granola_meetings SET origin = NULL').run()
+    await saveSetting(env.DB, 'granola:settings', { type: 'Call', pattern: '{title}, {date}' })
+    await saveSetting(env.DB, 'granola:looks', [{}])
+    await call('/granola/settings', { method: 'PUT', body: JSON.stringify({ folder: 'Calls' }) })
+    expect(await (await call('/granola/apply', { method: 'POST' })).json()).toMatchObject({
+      lastApplied: { done: 2, moved: 2, failed: 0 },
+    })
+    // Its name was never the sync's.
+    const known = await store.get('Calls/standup.md')
+    expect(known?.source).toContain('- Call\n')
+    expect(known?.source).toContain('mine')
+    expect(await store.get('Calls/Kickoff, 2026-11-02.md')).not.toBeNull()
+  })
+
+  it('renames upgraded notes though the date the pattern uses is off', async () => {
+    const { env, call, connect, store } = await setup([STANDUP])
+    const properties = { date: false }
+    await connect({ settings: { properties } })
+    await env.DB.prepare('UPDATE granola_meetings SET origin = NULL').run()
+    await saveSetting(env.DB, 'granola:settings', { properties, pattern: '{title}, {date}' })
+    await saveSetting(env.DB, 'granola:looks', [{ properties }, {}])
+    await call('/granola/apply', { method: 'POST' })
+    expect(await store.get('Granola/Standup, 2026-12-20.md')).not.toBeNull()
+  })
+
+  it.each([
+    ['its id', false, 'not_1'],
+    ['its id, upgraded', true, 'not_1'],
+    ['the meeting’s other id', false, '5211b93d-d2a8-43ba-ac2f-50f9973af269'],
+    ['the meeting’s other id, upgraded', true, '5211b93d-d2a8-43ba-ac2f-50f9973af269'],
+  ])('applies the settings to a note renamed on a device, by %s', async (_what, upgraded, id) => {
+    const uuid = '5211b93d-d2a8-43ba-ac2f-50f9973af269'
+    const { env, call, connect, store } = await setup([{ ...STANDUP, uuid }])
+    const source = `---\ngranola_id: ${id}\n---\n# Standup\n\nmine\n`
+    await store.write({ path: 'Granola/2026-12-20 Standup.md', source, baseVersion: 0 })
+    await connect()
+    await (upgraded ? env.DB.prepare('UPDATE granola_meetings SET origin = NULL').run() : null)
+    await store.write({ path: 'Granola/2026-12-20 Standup.md', source: null, baseVersion: 1 })
+    await store.write({ path: 'Granola/Mine.md', source, baseVersion: 0 })
+    await call('/granola/settings', { method: 'PUT', body: JSON.stringify({ type: 'Call' }) })
+    expect(await (await call('/granola/apply', { method: 'POST' })).json()).toMatchObject({
+      lastApplied: { done: 1, moved: 0, failed: 0 },
+    })
+    expect((await store.get('Granola/Mine.md'))?.source).toContain('- Call\n')
+  })
+
+  it.each([false, true])(
+    'leaves another meeting’s note alone at the path of one it wrote (upgraded: %s)',
+    async (upgraded) => {
+      const { env, call, connect, store } = await setup([STANDUP])
+      await connect()
+      await (upgraded ? env.DB.prepare('UPDATE granola_meetings SET origin = NULL').run() : null)
+      const path = 'Granola/2026-12-20 Standup.md'
+      const written = await store.get(path)
+      const source = '---\ngranola_id: not_9\n---\n# Another\n'
+      await store.write({ path, source, baseVersion: written?.version ?? 0, author: 'Marta' })
+      await call('/granola/settings', { method: 'PUT', body: JSON.stringify({ folder: 'Calls' }) })
+      await call('/granola/apply', { method: 'POST' })
+      expect((await store.get(path))?.source).toBe(source)
+    },
+  )
+
+  it('keeps a disconnect or a new key made while a run is going', async () => {
+    const { env, call, connect, sync, granola } = await setup([STANDUP])
+    await connect()
+    granola.hooks.onList = async () => {
+      granola.hooks.onList = async () => {}
+      await connect({ timeZone: 'Asia/Tokyo' })
+    }
+    await sync()
+    expect(await readSetting(env.DB, 'granola:account')).toMatchObject({
+      timeZone: 'Asia/Tokyo',
+      fullRead: { cursor: null, skipped: [] },
+      lastError: null,
+    })
+    granola.hooks.onList = async () => {
+      await call('/granola/connect', { method: 'DELETE' })
+    }
+    expect(await sync()).toEqual({ connected: false })
   })
 })

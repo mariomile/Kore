@@ -1,4 +1,4 @@
-import { TaskToolError } from '@kore/core/tasks/task-vault'
+import { ToolRefusal } from '@kore/core/agent-tools/tool-refusal'
 import { type ToolCaller, cleanWhy } from './caller'
 import {
   ALLOWANCE_SPENT,
@@ -8,9 +8,9 @@ import {
   isUndone,
 } from './d1-errors'
 import { type Operation, type Preview, newOperation, receiptOwner } from './operations'
-import type { Receipt, ReceiptName, Receipts } from './receipts'
+import type { Receipt, Receipts } from './receipts'
 import type { NoteStore } from './store'
-import type { Args } from './tool'
+import type { Args, Tool } from './tool'
 import { ToolError } from './tool-error'
 
 /** The answer of a write that went in: the tool's own fields, then what became of the write. */
@@ -93,7 +93,7 @@ function outcomeUnknown({ id, key }: Operation): ToolError {
     : new ToolError(
         "Kore Cloud lost its database, so it can't tell whether this went in. Make the same call again with the same idempotency_key: it is written only once.",
         'OUTCOME_UNKNOWN',
-        { operation_id: id, idempotency_key: key },
+        { operation_id: id, idempotency_key: key.key },
       )
 }
 
@@ -103,20 +103,18 @@ function logFailure({ id, tool, isSent }: Operation, cause: unknown): void {
 }
 
 /** The receipt of a call that threw `cause` when its write did go in; throws why when none did. */
-async function settle(
-  receipts: Receipts,
-  name: ReceiptName,
-  operation: Operation,
-  cause: unknown,
-): Promise<Receipt> {
-  const isRefusal = cause instanceof TaskToolError
+async function settle(receipts: Receipts, operation: Operation, cause: unknown): Promise<Receipt> {
+  const isRefusal = cause instanceof ToolRefusal
   if (isRefusal && operation.key === null) {
     throw cause
   }
   if (!isRefusal) {
     logFailure(operation, cause)
   }
-  const receipt = await receipts.find(name).catch(() => {
+  if (operation.key === null && !operation.isSent) {
+    throw nothingWritten(cause, operation)
+  }
+  const receipt = await receipts.find(operation.key ?? { id: operation.id }).catch(() => {
     throw outcomeUnknown(operation)
   })
   // A twin of this call may have gone in first: its write is the answer, not the refusal it caused.
@@ -133,40 +131,38 @@ async function settle(
 
 /**
  * Run one write tool so that its answer always says what became of the write.
- * A call repeated with the same `idempotency_key` gets the first call's
- * answer, and one that breaks after its write went in still answers with it.
+ * A call repeated with the same key gets the first call's answer, and one that
+ * breaks after its write went in still answers with it.
  */
 export async function runWrite(
   store: NoteStore,
-  tool: string,
+  tool: Tool,
   args: Args,
   caller: ToolCaller,
-  run: (args: Args, writer: ToolCaller) => Promise<unknown>,
+  terms: Pick<Operation, 'key' | 'isDryRun'>,
 ): Promise<WriteAnswer> {
-  const operation = await newOperation(tool, args, caller.trace.id)
-  const { id, key } = operation
-  const name = key === null ? { id } : { key }
+  const operation = await newOperation(tool.name, args, caller.trace.id, terms)
+  const { key } = operation
   const receipts = store.receipts(receiptOwner(caller))
   let receipt: Receipt | null = null
   if (key !== null) {
-    receipt = await receipts.find(name).catch((cause: unknown) => {
+    receipt = await receipts.find(key).catch((cause: unknown) => {
       logFailure(operation, cause)
       throw outcomeUnknown(operation)
     })
   }
   if (receipt === null) {
     try {
-      const { idempotency_key: _key, dry_run: _dryRun, ...rest } = args
-      await run(rest, { ...caller, why: cleanWhy(args.why), operation })
+      await tool.run(store, args, { ...caller, why: cleanWhy(args.why), operation })
       if (operation.preview !== null) {
         return previewAnswer(operation.preview)
       }
       if (operation.receipt === null) {
-        throw new Error(`${tool} answered without a receipt`)
+        throw new Error(`${tool.name} answered without a receipt`)
       }
       receipt = operation.receipt
     } catch (cause) {
-      receipt = await settle(receipts, name, operation, cause)
+      receipt = await settle(receipts, operation, cause)
     }
   }
   const answer = answerTo(operation, receipt)

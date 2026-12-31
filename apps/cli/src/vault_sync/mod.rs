@@ -7,48 +7,76 @@
 //! The host never merges text. Every write an agent makes is a *structural*
 //! CLI operation (append a bullet, claim a new file, splice one frontmatter
 //! key, one tag line, one task marker), so the host records the operation
-//! itself in a journal next to its commit. When the remote has moved:
+//! itself in a journal next to its commit. This module is the only one that
+//! commits here: the memory kit's script, which commits on its own
+//! elsewhere, is told not to ([`leaving_the_commit`]). When the remote has
+//! moved:
 //!
 //! 1. no unpushed host commits: fast-forward;
 //! 2. unpushed commits that rebase cleanly: rebase;
 //! 3. a rebase that conflicts: abort, reset to the remote, and **replay** the
 //!    journal's operations through the CLI on top of the Mac's version.
+//!    Commits the journal does not know (made by hand, or by an older host)
+//!    are picked back on top first.
+//!
+//! Whatever was written here and is not in the result (a commit that conflicts,
+//! an operation that no longer applies, a note edited by hand while one ran)
+//! stays on a `kore-kept/…` branch of the clone and is reported.
 //!
 //! Replay re-runs the same subcommand with the same arguments, so privacy,
 //! path and write rules stay the CLI's, and the result is what the agent
 //! would have got had it written a moment later. The host therefore never
-//! commits conflict markers and never wedges; an operation that no longer
-//! applies (its note was deleted on the Mac) is dropped and logged. Conflicts
-//! can still happen on the *Mac*, where the app's git sync already commits
-//! them as markers (Plan 12).
+//! commits conflict markers and never wedges. Conflicts can still happen on the
+//! *Mac*, where the app's git sync already commits them as markers (Plan 12).
+//!
+//! The journal is the source of truth after a crash. A write runs, enters the
+//! journal, then is committed with its id in a `Kore-Operation` trailer, and
+//! leaves the journal only once pushed. So a journaled operation whose id is
+//! nowhere in the history still has to be replayed, and one whose id is there
+//! landed already, whatever moment the process died at. One that died before it
+//! was journaled left a marker ([`StateDir::begin_write`]), and what it wrote is
+//! committed as it is. The agent gets the answer of the last run: a claim that
+//! lost to one pushed meanwhile is answered as refused.
 //!
 //! After every pull that changed files, and after every write, the index is
 //! refreshed with `kore index` so search sees the new state.
 //!
+//! One process works on the clone at a time ([`hold`]), so a `kore sync` from
+//! cron can run beside the server.
+//!
 //! The clone must be dedicated to the host: a dirty working tree at start is
-//! refused, and `.kore/` (bar `proposals/`) is added to `.git/info/exclude` (never to the
+//! refused, only what Kore syncs is ever committed ([`Git::stage`]), and `.kore/` (bar `proposals/`) is added to `.git/info/exclude` (never to the
 //! vault's own `.gitignore`) so the index is never committed.
 
-use crate::agent_identity::AgentIdentity;
+use std::collections::HashMap;
 use std::fs;
 use std::io::Write;
-use std::path::{Path, PathBuf};
-use std::process::Command;
-use std::sync::{Mutex, RwLock};
+use std::path::Path;
+use std::sync::RwLock;
 
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
+use crate::agent_identity::AgentIdentity;
 use crate::error::CliError;
+use crate::mcp::kit::leaving_the_commit;
 use crate::mcp::task_tools::only_reads;
 use crate::mcp::{RunOutput, Runner};
 
 mod deletions;
+mod git;
+mod hold;
+mod journal;
 use deletions::Direction;
 pub use deletions::Paused;
+use git::{Git, GitOutput, OPERATION_TRAILER};
+use hold::StateDir;
+pub use journal::Operation;
+use journal::{new_id, Journal};
 
 /// Subcommands that only read. Anything else (including subcommands added
 /// later) is treated as a write: serialized, committed when it changed the
-/// tree, and journaled.
+/// tree, and journaled. A test holds the list to the effect each MCP tool
+/// declares.
 const READS: &[&str] = &[
     "today",
     "search",
@@ -71,33 +99,16 @@ const READS: &[&str] = &[
     "explain",
     "skills",
     "active",
+    "coverage",
+    "neighborhood",
+    "lint",
+    "library",
 ];
-
-/// Who signs the host's commits.
-const AUTHOR_NAME: &str = "Kore host";
-const AUTHOR_EMAIL: &str = "kore-host@localhost";
 
 /// Attempts at fetch → integrate → push before giving up until the next sync.
 const PUSH_ATTEMPTS: usize = 3;
 
-/// One agent write, as the CLI ran it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Operation {
-    pub args: Vec<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub stdin: Option<String>,
-    /// The agent that asked for the write; `None` is the owner.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub agent: Option<AgentIdentity>,
-}
-
-impl Operation {
-    fn is_read(&self) -> bool {
-        is_read(&self.args)
-    }
-}
-
-fn is_read(args: &[String]) -> bool {
+pub(crate) fn is_read(args: &[String]) -> bool {
     let Some(subcommand) = args.first() else {
         return true;
     };
@@ -136,8 +147,12 @@ pub struct SyncReport {
     pub pushed: usize,
     /// Operations re-run on top of the remote after a conflicting rebase.
     pub replayed: usize,
-    /// Operations that no longer applied and were dropped, with the reason.
+    /// What was written here and is not on the remote, with the branch of the
+    /// clone that keeps it: a refused operation with the reason, an edit made
+    /// while an operation ran, a commit made outside kore.
     pub dropped: Vec<String>,
+    /// New files here that Kore does not sync, so nobody else has them.
+    pub unpublished: usize,
     /// Whether the index was refreshed.
     pub reindexed: bool,
     /// Set when the remote could not be reached; writes stay journaled.
@@ -148,100 +163,38 @@ pub struct SyncReport {
     pub paused: Option<Paused>,
 }
 
-/// Thin wrapper over the `git` binary, rooted at the clone.
-struct Git {
-    root: PathBuf,
-}
-
-struct GitOutput {
-    success: bool,
-    stdout: String,
-    stderr: String,
-}
-
-impl Git {
-    fn run(&self, args: &[&str]) -> Result<GitOutput, CliError> {
-        let output = Command::new("git")
-            .arg("-C")
-            .arg(&self.root)
-            .args(["-c", &format!("user.name={AUTHOR_NAME}")])
-            .args(["-c", &format!("user.email={AUTHOR_EMAIL}")])
-            .args(["-c", "commit.gpgsign=false"])
-            .args(args)
-            .env("GIT_TERMINAL_PROMPT", "0")
-            .output()
-            .map_err(|err| CliError::runtime(format!("could not run git: {err}")))?;
-        Ok(GitOutput {
-            success: output.status.success(),
-            stdout: String::from_utf8_lossy(&output.stdout).trim().to_string(),
-            stderr: String::from_utf8_lossy(&output.stderr).trim().to_string(),
-        })
-    }
-
-    /// Run and require success.
-    fn ok(&self, args: &[&str]) -> Result<String, CliError> {
-        let output = self.run(args)?;
-        if output.success {
-            Ok(output.stdout)
-        } else {
-            Err(CliError::runtime(format!(
-                "git {} failed: {}",
-                args.join(" "),
-                output.stderr
-            )))
-        }
-    }
-
-    fn count(&self, range: &str) -> Result<usize, CliError> {
-        let count = self.ok(&["rev-list", "--count", range])?;
-        count
-            .parse()
-            .map_err(|_| CliError::runtime(format!("git rev-list gave {count:?}")))
-    }
-
-    fn dirty(&self) -> Result<bool, CliError> {
-        Ok(!self.ok(&["status", "--porcelain"])?.is_empty())
-    }
-}
-
-/// The host's sync state: the journal of unpushed operations.
-struct Journal {
-    path: PathBuf,
-    operations: Vec<Operation>,
-}
-
-impl Journal {
-    fn load(path: PathBuf) -> Result<Self, CliError> {
-        let operations = match fs::read_to_string(&path) {
-            Ok(text) => text
-                .lines()
-                .filter(|line| !line.trim().is_empty())
-                .map(serde_json::from_str)
-                .collect::<Result<_, _>>()
-                .map_err(|err| {
-                    CliError::runtime(format!("unreadable sync journal {}: {err}", path.display()))
-                })?,
-            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Vec::new(),
-            Err(err) => return Err(err.into()),
+impl SyncReport {
+    /// The line about new files that stay here, when there are any.
+    pub fn unpublished_line(&self) -> Option<String> {
+        let what = match self.unpublished {
+            0 => return None,
+            1 => "1 new file here is not a note or an attachment, so it was".to_string(),
+            count => format!("{count} new files here are not notes or attachments, so they were"),
         };
-        Ok(Self { path, operations })
+        Some(format!("{what} not published"))
     }
 
-    fn save(&self) -> Result<(), CliError> {
-        if let Some(parent) = self.path.parent() {
-            fs::create_dir_all(parent)?;
+    /// This report and the one of what came after it, as one.
+    pub fn then(mut self, later: Self) -> Self {
+        self.pulled += later.pulled;
+        self.pushed += later.pushed;
+        self.replayed += later.replayed;
+        self.dropped.extend(later.dropped);
+        self.reindexed |= later.reindexed;
+        Self {
+            unpublished: later.unpublished,
+            offline: later.offline,
+            paused: later.paused,
+            ..self
         }
-        let temporary = self.path.with_extension("jsonl.tmp");
-        let mut file = fs::File::create(&temporary)?;
-        for operation in &self.operations {
-            let line = serde_json::to_string(operation)
-                .map_err(|err| CliError::runtime(err.to_string()))?;
-            writeln!(file, "{line}")?;
-        }
-        file.sync_all()?;
-        fs::rename(&temporary, &self.path)?;
-        Ok(())
     }
+}
+
+/// One pass under way: what it did, and what each replayed operation answered.
+#[derive(Default)]
+struct Pass {
+    report: SyncReport,
+    answers: HashMap<String, RunOutput>,
 }
 
 /// A git-synced vault in front of a [`Runner`]. Reads run concurrently;
@@ -253,7 +206,8 @@ pub struct VaultSync<R: Runner> {
     branch: String,
     /// Exclusive for writes and syncs, shared for reads.
     tree: RwLock<()>,
-    journal: Mutex<Journal>,
+    /// The same between processes, and what outlives them.
+    state: StateDir,
     /// Print what each sync did on stderr (the long-running server does).
     pub log: bool,
 }
@@ -262,45 +216,44 @@ impl<R: Runner> VaultSync<R> {
     /// Prepare `root` (a git clone) for syncing through `inner`, which runs
     /// `kore` subcommands against the same folder.
     pub fn open(root: &Path, inner: R, options: SyncOptions) -> Result<Self, CliError> {
-        let git = Git {
-            root: root.to_path_buf(),
-        };
-        let inside = git.run(&["rev-parse", "--is-inside-work-tree"])?;
-        if !inside.success || inside.stdout != "true" {
-            return Err(CliError::Usage(format!(
+        let git = Git::open(root)?.ok_or_else(|| {
+            CliError::Usage(format!(
                 "--sync needs the graph to be a git clone; {} is not one",
                 root.display()
-            )));
-        }
-        let branch = match options.branch {
-            Some(branch) => branch,
-            None => git.ok(&["symbolic-ref", "--short", "HEAD"]).map_err(|_| {
-                CliError::Usage("--sync needs a checked-out branch (HEAD is detached)".into())
-            })?,
-        };
+            ))
+        })?;
         if !git.run(&["remote", "get-url", &options.remote])?.success {
             return Err(CliError::Usage(format!(
                 "the clone has no git remote named {}",
                 options.remote
             )));
         }
-        let git_dir = PathBuf::from(git.ok(&["rev-parse", "--absolute-git-dir"])?);
-        exclude_index(&git, &git_dir)?;
-        if git.dirty()? {
+        let state = StateDir::of(&git)?;
+        let hold = state.hold(&git)?;
+        let branch = match options.branch {
+            Some(branch) => branch,
+            None => git.ok(&["symbolic-ref", "--short", "HEAD"]).map_err(|_| {
+                CliError::Usage("--sync needs a checked-out branch (HEAD is detached)".into())
+            })?,
+        };
+        exclude_index(&git)?;
+        // Changes left by a write that was cut short are still to be committed.
+        let is_ours = state.interrupted()?.is_some()
+            || !missing(&git, &options.remote, &hold.journal)?.is_empty();
+        if git.dirty()? && !is_ours {
             return Err(CliError::Usage(format!(
                 "{} has uncommitted changes; the synced clone must only be written by kore \
                  (commit or discard them first)",
                 root.display()
             )));
         }
-        let journal = Journal::load(git_dir.join("kore-sync").join("journal.jsonl"))?;
         Ok(Self {
             inner,
             git,
             remote: options.remote,
             branch,
             tree: RwLock::new(()),
-            journal: Mutex::new(journal),
+            state,
             log: false,
         })
     }
@@ -324,22 +277,30 @@ impl<R: Runner> VaultSync<R> {
 
     fn pass(&self, confirm_deletions: bool) -> Result<SyncReport, CliError> {
         let _tree = self.tree.write().unwrap_or_else(|err| err.into_inner());
-        let mut journal = self.journal.lock().unwrap_or_else(|err| err.into_inner());
-        let mut report = SyncReport::default();
-        self.sync_locked(&mut journal, &mut report, confirm_deletions)?;
-        if report.pulled > 0 || report.replayed > 0 {
-            report.reindexed = self.reindex();
-        }
-        if self.log {
-            log_report(&report);
-        }
-        Ok(report)
+        let mut hold = self.state.hold(&self.git)?;
+        let mut pass = Pass::default();
+        self.integrate(&mut hold.journal, &mut pass, confirm_deletions)?;
+        self.finish(&mut pass, false);
+        Ok(pass.report)
     }
 
-    fn sync_locked(
+    /// Refresh the index when the pass, or the write it carried, `changed`
+    /// the tree, and say what happened.
+    fn finish(&self, pass: &mut Pass, changed: bool) {
+        let report = &mut pass.report;
+        if changed || report.pulled > 0 || report.replayed > 0 {
+            report.reindexed = self.reindex();
+        }
+        report.unpublished = self.git.unpublished().unwrap_or_default();
+        if self.log {
+            log_report(report);
+        }
+    }
+
+    fn integrate(
         &self,
         journal: &mut Journal,
-        report: &mut SyncReport,
+        pass: &mut Pass,
         confirm_deletions: bool,
     ) -> Result<(), CliError> {
         let upstream = self.upstream();
@@ -350,40 +311,36 @@ impl<R: Runner> VaultSync<R> {
                 deletions::check(&self.git, &upstream, side, direction)
             }
         };
+        self.settle(journal, pass)?;
         for _ in 0..PUSH_ATTEMPTS {
             let fetch = self
                 .git
                 .run(&["fetch", "--quiet", &self.remote, &self.branch])?;
             if !fetch.success {
-                report.offline = Some(fetch.stderr);
+                pass.report.offline = Some(fetch.stderr);
                 return Ok(());
             }
             let behind = self.git.count(&format!("HEAD..{upstream}"))?;
-            let ahead = self.git.count(&format!("{upstream}..HEAD"))?;
             if behind > 0 {
                 if let Some(paused) = guard(&upstream, Direction::Incoming)? {
-                    report.paused = Some(paused);
+                    pass.report.paused = Some(paused);
                     return Ok(());
                 }
-                report.pulled += behind;
-                if ahead == 0 {
+                pass.report.pulled += behind;
+                if self.git.count(&format!("{upstream}..HEAD"))? == 0 {
                     self.git.ok(&["merge", "--ff-only", "--quiet", &upstream])?;
-                } else if !self.git.run(&["rebase", "--quiet", &upstream])?.success {
-                    let _ = self.git.run(&["rebase", "--abort"]);
-                    self.git.ok(&["reset", "--hard", "--quiet", &upstream])?;
-                    self.replay(journal, report)?;
+                } else {
+                    self.go_on_top_of(&upstream, journal, pass)?;
                 }
             }
-            if self.git.count(&format!("{upstream}..HEAD"))? == 0 {
-                journal.operations.clear();
-                journal.save()?;
-                return Ok(());
+            let ahead = self.git.count(&format!("{upstream}..HEAD"))?;
+            if ahead == 0 {
+                return journal.clear();
             }
             if let Some(paused) = guard("HEAD", Direction::Outgoing)? {
-                report.paused = Some(paused);
+                pass.report.paused = Some(paused);
                 return Ok(());
             }
-            let pushed = self.git.count(&format!("{upstream}..HEAD"))?;
             let refspec = format!("HEAD:refs/heads/{}", self.branch);
             let push = self
                 .git
@@ -393,13 +350,11 @@ impl<R: Runner> VaultSync<R> {
                 let _ = self
                     .git
                     .run(&["fetch", "--quiet", &self.remote, &self.branch]);
-                report.pushed += pushed;
-                journal.operations.clear();
-                journal.save()?;
-                return Ok(());
+                pass.report.pushed += ahead;
+                return journal.clear();
             }
             if !rejected(&push) {
-                report.offline = Some(push.stderr);
+                pass.report.offline = Some(push.stderr);
                 return Ok(());
             }
             // Someone pushed in between: fetch and integrate again.
@@ -410,63 +365,222 @@ impl<R: Runner> VaultSync<R> {
         )))
     }
 
-    /// Re-run every journaled operation on top of the freshly reset tree,
-    /// one commit each; drop the ones that no longer apply.
-    fn replay(&self, journal: &mut Journal, report: &mut SyncReport) -> Result<(), CliError> {
-        let mut kept = Vec::with_capacity(journal.operations.len());
-        for operation in journal.operations.drain(..) {
-            let output = self.run_inner(&operation);
-            if output.success && self.commit(&operation)? {
-                report.replayed += 1;
-                kept.push(operation);
-            } else {
-                // A failed write leaves the tree as it was; make sure of it.
-                self.git.ok(&["reset", "--hard", "--quiet"])?;
-                self.git.ok(&["clean", "-fdq"])?;
-                let reason = if output.success {
-                    "no change".to_string()
-                } else {
-                    output.text.trim().to_string()
-                };
-                report
-                    .dropped
-                    .push(format!("kore {}: {reason}", operation.args.join(" ")));
-            }
+    /// Put the host's commits on top of the remote's.
+    fn go_on_top_of(
+        &self,
+        upstream: &str,
+        journal: &mut Journal,
+        pass: &mut Pass,
+    ) -> Result<(), CliError> {
+        // A rebase leaves merges out, and with them what was settled in one.
+        let by_hand = self.git.merges_by_hand(&format!("{upstream}..HEAD"))?;
+        self.state.begin(&self.branch)?;
+        if by_hand.is_empty() && self.rebase(upstream)? {
+            return self.state.end();
         }
-        journal.operations = kept;
-        journal.save()
+        let moved = self.start_over(upstream, &by_hand, journal, pass);
+        if moved.is_err() {
+            self.state.recover(&self.git)?;
+        }
+        moved
     }
 
-    /// Commit whatever the last write changed. `false` when it changed nothing.
-    fn commit(&self, operation: &Operation) -> Result<bool, CliError> {
-        if !self.git.dirty()? {
-            return Ok(false);
+    /// Rebase the host's commits; `false`, changing nothing, on a conflict.
+    /// A commit whose change the remote already has is kept, empty, because
+    /// its trailer is what says the operation landed.
+    fn rebase(&self, upstream: &str) -> Result<bool, CliError> {
+        let keep = ["--empty=keep", "--reapply-cherry-picks"];
+        let rebase = [&["rebase", "--quiet"], &keep[..], &[upstream]].concat();
+        if self.git.run(&rebase)?.success {
+            return Ok(true);
         }
-        self.git.ok(&["add", "--all"])?;
-        let message = format!("kore: {} (via MCP)", summary(operation));
-        match &operation.agent {
-            Some(agent) => {
-                let message = format!("{message}\n\n{}", agent.trailer());
-                let user = format!("user.name={}", agent.name);
-                let email = format!("user.email={}", agent.email);
-                self.git.ok(&[
-                    "-c",
-                    &user,
-                    "-c",
-                    &email,
-                    "commit",
-                    "--quiet",
-                    "--no-verify",
-                    "-m",
-                    &message,
-                ])?;
-            }
-            None => {
-                self.git
-                    .ok(&["commit", "--quiet", "--no-verify", "-m", &message])?;
+        let _ = self.git.run(&["rebase", "--abort"]);
+        Ok(false)
+    }
+
+    /// Start from the remote and put the host's work back on top: the commits
+    /// the journal does not know as they are, then the journaled operations by
+    /// running them again. The branch moves only when all of it is there.
+    fn start_over(
+        &self,
+        upstream: &str,
+        by_hand: &[git::Commit],
+        journal: &mut Journal,
+        pass: &mut Pass,
+    ) -> Result<(), CliError> {
+        let mut unknown = self.git.commits(&[&format!("{upstream}..HEAD")])?;
+        unknown.retain(|commit| !journal.operations.iter().any(|known| known.is_in(commit)));
+        let head = self.git.ok(&["rev-parse", "HEAD"])?;
+        self.git
+            .ok(&["checkout", "--quiet", "--detach", upstream])?;
+        let mut lost = Vec::new();
+        for commit in &unknown {
+            if !self.git.pick(commit)? {
+                lost.push(format!(
+                    "commit \"{}\", made outside kore, conflicts with the remote",
+                    commit.subject
+                ));
             }
         }
-        Ok(true)
+        lost.extend(by_hand.iter().map(|merge| {
+            format!(
+                "merge \"{}\" has changes made by hand, which cannot be put on top of the remote",
+                merge.subject
+            )
+        }));
+        for what in lost {
+            self.keep(what, &head, pass)?;
+        }
+        let refused = self.replay_missing(journal, pass, Some(&head))?;
+        self.git.ok(&["checkout", "--quiet", "-B", &self.branch])?;
+        self.state.end()?;
+        forget(journal, &refused)
+    }
+
+    /// Report `what` was left out of the result, and keep `commit`, which has
+    /// it, on a branch of the clone.
+    fn keep(&self, what: String, commit: &str, pass: &mut Pass) -> Result<(), CliError> {
+        let name = self.git.ok(&["rev-parse", "--short", commit])?;
+        let branch = format!("kore-kept/{name}");
+        self.git.ok(&["branch", "--force", &branch, commit])?;
+        let dropped = format!("{what}; it is kept on the branch {branch}");
+        pass.report.dropped.push(dropped);
+        Ok(())
+    }
+
+    /// Give everything the clone holds its commit: changes left uncommitted
+    /// (a crash, a failed commit, a note edited here by hand), then the
+    /// journaled operations whose commit is missing.
+    fn settle(&self, journal: &mut Journal, pass: &mut Pass) -> Result<(), CliError> {
+        let interrupted = self.state.interrupted()?;
+        if self.git.dirty()? {
+            // Operations run in order, so the changes are the first missing one's.
+            let missing = missing(&self.git, &self.remote, journal)?;
+            match (missing.first(), &interrupted) {
+                (Some(&index), _) => self.commit_operation(journal, index)?,
+                // How far it got is not known, so it is not run again.
+                (None, Some(command)) => {
+                    let subject = format!("kore: left by an interrupted {command}");
+                    self.commit(&subject, None, None)?;
+                }
+                (None, None) => self.commit("kore: files changed outside kore", None, None)?,
+            }
+        }
+        if interrupted.is_some() {
+            self.state.end_write()?;
+        }
+        let refused = self.replay_missing(journal, pass, None)?;
+        forget(journal, &refused)
+    }
+
+    /// Run again, one commit each, the journaled operations that have none.
+    /// Answers with the ones that no longer apply. What an operation's first
+    /// commit has and the result has not is kept with that commit, or with
+    /// `head`, the host's last one, when the replay starts over from it.
+    fn replay_missing(
+        &self,
+        journal: &mut Journal,
+        pass: &mut Pass,
+        head: Option<&str>,
+    ) -> Result<Vec<usize>, CliError> {
+        let missing = missing(&self.git, &self.remote, journal)?;
+        let mut refused = Vec::new();
+        if missing.is_empty() {
+            return Ok(refused);
+        }
+        let not_remote = format!("--remotes={}", self.remote);
+        let ever_here = ["--reflog", "--branches", "--not", &not_remote];
+        let earlier = self.git.commits(&ever_here)?;
+        for index in missing {
+            let operation = &journal.operations[index];
+            let first = earlier.iter().rfind(|commit| operation.is_in(commit));
+            let mut left_out = format!("kore {}: ", operation.args.join(" "));
+            let new_before = self.git.new_files()?;
+            let output = self.run_inner(operation);
+            let is_replayed = output.success && self.git.changed_since(&new_before)?;
+            if is_replayed {
+                self.commit_operation(journal, index)?;
+                pass.report.replayed += 1;
+            } else {
+                // A failed write leaves the tree as it was; make sure of it.
+                self.git.restore(&new_before)?;
+                refused.push(index);
+                left_out += if output.success {
+                    "no change"
+                } else {
+                    output.text.trim()
+                };
+            }
+            let lost = match first {
+                Some(first) => {
+                    let again = is_replayed.then_some("HEAD");
+                    self.git.left_out(&first.sha, again)?
+                }
+                None => Vec::new(),
+            };
+            match first {
+                Some(first) if !lost.is_empty() => {
+                    if is_replayed {
+                        let files = lost.join(", ");
+                        left_out +=
+                            &format!("run again without the change made to {files} meanwhile");
+                    }
+                    self.keep(left_out, head.unwrap_or(&first.sha), pass)?;
+                }
+                _ if !is_replayed => pass.report.dropped.push(left_out),
+                _ => {}
+            }
+            let id = journal.operations[index].id.clone();
+            pass.answers.insert(id, output);
+        }
+        Ok(refused)
+    }
+
+    /// Commit what a journaled operation changed, under its id.
+    fn commit_operation(&self, journal: &mut Journal, index: usize) -> Result<(), CliError> {
+        if journal.operations[index].id.is_empty() {
+            journal.operations[index].id = new_id();
+            journal.save()?;
+        }
+        let operation = &journal.operations[index];
+        self.commit(
+            &operation.subject(),
+            operation.agent.as_ref(),
+            Some(&operation.id),
+        )
+    }
+
+    /// Commit every change Kore syncs, signed by `agent` or by the host.
+    fn commit(
+        &self,
+        subject: &str,
+        agent: Option<&AgentIdentity>,
+        operation: Option<&str>,
+    ) -> Result<(), CliError> {
+        if let Some(command) = self.git.unfinished()? {
+            return Err(CliError::runtime(format!(
+                "a git {command} is not finished"
+            )));
+        }
+        self.git.stage()?;
+        let trailers: Vec<String> = agent
+            .map(AgentIdentity::trailer)
+            .into_iter()
+            .chain(operation.map(|id| format!("{OPERATION_TRAILER}: {id}")))
+            .collect();
+        let message = format!("{subject}\n\n{}", trailers.join("\n"));
+        let author = agent.map(|agent| {
+            [
+                format!("user.name={}", agent.name),
+                format!("user.email={}", agent.email),
+            ]
+        });
+        let mut command = Vec::new();
+        for setting in author.iter().flatten() {
+            command.extend(["-c", setting.as_str()]);
+        }
+        command.extend(["commit", "--quiet", "--no-verify", "-m", message.trim_end()]);
+        self.git.ok(&command).map(drop)
     }
 
     /// `kore index` over the clone; a failure is logged, never fatal.
@@ -479,58 +593,97 @@ impl<R: Runner> VaultSync<R> {
     }
 
     /// Run `operation` as whoever asked for it, so the CLI's rules for agents
-    /// hold here and in a replay too.
+    /// hold here and in a replay too. Its changes are left for [`Self::commit`].
     fn run_inner(&self, operation: &Operation) -> RunOutput {
+        let args = leaving_the_commit(&operation.args);
         let stdin = operation.stdin.as_deref();
         match &operation.agent {
-            Some(agent) => self.inner.run_as(&operation.args, stdin, agent, None),
-            None => self.inner.run(&operation.args, stdin),
+            Some(agent) => self.inner.run_as(&args, stdin, agent, None),
+            None => self.inner.run(&args, stdin),
         }
     }
 
-    fn write(&self, operation: Operation) -> RunOutput {
+    /// Run a write and answer with what stands once it met the remote.
+    fn write(&self, operation: &Operation) -> (RunOutput, SyncReport) {
         let _tree = self.tree.write().unwrap_or_else(|err| err.into_inner());
-        let mut journal = self.journal.lock().unwrap_or_else(|err| err.into_inner());
+        let mut pass = Pass::default();
+        let mut hold = match self.state.hold(&self.git) {
+            Ok(hold) => hold,
+            Err(err) => return (refused(operation, &err), pass.report),
+        };
+        let journal = &mut hold.journal;
         // Write on the freshest tree, so a later replay is rare.
-        let mut before = SyncReport::default();
-        if let Err(err) = self.sync_locked(&mut journal, &mut before, false) {
+        self.integrate_or_log(journal, &mut pass);
+        let written = self
+            .settle(journal, &mut pass)
+            .and_then(|()| self.record(operation, journal));
+        let (output, changed) = match written {
+            Ok(written) => written,
+            Err(err) => (refused(operation, &err), false),
+        };
+        if changed {
+            self.integrate_or_log(journal, &mut pass);
+        }
+        self.finish(&mut pass, changed);
+        let output = pass.answers.remove(&operation.id).unwrap_or(output);
+        (output, pass.report)
+    }
+
+    fn integrate_or_log(&self, journal: &mut Journal, pass: &mut Pass) {
+        // A pause or an unreachable remote is about this attempt, not the last.
+        pass.report.offline = None;
+        pass.report.paused = None;
+        if let Err(err) = self.integrate(journal, pass, false) {
             if self.log {
                 eprintln!("kore sync: {err}");
             }
         }
-        let output = self.run_inner(&operation);
+    }
+
+    /// Run `operation` on a clean tree, journal it and commit what it
+    /// changed. Answers with its output and whether it changed anything.
+    fn record(
+        &self,
+        operation: &Operation,
+        journal: &mut Journal,
+    ) -> Result<(RunOutput, bool), CliError> {
+        self.state.begin_write(&operation.summary())?;
+        let recorded = self.run_and_commit(operation, journal)?;
+        self.state.end_write()?;
+        Ok(recorded)
+    }
+
+    fn run_and_commit(
+        &self,
+        operation: &Operation,
+        journal: &mut Journal,
+    ) -> Result<(RunOutput, bool), CliError> {
+        let new_before = self.git.new_files()?;
+        let output = self.run_inner(operation);
+        if !self.git.dirty()? {
+            return Ok((output, false));
+        }
         if !output.success {
-            return output;
+            // What it wrote before failing is real (the source that worked, of
+            // two), but running it again would not be the same write.
+            let subject = format!("kore: left by a failed {}", operation.summary());
+            self.commit(&subject, operation.agent.as_ref(), None)?;
+            return Ok((output, true));
         }
-        let recorded = (|| -> Result<bool, CliError> {
-            let changed = self.commit(&operation)?;
-            if changed {
-                journal.operations.push(operation.clone());
-                journal.save()?;
-            }
-            Ok(changed)
-        })();
-        match recorded {
-            Ok(true) => {
-                let mut after = SyncReport::default();
-                if let Err(err) = self.sync_locked(&mut journal, &mut after, false) {
-                    if self.log {
-                        eprintln!("kore sync: {err}");
-                    }
-                }
-                after.pulled += before.pulled;
-                after.reindexed = self.reindex();
-                if self.log {
-                    log_report(&after);
-                }
-            }
-            Ok(false) => {}
-            Err(err) => {
-                // The note is written; only its sync bookkeeping failed.
-                eprintln!("kore sync: could not record {}: {err}", summary(&operation));
-            }
+        journal.operations.push(operation.clone());
+        if let Err(err) = journal.save() {
+            journal.operations.pop();
+            self.git.restore(&new_before)?;
+            return Err(err);
         }
-        output
+        if let Err(err) = self.commit_operation(journal, journal.operations.len() - 1) {
+            // Journaled, so the next pass commits it.
+            eprintln!(
+                "kore sync: could not commit {} yet: {err}",
+                operation.summary()
+            );
+        }
+        Ok((output, true))
     }
 }
 
@@ -553,6 +706,16 @@ impl<R: Runner> Runner for VaultSync<R> {
 }
 
 impl<R: Runner> VaultSync<R> {
+    /// Run a write as the vault's owner, with what the sync around it did.
+    pub fn run_reporting(&self, args: &[String]) -> (RunOutput, SyncReport) {
+        self.write(&Operation {
+            id: new_id(),
+            args: args.to_vec(),
+            stdin: None,
+            agent: None,
+        })
+    }
+
     fn run_operation(
         &self,
         args: &[String],
@@ -560,15 +723,16 @@ impl<R: Runner> VaultSync<R> {
         agent: Option<AgentIdentity>,
     ) -> RunOutput {
         let operation = Operation {
+            id: new_id(),
             args: args.to_vec(),
             stdin: stdin.map(str::to_string),
             agent,
         };
-        if operation.is_read() {
+        if is_read(args) {
             let _tree = self.tree.read().unwrap_or_else(|err| err.into_inner());
             return self.run_inner(&operation);
         }
-        self.write(operation)
+        self.write(&operation).0
     }
 }
 
@@ -607,6 +771,53 @@ impl<R: Runner> Runner for std::sync::Arc<VaultSync<R>> {
     }
 }
 
+/// The journaled operations whose commit is not in `HEAD`'s history, in order.
+fn missing(git: &Git, remote: &str, journal: &Journal) -> Result<Vec<usize>, CliError> {
+    let not_in = |commits: &[git::Commit]| -> Vec<usize> {
+        let landed = |operation: &Operation| commits.iter().any(|commit| operation.is_in(commit));
+        (0..journal.operations.len())
+            .filter(|&index| !landed(&journal.operations[index]))
+            .collect()
+    };
+    if journal.operations.is_empty() {
+        return Ok(Vec::new());
+    }
+    let waiting = git.commits(&["HEAD", "--not", &format!("--remotes={remote}")])?;
+    let missing = not_in(&waiting);
+    if missing.is_empty() {
+        return Ok(missing);
+    }
+    // Pushed already, with the process gone before it cleared the journal. Only
+    // an id is looked up that far back: a subject repeats.
+    let grep = format!("--grep=^{OPERATION_TRAILER}: ");
+    let mut commits = git.commits(&["HEAD", &grep])?;
+    commits.retain(|commit| !commit.operations.is_empty());
+    commits.extend(waiting);
+    Ok(not_in(&commits))
+}
+
+/// Take the operations a replay refused out of the journal.
+fn forget(journal: &mut Journal, refused: &[usize]) -> Result<(), CliError> {
+    if refused.is_empty() {
+        return Ok(());
+    }
+    for index in refused.iter().rev() {
+        journal.operations.remove(*index);
+    }
+    journal.save()
+}
+
+/// The answer to a write the host could not keep.
+fn refused(operation: &Operation, err: &CliError) -> RunOutput {
+    RunOutput {
+        success: false,
+        text: format!(
+            "nothing was written: the host could not record {}: {err}",
+            operation.summary()
+        ),
+    }
+}
+
 /// A push the remote refused because it moved (not a network failure).
 fn rejected(push: &GitOutput) -> bool {
     let text = format!("{}\n{}", push.stdout, push.stderr);
@@ -618,12 +829,12 @@ fn rejected(push: &GitOutput) -> bool {
 
 /// Keep `.kore/` out of the vault's history without touching its files,
 /// except `proposals/`, which syncs (Plan 33, A2).
-fn exclude_index(git: &Git, git_dir: &Path) -> Result<(), CliError> {
+fn exclude_index(git: &Git) -> Result<(), CliError> {
     let ignored = git.run(&["check-ignore", "-q", ".kore/index.sqlite"])?;
     if ignored.success {
         return Ok(());
     }
-    let exclude = git_dir.join("info").join("exclude");
+    let exclude = git.dir.join("info").join("exclude");
     fs::create_dir_all(exclude.parent().expect("info dir"))?;
     let mut file = fs::OpenOptions::new()
         .create(true)
@@ -635,18 +846,6 @@ fn exclude_index(git: &Git, git_dir: &Path) -> Result<(), CliError> {
         kore_index_schema::IGNORE_RULES.join("\n")
     )?;
     Ok(())
-}
-
-/// The commit subject for one operation: the subcommand and its first
-/// argument, never the stdin body.
-fn summary(operation: &Operation) -> String {
-    let mut words: Vec<&str> = operation.args.iter().map(String::as_str).collect();
-    words.retain(|word| *word != "--");
-    let mut text = words.join(" ");
-    if text.chars().count() > 72 {
-        text = text.chars().take(71).collect::<String>() + "…";
-    }
-    text.replace('\n', " ")
 }
 
 fn log_report(report: &SyncReport) {
@@ -668,9 +867,12 @@ fn log_report(report: &SyncReport) {
                 ""
             }
         );
+        if let Some(line) = report.unpublished_line() {
+            eprintln!("kore sync: {line}");
+        }
     }
     for dropped in &report.dropped {
-        eprintln!("kore sync: dropped a write that no longer applies: {dropped}");
+        eprintln!("kore sync: not on the remote: {dropped}");
     }
 }
 

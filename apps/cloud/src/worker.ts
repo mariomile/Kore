@@ -22,10 +22,11 @@ import { retireCopies } from './spelling'
 import { NoteStore } from './store'
 import { handleSync } from './sync'
 import { ALLOWANCE_SPENT, isAllowanceSpent } from './d1-errors'
-import { syncBookmarks } from './x-bookmarks'
-import { handleX } from './x-routes'
-import { handleReadwise, syncReadwise } from './readwise-sync'
-import { handleGranola, syncGranola } from './granola-sync'
+import { handleConnector } from './connector-routes'
+import { syncConnector, type CloudConnector } from './connector-run'
+import { granolaSource } from './granola-sync'
+import { readwiseSource } from './readwise-sync'
+import { xSource } from './x-bookmarks'
 
 /**
  * Kore Cloud: the user's vault always on, in their own Cloudflare account.
@@ -328,23 +329,22 @@ export default {
       .then(() => retireCopies(env.DB))
       .catch((cause: unknown) => console.error('copies stay', cause))
     // Each keeps its own error for its status route; one failing never stops the others.
-    await Promise.allSettled([syncX(env, ctx), syncHighlights(env, ctx), syncMeetings(env, ctx)])
+    const store = await storeFor(env, notifyLive(env, ctx))
+    await Promise.allSettled(
+      connectors(env, ctx).map(async (connector) => await syncConnector(connector, env.DB, store)),
+    )
   },
 } satisfies ExportedHandler<Env>
 
-async function syncX(env: Env, ctx: ExecutionContext): Promise<void> {
-  const store = await storeFor(env, notifyLive(env, ctx))
+/** The sources Kore Cloud syncs; each answers under `/<its id>/`. */
+function connectors(env: Env, ctx: ExecutionContext): CloudConnector[] {
   const files =
     env.FILES === undefined ? null : new FileStore(env.DB, undefined, notifyLive(env, ctx))
-  await syncBookmarks(env, store, files)
-}
-
-async function syncHighlights(env: Env, ctx: ExecutionContext): Promise<void> {
-  await syncReadwise(env, await storeFor(env, notifyLive(env, ctx)))
-}
-
-async function syncMeetings(env: Env, ctx: ExecutionContext): Promise<void> {
-  await syncGranola(env, await storeFor(env, notifyLive(env, ctx)))
+  return [
+    xSource(env, files),
+    readwiseSource(env.READWISE_FETCH ?? fetch),
+    granolaSource(env.GRANOLA_FETCH ?? fetch),
+  ]
 }
 
 /** How long to hold an answer, in ms, from the seconds asked for: ten at most. */
@@ -433,40 +433,19 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       ? await handleApprovals(request, env.DB)
       : Response.json({ error: 'unauthorized' }, { status: 401 })
   }
-  if (url.pathname.startsWith('/x/')) {
+  const connector = connectors(env, ctx).find(({ spec }) => url.pathname.startsWith(`/${spec.id}/`))
+  if (connector !== undefined) {
     const store = await storeFor(env, notifyLive(env, ctx))
     // The sign-in's return is X sending the browser back, checked by its state.
     const signInReturn = url.pathname === '/x/callback'
     if (!signInReturn && (await syncer(bearer(request), request, env)) === null) {
       return Response.json({ error: 'unauthorized' }, { status: 401 })
     }
-    return await handleX(request, env, store, ctx, async () => await syncX(env, ctx))
-  }
-  if (url.pathname.startsWith('/readwise/')) {
-    await storeFor(env)
-    if ((await syncer(bearer(request), request, env)) === null) {
-      return Response.json({ error: 'unauthorized' }, { status: 401 })
-    }
-    return await handleReadwise(
-      request,
-      env,
-      ctx,
-      async () => await syncHighlights(env, ctx),
-      async () => await storeFor(env, notifyLive(env, ctx)),
-    )
-  }
-  if (url.pathname.startsWith('/granola/')) {
-    await storeFor(env)
-    if ((await syncer(bearer(request), request, env)) === null) {
-      return Response.json({ error: 'unauthorized' }, { status: 401 })
-    }
-    return await handleGranola(
-      request,
-      env,
-      ctx,
-      async () => await syncMeetings(env, ctx),
-      async () => await storeFor(env, notifyLive(env, ctx)),
-    )
+    return await handleConnector(request, connector, {
+      db: env.DB,
+      store,
+      waitUntil: (work) => ctx.waitUntil(work),
+    })
   }
   if (url.pathname === '/storage/plan') {
     await storeFor(env)

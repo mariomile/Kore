@@ -27,8 +27,11 @@ pub(super) struct Tool {
     pub(super) properties: Value,
     pub(super) required: Vec<&'static str>,
     /// Called with the tool itself, which the task tools share one of.
-    pub(super) build: fn(&Tool, &Map<String, Value>) -> Result<Invocation, String>,
+    pub(super) build: BuildInvocation,
 }
+
+/// Turns a call's arguments into the command to run, or says what is wrong.
+pub(super) type BuildInvocation = fn(&Tool, &Map<String, Value>) -> Result<Invocation, String>;
 
 /// argv (from the subcommand on) plus optional stdin.
 pub(super) struct Invocation {
@@ -850,7 +853,7 @@ pub(super) fn tool_definition(tool: &Tool) -> Value {
                 WHY.to_string(),
                 json!({
                     "type": "string",
-                    "description": "One short sentence on why you are making this change, in the user's language. Kore shows it next to the change."
+                    "description": "One short sentence for the user, in their language"
                 }),
             );
         }

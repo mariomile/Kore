@@ -100,7 +100,7 @@ just-flagged note.
 | 1 | runtime error (no graph, IO/SQL failure, a write that would not verify) |
 | 2 | usage error, or a value a command cannot honour (bad type, reserved key, view-only property) |
 | 3 | note or task not found, ambiguous, or private |
-| 4 | search index missing or unusable (every index-backed command: `search`, `tasks`, `backlinks`, `recent`, `collection`, `tags`, `list`, `links`, `done`) |
+| 4 | search index missing or unusable (every index-backed command: `search`, `tasks`, `backlinks`, `recent`, `collection`, `tags`, `list`, `links`) |
 
 Titles and aliases resolve through the index when it is open and fall back
 to a scan of the files on a miss, so a note created a moment ago resolves
@@ -674,20 +674,29 @@ Memory writes through the vault's own cyber-brain kit (Plan 35), for a
 vault whose `AGENTS.md` frontmatter declares `cyber_brain:`. The arguments
 are the kit's own (`brain.mjs --help`): `kore brain remember --kind=fact
 --text=… --source=…`, `loop open|update|close`, `decision new`, `check`.
-Only those commands pass, every value goes inline as `--option=value`,
-and Kore signs the run record with the calling agent (`--agent` from the
-caller is dropped). Reads such as `facts` stay out: they print lines from
+Only those commands pass, each with its own options and every value inline
+as `--option=value`, and Kore signs the run record with the calling agent
+(`--agent` from the caller is dropped). A write that names a private note, a
+note Kore cannot read, or a path outside the vault is refused, however the
+path is spelled. Reads such as `facts` stay out: they print lines from
 private notes too.
 
 The script runs only once the user allowed its exact content: `kore brain
 trust` (or Settings → Agents → Memory) records the digest of the whole
-scripts folder in `.kore/kit-trust.json`, and any edit, including one
-that arrives by sync, takes the permission back. `kore brain` alone
+scripts folder, and any edit, including one that arrives by sync, takes the
+permission back. The answer is kept on this machine, in the `kit-trust`
+folder of Kore's config folder (`~/Library/Application Support/kore` on a Mac,
+`~/.config/kore` on Linux), one file for each vault path, and never in the
+vault: anyone who can push to its repository could otherwise send a yes along
+with a script. So a vault you move, or allowed with a Kore that still kept the
+answer in `.kore/`, asks once more. `kore brain` alone
 reports the kit, whether its script is `trusted`, `new` or `changed`, and
 the version Kore ships (`bundled`). `trust --digest=<hex>` allows only the
 content the user was shown; `untrust` takes the permission back, and nothing
-is written until the next `trust`. `upgrade` installs the shipped kit: it rewrites
-the kit's scripts, skills and its part of `AGENTS.md`, and keeps your notes.
+is written until the next `trust`: not after an `upgrade`, and not if the kit
+shows up later, since it works in a vault without one too. `upgrade` installs
+the shipped kit: it rewrites the kit's scripts, skills and its part of
+`AGENTS.md`, and keeps your notes.
 Node 18 or newer must be installed; without it nothing is written.
 
 ```jsonc
@@ -1045,19 +1054,27 @@ the leading `#` is optional). Private notes are refused.
 ### `kore done <text> [--in <note>] [--undo] [--json]`
 
 Ticks a task off by its text: an exact (case-insensitive) match, else a
-unique substring match; `--undo` reopens a completed task. Zero or several
-matches exit `3` (the candidates are listed on stderr). Graph-wide, the
-index's tasks projection finds the task (exit `4` without it); with
-`--in <note>` the note's own lines do, so a task captured a moment ago is
-tickable before the app re-indexes. The file on disk is the truth for the
-write — the marker line must be present exactly once as a list item
-outside fenced code (at its indexed offset or moved), else the command
-refuses (exit `1`) rather than toggling the wrong line. Only the three
-marker characters change.
+unique substring match; `--undo` reopens a completed task. A task in
+progress (`[/]`), waiting for you (`[?]`) or deferred (`[>]`) is open too.
+Zero or several matches exit `3` (the candidates are listed on stderr);
+`--in <note>` looks in one note. The notes are read from disk, outside fenced
+code, so no index is needed and a task captured a moment ago is found. Only
+the marker changes, by the rules every task write follows: a repeating task
+leaves its next occurrence below it, and an agent is refused (exit `2`) on a
+task tagged `#approve`, which only you may close. A line that changes while
+the command runs is refused too. `--undo` on a repeating task also removes the
+next occurrence, if it is still right below and untouched; otherwise it stays,
+and the command says so.
+
+The core finds and changes the task, so this needs `kore-indexer.mjs` next to
+the `kore` binary, or its path in `KORE_INDEXER`, like
+[`kore index`](#kore-index---rebuild---embed---json).
 
 ```jsonc
 // kore done "pay bill" --in 2026-09-05 --json
 { "path": "daily/2026-09-05.md", "text": "pay bill", "checked": true }
+// kore done "water" --undo --json (nextOccurrence, "removed" or "left", only for a repeating task)
+{ "path": "notes/home.md", "text": "Water [[2026-09-01]] @repeat(weekly)", "checked": false, "nextOccurrence": "removed" }
 ```
 
 ### `kore append <note> <text> [--stdin] [--json]`
@@ -1309,15 +1326,19 @@ kore --graph ~/vault mcp --http 127.0.0.1:8765 --sync   # --sync-every 60 (secon
 ```
 
 `--sync` pulls and reindexes in the background, and commits and pushes every
-agent write (author `Kore host`). It never merges text: a write that
-collides with a Mac edit is re-run as the same CLI operation on top of the
-Mac's version, and one that no longer applies is dropped and logged.
-A pass that would delete at least 100 files, or a quarter of the vault, in
-either direction stops before deleting anything, the same rule the app's
-sync follows. `kore sync --confirm-deletions` lets it through once.
+agent write, memory included (author `Kore host`). It never merges text: a
+write that collides with a Mac edit is re-run as the same CLI operation on top
+of the Mac's version, and one that no longer applies is kept on a branch of the
+clone and named in the log.
+The agent is answered after that: a task claimed by someone else a moment
+before comes back as refused.
+A pass that would delete 20 files or more, in either direction, stops before
+deleting anything, the same rule the app's sync follows; files moved unchanged
+don't count. `kore sync --confirm-deletions` lets it through once.
 `kore sync [--json]` runs one such pass by hand
-(`{ "pulled", "pushed", "replayed", "dropped", "reindexed", "offline"?, "paused"? }`,
-where `paused` is `{ "direction": "incoming" | "outgoing", "deleted", "tracked" }`).
+(`{ "pulled", "pushed", "replayed", "dropped", "unpublished", "reindexed", "offline"?, "paused"? }`,
+where `dropped` names what was written here and is not on the remote, with the
+branch that keeps it, `unpublished` counts the new files Kore does not sync, and `paused` is `{ "direction": "incoming" | "outgoing", "deleted", "tracked" }`).
 The design, the Docker image and the systemd unit are in
 [always-on.md](always-on.md).
 

@@ -123,9 +123,9 @@ describe('NoteStore', () => {
         `SELECT name FROM sqlite_master WHERE type = 'trigger' AND name LIKE 'notes_snapshot%'`,
       )
       .all()
-    expect(triggers).toEqual([{ name: 'notes_snapshot_v4' }])
+    expect(triggers).toEqual([{ name: 'notes_snapshot_v5' }])
     await old.write({ path: 'n.md', source: '# B\n', baseVersion: 1, author: 'Grok', device: 'x' })
-    expect(await old.history('n.md', 10)).toMatchObject([
+    expect(await old.history.of('n.md', 10)).toMatchObject([
       { why: 'Tidy', device: null, replacedByDevice: 'x' },
     ])
   })
@@ -348,16 +348,16 @@ describe('NoteStore history', () => {
     for (let version = 0; version < 13; version += 1) {
       await timed.write({ path: 'n.md', source: `# N\n\n${version}\n`, baseVersion: version })
     }
-    const versions = await timed.history('n.md', 50)
+    const versions = await timed.history.of('n.md', 50)
     expect(versions.map((entry) => entry.version)).toEqual([11, 1])
-    expect((await timed.version(versions[1]?.id ?? 0))?.source).toBe('# N\n\n0\n')
+    expect((await timed.history.version(versions[1]?.id ?? 0))?.source).toBe('# N\n\n0\n')
   })
 
   it('always keeps the text a different writer replaces', async () => {
     await timed.write({ path: 'n.md', source: '# Mine\n', baseVersion: 0 })
     await timed.write({ path: 'n.md', source: '# Agent\n', baseVersion: 1, author: 'Grok' })
     await timed.write({ path: 'n.md', source: '# Mine again\n', baseVersion: 2 })
-    const versions = await timed.history('n.md', 50)
+    const versions = await timed.history.of('n.md', 50)
     expect(versions.map((entry) => [entry.version, entry.author, entry.replacedBy])).toEqual([
       [2, 'Grok', null],
       [1, null, 'Grok'],
@@ -378,23 +378,23 @@ describe('NoteStore history', () => {
       device: 'owner:kore',
     })
     await timed.write({ path: 'n.md', source: '# Phone\n', baseVersion: 2, device: 'device:phone' })
-    const versions = await timed.history('n.md', 50)
+    const versions = await timed.history.of('n.md', 50)
     expect(versions.map((entry) => entry.version)).toEqual([2, 1])
-    expect((await timed.version(versions[0]?.id ?? 0))?.source).toBe('# Mac again\n')
+    expect((await timed.history.version(versions[0]?.id ?? 0))?.source).toBe('# Mac again\n')
   })
 
   it('records which device wrote each version and which one replaced it', async () => {
     await timed.write({ path: 'n.md', source: '# Mac\n', baseVersion: 0, device: 'owner:kore' })
     await timed.write({ path: 'n.md', source: '# Phone\n', baseVersion: 1, device: 'device:p1' })
-    expect(await timed.history('n.md', 10)).toMatchObject([
+    expect(await timed.history.of('n.md', 10)).toMatchObject([
       { version: 1, device: 'owner:kore', replacedByDevice: 'device:p1', why: null },
     ])
-    expect(await timed.live('n.md')).toMatchObject({ version: 2, device: 'device:p1' })
-    const [withText] = await timed.history('n.md', 10, true)
+    expect(await timed.history.live('n.md')).toMatchObject({ version: 2, device: 'device:p1' })
+    const [withText] = await timed.history.of('n.md', 10, true)
     expect(withText?.source).toBe('# Mac\n')
     await timed.write({ path: 'n.md', source: null, baseVersion: 2, device: 'owner:kore' })
-    expect(await timed.live('n.md')).toBeNull()
-    expect(await timed.trash(10)).toMatchObject([
+    expect(await timed.history.live('n.md')).toBeNull()
+    expect(await timed.history.trash(10)).toMatchObject([
       { path: 'n.md', device: 'device:p1', replacedByDevice: 'owner:kore' },
     ])
   })
@@ -403,7 +403,7 @@ describe('NoteStore history', () => {
     await timed.write({ path: 'n.md', source: '# One\n', baseVersion: 0, device: 'owner:kore' })
     await timed.write({ path: 'n.md', source: '# Two\n', baseVersion: 1, device: 'owner:kore' })
     await timed.write({ path: 'n.md', source: '# Three\n', baseVersion: 2, device: 'owner:kore' })
-    expect(await timed.history('n.md', 10)).toHaveLength(1)
+    expect(await timed.history.of('n.md', 10)).toHaveLength(1)
     await timed.write({
       path: 'n.md',
       source: '# One\n',
@@ -411,9 +411,9 @@ describe('NoteStore history', () => {
       device: 'owner:kore',
       why: 'Restored a version',
     })
-    const versions = await timed.history('n.md', 10, true)
+    const versions = await timed.history.of('n.md', 10, true)
     expect(versions.map((entry) => entry.source)).toEqual(['# Three\n', '# One\n'])
-    expect(await timed.live('n.md')).toMatchObject({ why: 'Restored a version' })
+    expect(await timed.history.live('n.md')).toMatchObject({ why: 'Restored a version' })
   })
 
   it('forgets every kept version of a note deleted because it became private', async () => {
@@ -421,29 +421,148 @@ describe('NoteStore history', () => {
     await timed.write({ path: 'n.md', source: '# Draft\n\nmore\n', baseVersion: 1, author: 'Grok' })
     await timed.write({ path: 'keep.md', source: '# Keep\n', baseVersion: 0 })
     await timed.write({ path: 'keep.md', source: null, baseVersion: 1 })
-    expect(await timed.history('n.md', 10)).toHaveLength(1)
+    expect(await timed.history.of('n.md', 10)).toHaveLength(1)
     // A stale purge loses the race: the note and its history stay.
     expect(
       await timed.write({ path: 'n.md', source: null, baseVersion: 1, purge: true }),
     ).toMatchObject({
       status: 'conflict',
     })
-    expect(await timed.history('n.md', 10)).toHaveLength(1)
+    expect(await timed.history.of('n.md', 10)).toHaveLength(1)
     await timed.write({ path: 'n.md', source: null, baseVersion: 2, purge: true })
-    expect(await timed.history('n.md', 10)).toEqual([])
-    expect(await timed.trash(10)).toMatchObject([{ path: 'keep.md' }])
+    expect(await timed.history.of('n.md', 10)).toEqual([])
+    expect(await timed.history.trash(10)).toMatchObject([{ path: 'keep.md' }])
+  })
+
+  it('forgets those from before the note moved, and none of another note at the same path', async () => {
+    const move = async (from: string, to: string, source: string): Promise<void> => {
+      const { version = 0 } = (await timed.get(from)) ?? {}
+      const why = `Filed as ${to}`
+      await timed.writeMany([
+        { path: from, source: null, baseVersion: version, movedTo: to, why },
+        { path: to, source, baseVersion: 0 },
+      ])
+    }
+    const secret = async (): Promise<void> => {
+      await timed.write({ path: 'inbox/new.md', source: '# Secret\n\none\n', baseVersion: 0 })
+      await move('inbox/new.md', 'inbox/plan.md', '# Secret\n\ntwo\n')
+      await move('inbox/plan.md', 'home/plan.md', '# Secret\n\nthree\n')
+    }
+    // Another note was at the first path before, and one is there now.
+    await timed.write({ path: 'inbox/new.md', source: '# Recipe\n', baseVersion: 0 })
+    await move('inbox/new.md', 'home/recipe.md', '# Recipe\n')
+    await secret()
+    await timed.write({ path: 'inbox/new.md', source: '# Trip\n', baseVersion: 0 })
+    await move('inbox/new.md', 'home/trip.md', '# Trip\n')
+
+    await timed.write({ path: 'home/plan.md', source: null, baseVersion: 1, purge: true })
+    const kept = await timed.history.of('inbox/new.md', 10, true)
+    expect(kept.map(({ source }) => source)).toEqual(['# Trip\n', '# Recipe\n'])
+    expect(await timed.history.of('inbox/plan.md', 10)).toEqual([])
+    expect(await timed.history.of('home/plan.md', 10)).toEqual([])
+    const { changes } = await timed.changes(0, 20)
+    expect(changes.find(({ path }) => path === 'inbox/plan.md')).toMatchObject({ why: null })
+  })
+
+  describe('of a note that became private where another was deleted', () => {
+    const path = 'inbox/untitled.md'
+
+    /** Writes `source` at the path, or deletes what is there, a minute after the write before. */
+    async function put(source: string | null, why?: string, on = timed): Promise<void> {
+      const baseVersion = (await on.get(path))?.version ?? 0
+      expect(await on.write({ path, source, baseVersion, why })).toMatchObject({ status: 'ok' })
+    }
+
+    async function makePrivate(at: string, on = timed): Promise<string[]> {
+      const isMoved = at !== path
+      if (isMoved) {
+        const { version = 0, source = '' } = (await on.get(path)) ?? {}
+        await on.writeMany([
+          { path, source: null, baseVersion: version, movedTo: at },
+          { path: at, source, baseVersion: 0 },
+        ])
+      }
+      const { version = 0 } = (await on.get(at)) ?? {}
+      await on.write({ path: at, source: null, baseVersion: version, purge: true })
+      expect(isMoved ? await on.history.of(at, 10) : []).toEqual([])
+      return (await on.history.of(path, 10, true)).map(({ source }) => source ?? '')
+    }
+
+    it.each([
+      ['every text, where it became private: it may be that note', path, []],
+      ["all but the deleted note's, where it moved from", 'home/secret.md', ['# Recipe\n']],
+    ])('forgets %s', async (_, at, kept) => {
+      await put('# Recipe\n')
+      await put(null)
+      await put('# Secret\n')
+      await put('# Secret\n\nmore\n')
+      expect(await makePrivate(at)).toEqual(kept)
+    })
+
+    it('keeps the texts of one that moved away from where it became private', async () => {
+      await put('# Recipe\n')
+      const recipe = { path: 'home/recipe.md', source: '# Recipe\n', baseVersion: 0 }
+      await timed.writeMany([{ path, source: null, baseVersion: 1, movedTo: recipe.path }, recipe])
+      await put('# Trip\n')
+      await put(null)
+      await put('# Secret\n')
+      expect(await makePrivate(path)).toEqual(['# Recipe\n'])
+    })
+
+    describe.each([path, 'home/secret.md'])('at %s', (at) => {
+      it('forgets its own from before it was deleted and brought back', async () => {
+        await put('# Secret\n\none\n')
+        await put('# Secret\n\ntwo\n', 'Tidied up')
+        await put(null)
+        await put('# Secret\n\ntwo\n')
+        await put('# Secret\n\nthree\n')
+        expect(await makePrivate(at)).toEqual([])
+      })
+
+      it('forgets what was deleted before the upgrade: a move, maybe', async () => {
+        const d1 = fakeD1()
+        const old = new NoteStore(d1.binding)
+        await old.ensureSchema()
+        await put('# Secret\n\none\n', undefined, old)
+        await put(null, undefined, old)
+        d1.sqlite.exec(`DELETE FROM counters WHERE name = 'versions_moved'`)
+        const upgraded = new NoteStore(d1.binding)
+        await upgraded.ensureSchema()
+        await put('# Secret\n\ntwo\n', undefined, upgraded)
+        expect(await makePrivate(at, upgraded)).toEqual([])
+      })
+    })
+  })
+
+  it('forgets what a note was before a move an older Worker made', async () => {
+    const d1 = fakeD1()
+    const old = new NoteStore(d1.binding)
+    await old.ensureSchema()
+    await old.write({ path: 'a.md', source: '# Secret\n', baseVersion: 0 })
+    await old.writeMany([
+      { path: 'a.md', source: null, baseVersion: 1, movedTo: 'b.md' },
+      { path: 'b.md', source: '# Secret\n', baseVersion: 0 },
+    ])
+    // Worker 0.27 kept no `moved_to` with a version.
+    d1.sqlite.exec(`DROP TRIGGER notes_snapshot_v5; DROP INDEX note_versions_moved;
+      ALTER TABLE note_versions DROP COLUMN moved_to;
+      DELETE FROM counters WHERE name = 'versions_moved'`)
+    const upgraded = new NoteStore(d1.binding)
+    await upgraded.ensureSchema()
+    await upgraded.write({ path: 'b.md', source: null, baseVersion: 1, purge: true })
+    expect(await upgraded.history.of('a.md', 10)).toEqual([])
   })
 
   it('keeps a deleted note in the trash with the text it had, until it is restored', async () => {
     await timed.write({ path: 'n.md', source: '# Keep me\n', baseVersion: 0 })
     await timed.write({ path: 'n.md', source: null, baseVersion: 1 })
-    const [trashed] = await timed.trash(10)
+    const [trashed] = await timed.history.trash(10)
     expect(trashed).toMatchObject({ path: 'n.md', version: 1, deleted: true })
-    expect((await timed.version(trashed?.id ?? 0))?.source).toBe('# Keep me\n')
+    expect((await timed.history.version(trashed?.id ?? 0))?.source).toBe('# Keep me\n')
     expect(
       await timed.write({ path: 'n.md', source: '# Keep me\n', baseVersion: 0 }),
     ).toMatchObject({ status: 'ok', version: 3 })
-    expect(await timed.trash(10)).toEqual([])
+    expect(await timed.history.trash(10)).toEqual([])
   })
 
   it('counts live notes and recent deletions for the mass-deletion guard', async () => {
@@ -471,10 +590,10 @@ describe('NoteStore history', () => {
     await aging.write({ path: 'n.md', source: '# Old\n', baseVersion: 0 })
     now = '2025-11-01T11:00:00.000Z'
     await aging.write({ path: 'n.md', source: '# Newer\n', baseVersion: 1 })
-    expect(await aging.history('n.md', 10)).toHaveLength(1)
+    expect(await aging.history.of('n.md', 10)).toHaveLength(1)
     now = '2026-11-28T10:00:00.000Z'
     await aging.write({ path: 'other.md', source: '# Other\n', baseVersion: 0 })
-    expect(await aging.history('n.md', 10)).toEqual([])
+    expect(await aging.history.of('n.md', 10)).toEqual([])
   })
 })
 

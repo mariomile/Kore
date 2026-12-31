@@ -143,6 +143,8 @@ interface PlannedNote {
   readonly source: string
   readonly baseVersion: number
   readonly basedOn?: readonly WritePrecondition[] | undefined
+  /** The title of a new note that must be the only one so called. */
+  readonly newTitle?: string
 }
 
 /** Leave a receipt for a write that asked for what the note already says, and nothing else. */
@@ -163,7 +165,8 @@ async function commitUnchanged(
 /**
  * Write one note with its run record and the call's receipt, whose answer is
  * `result`. False, with nothing written, when the note, or one the write is
- * `basedOn`, is no longer at the version it was read at.
+ * `basedOn`, is no longer at the version it was read at, or a note has the
+ * `newTitle`.
  */
 export async function commitNote(
   store: NoteStore,
@@ -172,11 +175,12 @@ export async function commitNote(
   record: NoteWrite,
   result: object,
 ): Promise<boolean> {
-  const { path, source, baseVersion, basedOn = [] } = write
+  const { path, source, baseVersion, basedOn = [], newTitle } = write
   guardSource(source)
   const entry = await noteWriteEntry(store, record, caller)
   const commit = {
     preconditions: [{ path, version: baseVersion }, ...basedOn],
+    newTitle,
     writes: [{ path, source, baseVersion, author: caller.agent, why: caller.why }],
     logs: entry === null ? [] : [entry],
   }

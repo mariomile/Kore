@@ -520,6 +520,13 @@ describe('check_notes', () => {
     expect(untyped).toEqual(['Log/Lunch.md', 'Places/Genoa.md'])
   })
 
+  it('reads a note from Windows as any other', async () => {
+    await write({
+      'Kitchen/Pesto.md': '---\r\ntags: [Recipe]\r\ncourse: "Main"\r\n---\r\n# Pesto\r\n',
+    })
+    expect(await call('check_notes', { folder: 'Kitchen' })).toMatchObject({ findings: [] })
+  })
+
   it('looks at every link of a note, however many', async () => {
     const links = Array.from({ length: 130 }, (_, index) => `[[Dish ${index}]]`)
     await write({
@@ -556,19 +563,21 @@ describe('check_notes', () => {
 })
 
 describe('an alias many notes link to', () => {
-  it('still reaches the note that goes by it', async () => {
-    await write({ 'People/Cy Acme.md': '---\ntags: [Person]\naliases: [Cy]\n---\n# Cy Acme\n' })
+  it.each(['Cy', 'Òtto'])('still reaches the note that goes by %s', async (alias) => {
     await store.writeMany(
       Array.from({ length: 120 }, (_, index) => ({
         path: `Log/${index}.md`,
-        source: '---\naliases: []\nmet: "[[Cy]]"\n---\nText\n',
+        source: `---\naliases: []\nmet: "[[${alias}]]"\n---\nText\n`,
         baseVersion: 0,
       })),
     )
+    await write({
+      'People/Cy Acme.md': `---\ntags: [Person]\naliases: [${alias}]\n---\n# Cy Acme\n`,
+    })
     const { warnings } = await call('create_note', {
       title: 'Farro',
       type: 'Recipe',
-      properties: { cook: '[[Cy]]' },
+      properties: { cook: `[[${alias}]]` },
     })
     expect(warnings).toBeUndefined()
   })

@@ -102,6 +102,63 @@ describe('links between notes', () => {
     expect(await follow('Places/Élan.md')).toEqual([['Trip.md', 'note, with this as place']])
   })
 
+  it.each([
+    ['Èlia', 'Elia Rossi'],
+    ['E\u{300}lia', 'Elia Rossi'],
+    ['ΟΔΟΣ', 'Street'],
+    ['Ёлка', 'Tree'],
+  ])('reach a file called %s under another title, as move_note does', async (stem, title) => {
+    const path = `People/${stem}.md`
+    const key = stem.normalize('NFC').toLowerCase()
+    await seed({
+      [path]: `# ${title}\n`,
+      'Written.md': `# Written\n\nWith [[${stem}]].\n`,
+      'Typed.md': `---\nwith: "[[${key}]]"\n---\n# Typed\n`,
+      'Loud.md': `# Loud\n\nWith [[${stem.normalize('NFC').toUpperCase()}|them]].\n`,
+    })
+    const linking = ['Loud.md', 'Typed.md', 'Written.md']
+    for (const note of linking) {
+      expect((await follow(note)).map(([linked]) => linked)).toEqual([path])
+    }
+    const { notes } = await call<{ notes: { path: string }[] }>('note_neighborhood', { note: path })
+    expect(notes.map((note) => note.path).toSorted()).toEqual(linking)
+    const moved = await call<{ rewritten: string[] }>('move_note', {
+      from: path,
+      to: 'People/X.md',
+    })
+    expect(moved.rewritten.toSorted()).toEqual(linking)
+  })
+
+  it('are found where they are the first words of a note without properties', async () => {
+    await seed({ 'Atlas.md': '# Atlas\n', 'Log.md': '[[Atlas]] went well.\n' })
+    expect(await follow('Atlas')).toEqual([['Log.md', 'linked in the text']])
+  })
+
+  it('reach a note by a title or an alias in other capitals', async () => {
+    await seed({
+      'a.md': '# Èlia\n',
+      'b.md': '---\naliases: [Òtto]\n---\n# B\n',
+      'Trip.md': '# Trip\n\n[[èlia]] and [[òtto]].\n',
+    })
+    expect((await follow('Trip')).map(([path]) => path).toSorted()).toEqual(['a.md', 'b.md'])
+    expect((await follow('b.md')).map(([path]) => path)).toEqual(['Trip.md'])
+    expect(await call('read_note', { note: 'èlia' })).toMatchObject({ path: 'a.md' })
+  })
+
+  it('reach the one note of that name behind many that only have the word', async () => {
+    await seed({
+      ...Object.fromEntries(
+        Array.from({ length: 210 }, (_, index) => [`Log/${index} Èra.md`, `# Èra ${index}\n`]),
+      ),
+      'Places/Èra.md': '# Town\n',
+      'Zoo.md': '# Èra\n',
+      'Trip.md': '# Trip\n\n[[èra]]\n',
+    })
+    expect((await follow('Trip')).map(([path]) => path)).toEqual(['Zoo.md'])
+    expect((await follow('Places/Èra.md')).map(([path]) => path)).toEqual([])
+    expect(await call('read_note', { note: 'èra' })).toMatchObject({ path: 'Zoo.md' })
+  })
+
   it('mark as replaced the one note that `supersedes` reaches', async () => {
     await seed({
       'A/Plan.md': '# Plan\n',

@@ -8,6 +8,7 @@ import { runTaskCommand } from './task-command'
 afterEach(() => setBridge(null))
 
 const argsSchema = z.object({
+  containsAny: z.array(z.string()).default([]),
   reference: z.string().default(''),
   path: z.string().default(''),
   expected: z.string().optional(),
@@ -31,7 +32,9 @@ function vault(files: Record<string, string>) {
           case 'task_request':
             return request
           case 'task_notes':
-            return Object.keys(files).map(read)
+            return Object.keys(files)
+              .map(read)
+              .filter(({ source }) => args.containsAny.some((part) => source?.includes(part)))
           case 'task_note':
             if (!(args.reference in files)) {
               throw new KoreError('notFound', `no note "${args.reference}"`)
@@ -86,6 +89,13 @@ describe('the task tools on the files of a vault', () => {
     expect(files['notes/tasks.md']).toContain('@bob')
   })
 
+  it('finds a task whose box and id come after a tab', async () => {
+    const files = { 'a.md': '-\t[ ]\tOne\t^abc123\n', 'b.md': '- [x]\tTwo\t^def456\n' }
+    const { run } = vault(files)
+    expect((await run('claim_task', { task: 'one' })).result).toMatchObject({ id: 'abc123' })
+    expect((await run('read_task', { task: 'def456' })).result).toMatchObject({ text: 'Two' })
+  })
+
   it('passes on the refusals of the CLI and of the tools', async () => {
     const { run } = vault({})
     expect(await run('list_tasks', { note: 'Nope' })).toEqual({
@@ -130,6 +140,134 @@ describe('the task tools on the files of a vault', () => {
     const created = await kore({ ...request, arguments: { text: 'Call Ada', assignee: 'me' } })
     expect(created.result).toMatchObject({ id: 'abc123' })
     expect(JSON.stringify((await run('list_tasks', {})).result)).not.toContain('Pack')
+  })
+})
+
+describe('ticking a task off by its words', () => {
+  const tick = {
+    kind: 'tick',
+    note: null,
+    undo: false,
+    byAgent: false,
+    today: '2026-12-29',
+  }
+
+  it('changes the mark alone, on an exact match before a partial one', async () => {
+    const files = {
+      'a.md': '+ [ ] call Ann again\r\n1. [/]\tCall  Ann !!  \r\n   - ask about it\r\n',
+    }
+    const { kore } = vault(files)
+    expect(await kore({ ...tick, text: 'call  ann' })).toEqual({
+      result: { path: 'a.md', text: 'Call  Ann !!', checked: true },
+    })
+    expect(files['a.md']).toBe(
+      '+ [ ] call Ann again\r\n1. [x]\tCall  Ann !!  \r\n   - ask about it\r\n',
+    )
+    await kore({ ...tick, text: 'call  ann', undo: true })
+    expect(files['a.md']).toContain('1. [ ]\tCall  Ann !!  \r\n')
+  })
+
+  it('finds a task that is being done or waits for the user', async () => {
+    const files = { 'a.md': '- [/] One @ada ^abc123\n- [?] Two\n- [-] Three\n' }
+    const { kore } = vault(files)
+    await kore({ ...tick, text: 'one' })
+    await kore({ ...tick, text: 'two' })
+    expect(files['a.md']).toBe('- [x] One @ada ^abc123\n- [x] Two\n- [-] Three\n')
+    expect((await kore({ ...tick, text: 'three' })).kind).toBe('notFound')
+  })
+
+  it('makes the next occurrence of a repeating task', async () => {
+    const files = {
+      'a.md': '- [ ] Water [[2026-12-28]] @repeat(weekly) ^abc123\n  - the fern\n- [ ] Other\n',
+    }
+    const { kore } = vault(files)
+    await kore({ ...tick, text: 'water' })
+    expect(files['a.md']).toBe(
+      '- [x] Water [[2026-12-28]] @repeat(weekly) ^abc123\n  - the fern\n' +
+        '- [ ] Water [[2027-01-04]] @repeat(weekly)\n- [ ] Other\n',
+    )
+  })
+
+  it.each([
+    ['done the same day', '2026-12-29', 'Water [[2026-12-28]]', '[[2027-01-04]]'],
+    ['done weeks ago', '2027-02-20', 'Water [[2026-12-28]]', '[[2027-01-04]]'],
+    ['that had no date', '2026-12-29', 'Water', '[[2027-01-05]]'],
+  ])('takes the next occurrence back with a task %s', async (_case, today, words, next) => {
+    const reopened = `- [ ] ${words} @repeat(weekly) ^abc123\r\n  - the fern\r\n- [ ] Other\r\n`
+    const files = { 'a.md': reopened }
+    const { kore } = vault(files)
+    await kore({ ...tick, text: 'water' })
+    expect(files['a.md']).toContain(next)
+    expect((await kore({ ...tick, today, text: 'water', undo: true })).result).toEqual({
+      path: 'a.md',
+      text: `${words} @repeat(weekly)`,
+      checked: false,
+      nextOccurrence: 'removed',
+    })
+    expect(files['a.md']).toBe(reopened)
+  })
+
+  it.each([
+    ['was given an id', '- [ ] Water [[2027-01-04]] @repeat(weekly) ^def456\n'],
+    ['is being done', '- [/] Water [[2027-01-04]] @repeat(weekly)\n'],
+    ['got other words', '- [ ] Water all [[2027-01-04]] @repeat(weekly)\n'],
+    ['was put off by a week', '- [ ] Water [[2027-01-11]] @repeat(weekly)\n'],
+    ['has details', '- [ ] Water [[2027-01-04]] @repeat(weekly)\n  - the fern\n'],
+    ['moved', '\nLater:\n\n- [ ] Water [[2027-01-04]] @repeat(weekly)\n'],
+  ])('leaves a next occurrence that %s, and says so', async (_case, rest) => {
+    const files = { 'a.md': `- [x] Water [[2026-12-28]] @repeat(weekly)\n${rest}` }
+    const { kore } = vault(files)
+    const undone = await kore({ ...tick, text: 'water', undo: true })
+    expect(undone.result).toMatchObject({ checked: false, nextOccurrence: 'left' })
+    expect(files['a.md']).toBe(`- [ ] Water [[2026-12-28]] @repeat(weekly)\n${rest}`)
+  })
+
+  it('lets an agent take back the next occurrence of an #approve task', async () => {
+    const files = { 'a.md': '- [ ] Pay [[2026-12-28]] @repeat(weekly) #approve ^abc123\n' }
+    const { kore } = vault(files)
+    await kore({ ...tick, text: 'pay' })
+    await kore({ ...tick, text: 'pay', undo: true, byAgent: true })
+    expect(files['a.md']).toBe('- [ ] Pay [[2026-12-28]] @repeat(weekly) #approve ^abc123\n')
+  })
+
+  it('leaves an #approve task to the user', async () => {
+    const files = { 'a.md': '- [ ] Pay #approve\n' }
+    const { kore } = vault(files)
+    const refused = await kore({ ...tick, text: 'pay', byAgent: true })
+    expect(refused.message).toContain('Only the user can close "Pay"')
+    expect(files['a.md']).toBe('- [ ] Pay #approve\n')
+    await kore({ ...tick, text: 'pay' })
+    expect(files['a.md']).toBe('- [x] Pay #approve\n')
+  })
+
+  it('names the candidates when the words match several, and --in narrows them', async () => {
+    const files = {
+      'a.md': '- [ ] pay bill\n',
+      'b.md': '```\n- [ ] pay bill\n```\n- [ ] pay bill\n',
+    }
+    const { kore } = vault(files)
+    const several = await kore({ ...tick, text: 'pay' })
+    expect(several.kind).toBe('notFound')
+    expect(several.message).toContain('a.md\tpay bill\n')
+    expect(several.message).toContain('b.md\tpay bill')
+    await kore({ ...tick, text: 'pay', note: 'b.md' })
+    expect(files['b.md']).toBe('```\n- [ ] pay bill\n```\n- [x] pay bill\n')
+  })
+
+  it('follows a task that moved while it was read, and refuses one that is gone', async () => {
+    const files: Record<string, string> = { 'a.md': '- [ ] pay bill\n' }
+    const { kore, before } = vault(files)
+    before(() => {
+      files['a.md'] = '# Bills\n\n- [ ] pay bill\n'
+    })
+    await kore({ ...tick, text: 'pay' })
+    expect(files['a.md']).toBe('# Bills\n\n- [x] pay bill\n')
+    before(() => {
+      files['a.md'] = '- [ ] paid\n'
+    })
+    const gone = await kore({ ...tick, text: 'pay', undo: true })
+    expect(gone.message).toContain('just changed')
+    expect(files['a.md']).toBe('- [ ] paid\n')
   })
 })
 

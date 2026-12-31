@@ -43,10 +43,14 @@ const STATE_OF_MARK: Readonly<Record<string, TaskState>> = {
   '-': 'cancelled',
 }
 
-/** What the line of every open task holds, for a host that looks for the notes with one. */
+/**
+ * What the line of every open task holds, for a host that looks for the notes
+ * with one: any of these, wherever it is in the text. A box may end with a tab
+ * or the line, so what comes after it is no part of the test.
+ */
 export const OPEN_TASK_BOXES: readonly string[] = Object.entries(STATE_OF_MARK)
   .filter(([, state]) => state !== 'done' && state !== 'cancelled')
-  .map(([mark]) => `[${mark}] `)
+  .map(([mark]) => `[${mark}]`)
 
 /** One dated line under a task: who wrote it, when, and what. */
 export interface TaskComment {
@@ -143,8 +147,8 @@ function isTaskLine({ line, fenced }: NoteLine): boolean {
 function blockEnd(lines: readonly NoteLine[], at: number): number {
   const indent = indentOf(lines[at]?.line ?? '')
   let end = at + 1
-  for (const [offset, { line }] of lines.slice(at + 1).entries()) {
-    const next = at + 1 + offset
+  for (let next = at + 1; next < lines.length; next += 1) {
+    const line = lines[next]?.line ?? ''
     if (line.trim() === '') {
       continue
     }

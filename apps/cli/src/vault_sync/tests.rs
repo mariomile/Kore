@@ -1,8 +1,23 @@
+//! The synced host against a real git remote: a Mac's clone on one side, the
+//! host's on the other, and a runner that plays the CLI.
+
 use super::*;
+use std::path::PathBuf;
+use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Mutex;
+
+mod crashes;
+mod deletions;
+mod kept_work;
+mod shared_clone;
+mod writes;
 
 /// Plays the CLI: `capture <text> --to <file>` appends a bullet,
-/// `new <file>` claims a file, `index` counts refreshes.
+/// `new <file>` claims a file, `claim <who>` takes the one task in
+/// `tasks.md`, `half <file>` fails after writing it, `brain remember <text>`
+/// adds a memory and, like the kit's script, commits it unless told not to,
+/// and `index` counts refreshes.
 struct FakeCli {
     root: PathBuf,
     indexed: AtomicUsize,
@@ -32,6 +47,27 @@ impl Runner for FakeCli {
                     return fail("already exists");
                 }
                 fs::write(path, "# New\n").unwrap();
+            }
+            "claim" => {
+                let path = self.root.join("tasks.md");
+                let body = fs::read_to_string(&path).unwrap();
+                if !body.contains("[ ]") {
+                    return fail("already claimed");
+                }
+                fs::write(path, body.replace("[ ]", &format!("[/] @{}", args[1]))).unwrap();
+            }
+            "half" => {
+                fs::write(self.root.join(&args[1]), "one source\n").unwrap();
+                return fail("the other source failed");
+            }
+            "brain" => {
+                let path = self.root.join("memory.md");
+                let body = fs::read_to_string(&path).unwrap_or_default();
+                fs::write(path, format!("{body}- {}\n", args[2])).unwrap();
+                if !args.iter().any(|arg| arg == "--no-commit") {
+                    git(&self.root, &["add", "memory.md"]);
+                    git(&self.root, &["commit", "--quiet", "-m", "agent: remember"]);
+                }
             }
             "show" => {
                 return RunOutput {
@@ -141,369 +177,55 @@ fn mac_capture(fixture: &Fixture, line: &str) {
     git(&fixture.mac, &["push", "--quiet", "origin", "main"]);
 }
 
-#[test]
-fn an_agent_write_is_committed_pushed_and_indexed() {
-    let fixture = fixture();
-    let sync = open(&fixture.host);
-    assert!(capture(&sync, "from an agent").success);
-    assert_eq!(
-        mac_pull(&fixture),
-        "# 4 Nov\n- from the mac\n- from an agent\n"
-    );
-    let subject = git(&fixture.host, &["log", "-1", "--format=%an: %s"]);
-    assert_eq!(
-        subject,
-        "Kore host: kore: capture from an agent --to daily/2026-11-04.md (via MCP)"
-    );
-    assert_eq!(sync.inner.indexed.load(Ordering::SeqCst), 1);
-    assert!(sync.journal.lock().unwrap().operations.is_empty());
-}
-
-#[test]
-fn a_mac_edit_to_the_same_note_is_replayed_under_not_merged() {
-    let fixture = fixture();
-    let sync = open(&fixture.host);
-    // The host is offline for a moment: its write stays journaled.
+fn go_offline(fixture: &Fixture) {
     git(&fixture.host, &["remote", "set-url", "origin", "/nowhere"]);
-    assert!(capture(&sync, "from an agent").success);
-    assert_eq!(sync.journal.lock().unwrap().operations.len(), 1);
-    // Meanwhile the Mac appends to the same daily note: a textual conflict.
-    mac_capture(&fixture, "- later on the mac");
-    git(
-        &fixture.host,
-        &[
-            "remote",
-            "set-url",
-            "origin",
-            fixture.remote.to_str().unwrap(),
-        ],
-    );
-
-    let report = sync.sync().unwrap();
-    assert_eq!(report.pulled, 1);
-    assert_eq!(report.replayed, 1);
-    assert_eq!(report.pushed, 1);
-    assert!(report.reindexed);
-    let body = mac_pull(&fixture);
-    assert_eq!(
-        body,
-        "# 4 Nov\n- from the mac\n- later on the mac\n- from an agent\n"
-    );
-    assert!(!body.contains("<<<<<<<"));
-    assert!(sync.journal.lock().unwrap().operations.is_empty());
 }
 
-#[test]
-fn a_named_agents_write_is_signed_with_its_name_even_after_a_replay() {
-    let fixture = fixture();
-    let sync = open(&fixture.host);
-    git(&fixture.host, &["remote", "set-url", "origin", "/nowhere"]);
-    let write = args(&["capture", "from grok", "--to", "daily/2026-11-04.md"]);
-    assert!(
-        sync.run_as(
-            &write,
-            None,
-            &AgentIdentity::for_caller(Some("Grok <bot>")),
-            None
-        )
-        .success
-    );
-    mac_capture(&fixture, "- later on the mac");
-    git(
-        &fixture.host,
-        &[
-            "remote",
-            "set-url",
-            "origin",
-            fixture.remote.to_str().unwrap(),
-        ],
-    );
-
-    let report = sync.sync().unwrap();
-    assert_eq!(report.replayed, 1);
-    mac_pull(&fixture);
-    let signed = git(&fixture.mac, &["log", "-1", "--format=%an <%ae>|%B"]);
-    assert_eq!(
-        signed,
-        "Grok bot <grok-bot@agents.kore>|kore: capture from grok --to daily/2026-11-04.md (via MCP)\n\nKore-Agent: Grok bot"
-    );
-}
-
-#[test]
-fn an_unrelated_mac_change_rebases_without_replay() {
-    let fixture = fixture();
-    let sync = open(&fixture.host);
-    git(&fixture.host, &["remote", "set-url", "origin", "/nowhere"]);
-    assert!(sync.run(&args(&["new", "idea.md"]), None).success);
-    fs::write(fixture.mac.join("other.md"), "# Other\n").unwrap();
-    git(&fixture.mac, &["add", "--all"]);
-    git(
-        &fixture.mac,
-        &["commit", "--quiet", "-m", "vault sync: other"],
-    );
-    git(&fixture.mac, &["push", "--quiet", "origin", "main"]);
-    git(
-        &fixture.host,
-        &[
-            "remote",
-            "set-url",
-            "origin",
-            fixture.remote.to_str().unwrap(),
-        ],
-    );
-
-    let report = sync.sync().unwrap();
-    assert_eq!((report.pulled, report.replayed, report.pushed), (1, 0, 1));
-    mac_pull(&fixture);
-    assert!(fixture.mac.join("idea.md").exists());
-    assert!(fixture.host.join("other.md").exists());
-}
-
-#[test]
-fn a_write_that_no_longer_applies_is_dropped_not_forced() {
-    let fixture = fixture();
-    let sync = open(&fixture.host);
-    git(&fixture.host, &["remote", "set-url", "origin", "/nowhere"]);
-    assert!(capture(&sync, "from an agent").success);
-    // The Mac deletes the note the agent wrote to.
-    git(&fixture.mac, &["rm", "--quiet", "daily/2026-11-04.md"]);
-    git(
-        &fixture.mac,
-        &["commit", "--quiet", "-m", "vault sync: delete"],
-    );
-    git(&fixture.mac, &["push", "--quiet", "origin", "main"]);
-    git(
-        &fixture.host,
-        &[
-            "remote",
-            "set-url",
-            "origin",
-            fixture.remote.to_str().unwrap(),
-        ],
-    );
-
-    let report = sync.sync().unwrap();
-    assert_eq!(report.replayed, 0);
-    assert_eq!(report.dropped.len(), 1, "{report:?}");
-    assert!(report.dropped[0].contains("note not found"));
-    assert!(!fixture.host.join("daily/2026-11-04.md").exists());
-    assert!(!git(&fixture.host, &["status", "--porcelain"]).contains("2026"));
-}
-
-#[test]
-fn the_journal_survives_a_restart_while_offline() {
-    let fixture = fixture();
-    {
-        let sync = open(&fixture.host);
-        git(&fixture.host, &["remote", "set-url", "origin", "/nowhere"]);
-        assert!(capture(&sync, "before the restart").success);
-    }
-    git(
-        &fixture.host,
-        &[
-            "remote",
-            "set-url",
-            "origin",
-            fixture.remote.to_str().unwrap(),
-        ],
-    );
-    mac_capture(&fixture, "- mac meanwhile");
-    let sync = open(&fixture.host);
-    assert_eq!(sync.journal.lock().unwrap().operations.len(), 1);
-    let report = sync.sync().unwrap();
-    assert_eq!(report.replayed, 1);
-    assert!(mac_pull(&fixture).ends_with("- mac meanwhile\n- before the restart\n"));
-}
-
-#[test]
-fn reads_do_not_commit_and_the_index_stays_out_of_history() {
-    let fixture = fixture();
-    let sync = open(&fixture.host);
-    fs::create_dir_all(fixture.host.join(".kore")).unwrap();
-    fs::write(fixture.host.join(".kore/index.sqlite"), "db").unwrap();
-    let shown = sync.run(&args(&["show", "daily/2026-11-04.md"]), None);
-    assert!(shown.text.contains("from the mac"));
-    assert!(capture(&sync, "x").success);
-    let files = git(&fixture.host, &["ls-files"]);
-    assert!(!files.contains(".kore"), "{files}");
-    assert_eq!(git(&fixture.host, &["rev-list", "--count", "HEAD"]), "2");
-}
-
-#[test]
-fn a_dirty_clone_or_a_folder_without_git_is_refused() {
-    let fixture = fixture();
-    fs::write(fixture.host.join("stray.md"), "edited by hand").unwrap();
-    let cli = || FakeCli {
-        root: fixture.host.clone(),
-        indexed: AtomicUsize::new(0),
-    };
-    let dirty = VaultSync::open(&fixture.host, cli(), SyncOptions::default());
-    assert!(matches!(dirty, Err(CliError::Usage(message)) if message.contains("uncommitted")));
-    let plain = tempfile::tempdir().unwrap();
-    let none = VaultSync::open(plain.path(), cli(), SyncOptions::default());
-    assert!(matches!(none, Err(CliError::Usage(message)) if message.contains("git clone")));
-}
-
-#[test]
-fn subcommands_are_reads_only_when_listed() {
-    assert!(is_read(&args(&["search", "x"])));
-    assert!(is_read(&args(&["grep", "x"])));
-    assert!(is_read(&args(&["explain", "x"])));
-    assert!(!is_read(&args(&["guide", "--init"])));
-    assert!(!is_read(&args(&["capture", "x"])));
-    assert!(!is_read(&args(&["edit", "x"])));
-    assert!(is_read(&args(&["task", "--", "list_tasks"])));
-    assert!(!is_read(&args(&["task", "--", "claim_task"])));
-}
-
-/// The Mac's clone gains `count` more notes, pushed, and the host takes them in.
-fn grow_vault(fixture: &Fixture, sync: &VaultSync<FakeCli>, count: usize) {
-    for index in 0..count {
-        fs::write(fixture.mac.join(format!("note-{index}.md")), "# Note\n").unwrap();
-    }
-    git(&fixture.mac, &["add", "--all"]);
-    git(
-        &fixture.mac,
-        &["commit", "--quiet", "-m", "vault sync: notes"],
-    );
-    git(&fixture.mac, &["push", "--quiet", "origin", "main"]);
-    assert_eq!(sync.sync().unwrap().paused, None);
-}
-
-#[test]
-fn a_remote_wipe_pauses_until_the_owner_confirms() {
-    let fixture = fixture();
-    let sync = open(&fixture.host);
-    grow_vault(&fixture, &sync, 40);
-    // A bad push upstream keeps two files of 41.
-    git(&fixture.mac, &["rm", "--quiet", "note-*.md"]);
-    git(
-        &fixture.mac,
-        &["commit", "--quiet", "-m", "agent: two files"],
-    );
-    git(&fixture.mac, &["push", "--quiet", "origin", "main"]);
-
-    let report = sync.sync().unwrap();
-    assert_eq!(
-        report.paused,
-        Some(Paused {
-            direction: Direction::Incoming,
-            deleted: 40,
-            tracked: 41,
-        })
-    );
-    assert_eq!(report.pulled, 0);
-    assert!(fixture.host.join("note-0.md").exists());
-
-    let report = sync.sync_confirming_deletions().unwrap();
-    assert_eq!(report.paused, None);
-    assert_eq!(report.pulled, 1);
-    assert!(!fixture.host.join("note-0.md").exists());
-}
-
-#[test]
-fn a_wipe_from_the_host_is_never_pushed_unconfirmed() {
-    let fixture = fixture();
-    let sync = open(&fixture.host);
-    grow_vault(&fixture, &sync, 120);
-    git(&fixture.host, &["rm", "--quiet", "note-*.md"]);
-    git(&fixture.host, &["commit", "--quiet", "-m", "kore: wipe"]);
-
-    let report = sync.sync().unwrap();
-    assert_eq!(
-        report.paused,
-        Some(Paused {
-            direction: Direction::Outgoing,
-            deleted: 120,
-            tracked: 121,
-        })
-    );
-    assert_eq!(report.pushed, 0);
-    assert!(mac_pull_has(&fixture, "note-0.md"));
-
-    assert_eq!(sync.sync_confirming_deletions().unwrap().pushed, 1);
-    assert!(!mac_pull_has(&fixture, "note-0.md"));
-}
-
-#[test]
-fn moving_a_folder_is_not_a_wipe() {
-    let fixture = fixture();
-    let sync = open(&fixture.host);
-    grow_vault(&fixture, &sync, 30);
-    fs::create_dir_all(fixture.mac.join("archive")).unwrap();
-    for index in 0..30 {
-        let name = format!("note-{index}.md");
-        git(&fixture.mac, &["mv", &name, &format!("archive/{name}")]);
-    }
-    git(
-        &fixture.mac,
-        &["commit", "--quiet", "-m", "vault sync: move"],
-    );
-    git(&fixture.mac, &["push", "--quiet", "origin", "main"]);
-    let report = sync.sync().unwrap();
-    assert_eq!(report.paused, None);
-    assert!(fixture.host.join("archive/note-0.md").exists());
-}
-
-fn mac_pull_has(fixture: &Fixture, path: &str) -> bool {
-    git(&fixture.mac, &["pull", "--quiet", "--ff-only"]);
-    fixture.mac.join(path).exists()
-}
-
-/// Plays `kore task`: ticks a task as the agent that asked, and remembers who.
-struct FakeTasks {
-    root: PathBuf,
-    callers: Mutex<Vec<Option<String>>>,
-}
-
-impl FakeTasks {
-    fn write(&self, args: &[String], agent: Option<&str>) -> RunOutput {
-        if args[0] == "task" {
-            self.callers.lock().unwrap().push(agent.map(str::to_string));
-            let path = self.root.join("daily/2026-11-04.md");
-            let body = fs::read_to_string(&path).unwrap() + &args[2] + "\n";
-            fs::write(path, body).unwrap();
-        }
-        RunOutput {
-            success: true,
-            text: "{}".into(),
-        }
-    }
-}
-
-impl Runner for FakeTasks {
-    fn run(&self, args: &[String], _stdin: Option<&str>) -> RunOutput {
-        self.write(args, None)
-    }
-
-    fn run_as(
-        &self,
-        args: &[String],
-        _stdin: Option<&str>,
-        agent: &AgentIdentity,
-        _client: Option<&str>,
-    ) -> RunOutput {
-        self.write(args, Some(&agent.name))
-    }
-}
-
-#[test]
-fn an_agents_call_runs_as_that_agent_with_the_same_id_in_a_replay_too() {
-    let fixture = fixture();
-    let cli = FakeTasks {
-        root: fixture.host.clone(),
-        callers: Mutex::new(Vec::new()),
-    };
-    let sync = VaultSync::open(&fixture.host, cli, SyncOptions::default()).unwrap();
-    git(&fixture.host, &["remote", "set-url", "origin", "/nowhere"]);
-    let ada = AgentIdentity::for_caller(Some("Ada"));
-    let call = args(&["task", "claim_task", "--new-id=abc123"]);
-    assert!(sync.run_as(&call, None, &ada, None).success);
-    mac_capture(&fixture, "- later on the mac");
+fn go_online(fixture: &Fixture) {
     let remote = fixture.remote.to_str().unwrap();
     git(&fixture.host, &["remote", "set-url", "origin", remote]);
-    assert_eq!(sync.sync().unwrap().replayed, 1);
-    let ada = Some("Ada".to_string());
-    assert_eq!(*sync.inner.callers.lock().unwrap(), [ada.clone(), ada]);
-    assert!(mac_pull(&fixture).ends_with("- later on the mac\n--new-id=abc123\n"));
+}
+
+/// The Mac writes `file` and pushes it.
+fn mac_writes(fixture: &Fixture, file: &str, body: &str) {
+    git(&fixture.mac, &["pull", "--quiet", "--ff-only"]);
+    fs::write(fixture.mac.join(file), body).unwrap();
+    git(&fixture.mac, &["add", "--all"]);
+    git(
+        &fixture.mac,
+        &["commit", "--quiet", "-m", "vault sync: mac"],
+    );
+    git(&fixture.mac, &["push", "--quiet", "origin", "main"]);
+}
+
+fn mac_reads(fixture: &Fixture, file: &str) -> String {
+    git(&fixture.mac, &["pull", "--quiet", "--ff-only"]);
+    fs::read_to_string(fixture.mac.join(file)).unwrap_or_default()
+}
+
+fn journaled(fixture: &Fixture) -> Vec<Operation> {
+    let path = fixture.host.join(".git/kore-sync/journal.jsonl");
+    Journal::load(path).unwrap().operations
+}
+
+fn journal_lines(fixture: &Fixture) -> usize {
+    journaled(fixture).len()
+}
+
+/// Run git where it is expected to stop on a conflict.
+fn git_conflicts(dir: &Path, args: &[&str]) {
+    let identity = ["-c", "user.name=Mac", "-c", "user.email=mac@example.com"];
+    let mut command = Command::new("git");
+    command.arg("-C").arg(dir).args(identity).args(args);
+    assert!(!command.output().unwrap().status.success(), "{args:?}");
+}
+
+/// The host wrote `from an agent` offline, and the Mac pushed to the same place.
+fn conflicting_write(fixture: &Fixture) {
+    let sync = open(&fixture.host);
+    go_offline(fixture);
+    assert!(capture(&sync, "from an agent").success);
+    mac_capture(fixture, "- later on the mac");
+    go_online(fixture);
+    git(&fixture.host, &["fetch", "--quiet", "origin"]);
 }

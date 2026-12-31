@@ -45,8 +45,8 @@ function present(values: readonly (string | null)[]): string[] {
 /** Targets {@link claimants} takes at once: D1 binds at most 100 values to a query. */
 export const MAX_TARGETS = 40
 
-/** The notes that go by a name, and how strongly each does. */
-interface Claim {
+/** A note that goes by a name, and how strongly. */
+export interface Claim {
   readonly key: string
   readonly rank: number
   readonly note: LinkedNote
@@ -79,6 +79,13 @@ async function claimsOn(store: NoteStore, targets: readonly LinkTarget[]): Promi
     ),
   ].toSorted((left, right) => left.rank - right.rank || (left.note.path < right.note.path ? -1 : 1))
   return { files: new Map(named.map((note) => [foldGraphPath(note.path), note])), names }
+}
+
+/** Every note that goes by `name`, the strongest first. */
+export async function claimsTo(store: NoteStore, name: string): Promise<readonly Claim[]> {
+  const key = foldKey(name)
+  const { names } = await claimsOn(store, [{ path: null, key }])
+  return names.filter((claim) => claim.key === key)
 }
 
 /** Every note that goes by `target`: the file at its path, then by title, by alias and by file name. */

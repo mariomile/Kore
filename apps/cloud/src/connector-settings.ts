@@ -6,10 +6,11 @@ import {
   type NoteShapeSpec,
 } from '@kore/core/connectors/note-shape'
 import { normalizeConnectorFolder, normalizeConnectorPattern } from '@kore/core/connectors/pattern'
+import type { ItemIdentity } from '@kore/core/connectors/owns'
 import type { Connector } from '@kore/core/connectors/types'
 import { KoreError } from '@kore/core/errors'
 import { tagDefinitionPath } from '@kore/core/tags/tag-type'
-import { readSetting, saveSetting } from './settings-row'
+import { deleteSetting, readSetting, saveSetting } from './settings-row'
 import type { NoteStore } from './store'
 
 /**
@@ -29,7 +30,7 @@ export const CONNECTOR_AUTHORS = {
 
 /** What one source offers to configure, and what it writes when nothing is chosen. */
 export interface CloudConnectorSpec {
-  /** Names the stored row (`<id>:settings`). */
+  /** Names the source's routes (`/<id>/…`) and what is stored for it (`<id>:settings`). */
   readonly id: string
   /** The pattern's fields and wording, as the app's connector form checks them. */
   readonly connector: Pick<Connector, 'label' | 'patternFields'>
@@ -49,12 +50,14 @@ export interface CloudConnectorSpec {
   typePage(type: string, folder: string, shape: NoteShape): string
   /** Who the vault's history names for the sync's writes. */
   readonly author: (typeof CONNECTOR_AUTHORS)[keyof typeof CONNECTOR_AUTHORS]
-  /** The D1 table (`id`, `path`, `at`) naming each note the sync wrote, by the source's id. */
+  /** The D1 table naming the note of each item, by the source's id (`./connector-notes`). */
   readonly table: string
-  /** The run lease the source's sync holds, which "Apply" takes too: one writer at a time. */
-  readonly lease: string
-  /** Whether a note carrying an item's id is the item's own: another app may keep more files under it. */
-  isItemNote?(source: string): boolean
+  /** Whether a note already in the vault is this very item's. */
+  owns(source: string, item: ItemIdentity): boolean
+  /** Whether a note that carries no id can be one another app wrote for this source. */
+  adopts?(source: string): boolean
+  /** Ids of another kind this source's notes may carry: taken for the item's in the note its row names. */
+  readonly otherIds?: RegExp
   /**
    * The pattern's fields (all but the title) for a note already written,
    * from its property values by field. A field it can't tell is left out,
@@ -83,39 +86,8 @@ function settingsKey(spec: CloudConnectorSpec): string {
   return `${spec.id}:settings`
 }
 
-/** Earlier settings kept, newest first: what "Apply" looks for in notes written before. */
-const MAX_LOOKS = 20
-
-function looksKey(spec: CloudConnectorSpec): string {
-  return `${spec.id}:looks`
-}
-
-/**
- * Every look the source's notes may have been written with, newest first:
- * the earlier settings, then the defaults (notes from before any change).
- */
-export async function connectorLooks(
-  db: D1Database,
-  spec: CloudConnectorSpec,
-): Promise<ConnectorSettings[]> {
-  const saved = (await readSetting<unknown[]>(db, looksKey(spec))) ?? []
-  return [...saved, null].map((look) => connectorSettingsOf(spec, look))
-}
-
-/** Keep `look`, the settings being replaced, first among the earlier ones. */
-async function rememberLook(
-  db: D1Database,
-  spec: CloudConnectorSpec,
-  look: ConnectorSettings,
-): Promise<void> {
-  const saved = (await readSetting<unknown[]>(db, looksKey(spec))) ?? []
-  const key = JSON.stringify(look)
-  const looks = [look, ...saved.filter((other) => JSON.stringify(other) !== key)]
-  await saveSetting(db, looksKey(spec), looks.slice(0, MAX_LOOKS))
-}
-
 /** `stored` (settings as saved, or nothing) over the defaults; a malformed part falls back field by field. */
-export function connectorSettingsOf(spec: CloudConnectorSpec, saved: unknown): ConnectorSettings {
+function connectorSettingsOf(spec: CloudConnectorSpec, saved: unknown): ConnectorSettings {
   const stored: Partial<Record<keyof ConnectorSettings, unknown>> =
     typeof saved === 'object' && saved !== null ? saved : {}
   const shape = defaultNoteShape(spec.shape, stored)
@@ -141,6 +113,60 @@ export async function readConnectorSettings(
   spec: CloudConnectorSpec,
 ): Promise<ConnectorSettings> {
   return connectorSettingsOf(spec, await readSetting<unknown>(db, settingsKey(spec)))
+}
+
+/** Whether `path` is inside the vault folder `folder` (`''` is the vault root). */
+export function inFolder(path: string, folder: string): boolean {
+  return folder === '' || path.startsWith(`${folder}/`)
+}
+
+function looksKey(spec: CloudConnectorSpec): string {
+  return `${spec.id}:looks`
+}
+
+/** Whether a note is left that an earlier Worker recorded without saying what wrote it (no `origin`). */
+async function hasOlderNotes(db: D1Database, spec: CloudConnectorSpec): Promise<boolean> {
+  return (
+    (await db.prepare(`SELECT 1 FROM ${spec.table} WHERE origin IS NULL LIMIT 1`).first()) !== null
+  )
+}
+
+/**
+ * The settings any older note may have been written with, newest first: the
+ * current ones, the earlier ones Kore Cloud kept, then the defaults (notes
+ * from before any change).
+ */
+export async function olderLooks(
+  db: D1Database,
+  spec: CloudConnectorSpec,
+): Promise<ConnectorSettings[]> {
+  const earlier = (await readSetting<unknown[]>(db, looksKey(spec))) ?? []
+  return [
+    await readConnectorSettings(db, spec),
+    ...[...earlier, null].map((look) => connectorSettingsOf(spec, look)),
+  ]
+}
+
+/** Forget the earlier settings once no older note needs them to be told apart. */
+export async function forgetOlderLooks(db: D1Database, spec: CloudConnectorSpec): Promise<void> {
+  if (!(await hasOlderNotes(db, spec))) {
+    await deleteSetting(db, looksKey(spec))
+  }
+}
+
+/** Keep `look`, the settings being replaced, first among the earlier ones while an older note may need it. */
+async function keepLook(
+  db: D1Database,
+  spec: CloudConnectorSpec,
+  look: ConnectorSettings,
+): Promise<void> {
+  if (!(await hasOlderNotes(db, spec))) {
+    return
+  }
+  const earlier = (await readSetting<unknown[]>(db, looksKey(spec))) ?? []
+  const same = JSON.stringify(look)
+  const others = earlier.filter((other) => JSON.stringify(other) !== same)
+  await saveSetting(db, looksKey(spec), [look, ...others])
 }
 
 /** A tag as typed in settings: `#` optional, spaces as dashes; throws when it can't be one. */
@@ -251,34 +277,8 @@ export async function saveConnectorSettings(
 ): Promise<ConnectorSettings> {
   const current = await readConnectorSettings(db, spec)
   const next = applyConnectorSettingsPatch(spec, current, patch)
-  await rememberLook(db, spec, current)
+  await keepLook(db, spec, current)
   await saveSetting(db, settingsKey(spec), next)
   await ensureConnectorType(store, spec, next)
   return next
-}
-
-/**
- * `PUT /<source>/settings`: save the change and answer the source's status,
- * which carries the settings; 400 with the reason on a bad value.
- */
-export async function handleSettingsPut(
-  request: Request,
-  db: D1Database,
-  store: NoteStore,
-  spec: CloudConnectorSpec,
-  status: () => Promise<Record<string, unknown>>,
-): Promise<Response> {
-  const body: unknown = await request.json().catch(() => null)
-  if (body === null || typeof body !== 'object' || Array.isArray(body)) {
-    return Response.json({ error: 'a settings object is required' }, { status: 400 })
-  }
-  try {
-    await saveConnectorSettings(db, store, spec, body as Record<string, unknown>)
-  } catch (cause) {
-    if (cause instanceof KoreError && cause.kind === 'parse') {
-      return Response.json({ error: cause.message }, { status: 400 })
-    }
-    throw cause
-  }
-  return Response.json(await status())
 }

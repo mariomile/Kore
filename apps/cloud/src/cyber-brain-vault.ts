@@ -1,5 +1,4 @@
 import {
-  CYBER_BRAIN_TRANSIT_KINDS,
   collapseOneLine,
   findCyberBrainSecret,
   formatCyberBrainRunRecord,
@@ -80,10 +79,10 @@ export function agentSlug(name: string | null): string {
 export interface CyberBrainRememberArgs {
   readonly text: string
   readonly source: string
-  readonly kind?: string
-  readonly target?: string
-  readonly replaces?: string
-  readonly since?: string
+  readonly kind?: CyberBrainTransitKind | undefined
+  readonly target?: string | undefined
+  readonly replaces?: string | undefined
+  readonly since?: string | undefined
 }
 
 /** A memory write's time stamps, taken once so every line of one call agrees. */
@@ -163,11 +162,7 @@ function transitEntry(
   today: string,
   guard: MemoryGuard,
 ): { entry: string; kind: CyberBrainTransitKind; since: string } {
-  const rawKind = args.kind ?? 'fact'
-  if (!CYBER_BRAIN_TRANSIT_KINDS.includes(rawKind as CyberBrainTransitKind)) {
-    throw new ToolError(`\`kind\` must be one of ${CYBER_BRAIN_TRANSIT_KINDS.join(', ')}`)
-  }
-  const kind = rawKind as CyberBrainTransitKind
+  const { kind = 'fact' } = args
   if (args.since !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(args.since)) {
     throw new ToolError('`since` must be YYYY-MM-DD')
   }
@@ -210,7 +205,10 @@ export async function transitWrite(
   }
   const source = `${existing.replace(/\s*$/, '\n')}${fresh.map((entry) => `${entry}\n`).join('')}`
   guardSource(source)
-  return { precondition, write: { path, source, baseVersion, author: caller.agent } }
+  return {
+    precondition,
+    write: { path, source, baseVersion, author: caller.agent, why: caller.why },
+  }
 }
 
 /** One run by `caller`, as the record to add to this month's run log (SPEC 4.5). */

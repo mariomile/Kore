@@ -2,7 +2,9 @@ import { mergeNoteTextKeepingBoth } from '../sync/note-merge'
 import type { CloudAgentWrite } from '../sync/commands'
 import type { CloudChange, CloudSyncApi, CloudWrite, CloudWriteResult } from './client'
 import { MAX_SOURCE_BYTES, byteLength, isNotePath, isPrivateSource, noteWrite } from './note-rules'
+import { createNoteTrail, purge } from './note-trail'
 import { createPathSync, type CloudSyncStatus, type PathSync } from './path-sync'
+import { pairRenames } from './same-note'
 import type { CloudSyncState, SyncedNote } from './sync-state'
 
 /**
@@ -20,7 +22,8 @@ import type { CloudSyncState, SyncedNote } from './sync-state'
  * - **No mass deletions** and **one thing at a time**: the engine's rules
  *   (`path-sync.ts`), shared with the attachments' sync.
  * - Private notes, notes over 1 MB and hidden folders never leave the device;
- *   a note made private is deleted from Kore Cloud, its kept versions too.
+ *   a note made private is deleted from Kore Cloud, its kept versions too,
+ *   also when it was renamed before the next sync (`note-trail.ts`).
  *   Its text on this disk is never replaced by another side's.
  * - **A note both sides hold with no agreed text yet** (the first sync, or
  *   a sync whose memory was lost) has no base to merge from. A device
@@ -135,22 +138,37 @@ export function createCloudSync(options: CloudSyncOptions): CloudSync {
 
       /**
        * A note private on this disk meets another side's text: that text joins
-       * it here, under the note's own properties, and never goes up.
+       * it here, under the note's own properties, and never goes up. `base` is
+       * the text both sides last agreed on.
        */
-      async function joinPrivate(path: string, local: string, theirs: string): Promise<void> {
-        const base = (await known()).get(path)?.source ?? ''
+      async function joinPrivate(
+        path: string,
+        base: string,
+        local: string,
+        theirs: string,
+      ): Promise<void> {
         const merged = mergeNoteTextKeepingBoth(base, local, theirs, 'ours')
         if (merged !== local) {
           await writeLocal(path, merged)
         }
       }
 
+      const trail = createNoteTrail()
+
       return {
         accepts: isNotePath,
         list: () => files.list(),
         pathOf: (write) => write.path,
-        isDeletion: (write) => write.source === null,
+        // A purge takes away nothing: its note is on this disk, private.
+        isDeletion: (write) => write.source === null && write.purge !== true,
         isCreation: (write) => write.source !== null && write.baseVersion === 0,
+        async renames(deletions, creations) {
+          const notes = await known()
+          return pairRenames(
+            deletions.map(({ path }) => ({ path, source: notes.get(path)?.source ?? '' })),
+            creations.map(({ path, source }) => ({ path, source: source ?? '' })),
+          )
+        },
         push: (writes, confirmed) => cloud.push([...writes], confirmed),
         changes: (cursor, limit) => cloud.changes(cursor, limit),
         isRemoval: (change) => change.source === null,
@@ -163,21 +181,16 @@ export function createCloudSync(options: CloudSyncOptions): CloudSync {
         async outgoing(path, merged) {
           const base = (await known()).get(path)
           const local = merged !== undefined ? { source: merged } : await files.read(path)
-          const shareable =
-            local !== null &&
-            isNotePath(path) &&
-            !isPrivateSource(local.source) &&
-            byteLength(local.source) <= MAX_SOURCE_BYTES
-          if (!shareable) {
-            // Gone, or became private: delete it there. Too large: leave it be.
-            const tooLarge = local !== null && byteLength(local.source) > MAX_SOURCE_BYTES
-            if (base === undefined || tooLarge) {
-              return
-            }
-            // Private: its earlier texts leave Kore Cloud with it.
-            return local === null
-              ? { path, source: null, baseVersion: base.version }
-              : { path, source: null, baseVersion: base.version, purge: true }
+          const isPrivate = local !== null && isPrivateSource(local.source)
+          trail.setPrivate(path, isPrivate ? local.source : null)
+          if (local === null) {
+            return base && { path, source: null, baseVersion: base.version }
+          }
+          if (isPrivate) {
+            return base && purge(path, base.version)
+          }
+          if (byteLength(local.source) > MAX_SOURCE_BYTES || !isNotePath(path)) {
+            return // Too large: leave it be.
           }
           if (base?.source === local.source) {
             // Nothing to send, so no reason to carry to a later write.
@@ -191,34 +204,57 @@ export function createCloudSync(options: CloudSyncOptions): CloudSync {
           return textWrite(path, local.source, base?.version ?? 0)
         },
 
+        plan: async (writes) => trail.plan(writes, await known()),
+
         async settle(write, result) {
+          const base = (await known()).get(write.path)
           if (result.status !== 'conflict') {
             reasons.delete(write.path)
           }
           if (result.status === 'ok') {
             if (write.source === null) {
               await remember(write.path, null)
-            } else {
-              // The mtime only vouches for this text while the file still holds it.
-              const local = await files.read(write.path)
-              const modifiedMs = local?.source === write.source ? local.modifiedMs : 0
-              await remember(write.path, {
-                version: result.version,
-                source: write.source,
-                modifiedMs,
-              })
+              if (write.purge === true) {
+                trail.forgetDeleted(write.path)
+              } else if (base !== undefined) {
+                trail.addDeleted(write.path, result.version, base.source)
+              }
+              return
             }
+            trail.forgetDeleted(write.path)
+            // The mtime only vouches for this text while the file still holds it.
+            const local = await files.read(write.path)
+            const modifiedMs = local?.source === write.source ? local.modifiedMs : 0
+            await remember(write.path, {
+              version: result.version,
+              source: write.source,
+              modifiedMs,
+            })
             return
           }
           // Lost a race: someone wrote after the version this device last saw.
           if (write.source === null) {
-            if (result.source !== null && write.purge === true) {
-              // Made private here, changed there: the deletion goes again over it.
-              const local = await files.read(write.path)
-              if (local !== null) {
-                await joinPrivate(write.path, local.source, result.source)
+            if (write.purge === true) {
+              if (base === undefined) {
+                // Deleted earlier, and another note took the path since.
+                trail.forgetDeleted(write.path)
+                return
               }
-              return { ...write, baseVersion: result.version }
+              if (result.source !== null) {
+                // Made private here, changed there: what they wrote joins it.
+                const renamedTo = trail.hasPrivate(write.path)
+                  ? undefined
+                  : trail.privateNoteOf(base.source)
+                const path = renamedTo ?? write.path
+                const local = await files.read(path)
+                if (local !== null) {
+                  await joinPrivate(path, base.source, local.source, result.source)
+                }
+              }
+              return purge(write.path, result.version)
+            }
+            if ((await files.read(write.path)) !== null) {
+              return // A new note is here, and meets theirs when it goes up.
             }
             // Deleted here, changed there: their writing wins, the note comes back.
             if (result.source !== null) {
@@ -235,8 +271,8 @@ export function createCloudSync(options: CloudSyncOptions): CloudSync {
             // Changed here, deleted there: recreate it over the tombstone.
             return { ...write, baseVersion: result.version }
           }
-          const base = (await known()).get(write.path)?.source ?? ''
-          const merged = mergeNoteTextKeepingBoth(base, write.source, result.source, 'ours')
+          const agreed = base?.source ?? ''
+          const merged = mergeNoteTextKeepingBoth(agreed, write.source, result.source, 'ours')
           await remember(write.path, {
             version: result.version,
             source: result.source,
@@ -269,6 +305,9 @@ export function createCloudSync(options: CloudSyncOptions): CloudSync {
           const base = (await known()).get(change.path)
           if (base !== undefined && base.version >= change.version) {
             return // this device's own write coming back
+          }
+          if (change.source !== null) {
+            trail.forgetDeleted(change.path)
           }
           const local = await files.read(change.path)
           if (base === undefined && local !== null && isPrivateSource(local.source)) {
@@ -311,7 +350,7 @@ export function createCloudSync(options: CloudSyncOptions): CloudSync {
           // Changed on both sides.
           if (isPrivateSource(local.source)) {
             // The push that follows takes it out of Kore Cloud.
-            await joinPrivate(change.path, local.source, change.source)
+            await joinPrivate(change.path, base?.source ?? '', local.source, change.source)
             await remember(change.path, {
               version: change.version,
               source: change.source,

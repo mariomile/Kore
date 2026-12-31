@@ -14,8 +14,8 @@ This is Plan 32's slice 2. The pieces:
   its remote: it pulls and reindexes in the background, and commits and pushes
   every write an agent makes.
 - `kore sync` is one pass of the same thing, for cron or for a look by hand.
-  A pass that would delete many notes (at least 100, or a quarter of the
-  vault) pauses instead, and `kore sync --confirm-deletions` lets it through.
+  A pass that would delete 20 files or more pauses instead (files moved
+  unchanged don't count), and `kore sync --confirm-deletions` lets it through.
 - `kore sync --sources` also pulls Readwise and Granola into the vault and
   pushes the result, so those flows keep running with the Mac asleep and
   Obsidian closed (see below).
@@ -30,12 +30,14 @@ them by construction instead of resolving them.
 
 Every write an agent can make through Kore is a **structural** CLI operation:
 append a bullet (`capture`, `append`), claim a new file (`new`), splice one
-frontmatter key (`set`), add or remove one tag line (`tag`, `untag`), flip one
-task marker (`done`), or replace one passage only if it is unchanged (`edit`).
-None of them overwrites a note blindly. So the host records the
-**operation**, not just its diff: each write becomes one commit plus one line
-in a journal (`.git/kore-sync/journal.jsonl`, outside the working tree). When
-the remote has moved, the host:
+frontmatter key (`set`), add or remove one tag line (`tag`, `untag`), change one
+task (`task`), keep one memory (`brain`), or replace one passage only if it is
+unchanged (`edit`). None of them overwrites a note blindly. So the host records
+the **operation**, not just its diff: each write becomes one line in a journal
+(`.git/kore-sync/journal.jsonl`, outside the working tree) plus one commit that
+names it in a `Kore-Operation` trailer. Only the host commits: the memory
+kit's script, which commits on its own elsewhere, is told not to. When the
+remote has moved, the host:
 
 1. **fast-forwards** if it has nothing unpushed;
 2. **rebases** its unpushed commits if they apply cleanly (a new note, a
@@ -50,12 +52,35 @@ rules apply again. The outcome is what the agent would have got had it
 written a moment later: a bullet captured to today's daily lands after the
 bullets the Mac added meanwhile. The host never commits conflict markers and
 never stops syncing. An operation that no longer applies (the Mac deleted the
-note) is dropped and named in the log; nothing is forced.
+note) is not forced. The agent gets the answer of the last run, so of two agents
+that claim one task at the same moment the second is told it was refused.
+
+A commit the journal does not know (made by hand in the clone, or by an older
+Kore) cannot be re-run, so it is put back on top of the remote as it is.
+
+Whatever was written in the clone and is not in the result stays there on a
+`kore-kept/<commit>` branch, and the log and `kore sync` name it under
+`dropped`: an operation that no longer applies, a commit made by hand that
+conflicts, a merge made by hand that settled a conflict or changed something of
+its own, and a note edited by hand while an operation ran that had to be run
+again. `git show kore-kept/<commit>:<note>` prints a kept note; delete the
+branch when you have what you need.
 
 A push the remote refuses because it moved is retried (fetch, integrate,
 push) up to three times per pass. A remote that cannot be reached is not an
 error: writes stay committed and journaled, survive a restart, and go out on
-the next pass.
+the next pass. A write leaves the journal only once it is pushed, and one that
+is in the journal but nowhere in the history is run again, so a host killed at
+any point neither loses a journaled write nor makes it twice. One killed before
+the write reached the journal commits what the write left as it is.
+
+One process works on the clone at a time: a `kore sync` started while the
+server is in a pass or a write waits for it, and the other way round. The
+lock goes when its process ends, however it ends. A host killed while it was
+putting its commits on top of the remote's undoes that at the next start and
+does it again. A rebase, merge or cherry-pick that you started in the clone is
+yours: Kore writes and syncs nothing until you finish it or undo it, and says
+so.
 
 What the host does not solve: the **Mac** can still see a conflict when it
 pulls the host's commit on top of an unpushed edit to the same lines. Kore's
@@ -69,11 +94,19 @@ replay is rare. After each pull that changed files, and after each write, it
 runs `kore index`, so search sees the new state within one sync interval
 (default 60 s) of a Mac push.
 
-The clone must be dedicated to the host. `--sync` refuses a working tree with
+The clone must be dedicated to the host. `--sync` refuses to start on
 uncommitted changes, and keeps `.kore/` (the index) out of history by
 adding it to `.git/info/exclude`, never to the vault's own `.gitignore`. Host
 commits are authored `Kore host <kore-host@localhost>` with subjects like
-`kore: capture --to=daily/2026-11-04.md … (via MCP)`.
+`kore: capture --to=daily/2026-11-04.md … (via MCP)`. A file changed in the
+clone some other way while the host runs gets a commit of its own.
+
+Only what Kore syncs goes out: the changes to files already in the history,
+and new notes, attachments and asset descriptions. Any other new file (a
+`.env`, a script, a hidden folder) stays in the clone, is never pushed and
+stops nothing; `kore sync` says how many there are. The exception is when the
+remote brings a file of the same name: git then refuses to replace it, and the
+pass fails until you move it.
 
 ## Readwise and Granola on the host
 
@@ -92,7 +125,9 @@ It is an ordinary journaled write: `kore sources --since <last run>` is run,
 committed as one `kore: sources …` commit and pushed. If the Mac's push wins
 the race, the operation is replayed over the same window on top of the Mac's
 version; the connector only appends what a note lacks, so a replay never
-duplicates. Run it on the host only, not also from the app on the Mac, or two
+duplicates. If the replay fails, what the first run pulled is on the kept branch
+only, and later runs start after it: take it from there, or run
+`kore sources --since YYYY-MM-DD`. Run it on the host only, not also from the app on the Mac, or two
 writers append the same highlights to the same note at once. The first run
 imports nothing older than itself; run `kore sources --since YYYY-MM-DD` once
 by hand to backfill.
@@ -105,7 +140,8 @@ Build from the repository root, then run with a volume for the clone:
 docker build -f deploy/always-on/Dockerfile -t kore-host .
 
 docker run -d --name kore --restart unless-stopped \
-  -v kore-vault:/vault -p 127.0.0.1:8765:8765 \
+  -v kore-vault:/vault -v kore-config:/home/node/.config/kore \
+  -p 127.0.0.1:8765:8765 \
   -e KORE_VAULT_REPO=https://github.com/<you>/<vault>.git \
   -e KORE_GIT_TOKEN=<fine-grained PAT, Contents read/write, this repo only> \
   -e KORE_MCP_TOKEN=$(openssl rand -hex 32) \
@@ -122,6 +158,12 @@ Each agent can have its own key (#321): pass them as `KORE_MCP_AGENTS`, or
 mount a volume for the keys file and point `KORE_MCP_KEYS_FILE` at it (then
 `docker exec kore kore keys add "Grok bot" --write`). Keep that file out of
 `/vault`, or the host would commit it.
+
+A vault that keeps memory with its cyber-brain kit asks before its script runs
+on a new machine, this one included: `docker exec kore kore --graph /vault brain
+trust`. The answer is kept in the `kore-config` volume; without it, every new
+container asks again. Without Docker, run `kore --graph <vault> brain trust` as
+the user the service runs as.
 
 The server does not terminate TLS. Put an HTTPS tunnel in front of port 8765
 (Tailscale Funnel: `tailscale funnel 8765`; or Cloudflare Tunnel) and use its
@@ -152,7 +194,7 @@ KORE_MCP_TOKEN=… kore --graph ~/vault mcp --http 127.0.0.1:8765 --sync
   full-text and operator search.
 - `edit_note` (`kore edit`) replaces a passage only if it still reads what
   the agent saw. It is journaled like the other writes; on replay, if the
-  Mac changed that passage meanwhile, the guard refuses it and the edit is
-  dropped and logged rather than overwriting the Mac's text.
+  Mac changed that passage meanwhile, the guard refuses it: the Mac's text stays, and
+  the edit is on a `kore-kept/…` branch.
 - One host per vault. Two hosts would each replay over the other and stay
   correct, but nothing tests that setup.

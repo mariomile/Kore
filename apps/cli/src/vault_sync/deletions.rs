@@ -57,8 +57,8 @@ pub fn is_mass_deletion(deleted: usize) -> bool {
 }
 
 /// The pause `direction`'s move from the merge base of `HEAD` and `upstream`
-/// to `side` calls for, if any. No common history means nothing to compare:
-/// such a merge keeps every local file.
+/// to `side` calls for, if any. A remote started over has no history in common
+/// with the clone, so it is compared with what the clone has.
 pub(super) fn check(
     git: &Git,
     upstream: &str,
@@ -66,10 +66,11 @@ pub(super) fn check(
     direction: Direction,
 ) -> Result<Option<Paused>, CliError> {
     let base = git.run(&["merge-base", "HEAD", upstream])?;
-    if !base.success {
-        return Ok(None);
-    }
-    let base = base.stdout;
+    let base = if base.success {
+        base.stdout
+    } else {
+        "HEAD".to_string()
+    };
     // A file moved unchanged is a rename, so moving a folder never reads as a wipe.
     let deleted = lines(&git.ok(&[
         "diff",

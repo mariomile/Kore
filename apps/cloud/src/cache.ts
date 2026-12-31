@@ -81,7 +81,7 @@ export interface DeletionPressure {
 /**
  * Live rows in `table` (`notes` or `files`), kept exact by triggers (see
  * `schema.ts`), rows deleted in the last `windowMs` (an indexed range) other
- * than moves, and
+ * than moves and notes that became private, which left no version behind, and
  * whether a mass deletion is held (one `cache` row): what the guard weighs.
  */
 export async function deletionPressure(
@@ -90,11 +90,16 @@ export async function deletionPressure(
   now: string,
   windowMs: number,
 ): Promise<DeletionPressure> {
+  const isKept =
+    table === 'files'
+      ? ''
+      : `AND EXISTS (SELECT 1 FROM note_versions v
+           WHERE v.path = notes.path AND v.version = notes.version - 1)`
   const row = await db
     .prepare(
       `SELECT (SELECT value FROM counters WHERE name = ?2) AS live,
          (SELECT count(*) FROM ${table}
-           WHERE deleted = 1 AND updated_at > ?1 AND moved_to IS NULL) AS recentlyDeleted,
+           WHERE deleted = 1 AND updated_at > ?1 AND moved_to IS NULL ${isKept}) AS recentlyDeleted,
          (SELECT at FROM cache WHERE name = ?3) AS heldAt`,
     )
     .bind(before(now, windowMs), `live:${table}`, `hold:${table}`)

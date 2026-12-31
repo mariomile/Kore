@@ -97,7 +97,10 @@ const bookSchema = z.object({
 
 const exportPageSchema = z.object({
   nextPageCursor: z.union([z.string(), z.number()]).nullish(),
-  results: z.array(bookSchema),
+  // Each document is read on its own, so that one Readwise garbles never holds back the rest.
+  results: z.array(
+    z.looseObject({ user_book_id: z.number(), title: z.string().nullish().catch(null) }),
+  ),
 })
 
 /** One exported Readwise document with its highlights. */
@@ -314,17 +317,16 @@ export function mergeReadwiseBook(
       )
 }
 
-/**
- * Whether `existing`, a file without a `readwise_id` at this book's path, is
- * the Obsidian plugin's note for it: same source URL, or the plugin's marks
- * (its cover image or a Readwise link).
- */
+/** Whether `existing` has the Obsidian plugin's cover, or its link after a highlight: a link alone may be in anyone's note. */
+export function hasReadwiseMarks(existing: string): boolean {
+  return /!\[rw-book-cover\]|\]\(https:\/\/(?:read\.)?readwise\.io\/[^)\s]*\)\)/.test(existing)
+}
+
+/** Whether `existing`, a file with no `readwise_id`, is the Obsidian plugin's note for this book. */
 export function adoptsReadwiseFile(existing: string, book: ReadwiseBook): boolean {
   const url: unknown = parseFrontmatter(splitFrontmatter(existing).raw).data['url']
-  if (typeof url === 'string' && url !== '' && url === bookUrl(book)) {
-    return true
-  }
-  return existing.includes('![rw-book-cover]') || /readwise\.io\//.test(existing)
+  const sameUrl = typeof url === 'string' && url !== '' && url === bookUrl(book)
+  return sameUrl || hasReadwiseMarks(existing)
 }
 
 function bookNote(
@@ -365,6 +367,8 @@ export async function verifyReadwiseToken(token: string, fetchFn: FetchFn): Prom
 /** One page of the Readwise export: its notes and the cursor of the next page. */
 export interface ReadwisePage {
   readonly notes: readonly ConnectorNote[]
+  /** The documents on it that came in a shape Kore can't read. */
+  readonly unreadable: readonly { readonly id: string; readonly title: string }[]
   readonly next: string | null
 }
 
@@ -382,8 +386,10 @@ export async function fetchReadwisePage(input: {
   readonly shape?: NoteShape
   readonly since: Date | null
   readonly cursor: string | null
+  /** Only these documents; omitted: every one. */
+  readonly ids?: readonly string[]
 }): Promise<ReadwisePage> {
-  const params = new URLSearchParams()
+  const params = new URLSearchParams(input.ids === undefined ? {} : { ids: input.ids.join(',') })
   if (input.since !== null) {
     params.set('updatedAfter', input.since.toISOString())
   }
@@ -398,17 +404,37 @@ export async function fetchReadwisePage(input: {
     exportPageSchema,
     'Readwise export',
   )
-  const notes = page.results.flatMap((book) => bookNote(book, input.tags, input.shape) ?? [])
-  return { notes, next: page.nextPageCursor == null ? null : String(page.nextPageCursor) }
+  const notes: ConnectorNote[] = []
+  const unreadable: { id: string; title: string }[] = []
+  for (const result of page.results) {
+    const id = String(result.user_book_id)
+    const book = bookSchema.safeParse(result)
+    if (!book.success) {
+      unreadable.push({ id, title: result.title ?? `Readwise ${id}` })
+      continue
+    }
+    const note = bookNote(book.data, input.tags, input.shape)
+    if (note !== null) {
+      notes.push(note)
+    }
+  }
+  const next = page.nextPageCursor == null ? null : String(page.nextPageCursor)
+  return { notes, unreadable, next }
 }
 
 async function* fetchNotes(input: ConnectorFetchInput): AsyncIterable<ConnectorNote> {
   let cursor: string | null = null
+  const unreadable: string[] = []
   do {
     const page = await fetchReadwisePage({ ...input, cursor })
     yield* page.notes
+    unreadable.push(...page.unreadable.map(({ title }) => title))
     cursor = page.next
   } while (cursor !== null && !input.isStale())
+  if (unreadable.length > 0) {
+    // After all the others, so that they land; the next sync reads this window again.
+    throw new KoreError('parse', `Readwise sent what Kore can’t read for ${unreadable.join(', ')}`)
+  }
 }
 
 /** The Readwise connector. */

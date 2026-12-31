@@ -24,6 +24,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use serde_json::{json, Map, Value};
 
+use super::kit::leaving_the_commit;
 use super::tools::{string_arg, Effect, Invocation, Tool};
 use super::{serve, text_content, tool_text, Runner, Server};
 use crate::agent_identity::AgentIdentity;
@@ -146,9 +147,7 @@ impl Batch {
         let Some(before) = self.snapshot() else {
             return run(&invocation);
         };
-        if invocation.args.first().map(String::as_str) == Some("brain") {
-            invocation.args.push("--no-commit".to_string());
-        }
+        invocation.args = leaving_the_commit(&invocation.args);
         let mut result = run(&invocation);
         let pending = self.record(&before, tool, agent);
         let succeeded = result["isError"] == false;

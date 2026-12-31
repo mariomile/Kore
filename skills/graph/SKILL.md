@@ -82,8 +82,8 @@ folders.
   then alias (case-insensitive) — a note you just created resolves right
   away. A miss prints "did you mean" titles on stderr.
 - The app re-indexes a few seconds after a write. Reads that need the index
-  (`search`, `tasks`, `list`, `collection`) may lag that long; `done --in
-  <note>` and every `<note>` resolution read the file itself and never lag.
+  (`search`, `tasks`, `list`, `collection`) may lag that long; `done` and
+  every `<note>` resolution read the files themselves and never lag.
 - stdout carries only data; warnings and errors go to stderr.
 
 ## Exit codes
@@ -121,7 +121,9 @@ Use the CLI's writes — they are typed, atomic, and never overwrite:
   `aliases`, …) and computed properties (`rollup`, `reverse`, `formula`,
   `updated`) are refused.
 - **Tags and tasks.** `kore tag` / `kore untag` for membership in a
-  collection; `kore done` to tick a task by its text.
+  collection; `kore done` to tick a task by its text. A repeating task leaves
+  its next occurrence; one tagged `#approve` is the user's to close, so it is
+  refused.
 
 Only for in-place prose edits, edit the markdown file directly
 (`kore path <note>` resolves it); the running app watches the files and
@@ -159,7 +161,7 @@ or exposing its current or historical content unless the user explicitly asks.
    writes into them. Never work around this by reading graph files directly
    unless the user explicitly asks for that.
 2. **Write through the CLI.** `capture`/`append` add, `new` creates, `set`
-   types frontmatter, `tag`/`untag` and `done` change exactly one line,
+   types frontmatter, `tag`/`untag` change one line and `done` one task,
    `edit` replaces one passage you quote exactly — nothing overwrites. Never hand-edit frontmatter, `.kore/`, or a task
    marker when a command does it.
 3. **Discover before writing.** `kore tags` and `kore collection

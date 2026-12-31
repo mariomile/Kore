@@ -11,6 +11,7 @@ use std::process::Command;
 use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
+use kore_kit_script::Permissions;
 use tauri::Manager;
 
 use crate::error::{AppError, AppResult};
@@ -36,7 +37,7 @@ pub async fn kit_script_run<R: tauri::Runtime>(
     crate::blocking::run_blocking(move || {
         let root =
             crate::fs::root_for_generation(&app.state::<crate::fs::GraphState>(), generation)?;
-        gate(&root, &script, &args)?;
+        let args = gate(&Permissions::on_this_machine()?, &root, &script, &args)?;
         let node = crate::agent_cli::resolve_node().ok_or_else(|| {
             AppError::io("Node.js was not found: install Node 18 or newer to write memory")
         })?;
@@ -58,11 +59,12 @@ pub struct KitScriptStatus {
     bundled: &'static str,
 }
 
-fn status_of(root: &Path) -> AppResult<Option<KitScriptStatus>> {
+fn status_of(machine: &Permissions, root: &Path) -> AppResult<Option<KitScriptStatus>> {
     let Some(kit) = kore_kit_script::detect(root) else {
         return Ok(None);
     };
-    let state = kore_kit_script::trust_state(root, &kit)
+    let state = machine
+        .state(root, &kit)
         .map_err(|err| AppError::io(format!("could not read {}: {err}", kit.scripts_dir())))?;
     Ok(Some(KitScriptStatus {
         version: kit.version,
@@ -80,7 +82,7 @@ pub async fn kit_script_status<R: tauri::Runtime>(
 ) -> AppResult<Option<KitScriptStatus>> {
     crate::blocking::run_blocking(move || {
         let root = crate::fs::current_root(&app.state::<crate::fs::GraphState>())?;
-        status_of(&root)
+        status_of(&Permissions::on_this_machine()?, &root)
     })
     .await
 }
@@ -96,13 +98,13 @@ pub async fn kit_script_trust<R: tauri::Runtime>(
     crate::blocking::run_blocking(move || {
         let root =
             crate::fs::root_for_generation(&app.state::<crate::fs::GraphState>(), generation)?;
-        allow(&root, &digest)
+        allow(&Permissions::on_this_machine()?, &root, &digest)
     })
     .await
 }
 
-fn allow(root: &Path, digest: &str) -> AppResult<Option<KitScriptStatus>> {
-    let Some(current) = status_of(root)? else {
+fn allow(machine: &Permissions, root: &Path, digest: &str) -> AppResult<Option<KitScriptStatus>> {
+    let Some(current) = status_of(machine, root)? else {
         return Err(AppError::not_found("this vault has no cyber-brain kit"));
     };
     if current.digest != digest {
@@ -110,9 +112,10 @@ fn allow(root: &Path, digest: &str) -> AppResult<Option<KitScriptStatus>> {
             "the memory script changed while you were looking at it: check it again",
         ));
     }
-    kore_kit_script::trust(root, digest)
+    machine
+        .trust(root, digest)
         .map_err(|err| AppError::io(format!("could not record the allowed script: {err}")))?;
-    status_of(root)
+    status_of(machine, root)
 }
 
 /// `upgrade` rewrites the kit's own files and the index; past this it is stuck.
@@ -133,16 +136,17 @@ pub async fn kit_upgrade<R: tauri::Runtime>(
         let node = crate::agent_cli::resolve_node().ok_or_else(|| {
             AppError::io("Node.js was not found: install Node 18 or newer to update memory")
         })?;
-        upgrade(&node, &root)
+        upgrade(&Permissions::on_this_machine()?, &node, &root)
     })
     .await
 }
 
-fn upgrade(node: &Path, root: &Path) -> AppResult<Option<KitScriptStatus>> {
+fn upgrade(machine: &Permissions, node: &Path, root: &Path) -> AppResult<Option<KitScriptStatus>> {
     let kit = kore_kit_script::detect(root)
         .ok_or_else(|| AppError::not_found("this vault has no cyber-brain kit"))?;
-    let was_trusted =
-        kore_kit_script::trust_state(root, &kit).is_ok_and(|state| state.is_trusted());
+    let was_trusted = machine
+        .state(root, &kit)
+        .is_ok_and(|state| state.is_trusted());
     let shipped = tempfile::tempdir()?;
     kore_kit_script::bundled::write_bundled_kit(shipped.path())?;
     let mut command = Command::new(node);
@@ -169,16 +173,22 @@ fn upgrade(node: &Path, root: &Path) -> AppResult<Option<KitScriptStatus>> {
     }
     let kit = kore_kit_script::detect(root)
         .ok_or_else(|| AppError::not_found("the update removed the kit from AGENTS.md"))?;
-    kore_kit_script::keep_trust_after_upgrade(root, &kit, was_trusted)
+    machine
+        .keep_after_upgrade(root, &kit, was_trusted)
         .map_err(|err| AppError::io(format!("could not allow {}: {err}", kit.scripts_dir())))?;
-    status_of(root)
+    status_of(machine, root)
 }
 
 /// The kit's own rules before anything runs: the vault declares a kit, the
 /// script is its entry point, the argv is one of its write commands, and
 /// it writes into no private note, and the user allowed the scripts as
-/// they are now.
-fn gate(root: &Path, script: &str, args: &[String]) -> AppResult<()> {
+/// they are now. Returns the argv to run, which is the one that was checked.
+fn gate(
+    machine: &Permissions,
+    root: &Path,
+    script: &str,
+    args: &[String],
+) -> AppResult<Vec<String>> {
     let kit = kore_kit_script::detect(root)
         .ok_or_else(|| AppError::not_found("this vault has no cyber-brain kit"))?;
     if kit.script != script {
@@ -186,14 +196,14 @@ fn gate(root: &Path, script: &str, args: &[String]) -> AppResult<()> {
             "not the vault's kit script: {script}"
         )));
     }
-    kore_kit_script::check_kit_args(args).map_err(AppError::io)?;
-    kore_kit_script::check_kit_target(root, &kit, args).map_err(AppError::io)?;
-    let state = kore_kit_script::trust_state(root, &kit)
+    let argv = kore_kit_script::kit_argv(root, &kit, None, args).map_err(AppError::io)?;
+    let state = machine
+        .state(root, &kit)
         .map_err(|err| AppError::io(format!("could not read {}: {err}", kit.scripts_dir())))?;
     if !state.is_trusted() {
         return Err(AppError::io(kore_kit_script::untrusted_message(&state)));
     }
-    Ok(())
+    Ok(argv)
 }
 
 fn run_kit_script(
@@ -338,35 +348,54 @@ mod tests {
 
     #[test]
     fn the_gate_needs_a_kit_its_script_a_write_command_and_trust() {
+        let config = tempfile::tempdir().unwrap();
+        let machine = &Permissions::in_folder(config.path().to_path_buf());
         let dir = vault();
         let root = dir.path();
         let args = vec!["remember".to_string(), "--text=a".to_string()];
         let script = "System/scripts/brain.mjs";
-        assert!(gate(root, script, &args).is_err(), "no kit declared yet");
+        assert!(
+            gate(machine, root, script, &args).is_err(),
+            "no kit declared yet"
+        );
         fs::write(root.join("AGENTS.md"), "---\ncyber_brain: \"0.1\"\n---\n").unwrap();
-        let untrusted = gate(root, script, &args).unwrap_err();
+        let untrusted = gate(machine, root, script, &args).unwrap_err();
         assert!(format!("{untrusted:?}").contains("new on this Mac"));
 
-        let status = status_of(root).unwrap().unwrap();
+        let status = status_of(machine, root).unwrap().unwrap();
         assert_eq!(status.trust, "new");
-        assert!(allow(root, "stale-digest").is_err());
+        assert!(allow(machine, root, "stale-digest").is_err());
         assert_eq!(
-            allow(root, &status.digest).unwrap().unwrap().trust,
+            allow(machine, root, &status.digest).unwrap().unwrap().trust,
             "trusted"
         );
-        assert!(gate(root, script, &args).is_ok());
-        assert!(gate(root, "System/scripts/other.mjs", &args).is_err());
-        assert!(gate(root, script, &["facts".to_string(), "x".to_string()]).is_err());
+        assert_eq!(
+            gate(machine, root, script, &args).unwrap(),
+            ["remember", "--agent=kore", "--text=a"]
+        );
+        fs::write(root.join("Secret.md"), "---\nprivate: true\n---\n").unwrap();
+        let into_secret = [&args[..], &["--target=Secret.md ".to_string()]].concat();
+        assert!(gate(machine, root, script, &into_secret).is_err());
+        assert!(gate(machine, root, "System/scripts/other.mjs", &args).is_err());
+        assert!(gate(
+            machine,
+            root,
+            script,
+            &["facts".to_string(), "x".to_string()]
+        )
+        .is_err());
 
         fs::write(root.join(script), "console.log(2)\n").unwrap();
         assert!(
-            gate(root, script, &args).is_err(),
+            gate(machine, root, script, &args).is_err(),
             "an edit takes the permission back"
         );
     }
 
     #[test]
     fn upgrade_installs_the_shipped_kit_keeps_user_text_and_stays_allowed() {
+        let config = tempfile::tempdir().unwrap();
+        let machine = &Permissions::in_folder(config.path().to_path_buf());
         let Some(node) = node() else { return };
         let shipped = tempfile::tempdir().unwrap();
         kore_kit_script::bundled::write_bundled_kit(shipped.path()).unwrap();
@@ -387,9 +416,9 @@ mod tests {
         );
         fs::write(&agents, format!("{old}\nMy own line\n")).unwrap();
         fs::write(root.join("System/scripts/brain.mjs"), "// an old kit\n").unwrap();
-        assert_eq!(status_of(&root).unwrap().unwrap().trust, "new");
+        assert_eq!(status_of(machine, &root).unwrap().unwrap().trust, "new");
 
-        let status = upgrade(&node, &root).unwrap().unwrap();
+        let status = upgrade(machine, &node, &root).unwrap().unwrap();
         assert_eq!(status.version, bundled);
         assert_eq!(status.trust, "trusted", "Kore's own scripts stay allowed");
         assert!(fs::read_to_string(&agents).unwrap().contains("My own line"));

@@ -1,4 +1,4 @@
-import { TaskToolError } from '@kore/core/tasks/task-vault'
+import { ToolRefusal } from '@kore/core/agent-tools/tool-refusal'
 import { ALLOWANCE_SPENT, describeFailure, isAllowanceSpent, isDatabaseError } from './d1-errors'
 
 /**
@@ -77,8 +77,8 @@ export function isBreakdown(outcome: string): boolean {
   return BREAKDOWNS.has(outcome)
 }
 
-/** A refusal the agent should read, not a crash. */
-export class ToolError extends TaskToolError {
+/** A {@link ToolRefusal} with what a client can act on. */
+export class ToolError extends ToolRefusal {
   constructor(
     message: string,
     readonly code: ToolErrorCode = 'VALIDATION',
@@ -98,7 +98,7 @@ export function reportFailure(tool: string, cause: unknown, id: string): ToolErr
   if (cause instanceof ToolError) {
     return cause
   }
-  if (cause instanceof TaskToolError) {
+  if (cause instanceof ToolRefusal) {
     return new ToolError(cause.message, cause.kind === 'notFound' ? 'NOT_FOUND' : 'VALIDATION')
   }
   console.error('mcp: call failed', { id, tool, cause: describeFailure(cause) })

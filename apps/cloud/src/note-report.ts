@@ -1,6 +1,5 @@
 import { TAGS_DIR } from '@kore/core/graph/paths'
 import { getVaultLayout } from '@kore/core/graph/vault-layout'
-import { parseFrontmatter } from '@kore/core/markdown/frontmatter'
 import {
   type FieldLink,
   linkIssue,
@@ -16,6 +15,7 @@ import {
   typesAmong,
 } from '@kore/core/tags/type-contract'
 import { reachedNotes, type TypedNote, withMembership } from './field-links'
+import { readFrontmatter } from './note-names'
 import type { NoteStore } from './store'
 
 /**
@@ -66,7 +66,7 @@ interface ReadNote {
 }
 
 function readNote(types: TypeDefinitions, { note, path, tags }: TypedNote): ReadNote {
-  const { data, warning } = parseFrontmatter(note.frontmatter)
+  const { data, warning } = readFrontmatter(note)
   if (warning !== undefined) {
     const finding = {
       path,

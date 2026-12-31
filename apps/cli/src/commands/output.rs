@@ -270,15 +270,6 @@ pub struct UntagJson<'a> {
     pub removed: bool,
 }
 
-/// `done`: the task whose marker was toggled.
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DoneJson<'a> {
-    pub path: &'a str,
-    pub text: &'a str,
-    pub checked: bool,
-}
-
 /// `append`: where the block landed.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]

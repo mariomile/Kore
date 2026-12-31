@@ -1,7 +1,7 @@
 /**
- * One JSON value per name in D1 `settings`, and the run lease the cron syncs
- * (X bookmarks, Readwise) take so that the cron, "Sync now" and a first
- * import never run one sync twice at once.
+ * One JSON value per name in D1 `settings`, and the run lease each connector's
+ * sync takes so that the cron, "Sync now" and a first import never run one
+ * sync twice at once.
  */
 
 export async function readSetting<T>(db: D1Database, name: string): Promise<T | null> {
@@ -51,4 +51,22 @@ export async function takeLease(db: D1Database, name: string, now: Date): Promis
 /** Drop the lease only while this run still holds it: a later run may hold it now. */
 export async function dropLease(db: D1Database, name: string, lease: string): Promise<void> {
   await db.prepare('DELETE FROM settings WHERE name = ?1 AND value = ?2').bind(name, lease).run()
+}
+
+/** Run `work` holding the lease `name`, or not at all when another run holds it. */
+export async function withLease(
+  db: D1Database,
+  name: string,
+  now: Date,
+  work: () => Promise<void>,
+): Promise<void> {
+  const lease = await takeLease(db, name, now)
+  if (lease === null) {
+    return
+  }
+  try {
+    await work()
+  } finally {
+    await dropLease(db, name, lease)
+  }
 }

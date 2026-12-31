@@ -93,10 +93,23 @@ struct CollectionPage: View {
         flight.change(keepsPlace: [.table, .list, .grid].contains(state.current.view), work)
     }
 
+    /// How far ⇧⌘] (1) and ⇧⌘[ (-1) move through the views: by the character
+    /// the key types on this layout, which Shift may have made a brace. Where
+    /// a bracket takes Option (Italian, German) it is the key in its US place,
+    /// unless that one zooms or asks for help (Dvorak).
+    static func viewStep(_ characters: String?, key: UInt16) -> Int? {
+        switch characters ?? "" {
+        case "]", "}": 1
+        case "[", "{": -1
+        case "+", "=", "?", "/": nil
+        default: [30: 1, 33: -1][key]
+        }
+    }
+
     /// ⇧⌘] and ⇧⌘[ show the next view and the one before, around the ends.
     private func step(_ event: NSEvent, _ state: TypeViewState) -> Bool {
         guard visibility.front, event.modifierFlags.intersection([.command, .option, .control, .shift]) == [.command, .shift],
-              let by = [30: 1, 33: -1][event.keyCode], state.views.count > 1,
+              let by = Self.viewStep(event.charactersIgnoringModifiers, key: event.keyCode), state.views.count > 1,
               let place = state.views.firstIndex(where: { $0.id == state.current.id }) else { return false }
         let next = state.views[(place + by + state.views.count) % state.views.count].id
         turn(state) { state.show(next) }
@@ -419,11 +432,14 @@ struct CollectionGrid: View {
     let rows: [TypeRow]
     let properties: [SchemaProperty]
     @Environment(TitleFlight.self) private var flight: TitleFlight?
+    /// Where the grid opens, kept until its cards are there to scroll to.
+    @State private var opening: String?
+    @State private var isDealt = false
 
     var body: some View {
         ScrollViewReader { scroll in
             ScrollView {
-                CardColumns(items: rows, content: { .note($0.note) }) { row in
+                CardColumns(items: rows, content: { .note($0.note) }, dealt: { isDealt = true; open(scroll) }) { row in
                     NoteCard(note: row.note, chips: CardChip.shown(row, properties))
                 }
                 .padding(.leading, NotesTable.inset)
@@ -432,10 +448,18 @@ struct CollectionGrid: View {
                 .padding(.bottom, MacTokens.space10)
             }
             .onAppear {
-                if let place = flight?.opening, place != rows.first?.id { scroll.scrollTo(place, anchor: .top) }
+                opening = flight?.opening
+                open(scroll)
             }
         }
         .accessibilityIdentifier("type.grid")
+    }
+
+    /// Scrolls to where the grid opens, once its cards are in.
+    private func open(_ scroll: ScrollViewProxy) {
+        guard isDealt, let place = opening else { return }
+        opening = nil
+        if place != rows.first?.id { Task { @MainActor in scroll.scrollTo(place, anchor: .top) } }
     }
 }
 

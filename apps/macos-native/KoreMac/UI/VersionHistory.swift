@@ -309,7 +309,8 @@ extension MacSession {
 }
 
 /// The history's keys while its window has them and nobody is typing in it:
-/// the page is read, so no view of it takes the arrows by itself.
+/// the page is read, so no view of it takes the arrows by itself. The note
+/// under it is let go of as it opens, and has the caret again once it closes.
 private struct HistoryKeys: NSViewRepresentable {
     let press: (NSEvent) -> Bool
 
@@ -320,6 +321,7 @@ private struct HistoryKeys: NSViewRepresentable {
     final class Watch: NSView {
         var press: (NSEvent) -> Bool = { _ in false }
         private var keys: Any?
+        private weak var note: NSTextView?
 
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
@@ -331,9 +333,18 @@ private struct HistoryKeys: NSViewRepresentable {
                 guard let self, let window, event.window === window, (window.firstResponder as? NSTextView)?.isEditable != true else { return event }
                 return press(event) ? nil : event
             }
+            // Laid out by then: a note written in another pane keeps its caret.
+            DispatchQueue.main.async { [weak self] in
+                guard let self, let window, let text = window.firstResponder as? NSTextView, text.isEditable, !text.isFieldEditor,
+                      convert(bounds, to: nil).intersects(text.convert(text.visibleRect, to: nil)) else { return }
+                note = text
+                window.makeFirstResponder(nil)
+            }
         }
 
         func stop() {
+            if let note, let window = note.window, window.firstResponder === window { window.makeFirstResponder(note) }
+            note = nil
             if let keys { NSEvent.removeMonitor(keys) }
             keys = nil
         }

@@ -120,13 +120,13 @@ final class Dictation {
         engine.inputNode.removeTap(onBus: 0)
         request?.endAudio()
         listening = false
-        await withCheckedContinuation { continuation in
-            finalWaiter = continuation
-            Task { @MainActor in
-                try? await Task.sleep(for: .seconds(1.5))
-                self.resumeWaiter()
-            }
+        // Called off once the words are here: left running, it would cut the next take's wait short.
+        let timeout = Task { @MainActor in
+            guard (try? await Task.sleep(for: .seconds(1.5))) != nil else { return }
+            self.resumeWaiter()
         }
+        await withCheckedContinuation { finalWaiter = $0 }
+        timeout.cancel()
         stop()
         return text
     }

@@ -453,10 +453,13 @@ struct NoteEditor: UIViewRepresentable {
                 c.revealAnchor(in: view)
             }
         }
-        // Words said while + is held go into this note.
-        c.observe(.koreSpeakIn) { [weak c, weak view] note in
-            let target = note.object as? String
-            MainActor.assumeIsolated { if let view, target == c?.path { SpokenNote.shared.join(view) } }
+        // Words said while + is held go into this day's page, which comes on
+        // screen: the same note may be open on another tab.
+        if folder == nil {
+            c.observe(.koreSpeakIn) { [weak c, weak view] note in
+                let target = note.object as? String
+                MainActor.assumeIsolated { if let view, target == c?.path { SpokenNote.shared.join(view) } }
+            }
         }
         NotificationCenter.default.addObserver(c, selector: #selector(Coordinator.previewArrived), name: LinkPreviews.changed, object: nil)
         view.onTextWidth = { [weak c] width in c?.textWidthChanged(width) }
@@ -654,7 +657,7 @@ struct NoteEditor: UIViewRepresentable {
         PerfBench.lap("view_built")
         c.open()
         c.observeDiskChanges()
-        if SpokenNote.shared.path == path { SpokenNote.shared.join(view) }
+        if folder == nil, SpokenNote.shared.path == path { SpokenNote.shared.join(view) }
         return view
     }
 

@@ -73,10 +73,7 @@ struct TodayScreen: View {
         })
         .overlay {
             if zoomed {
-                MonthZoom(origin: heading ?? day, open: { target in
-                    go(to: target)
-                    withAnimation(.koreSmooth) { zoomed = false }
-                }, close: {
+                MonthZoom(origin: heading ?? day, open: go(to:), close: {
                     withAnimation(.koreSmooth) { zoomed = false }
                 })
                 .transition(reduceMotion ? .opacity : .scale(scale: 1.6).combined(with: .opacity))
@@ -152,6 +149,8 @@ struct TodayScreen: View {
         // Picking a day, or Today, brings a browsed-away strip back.
         browsed = 0
         heading = nil
+        // The day asked for is under the month.
+        if zoomed { withAnimation(.koreSmooth) { zoomed = false } }
         PerfBench.untilNextFrame("action.open.daily")
         day = Calendar.current.startOfDay(for: target)
     }

@@ -274,7 +274,7 @@ struct TasksPage: View {
     // MARK: Rows
 
     /// One just ticked is still on screen, and no longer counted.
-    private func count(of group: TaskGroup) -> Int { group.count - group.tasks.count { task in desk.ticking[task.id].map { $0 != task.checked } ?? false } }
+    private func count(of group: TaskGroup) -> Int { group.count - (group.tasks + group.folded).count { task in desk.ticking[task.id].map { $0 != task.checked } ?? false } }
 
     /// What the list shows of `group`: its folded tasks once they are opened.
     private func rows(of group: TaskGroup) -> [TaskItem] { unfolded ? group.tasks + group.folded : group.tasks }

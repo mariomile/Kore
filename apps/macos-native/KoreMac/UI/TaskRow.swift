@@ -65,9 +65,15 @@ struct TaskRow: View {
 
     private var menu: TaskMenu { TaskMenu(task: task, edit: { desk.clear(); desk.edited = task }, desk: desk) }
 
+    /// What its box says: a task opened again is open at the click, though its
+    /// line is still the ticked one until the reload.
+    static func state(of task: TaskItem, done: Bool) -> NoteMarks.TaskState {
+        done ? .done : task.checked ? .todo : task.state
+    }
+
     private var look: TaskLook {
         let words = task.words, embeds = task.embeds
-        return TaskLook(words: words.isEmpty && embeds.isEmpty ? task.shownText : words, embeds: embeds, state: done ? .done : task.state,
+        return TaskLook(words: words.isEmpty && embeds.isEmpty ? task.shownText : words, embeds: embeds, state: Self.state(of: task, done: done),
                         priority: done ? 0 : task.priority, due: context.showsDay ? task.due.map { TaskLook.Due($0, done: done) } : nil,
                         time: done ? nil : task.dueTime, person: context.showsPerson(on: task) ? TaskLook.Person(task.assignee) : nil,
                         update: done ? nil : task.update.map(TaskText.plain), origin: context.room == .narrow ? nil : source,
@@ -114,7 +120,7 @@ struct LiveTaskRow: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: MacTokens.space3) {
             Button { desk.tick(task) } label: {
-                TaskMark(state: done ? .done : task.state).contentShape(Circle())
+                TaskMark(state: TaskRow.state(of: task, done: done)).contentShape(Circle())
             }
             .buttonStyle(KorePress(scale: 0.88))
             .onFirstTextLine(MacTokens.textXs)

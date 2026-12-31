@@ -45,8 +45,25 @@ final class NoteHistoryTests: XCTestCase {
         XCTAssertEqual(versions.map { $0.blob.flatMap { texts[$0] } }, [words + "One more.\n", words, words])
     }
 
+    /// A conflict settled in a merge is a version too: Git shows no file for one unless asked.
+    func testAMergeThatChangedTheNoteHasItsText() throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "history-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        func git(_ words: String...) { _ = GitBackup.git(["-c", "user.name=Ada", "-c", "user.email=ada@example.com"] + words, in: root) }
+        func write(_ text: String) throws { try text.write(to: root.appending(path: "Plan.md"), atomically: true, encoding: .utf8) }
+        git("init", "-q", "-b", "main")
+        try write("One\n"); git("add", "-A"); git("commit", "-q", "-m", "First")
+        git("checkout", "-q", "-b", "other"); try write("Two\n"); git("commit", "-q", "-a", "-m", "Theirs")
+        git("checkout", "-q", "main"); try write("Three\n"); git("commit", "-q", "-a", "-m", "Ours")
+        git("merge", "-q", "other"); try write("Two and three\n"); git("commit", "-q", "-a", "-m", "Both")
+        let merge = try XCTUnwrap(NoteGit.history(of: "Plan.md", in: root).first { $0.summary == "Both" })
+        XCTAssertEqual(GitBackup.texts([try XCTUnwrap(merge.blob)], in: root)?.values.first, "Two and three\n")
+    }
+
     func testNothingKeptIsEmptyOnlyWhenEveryoneAnswered() {
         XCTAssertTrue(NoteHistory(now: "text", kept: [], cloudFailed: false).isEmpty)
+        XCTAssertFalse(NoteHistory(now: "text", kept: [], cloudFailed: false, backupFailed: true).isEmpty)
         XCTAssertFalse(NoteHistory(now: "text", kept: [], cloudFailed: true).isEmpty)
     }
 
@@ -69,6 +86,7 @@ final class NoteHistoryTests: XCTestCase {
         XCTAssertNil(NoteHistory(now: "text", kept: [], cloudFailed: false).failure)
         XCTAssertEqual(NoteHistory(now: "text", kept: [], cloudFailed: true).failure, "Kore Cloud didn’t answer.")
         XCTAssertEqual(NoteHistory(now: "text", kept: [git("a", minutesAgo: 1)], cloudFailed: true).failure, "Kore Cloud didn’t answer. Only versions from the backup are here.")
+        XCTAssertEqual(NoteHistory(now: "text", kept: [], cloudFailed: false, backupFailed: true).failure, "Some versions in the backup couldn’t be read.")
     }
 
     func testABackupsVersionSaysSo() {

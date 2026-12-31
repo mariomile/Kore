@@ -36,9 +36,13 @@ final class TaskPostponeTests: XCTestCase {
 
     func testWhereATaskShowsOnceMoved() {
         let now = date(30, 10)
-        func home(_ day: Int, _ view: TaskView) -> TaskPostpone.Home { TaskPostpone.home(of: date(day), in: view, now: now, calendar: calendar) }
+        func home(_ day: Int, _ view: TaskView, working: Bool = false) -> TaskPostpone.Home {
+            TaskPostpone.home(of: date(day), working: working, in: view, now: now, calendar: calendar)
+        }
         XCTAssertEqual(home(30, .today), .group("today"))
         XCTAssertEqual(home(31, .today), .view(.upcoming))
+        XCTAssertEqual(home(31, .today, working: true), .group("today"), "an agent's task under way stays in Today")
+        XCTAssertEqual(home(31, .upcoming, working: true), .group("2026-12-31"))
         XCTAssertEqual(home(31, .upcoming), .group("2026-12-31"))
         XCTAssertEqual(home(30, .upcoming), .view(.today))
         XCTAssertEqual([home(30, .all), home(31, .all)], [.group("current"), .group("upcoming")])
@@ -61,6 +65,15 @@ final class TaskPostponeTests: XCTestCase {
                 }
             }
         }
+    }
+
+    /// Today lists an agent's task under way whatever its day: that is where the move says it stays.
+    func testAWorkingTaskStaysInTodayWhateverItsDay() {
+        let now = Calendar.current.date(bySettingHour: 10, minute: 0, second: 0, of: .now)!
+        let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: now)!
+        let task = TaskItem(notePath: "Plan.md", offset: 0, raw: "[/] Call Ada @claude [[\(TaskDates.iso.string(from: tomorrow))]]", text: "Call Ada @claude", noteTitle: "Plan", noteModified: .now)
+        XCTAssertEqual(TaskView.today.groups([task], layout: .standard, now: now).map(\.id), ["today"])
+        XCTAssertEqual(TaskPostpone.home(of: tomorrow, working: task.assignee != nil && task.isInProgress, in: .today, now: now), .group("today"))
     }
 
     func testTheRowFollowsTheFingerThenReachesEveryStop() {

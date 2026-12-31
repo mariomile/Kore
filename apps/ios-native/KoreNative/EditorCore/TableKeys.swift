@@ -57,13 +57,22 @@ enum TableKeys {
 
     /// Whether a pipe typed at `caret` would cut a cell in two: between two of
     /// the row's own pipes, not in a link, where it starts the words shown, nor
-    /// after a backslash. A row still being written by hand has none after it.
+    /// after a backslash that escapes it (an odd run of them; after an even
+    /// one the pipe is bare). A row still being written by hand has none after it.
     static func isInCell(_ caret: Int, in text: NSString) -> Bool {
         let line = NoteLine(at: caret, in: text)
-        guard caret == 0 || text.character(at: caret - 1) != 92, let table = EditorSyntax.table(text, line.range), table.row != Row.dashes, !line.isLiteral else { return false }
+        guard let table = EditorSyntax.table(text, line.range), table.row != Row.dashes, !line.isLiteral else { return false }
         let row = text.substring(with: line.range) as NSString, at = caret - line.range.location, pipes = EditorSyntax.tableCells(row as String).pipes
-        // One more pipe there is one more that cuts, unless a link holds it.
+        // One more pipe there is one more that cuts, unless a link holds it or a backslash escapes it.
         return pipes.contains { $0 >= at } && EditorSyntax.tableCells(row.replacingCharacters(in: NSRange(location: at, length: 0), with: "|")).pipes.count > pipes.count
+    }
+
+    /// `isInCell` for a pipe typed over `selection` that stays in the words of
+    /// one cell. Over several cells, `clearing` writes the pipe as a letter.
+    static func isInCell(replacing selection: NSRange, in text: NSString) -> Bool {
+        guard selection.length > 0 else { return isInCell(selection.location, in: text) }
+        guard let table = EditorSyntax.table(text, NoteLine(at: selection.location, in: text).range) else { return false }
+        return words(in: table.rows, of: text, touching: selection).contains { $0.holds(selection) } && isInCell(selection.location, in: text)
     }
 
     // MARK: Over several cells
@@ -76,6 +85,8 @@ enum TableKeys {
         guard selection.length > 0 else { return nil }
         let first = reached(at: selection.location, by: selection, in: text), last = reached(at: NSMaxRange(selection) - 1, by: selection, in: text)
         guard let table = first ?? last else { return nil }
+        // Written in a cell, a pipe is a letter of it.
+        let typed = typed == "|" && first != nil ? "\\|" : typed
         if first?.location == last?.location, isPlain(selection, in: table.rows, typing: typed, of: text) { return nil }
         var edits = first.map { cleared($0.rows, by: selection, in: text) } ?? []
         // Of the lines before and after, the newlines that hold the table apart stay.

@@ -39,18 +39,20 @@ enum HistoryFilter: String, CaseIterable, Identifiable {
     }
 }
 
-/// A note's versions, newest first, and whether Kore Cloud left some out by
-/// not answering.
+/// A note's versions, newest first, and whether some are left out: Kore Cloud
+/// didn't answer, or the backup couldn't be read.
 struct NoteHistory: Sendable {
     /// The note as it is now, over what is kept.
     let items: [HistoryItem]
     let cloudFailed: Bool
+    let backupFailed: Bool
     var kept: ArraySlice<HistoryItem> { items.dropFirst() }
 
-    init(now: String, kept: [HistoryItem], cloudFailed: Bool, at date: Date = Date()) {
+    init(now: String, kept: [HistoryItem], cloudFailed: Bool, backupFailed: Bool = false, at date: Date = Date()) {
         items = [HistoryItem(id: HistoryItem.nowID, date: date, source: .now, summary: "The note as it is now", text: now)]
             + Self.told(kept.sorted { $0.date > $1.date })
         self.cloudFailed = cloudFailed
+        self.backupFailed = backupFailed
     }
 
     /// Kore Cloud and the backup keep the same text minutes apart: it is one
@@ -64,11 +66,13 @@ struct NoteHistory: Sendable {
     }
 
     /// Nothing is kept yet, for all anyone knows.
-    var isEmpty: Bool { kept.isEmpty && !cloudFailed }
+    var isEmpty: Bool { kept.isEmpty && failure == nil }
 
-    /// What to say when Kore Cloud left some out.
+    /// What to say when some are left out.
     var failure: String? {
-        guard cloudFailed else { return nil }
+        let backup = "Some versions in the backup couldn’t be read."
+        guard cloudFailed else { return backupFailed ? backup : nil }
+        guard !backupFailed else { return "Kore Cloud didn’t answer. " + backup }
         return kept.isEmpty ? "Kore Cloud didn’t answer." : "Kore Cloud didn’t answer. Only versions from the backup are here."
     }
 
@@ -103,13 +107,16 @@ extension HistoryItem {
         let now = (try? store.vault.read(path)) ?? ""
         async let git = Task.detached(priority: .userInitiated) {
             let versions = NoteGit.history(of: path, in: root, limit: 50), texts = GitBackup.texts(Set(versions.compactMap(\.blob)), in: root) ?? [:]
-            return versions.compactMap { version in version.blob.flatMap { texts[$0] }.map { HistoryItem(git: version, text: $0) } }
+            // One that deletes the note has no text to miss.
+            let read = versions.filter { $0.blob != nil }.map { version in version.blob.flatMap { texts[$0] }.map { HistoryItem(git: version, text: $0) } }
+            return (items: read.compactMap { $0 }, failed: read.contains { $0 == nil })
         }.value
         var kept: [HistoryItem] = [], failed = false
         do {
             kept = try await cloudTimeline(path: path, current: now, cloud: cloud).filter { !$0.isCurrent }.map(Self.init(cloud:))
         } catch { failed = true }
-        return NoteHistory(now: now, kept: kept + (await git), cloudFailed: failed)
+        let backup = await git
+        return NoteHistory(now: now, kept: kept + backup.items, cloudFailed: failed, backupFailed: backup.failed)
     }
 
     /// Who wrote the note's current text, and when: Kore Cloud's live

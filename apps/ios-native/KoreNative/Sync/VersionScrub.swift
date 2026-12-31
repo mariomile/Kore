@@ -22,7 +22,8 @@ struct VersionStep: Sendable {
     /// How far down the text the changes have come with `part` of them done.
     func edge(at part: Double) -> Int {
         let done = Int((min(1, max(0, part)) * Double(ends.count)).rounded())
-        return done == 0 ? 0 : ends[done - 1]
+        // None yet: where the first one is, which the page has in sight.
+        return done == 0 ? start ?? 0 : ends[done - 1]
     }
 
     /// With the changes come down to `edge`: the words now written, those not

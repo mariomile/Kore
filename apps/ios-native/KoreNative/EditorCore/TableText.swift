@@ -101,9 +101,10 @@ struct TableText {
 
     func isEmpty(row: Int) -> Bool { (0..<width).allSatisfy { words(row: row, column: $0).isEmpty } }
 
-    /// Whether nothing is written in `column`; a header Kore gave it is nothing.
+    /// Whether nothing is written in `column`; a header Kore gave it is
+    /// nothing, wherever the column has moved to since.
     func isEmpty(column: Int) -> Bool {
-        bodyRows.allSatisfy { words(row: $0, column: column).isEmpty } && ["", Self.title(of: column)].contains(words(row: 0, column: column))
+        bodyRows.allSatisfy { words(row: $0, column: column).isEmpty } && (words(row: 0, column: column).isEmpty || words(row: 0, column: column).wholeMatch(of: #/Column \d+/#) != nil)
     }
 
     /// What a new column is called until it gets a name.

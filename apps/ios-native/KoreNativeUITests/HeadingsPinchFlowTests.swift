@@ -34,6 +34,22 @@ final class HeadingsPinchFlowTests: KoreFlowTestCase {
         XCTAssertTrue(app.textViews.firstMatch.exists, "the note stays open")
     }
 
+    func testAPinchWhileWritingShowsTheHeadingsToo() throws {
+        let words = String(repeating: "Words to read under it. ", count: 12)
+        try write("# Field guide\n\n" + (1...4).map { "## Part \($0)\n\n\(words)\n\n" }.joined(), to: "Field guide.md")
+        launch(theme: scheme)
+        try openNote("Field guide")
+        app.textViews.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the note is being written")
+        app.textViews.firstMatch.pinch(withScale: 0.35, velocity: -1.2)
+        XCTAssertTrue(headings.waitForExistence(timeout: 4), "the note is its headings")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 4))
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertTrue(headings.exists, "and they stay once the keyboard is gone")
+        XCTAssertTrue((1...4).allSatisfy { row("Part \($0)").exists })
+        shot("headings-writing")
+    }
+
     func testANoteWithNoHeadingsClosesWithThePinch() throws {
         try write("# Only a title\n\nAnd a few words under it.\n", to: "Only a title.md")
         launch(theme: scheme)

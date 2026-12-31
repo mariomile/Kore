@@ -111,7 +111,7 @@ struct MacTab: Identifiable, Equatable, Codable {
         return shown.compactMap { pane($0)?.route }.filter { $0 != .chat }
     }
     /// The pane already showing `route`, if one does.
-    func pane(showing route: MacRoute) -> MacPane.ID? { panes.first { $0.route == route }?.id }
+    func pane(showing route: MacRoute) -> MacPane.ID? { panes.first { $0.route.settled == route.settled }?.id }
 
     mutating func visit(_ next: MacRoute) { panes[focused].visit(next) }
     mutating func replace(_ next: MacRoute, in pane: MacPane.ID) {
@@ -182,6 +182,12 @@ struct MacTab: Identifiable, Equatable, Codable {
         guard pane != target, zoomed == nil, let rest = tree.removing(pane) else { return }
         tree = rest.splitting(target, side: side, with: pane)
         focus = pane
+    }
+
+    /// A zoomed pane that is not the focused one gives way, so the page the
+    /// focus went to shows.
+    mutating func uncoverFocus() {
+        if zoomed != nil, zoomed != focus { zoomed = nil }
     }
 
     mutating func toggleZoom(_ pane: MacPane.ID) {

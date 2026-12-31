@@ -19,9 +19,12 @@ final class SpokenNote {
     @ObservationIgnored private var paragraph: UIHostingController<SpokenParagraph>?
     @ObservationIgnored private var store: VaultStore?
     @ObservationIgnored private var listening: Task<Void, Never>?
+    /// + is held again while the last words are being written: it listens right after them.
+    @ObservationIgnored private var next: (() -> Void)?
 
     /// The finger stayed on +. `showToday` brings today's note on screen.
-    func begin(in store: VaultStore, showToday: () -> Void) {
+    func begin(in store: VaultStore, showToday: @escaping () -> Void) {
+        guard phase != .closing else { next = { [weak self] in self?.begin(in: store, showToday: showToday) }; return }
         guard phase == .idle, store.loaded else { return }
         let path = store.daily.path(for: .now)
         switch Dictation.access {
@@ -33,7 +36,7 @@ final class SpokenNote {
         case .granted: break
         }
         // A private note's words go nowhere, not even to be written down.
-        guard Dictation.staysOnDevice || !NoteText.isPrivate((try? store.vault.read(path)) ?? "") else {
+        guard Dictation.staysOnDevice || !Self.isPrivate(path, in: store.vault) else {
             Haptics.notify(.warning)
             IntentInbox.shared.tell("Today\u{2019}s note is private, and this iPhone needs the network to understand your language", icon: "Lock")
             return
@@ -49,8 +52,17 @@ final class SpokenNote {
         listening = Task { await listen() }
     }
 
+    /// Whether what is said would go into a private note: one there, also when
+    /// it can't be read, or one a private template is about to make.
+    static func isPrivate(_ path: String, in vault: Vault) -> Bool {
+        let file = vault.url(for: path)
+        if FileManager.default.fileExists(atPath: file.path) { return NoteText.isPrivate(at: file) }
+        return NoteText.isPrivate(NoteTemplates.seed(forPath: path, dailyDate: .now, vault: vault) ?? "")
+    }
+
     /// The finger lifted, the app is left, or the recognizer had enough.
     func end() {
+        next = nil
         guard phase == .listening else { return }
         phase = .closing
         listening?.cancel()
@@ -142,6 +154,9 @@ final class SpokenNote {
         store = nil
         heard = SpokenWords()
         phase = .idle
+        let next = next
+        self.next = nil
+        next?()
     }
 }
 

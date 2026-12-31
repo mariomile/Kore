@@ -93,4 +93,62 @@ import XCTest
         for time in [1, 1.1, 1.2] { rest.typed(at: time, in: window) }
         XCTAssertFalse(rest.resting)
     }
+
+    private func offscreenWindow(_ identifier: String) -> NSWindow {
+        let window = NSWindow(contentRect: NSRect(x: -4000, y: -4000, width: 400, height: 300), styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.identifier = NSUserInterfaceItemIdentifier(identifier)
+        addTeardownBlock { @MainActor in window.close() }
+        return window
+    }
+
+    private func piece(in window: NSWindow) -> NSView {
+        let piece = NSView(frame: NSRect(x: 0, y: 0, width: 100, height: 100))
+        piece.wantsLayer = true
+        window.contentView?.addSubview(piece)
+        rest.add(piece)
+        return piece
+    }
+
+    func testLettersInANoteWindowAreNotTheMainWindowsBurst() {
+        let note = offscreenWindow("note-test")
+        rest.typed(at: 1, in: nil)
+        rest.typed(at: 1.1, in: note)
+        rest.typed(at: 1.2, in: note)
+        rest.typed(at: 1.25, in: nil)
+        XCTAssertFalse(rest.resting, "two letters here and two there")
+        rest.wake(leaving: note)
+        rest.typed(at: 1.3, in: nil)
+        XCTAssertTrue(rest.resting, "leaving the note forgot nothing of the main window's letters")
+    }
+
+    func testEveryMainWindowFadesAndComesBackTogether() {
+        let first = offscreenWindow("main-test"), second = offscreenWindow("main-other")
+        let one = piece(in: first), two = piece(in: second)
+        for time in [1, 1.1, 1.2] { rest.typed(at: time, in: first) }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+        XCTAssertEqual(one.alphaValue, ChromeRest.faded, accuracy: 0.0005)
+        XCTAssertEqual(two.alphaValue, ChromeRest.faded, accuracy: 0.0005, "the other window's sidebar goes with its tabs")
+        XCTAssertEqual(second.standardWindowButton(.closeButton)?.alphaValue ?? 1, ChromeRest.faded, accuracy: 0.0005)
+        rest.wake()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+        XCTAssertEqual(two.alphaValue, 1, accuracy: 0.0005)
+    }
+
+    func testAPieceBuiltWhileTheWindowRestsStartsFaded() {
+        let window = offscreenWindow("main-test")
+        for time in [1, 1.1, 1.2] { rest.typed(at: time, in: window) }
+        let late = piece(in: window)
+        XCTAssertEqual(late.alphaValue, 1, "not told yet")
+        rest.settle(late)
+        XCTAssertEqual(late.alphaValue, ChromeRest.faded, accuracy: 0.0005)
+    }
+
+    func testOnlyTheTopRowsPaneButtonsFade() {
+        var tab = MacTab(route: .today)
+        let top = tab.focus
+        let below = tab.split(top, side: .bottom, route: .tasks)
+        XCTAssertTrue(ChromeRest.fades(top, in: tab))
+        XCTAssertFalse(ChromeRest.fades(below, in: tab), "the pointer has no edge to bring them back from")
+    }
 }

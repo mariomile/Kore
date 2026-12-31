@@ -491,7 +491,7 @@ final class KoreCloudSync {
             }
             guard let self, self.engine === engine else { return false }
             self.notesInSync = await engine.trackedCount
-            took(await engine.takeAgentWrites())
+            await took(engine.takeAgentWrites())
             await self.show(engine.takeDiskChanges())
             if case .paused = self.status {} else { self.status = .synced(Date()) }
             return true
@@ -661,14 +661,14 @@ final class KoreCloudSync {
         settle(outcome)
         notesInSync = await engine.trackedCount
         notesRefused = await engine.refused
-        took(await engine.takeAgentWrites())
+        await took(engine.takeAgentWrites())
         await show(engine.takeDiskChanges())
     }
 
-    private func took(_ writes: [AgentWrite]) {
+    private func took(_ writes: [AgentWrite]) async {
         AgentInk.shared.record(writes)
         #if os(iOS)
-        AgentIsland.show(writes)
+        await AgentIsland.show(writes)
         #endif
     }
 
@@ -825,6 +825,7 @@ final class KoreCloudSync {
         Self.pushSent = nil
         #if os(iOS)
         Self.activitySent = [:]
+        AgentIsland.clear()
         #endif
         return Task {
             // Before the revoke, which ends the key this call needs.

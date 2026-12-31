@@ -1941,7 +1941,7 @@ final class MacNoteTextView: NSTextView {
 
     override func resignFirstResponder() -> Bool {
         defer { followCaretSoon() }
-        ChromeRest.shared.wake()
+        ChromeRest.shared.wake(leaving: window)
         return super.resignFirstResponder()
     }
 

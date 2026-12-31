@@ -10,6 +10,8 @@ struct CardColumns<Item: Identifiable, Card: View>: View {
     let items: [Item]
     /// What the card of an item draws.
     let content: (Item) -> CardItem
+    /// The cards are on the page now: they were held back until the first knew their height.
+    var dealt: () -> Void = {}
     @ViewBuilder let card: (Item) -> Card
     @Environment(VaultStore.self) private var store
     @State private var width: CGFloat = 0
@@ -32,6 +34,7 @@ struct CardColumns<Item: Identifiable, Card: View>: View {
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        .onChange(of: shown.isEmpty, initial: true) { _, empty in if !empty { dealt() } }
         .task(id: Reading(first: first, count: items.count)) {
             await CardItem.read(items.map(content), in: store.vault) { read = (first, items) }
         }

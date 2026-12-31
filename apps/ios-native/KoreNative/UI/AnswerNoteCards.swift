@@ -10,6 +10,9 @@ struct AnswerNoteCards: View {
     let open: (String) -> Void
     /// The answer is written in front of the person: its cards come in one by one.
     @State private var arriving: Bool
+    /// The cards that have come in: the row recreates a card scrolled out of
+    /// sight, and it must not come in again.
+    @State private var arrived: Set<String> = []
     @State private var position = ScrollPosition(idType: String.self)
     /// The cards in view, whole.
     @State private var visible: [String] = []
@@ -35,7 +38,8 @@ struct AnswerNoteCards: View {
         return ScrollView(.horizontal) {
             LazyHStack(spacing: Self.gap) {
                 ForEach(Array(notes.enumerated()), id: \.element.id) { index, note in
-                    AnswerNoteCard(note: note, onDevice: answer.onDevice == true, wait: arriving ? Double(min(index, 4)) * 0.11 : nil) { open(note.path) }
+                    AnswerNoteCard(note: note, onDevice: answer.onDevice == true, wait: arriving ? Double(min(index, 4)) * 0.11 : nil,
+                                   came: arrived.contains(note.id), arrive: { arrived.insert(note.id) }) { open(note.path) }
                         .focused($focused, equals: note.id)
                 }
             }
@@ -105,14 +109,29 @@ private struct AnswerNoteCard: View {
     let onDevice: Bool
     /// Seconds before it comes in; nil where it was there all along.
     let wait: Double?
+    /// It came in before, in a card the row has since let go of.
+    let came: Bool
+    /// Tells the row it came in.
+    let arrive: () -> Void
     let open: () -> Void
     @Environment(VaultStore.self) private var store
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// A note the vault's lists don't hold, looked up on the disk.
     @State private var found: NoteSummary?
     @State private var gone = false
-    @State private var here = false
-    @State private var written = false
+    @State private var here: Bool
+    @State private var written: Bool
+
+    init(note: AnswerNote, onDevice: Bool, wait: Double?, came: Bool, arrive: @escaping () -> Void, open: @escaping () -> Void) {
+        self.note = note
+        self.onDevice = onDevice
+        self.wait = wait
+        self.came = came
+        self.arrive = arrive
+        self.open = open
+        _here = State(initialValue: came)
+        _written = State(initialValue: came)
+    }
 
     var body: some View {
         let listed = store.note(at: note.path) ?? store.days.first { $0.path == note.path }
@@ -121,7 +140,7 @@ private struct AnswerNoteCard: View {
             .opacity(shown ? 1 : 0)
             .offset(y: shown || reduceMotion ? 0 : 12)
             .scaleEffect(shown || reduceMotion ? 1 : 0.97)
-            .onAppear(perform: arrive)
+            .onAppear(perform: comeIn)
             .task(id: listed == nil ? store.notesVersion : -1) {
                 guard listed == nil else { return gone = false }
                 let vault = store.vault, path = note.path
@@ -136,8 +155,9 @@ private struct AnswerNoteCard: View {
 
     private var shown: Bool { here || wait == nil }
 
-    private func arrive() {
+    private func comeIn() {
         guard let wait, !here else { return }
+        arrive()
         withAnimation(.koreArrive.reduced(reduceMotion).delay(wait)) { here = true }
         withAnimation(.easeInOut(duration: 0.9).delay(wait + 0.15)) { written = true }
     }

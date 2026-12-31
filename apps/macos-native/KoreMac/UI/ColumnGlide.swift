@@ -98,6 +98,11 @@ final class GlideView: NSView {
 
     override func hitTest(_ point: NSPoint) -> NSView? { takesPointer ? super.hitTest(point) : nil }
 
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        ChromeRest.shared.settle(self)
+    }
+
     /// Opening or closing the sidebar sets the piece moving, in this same
     /// turn; a drag of its edge does not (`PageCard.follow`).
     func follow(lead new: CGFloat, open: Bool, fade: GlideFade) {

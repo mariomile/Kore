@@ -53,10 +53,12 @@ struct TaskPostpone: Equatable, Identifiable, Sendable {
         case here
     }
 
-    static func home(of day: Date, in view: TaskView, now: Date = .now, calendar: Calendar = .current) -> Home {
+    /// `working`: an agent's task already under way, which Today keeps
+    /// whatever day it has.
+    static func home(of day: Date, working: Bool = false, in view: TaskView, now: Date = .now, calendar: Calendar = .current) -> Home {
         let isToday = calendar.isDate(day, inSameDayAs: now)
         return switch view {
-        case .today: isToday ? .group("today") : .view(.upcoming)
+        case .today: isToday || working ? .group("today") : .view(.upcoming)
         case .upcoming: isToday ? .view(.today) : .group(TaskDates.iso.string(from: day))
         case .all: .group(isToday ? "current" : "upcoming")
         case .inbox: .view(isToday ? .today : .upcoming)

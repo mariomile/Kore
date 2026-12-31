@@ -216,6 +216,8 @@ struct NoteKeyCase {
         NoteKeyCase("TBL a pipe in a link", "| [[Leo‸]] | b |\n|---|---|\n| 1 | 2 |", .type("|"), gives: "| [[Leo|‸]] | b |\n|---|---|\n| 1 | 2 |"),
         NoteKeyCase("TBL a row written by hand", "\(table)\n| 3‸", .type("|"), gives: "\(table)\n| 3|‸"),
         NoteKeyCase("TBL a pipe that is escaped already", "| a\\‸ | b |\n|---|---|\n| 1 | 2 |", .type("|"), gives: "| a\\|‸ | b |\n|---|---|\n| 1 | 2 |"),
+        NoteKeyCase("TBL a pipe typed over words of a cell", "| a⟦bc⟧ | b |\n|---|---|\n| 1 | 2 |", .type("|"), gives: "| a\\|‸ | b |\n|---|---|\n| 1 | 2 |"),
+        NoteKeyCase("TBL a pipe after two backslashes is bare", "| a\\\\‸ | b |\n|---|---|\n| 1 | 2 |", .type("|"), gives: "| a\\\\\\|‸ | b |\n|---|---|\n| 1 | 2 |"),
         NoteKeyCase("BSP-29 then a letter", "\(table)\n‸", .backspace, .type("x"), gives: "| a | b |\n|---|---|\n| 1 | 2x‸ |"),
         NoteKeyCase("BSP-29 past the break", "\(table)\n\n‸", .backspace, gives: inLastCell),
         NoteKeyCase("BSP-29 over words", "\(table)\n\n‸\nx", .backspace, gives: "\(inLastCell)\n\nx"),

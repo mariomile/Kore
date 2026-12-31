@@ -35,6 +35,17 @@ final class NoteKeysTests: XCTestCase {
         }
     }
 
+    /// A pipe typed over words that reach over cells is a letter of the first, never a new cell.
+    func testAPipeTypedOverSeveralCellsStaysALetter() throws {
+        let (text, selection) = NoteKeyCase.parse("| ⟦a | b⟧ | c |\n|---|---|---|\n| 1 | 2 | 3 |")
+        let note = text as NSString
+        let edit = try XCTUnwrap(TableKeys.clearing(selection, typing: "|", in: note))
+        XCTAssertTrue(edit.text.contains("\\|"), edit.text)
+        let written = note.replacingCharacters(in: edit.range, with: edit.text) as NSString
+        let row = written.substring(with: written.lineRange(for: NSRange(location: 0, length: 0)))
+        XCTAssertEqual(EditorSyntax.tableCells(row.trimmingCharacters(in: .newlines)).cells.count, 3, row)
+    }
+
     /// The words say which way a line runs, never its marker.
     func testALineRunsTheWayItsWordsDo() {
         for (line, isRightToLeft) in [("عربى", true), ("עברית 12", true), ("- [x] عربى", true), ("### 12 عربى", true), ("> - عربى a", true), ("😀 עברית", true),

@@ -88,6 +88,12 @@ enum MacRoute: Hashable, Codable {
 
     /// The daily page of `day`: today's own while it is today.
     static func on(_ day: Date) -> MacRoute { Calendar.current.isDateInToday(day) ? .today : .day(day) }
+
+    /// The page as one tab holds it: today's day is `.today` however it was opened.
+    var settled: MacRoute {
+        if case .day(let day) = self { return .on(day) }
+        return self
+    }
 }
 
 /// The app's state above one vault: which vault is open, the route with its
@@ -755,6 +761,9 @@ final class MacSession {
 
     func toggleZoom(_ pane: MacPane.ID? = nil) { tabs[active].toggleZoom(pane ?? tabs[active].focus) }
 
+    /// The page the focus went to shows, not under another pane zoomed over it.
+    func uncoverFocus() { tabs[active].uncoverFocus() }
+
     func swapPane(_ pane: MacPane.ID) { tabs[active].swap(pane) }
 
     func movePane(_ pane: MacPane.ID, to target: MacPane.ID, side: PaneTree.Side) {
@@ -1096,10 +1105,11 @@ final class MacSession {
     }
 
     /// The page the link is in stays: what it names opens in another tab, or
-    /// beside it (`LinkPlace`).
-    func openLink(_ target: String) {
+    /// beside it (`LinkPlace`). A link that opens later than its click says
+    /// where the click meant (`place`).
+    func openLink(_ target: String, in clicked: LinkPlace? = nil) {
         guard let store else { return }
-        let place = LinkPlace.clicked
+        let place = clicked ?? LinkPlace.clicked
         let (name, bare) = Self.linkName(target)
         // `[[#Heading]]`: a line of the note in front.
         if bare.isEmpty {

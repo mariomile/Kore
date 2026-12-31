@@ -29,9 +29,7 @@ final class TypedCard {
         // Taller than its side has room for, AppKit would push it back over the words.
         let fitting = Int((max(below, above) - 2 * Self.inset) / Self.rowHeight)
         let size = CGSize(width: width, height: min(height, Self.height(max(1, fitting))))
-        // Inside the window, or the screen when the window goes off it.
-        let shown = screen.intersection(window.frame)
-        let sides = (shown.isNull ? window.frame : shown).insetBy(dx: MacTokens.space2, dy: 0)
+        let sides = Self.room(in: window).insetBy(dx: MacTokens.space2, dy: 0)
         let origin = CGPoint(x: max(sides.minX, min(words.minX - MacTokens.space3, sides.maxX - size.width)),
                              y: isUnder ? words.minY - MacTokens.space1 - size.height : words.maxY + MacTokens.space1)
         let frame = CGRect(origin: origin, size: size)
@@ -53,10 +51,16 @@ final class TypedCard {
         self.panel = panel
     }
 
-    /// Whether a card so wide stays inside `window`.
+    /// Whether a card so wide stays inside what shows of `window`.
     static func fits(width: CGFloat, in window: NSWindow?) -> Bool {
         guard let window else { return false }
-        return width + 2 * MacTokens.space2 <= window.frame.width
+        return width + 2 * MacTokens.space2 <= room(in: window).width
+    }
+
+    /// The part of `window` on its screen: all of it unless it goes off the edge.
+    private static func room(in window: NSWindow) -> CGRect {
+        let shown = (window.screen?.visibleFrame ?? window.frame).intersection(window.frame)
+        return shown.isNull ? window.frame : shown
     }
 
     private static func height(_ rows: Int) -> CGFloat { CGFloat(rows) * rowHeight + 2 * inset }

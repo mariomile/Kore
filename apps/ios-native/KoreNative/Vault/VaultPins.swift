@@ -165,15 +165,28 @@ extension VaultStore {
         return types.first { $0.homeFolder.map(NoteType.fold) == wanted }
     }
 
+    /// Reads the types again, once the writes queued on the pins are done: a
+    /// read before one lands would put back the order it is about to change.
     func reloadTypes() async {
         let vault = self.vault
-        types = await Task.detached(priority: .userInitiated) { vault.noteTypes() }.value
+        while true {
+            let pending = pinWrites.last
+            await pending?.value
+            let read = await Task.detached(priority: .userInitiated) { vault.noteTypes() }.value
+            // A change queued meanwhile has its own order on screen: read after it.
+            guard pinWrites.last == pending else { continue }
+            types = read
+            return
+        }
     }
 
     /// Shows a type moved to another's place at once, then writes it, after
     /// the changes to the pins and the types before it.
     func moveType(_ key: String, onto target: String) {
-        types = TypeOrder.moved(key, onto: target, in: types)
+        // A drag of something else (a pin) over a type row moves nothing: writing then would fix the order as this device lists it.
+        let moved = TypeOrder.moved(key, onto: target, in: types)
+        guard moved.map(\.key) != types.map(\.key) else { return }
+        types = moved
         let root = vault.root, before = pinWrites.last, types = self.types
         pinWrites.last = Task {
             await before?.value

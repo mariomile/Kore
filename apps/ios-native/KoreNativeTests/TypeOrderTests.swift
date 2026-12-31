@@ -63,4 +63,20 @@ final class TypeOrderTests: XCTestCase {
         await store.pinWrites.last?.value
         XCTAssertEqual(listed, ["project", "trip", "book", "person"])
     }
+
+    @MainActor func testAPinDraggedOverATypeLeavesTheOrderAlone() async throws {
+        let store = VaultStore(vault: Vault(root: root), id: UUID().uuidString)
+        await store.loadOrganization()
+        store.moveType("folder:Active", onto: "book")
+        XCTAssertNil(store.pinWrites.last, "nothing queued")
+        XCTAssertFalse(((try? String(contentsOf: file, encoding: .utf8)) ?? "").contains("typeOrder"))
+    }
+
+    @MainActor func testTypesReadAgainKeepAMoveStillBeingWritten() async throws {
+        let store = VaultStore(vault: Vault(root: root), id: UUID().uuidString)
+        await store.loadOrganization()
+        store.moveType("trip", onto: "book")
+        await store.reloadTypes()
+        XCTAssertEqual(store.types.map(\.key), ["trip", "book", "person", "project"])
+    }
 }

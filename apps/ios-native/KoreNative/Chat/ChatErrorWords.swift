@@ -20,7 +20,7 @@ enum ChatErrorWords {
          "The model is busy right now. Try again in a moment."),
         (["rate_limit_error", "too many requests"],
          "Too many requests right now. Try again in a moment."),
-        (["issue with the selected model", "model_not_found", "does not exist or you do not have access", "not_found_error", "model: claude"],
+        (["issue with the selected model", "model_not_found", "does not exist or you do not have access", "model: claude"],
          "Your account can\u{2019}t use this model. Pick another one."),
         (["fetch failed", "enotfound", "econnrefused", "econnreset", "etimedout", "getaddrinfo", "socket hang up", "unable to connect to api", "connection error"],
          "Kore couldn\u{2019}t reach the model. Check your connection and try again."),

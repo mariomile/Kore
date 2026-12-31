@@ -33,7 +33,11 @@ final class NotePeek: NSObject, NSPopoverDelegate {
         let card = NotePeekCard(path: path,
                                 open: { [weak self] in self?.leave { session.go(route) } },
                                 dock: { [weak self] in self?.dock() },
-                                follow: { [weak self] link in self?.leave { session.openLink(link) } })
+                                follow: { [weak self] link in
+                                    // The click's own keys: they are up by the time the peek has left.
+                                    let place = LinkPlace.clicked
+                                    self?.leave { session.openLink(link, in: place) }
+                                })
             .environment(session)
             .environment(store)
         let popover = NSPopover()

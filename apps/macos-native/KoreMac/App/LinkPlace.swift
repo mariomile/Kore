@@ -23,7 +23,10 @@ enum LinkPlace {
 extension MacSession {
     /// Opens the page a link names; the page the link is in stays on screen
     /// or in its tab.
-    func follow(_ page: MacRoute, in place: LinkPlace) {
+    func follow(_ target: MacRoute, in place: LinkPlace) {
+        // A daily note named by its path is its day's page, which a tab may hold already.
+        let page = if case .note(let path) = target { notePage(at: path) } else { target }
+        defer { uncoverFocus() }
         switch place {
         case .here: return go(page)
         case .tab: bringForward(page)
@@ -31,6 +34,6 @@ extension MacSession {
             // Shown already, a link in it to itself makes no second copy.
             if let shown = tabs[active].pane(showing: page) { focusPane(shown) } else { openToTheRight(page) }
         }
-        if case .note(let path) = page { store?.recordOpen(path) }
+        if case .note(let path) = target { store?.recordOpen(path) }
     }
 }

@@ -161,6 +161,17 @@ final class AgentInputTests: XCTestCase {
         XCTAssertEqual(grep.map { ActivityRuns.failedLabel($0.tool) }, ["Couldn\u{2019}t search"])
     }
 
+    func testAKoreToolNamingANoteByTitleFindsItInAFolder() {
+        let lines = ClaudeCodeLines(root: "/v", privatePaths: [], allowOwnTools: true, resolve: { $0 == "Plan" ? "projects/Plan.md" : nil })
+        func began(_ note: String) -> [String] {
+            let call: [String: Any] = ["type": "tool_use", "id": "1", "name": "mcp__kore__read_note", "input": ["note": note]]
+            return lines.read(CodexEngine.json(["type": "assistant", "message": ["content": [call]]])) { _ in }
+                .flatMap { line -> [String] in if case .chat(.began(_, let notes)) = line { notes } else { [] } }
+        }
+        XCTAssertEqual(began("Plan"), ["projects/Plan.md"])
+        XCTAssertEqual(began("Nothing"), [])
+    }
+
     func testOnlyAChatThatCanEditIsToldToWriteACollectionBlock() {
         XCTAssertTrue(ChatSettings.systemPrompt(today: "", onDevice: false).contains(CollectionFence.guide))
         XCTAssertFalse(ChatSettings.systemPrompt(today: "", onDevice: false, canEdit: false).contains(CollectionFence.guide))

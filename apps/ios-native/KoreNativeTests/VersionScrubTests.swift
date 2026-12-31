@@ -31,8 +31,9 @@ final class VersionScrubTests: XCTestCase {
     func testAStepGoesWordByWordDownTheText() {
         let step = VersionStep(from: "Keep this line.\nOld words here.\n", to: "Keep this line.\nAll of it is written anew, twice.\nLast one.\n")
         let text = step.diff.text as NSString, end = text.length
-        XCTAssertEqual(step.edge(at: 0), 0)
-        XCTAssertTrue(step.words(at: 0).written.isEmpty && step.words(at: 0).gone.isEmpty, "none of it has happened")
+        XCTAssertEqual(step.edge(at: 0), step.start, "the page has the first change in sight")
+        XCTAssertGreaterThan(step.edge(at: 0), 0)
+        XCTAssertTrue(step.words(at: step.edge(at: 0)).written.isEmpty && step.words(at: step.edge(at: 0)).gone.isEmpty, "none of it has happened")
         XCTAssertTrue(step.words(at: step.edge(at: 1)).unwritten.isEmpty, "all of it has")
         XCTAssertEqual(step.words(at: step.edge(at: 1)).written, step.diff.added)
         XCTAssertEqual(step.words(at: step.edge(at: 1)).gone, step.diff.removed)
@@ -49,7 +50,7 @@ final class VersionScrubTests: XCTestCase {
         let scrub = scrub()
         XCTAssertEqual(scrub.shown, .init(into: 3, edge: nil), "at rest it says what the version changed")
         scrub.drag(to: 1.0)
-        XCTAssertEqual(scrub.shown, .init(into: 2, edge: 0), "on b, before c begins")
+        XCTAssertEqual(scrub.shown, .init(into: 2, edge: scrub.step(into: 2).start), "on b, before c begins")
         scrub.drag(to: 1.6)
         XCTAssertEqual(scrub.shown?.into, 2)
         XCTAssertEqual(scrub.nearest, 2)

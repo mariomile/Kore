@@ -346,14 +346,13 @@ final class SyncSpeedTests: XCTestCase {
         let batch = Task {
             await store.notesChangedOnDisk(paths, removed: []) { vault, path in
                 if path == paths[0] { isRead.fulfill(); hold.wait() }
-                return vault.indexed(path)
+                return try vault.read(path)
             }
         }
         await fulfillment(of: [isRead], timeout: 10)
         let made = try XCTUnwrap(store.newNote())
         XCTAssertEqual(store.notes.first { $0.path == "N5.md" }?.title, "Old 5", "the batch is still being read")
-        // Once for this read, once for the one the new note calls for.
-        for _ in 0..<2 { hold.signal() }
+        hold.signal()
         await batch.value
         XCTAssertNotNil(store.note(at: made.path))
         XCTAssertEqual(store.notes.first { $0.path == "N5.md" }?.title, "New N5.md")

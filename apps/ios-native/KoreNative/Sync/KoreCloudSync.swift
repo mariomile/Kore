@@ -756,8 +756,7 @@ final class KoreCloudSync {
         let removed = disk.removed.map(\.path)
         let batch = disk.changed.count + disk.removed.count > 50
         // Before `applying`: what the person saves while this reads is theirs to send.
-        // A few never wait for the index, which at launch looks at every file.
-        if batch { await store.notesChangedOnDisk(disk.changed, removed: removed) } else { await store.tookIn(disk.changed, removed: removed) }
+        await store.notesChangedOnDisk(disk.changed, removed: removed)
         applying = true
         defer { applying = false }
         if !batch { store.onLocalChange?(disk.changed + removed) }

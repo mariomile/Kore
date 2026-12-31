@@ -922,3 +922,6 @@ b1f7e2247	apps/macos-native/KoreMacTests/WrittenElsewhereTests.swift#testABlockO
 cc79b5291	apps/macos-native/KoreMacTests/CaretFollowsTextTests.swift#testTheCaretShowsInANoteDeletedWhole	fix(macos): the caret shows in a note deleted whole
 543a777ea	apps/macos-native/KoreMacTests/WrittenElsewhereTests.swift#testSelectedWordsStaySelected	fix(native): a note written elsewhere keeps the selection and the word being composed, and is private at once
 00cb01fc3	apps/macos-native/KoreMacTests/WrittenElsewhereTests.swift#testNoBlockLandsOverTheTitle	fix(macos): a block held just over the title no longer lands at the note's foot
+9d8d5e26b	apps/ios-native/KoreNativeTests/TextChangeTests.swift#testABlockIsFoundWhileItsOwnLinesStand	fix(native): a block moved to a day leaves a note that ends without a new line
+1c0a7540a	apps/macos-native/KoreMacTests/WrittenElsewhereTests.swift#testABlockOfAnotherNoteLandsInAnOpenPage	fix(macos): a block of another note lands in an open page too
+b6097e975	apps/macos-native/KoreMacTests/WrittenElsewhereTests.swift#testWordsAreSavedBetweenTwoComposedOnes	fix(macos): words composed one after the other are saved within two seconds

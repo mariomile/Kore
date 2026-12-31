@@ -919,3 +919,4 @@ c41bf99fd	apps/macos-native/KoreMacTests/LongNotePlaceTests.swift#testAWriteFrom
 1e40870c5	apps/macos-native/KoreMacTests/SpellingGuessesTests.swift#testTheCaretInAMisspelledWordOpensNoGuesses	fix(macos): macOS's guesses never go into a note by themselves, on macOS 27.0 too
 97fc95d0c	apps/macos-native/KoreMacTests/LongNotePlaceTests.swift#testAPropertyChangedLeavesTheLineBeingRead	fix(macos): a property changed in a long note keeps up, and leaves the line being read
 8f3a71ec2	apps/macos-native/KoreMacTests/LongNotePlaceTests.swift#testAnOpenBlockStaysTheOneOfTwoAlike	fix(macos): the open block stays open when another one starts with the same words
+cb8c687b2	apps/ios-native/KoreNativeTests/RecentCardTests.swift#testALongNotesFaceIsNoTallerThanItsCard	fix(ios-native): a long note's card in Notes shows its whole name

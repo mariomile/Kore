@@ -366,7 +366,8 @@ final class TableCellsTests: XCTestCase {
             EditorHarness.spin(0.1)
             let page = Drawing(h.view)
             for pill in table.pills {
-                let center = middle + pill.line * words.height, reach = DateChip.height / 2 + 4
+                // Short of the scroll bar a wide table shows for a moment under its last line.
+                let center = middle + pill.line * words.height, reach = DateChip.height / 2 + 2
                 // Inside the pill, before its words and past its round corner.
                 let left = edge + row.cells[pill.cell].left + DateChip.radius + 1
                 let drawn = try XCTUnwrap(page.span(at: left, in: center - reach...center + reach), "no pill in cell \(pill.cell) of \(table.rows)")

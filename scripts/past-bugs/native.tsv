@@ -928,3 +928,9 @@ c41bf99fd	apps/macos-native/KoreMacTests/LongNotePlaceTests.swift#testAWriteFrom
 1e40870c5	apps/macos-native/KoreMacTests/SpellingGuessesTests.swift#testTheCaretInAMisspelledWordOpensNoGuesses	fix(macos): macOS's guesses never go into a note by themselves, on macOS 27.0 too
 97fc95d0c	apps/macos-native/KoreMacTests/LongNotePlaceTests.swift#testAPropertyChangedLeavesTheLineBeingRead	fix(macos): a property changed in a long note keeps up, and leaves the line being read
 8f3a71ec2	apps/macos-native/KoreMacTests/LongNotePlaceTests.swift#testAnOpenBlockStaysTheOneOfTwoAlike	fix(macos): the open block stays open when another one starts with the same words
+020199190	apps/ios-native/KoreNativeTests/TableCaretTests.swift#testADateInACellGoesWhole	fix(ios-native): a date in a table's cell is deleted whole
+59b6fb682	apps/macos-native/KoreMacTests/EditorEdgesTests.swift#testADividerIsTakenWhole	fix(macos-native): three stars at a line's start can open bold italic
+d55c8c7e8	apps/ios-native/KoreNativeTests/EditorUIRowsBTests.swift#testSYN03_everyMarkFollowsTheSameRevealRule	fix(native): links in code and addresses beside it read as they are written
+9b21a4d24	apps/ios-native/KoreNativeTests/InlineMarksTests.swift#testADeleteLeavesMarksAgainstTheirWords	fix(native): a delete leaves the marks against the words that stay
+ff09bad7d	apps/ios-native/KoreNativeTests/CaretStepsTests.swift#testNoTapLeavesTheCaretOutOfSight	fix(ios-native): a tap never leaves the caret on a line out of sight
+7c01a9c96	apps/ios-native/KoreNativeTests/TableEditTests.swift#testTheBlocksIdStaysOnTheLastLine	fix(native): a table's id stays on its last row

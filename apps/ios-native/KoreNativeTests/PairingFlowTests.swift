@@ -568,6 +568,30 @@ final class PairingFlowTests: XCTestCase {
         }
     }
 
+    /// A Live Activity token iOS gave while the key could not be read is sent
+    /// by the next wake: nothing else asks for it again.
+    func testAWakeSendsTheActivityTokenStillOwed() async throws {
+        let worker = try FakeWorker(selfRevoke: true, push: true)
+        let url = try await worker.start()
+        defer { worker.stop() }
+        try await keepingPairing {
+            let (store, root) = try store(), tokens = AgentIsland.tokens
+            defer {
+                AgentIsland.tokens = tokens
+                try? FileManager.default.removeItem(at: root)
+            }
+            AgentIsland.tokens = [:]
+            let cloud = KoreCloudSync(store: store)
+            try await cloud.connect(link: tauriLink(url: url, code: worker.startPairing()))
+            try await wait("in sync") { if case .synced = cloud.status { true } else { false } }
+            cloud.suspend()
+            XCTAssertFalse(worker.calls.contains("POST /devices/activity-token"))
+            AgentIsland.tokens = [.start: "abcd0123"]
+            _ = await cloud.wake(PushWake(seq: worker.seq))
+            try await wait("the token is in Kore Cloud") { worker.calls.contains("POST /devices/activity-token") }
+        }
+    }
+
     /// A Worker from before silent push answers 404: the app stays on
     /// BGAppRefresh and nothing fails.
     func testAWorkerWithoutPushSaysSo() async throws {

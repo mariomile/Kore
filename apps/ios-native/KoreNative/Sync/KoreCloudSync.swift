@@ -569,6 +569,10 @@ final class KoreCloudSync {
     func wake(_ push: PushWake) async -> WakeResult {
         recoverAccess()
         guard let access, status != .needsDeviceVault else { return .failed }
+        #if os(iOS)
+        // One iOS gave while the key could not be read, or whose sending failed.
+        sendActivityTokens()
+        #endif
         if engine == nil { engine = CloudSyncEngine(access: access, vault: store.vault) }
         if let engine, !push.isNews(after: await engine.cursor), !unsent, edited.isEmpty, !editedAll { return .nothingNew }
         return await refreshInBackground() ? .synced : .failed
@@ -668,7 +672,7 @@ final class KoreCloudSync {
     private func took(_ writes: [AgentWrite]) async {
         AgentInk.shared.record(writes)
         #if os(iOS)
-        await AgentIsland.show(writes)
+        await AgentIsland.show(writes, root: store.vault.root)
         #endif
     }
 

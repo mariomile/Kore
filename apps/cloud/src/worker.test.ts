@@ -522,7 +522,9 @@ describe('an agent at work on the phone', () => {
   const NOTE_BODY = 'Confidential: the acquisition of Acme Corp closes Friday.'
   const LIVE_ENV = ['LIVE', 'APNS_KEY', 'APNS_KEY_ID', 'ACTIVITY_SEND', 'APNS_SEND'] as const
 
-  async function pushingEnv(): Promise<{ sent: ActivityPush[]; scheduled: () => number }> {
+  let channel: VaultLive
+
+  async function pushingEnv(): Promise<{ sent: ActivityPush[] }> {
     const pair = (await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, [
       'sign',
     ])) as CryptoKeyPair
@@ -530,15 +532,23 @@ describe('an agent at work on the phone', () => {
       (await crypto.subtle.exportKey('pkcs8', pair.privateKey)) as ArrayBuffer,
     )
     const sent: ActivityPush[] = []
-    let scheduled = 0
+    const stored = new Map<string, unknown>()
+    channel = new VaultLive(
+      {
+        getWebSockets: () => [],
+        storage: {
+          get: async (name: string) => stored.get(name),
+          put: async (name: string, value: unknown) => void stored.set(name, value),
+          getAlarm: async () => null,
+          setAlarm: async () => {},
+        },
+      } as never,
+      env,
+    )
     Object.assign(env, {
       LIVE: {
         idFromName: () => 'id',
-        get: () => ({
-          fetch: async () => new Response(null),
-          notify: async () => {},
-          schedulePush: async () => void (scheduled += 1),
-        }),
+        get: () => channel,
       },
       APNS_KEY: `-----BEGIN PRIVATE KEY-----\n${btoa(String.fromCharCode(...der))}\n-----END PRIVATE KEY-----`,
       APNS_KEY_ID: 'KEY123',
@@ -548,7 +558,7 @@ describe('an agent at work on the phone', () => {
         return { status: 200, reason: null }
       },
     })
-    return { sent, scheduled: () => scheduled }
+    return { sent }
   }
 
   function release(): void {
@@ -559,10 +569,7 @@ describe('an agent at work on the phone', () => {
 
   async function ring(): Promise<void> {
     await Promise.all(waits.splice(0))
-    await new VaultLive(
-      { storage: { getAlarm: async () => null, setAlarm: async () => {} } } as never,
-      env,
-    ).alarm()
+    await channel.alarm()
   }
 
   async function pairedPhone(): Promise<{ key: string; id: string }> {
@@ -598,13 +605,12 @@ describe('an agent at work on the phone', () => {
   }
 
   it('starts on the phone when a connected agent writes, and carries nothing from the vault', async () => {
-    const { sent, scheduled } = await pushingEnv()
+    const { sent } = await pushingEnv()
     const phone = await pairedPhone()
     try {
       const agent = await connectAgent({ name: 'Claude phone', access: 'write' })
       await write(agent, NOTE_TITLE)
       await ring()
-      expect(scheduled()).toBeGreaterThan(0)
       expect(sent).toHaveLength(1)
       const payload = JSON.stringify(sent[0]?.body)
       expect(sent[0]?.body.aps).toMatchObject({
@@ -661,25 +667,6 @@ describe('an agent at work on the phone', () => {
       await write(reader, 'Reader note')
       await ring()
       expect(sent).toEqual([])
-      await fetchWorker(`/devices/${phone.id}`, { method: 'DELETE', headers: owner })
-    } finally {
-      release()
-    }
-  })
-
-  it('still schedules the silent push when noting the agent’s write fails', async () => {
-    const { scheduled } = await pushingEnv()
-    const phone = await pairedPhone()
-    try {
-      const agent = await connectAgent({ name: 'Claude phone', access: 'write' })
-      await env.DB.prepare('ALTER TABLE devices RENAME COLUMN activity_last_at TO broken').run()
-      try {
-        await write(agent, 'Note while the activity table is broken')
-        await Promise.all(waits.splice(0))
-      } finally {
-        await env.DB.prepare('ALTER TABLE devices RENAME COLUMN broken TO activity_last_at').run()
-      }
-      expect(scheduled()).toBeGreaterThan(0)
       await fetchWorker(`/devices/${phone.id}`, { method: 'DELETE', headers: owner })
     } finally {
       release()

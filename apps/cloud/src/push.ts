@@ -160,6 +160,8 @@ export interface ApnsRequest {
   pushType: string
   topic: string
   priority: 5 | 10
+  /** The `apns-expiration` header, Unix seconds: APNs stores the push until then. */
+  expiration?: number
   body: unknown
 }
 
@@ -173,6 +175,7 @@ export async function postToApns(push: ApnsRequest): Promise<ApnsAnswer> {
       'apns-push-type': push.pushType,
       'apns-priority': String(push.priority),
       'apns-topic': push.topic,
+      ...(push.expiration === undefined ? {} : { 'apns-expiration': String(push.expiration) }),
     },
     body: JSON.stringify(push.body),
   })
@@ -238,7 +241,10 @@ export class PushRegistry {
     this.#now = now
   }
 
-  /** Give `deviceId` a push target, or with null take its token away. */
+  /**
+   * Give `deviceId` a push target, or with null take its token away. Where its pushes go
+   * stays: the phone's Live Activity tokens use it too (`agent-activity.ts`).
+   */
   async setTarget(deviceId: string, target: PushTarget | null): Promise<void> {
     // One phone, one token: a token that moved to another device row leaves the old one.
     if (target !== null) {
@@ -249,8 +255,8 @@ export class PushRegistry {
     }
     await this.#db
       .prepare(
-        `UPDATE devices SET push_token = ?1, push_env = ?2, push_topic = ?3,
-           push_sent_at = NULL, push_pending = 0 WHERE id = ?4`,
+        `UPDATE devices SET push_token = ?1, push_env = COALESCE(?2, push_env),
+           push_topic = COALESCE(?3, push_topic), push_sent_at = NULL, push_pending = 0 WHERE id = ?4`,
       )
       .bind(target?.token ?? null, target?.env ?? null, target?.topic ?? null, deviceId)
       .run()
@@ -340,8 +346,8 @@ export class PushRegistry {
   async #dropToken(deviceId: string, token: string): Promise<void> {
     await this.#db
       .prepare(
-        `UPDATE devices SET push_token = NULL, push_env = NULL, push_topic = NULL,
-           push_sent_at = NULL, push_pending = 0 WHERE id = ?1 AND push_token = ?2`,
+        `UPDATE devices SET push_token = NULL, push_sent_at = NULL, push_pending = 0
+         WHERE id = ?1 AND push_token = ?2`,
       )
       .bind(deviceId, token)
       .run()

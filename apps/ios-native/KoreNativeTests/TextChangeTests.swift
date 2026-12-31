@@ -19,6 +19,23 @@ final class TextChangeTests: XCTestCase {
         XCTAssertEqual(caret("one|", now: ""), "|")
     }
 
+    /// A block carried away while another writer changes its note.
+    func testABlockIsFoundWhileItsOwnLinesStand() {
+        func block(_ old: String, now next: String) -> String? {
+            let range = (old as NSString).range(of: "- two\n")
+            return TextChange(from: old, to: next).moved(range).map { (next as NSString).substring(with: $0) + "@\($0.location)" }
+        }
+        let old = "- one\n- two\n- three\n"
+        XCTAssertEqual(block(old, now: old), "- two\n@6")
+        XCTAssertEqual(block(old, now: "new\n" + old), "- two\n@10", "a line added above")
+        XCTAssertEqual(block(old, now: "- one\nnew\n- two\n- three\n"), "- two\n@10", "right over it")
+        XCTAssertEqual(block(old, now: "- one\n- two\nnew\n- three\n"), "- two\n@6", "right under it")
+        XCTAssertEqual(block(old, now: "- two\n- three\n"), "- two\n@0")
+        XCTAssertNil(block(old, now: "- one\n- Two\n- three\n"), "changed itself")
+        XCTAssertNil(block(old, now: "- one\n- three\n"), "taken away")
+        XCTAssertNil(block(old, now: ""))
+    }
+
     /// The same lines, each set in: a place's line is found by its count.
     func testALineIsFoundOnceEveryLineSteps() {
         let old = "- a\n- bcd\nend" as NSString, new = "  - a\n  - bcd\nend" as NSString
@@ -26,6 +43,32 @@ final class TextChangeTests: XCTestCase {
             XCTAssertEqual(new.lineStart(old.lineIndex(at: offset)), start, "\(offset)")
         }
         XCTAssertEqual(("  a\n" as NSString).lineStart(("a\n" as NSString).lineIndex(at: 2)), 4, "past the last newline")
+    }
+
+    /// The line at the page's top, once another writer changed the note.
+    func testALineIsFoundInTheNewText() {
+        func line(_ marked: String, now new: String) -> String {
+            let old = marked.replacingOccurrences(of: "|", with: ""), at = (marked as NSString).range(of: "|").location
+            return (new as NSString).replacingCharacters(in: NSRange(location: TextChange.line(at, from: old, to: new), length: 0), with: "|")
+        }
+        XCTAssertEqual(line("one\n|two", now: "one\nnew\ntwo"), "one\nnew\n|two", "written right over it")
+        XCTAssertEqual(line("a: 1\n\none\n\n|\ntwo", now: "a: 1\nb: 2\n\none\n\n\ntwo\nend"), "a: 1\nb: 2\n\none\n\n|\ntwo\nend", "an empty line, written over and under")
+        XCTAssertEqual(line("one\n|\ntwo", now: "one\n\nnew\n\ntwo"), "one\n\nnew\n|\ntwo", "an empty line goes with the words under it")
+        XCTAssertEqual(line("one\n|two\nend", now: "new\none\ntwo words\nend\nlast"), "new\none\n|two words\nend\nlast", "its own words changed")
+        XCTAssertEqual(line("one\n|two\nend", now: "one\nend"), "one\n|end", "taken away")
+        XCTAssertEqual(line("one\ntwo\n|end", now: "one"), "one|", "taken away with all from there on")
+        XCTAssertEqual(line("|one", now: ""), "|")
+    }
+
+    func testALineTakenOutIsNotThere() {
+        func line(_ marked: String, now new: String) -> String? {
+            let old = marked.replacingOccurrences(of: "|", with: ""), at = (marked as NSString).range(of: "|").location
+            return TextChange.lineThere(at, from: old, to: new).map { (new as NSString).replacingCharacters(in: NSRange(location: $0, length: 0), with: "|") }
+        }
+        XCTAssertEqual(line("- Call\n\t- one\n|- Call\n\t- two\nend", now: "new\n- Call\n\t- one\n- Call\n\t- two\nthe end"), "new\n- Call\n\t- one\n|- Call\n\t- two\nthe end", "the second of two alike")
+        XCTAssertEqual(line("- Call\n|- Call\nend", now: "- Call\n- Call them\nend"), "- Call\n|- Call them\nend", "its own words changed")
+        XCTAssertNil(line("one\n|two\nend", now: "one\nend"))
+        XCTAssertNil(line("one\n|two", now: "one"))
     }
 
     /// Every place of every short text, changed into every other: always

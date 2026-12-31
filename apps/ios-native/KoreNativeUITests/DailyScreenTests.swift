@@ -185,8 +185,9 @@ final class DailyScreenTests: XCTestCase {
             let label = (calendar.date(byAdding: .day, value: offset, to: today) ?? today).formatted(date: .complete, time: .omitted)
             let day = app.buttons.matching(NSPredicate(format: "label == %@", label)).firstMatch
             XCTAssertTrue(day.waitForExistence(timeout: 3), "\(message): the strip shows \(label)")
+            // Where it lands, not how fast: a slow Mac took over 3 seconds to say it.
             let selected = expectation(for: NSPredicate(format: "isSelected == true"), evaluatedWith: day)
-            XCTAssertEqual(XCTWaiter.wait(for: [selected], timeout: 3), .completed, "\(message): \(label) is selected")
+            XCTAssertEqual(XCTWaiter.wait(for: [selected], timeout: 10), .completed, "\(message): \(label) is selected")
         }
         swipeToTheNextDay()
         assertOn(1, "one swipe")

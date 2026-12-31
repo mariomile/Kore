@@ -193,11 +193,47 @@ final class TaskDeskTests: XCTestCase {
         desk.completeSelection()
         await desk.settled()
         XCTAssertNotNil(desk.opened, "opened to read first")
-        XCTAssertTrue(note.contains("- [?] Reply"))
+        desk.completeSelection()
+        await desk.settled()
+        XCTAssertTrue(note.contains("- [?] Reply"), "not before its panel shows what it asks")
+        _ = await desk.read(try XCTUnwrap(desk.selected.first))
         desk.completeSelection()
         await desk.settled()
         XCTAssertTrue(note.contains("- [/] Reply @ada ^t7k2m1"), "back to the agent for its last step: \(note)")
         XCTAssertNil(desk.opened)
+    }
+
+    /// The step changed after the panel showed it: ⌘↩ approves what is on
+    /// screen or nothing, and the panel opens again on what it asks now.
+    func testAStepThatChangedUnderTheUserIsNotApproved() async throws {
+        let desk = try await desk("- [?] Clean up @ada ^t7k2m1\n  - Then: archive the old list\n")
+        let task = try XCTUnwrap(store?.tasks?.first)
+        desk.open(task.id)
+        _ = await desk.read(task)
+        let now = "- [?] Clean up @ada ^t7k2m1\n  - Then: delete the old list\n"
+        try now.write(to: root.appendingPathComponent("List.md"), atomically: true, encoding: .utf8)
+        desk.completeSelection()
+        await desk.settled()
+        XCTAssertEqual(note, now)
+        XCTAssertEqual(desk.opened, task.id)
+        let shown = await desk.read(task)
+        XCTAssertEqual(shown?.thread.lastStep, "delete the old list")
+        desk.completeSelection()
+        await desk.settled()
+        XCTAssertTrue(note.contains("- [/] Clean up"), note)
+    }
+
+    func testOnlyATaskThatChangedIsSaidToHaveChanged() async throws {
+        let desk = try await desk("- [?] Clean up @ada ^t7k2m1\n")
+        let task = try XCTUnwrap(store?.tasks?.first), read = await desk.read(task), seen = try XCTUnwrap(read?.thread)
+        let approve = TaskDesk.Change.step(.approve(seen: seen), on: task), vault = Vault(root: root)
+        let run = { (change: TaskDesk.Change) in change.failure(vault.change([task]) { try change.edit(vault, $0) }) }
+        let file = root.appendingPathComponent("List.md")
+        try "- [?] Clean up @ada ^t7k2m1\n  - Then: delete the list\n".write(to: file, atomically: true, encoding: .utf8)
+        XCTAssertEqual(run(approve), TaskDesk.changed)
+        try XCTUnwrap("- [?] Caf\u{e9}\n".data(using: .isoLatin1)).write(to: file)
+        XCTAssertEqual(run(approve), "Couldn’t change a task. Try again.")
+        XCTAssertEqual(run(.step(.comment("Fine"), on: task)), "Couldn’t change a task. Try again.")
     }
 
     func testWordsThatCouldNotBeSentAreStillThere() async throws {

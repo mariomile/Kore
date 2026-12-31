@@ -720,6 +720,36 @@ final class BlockSelectionTests: XCTestCase {
         XCTAssertNil(BlockSelectionModel.shared.sheet, "the next selection does not open on the last one's sheet")
     }
 
+    /// The first item under another has nowhere to go: "Words" moved without it.
+    /// A selection moves whole, so Delete takes what was selected.
+    func testSelectedBlocksMoveAllTogetherOrNotAtAll() {
+        let h = opened("Top\nWords\n- A\n  - B\n\nMore\n")
+        defer { h.tearDown() }
+        guard let selector = h.coordinator.blockSelector else { return XCTFail("no selector") }
+        selector.select(at(h, "Words"))
+        XCTAssertTrue(BlockSelectionModel.shared.state.canMoveUp, "alone it can")
+        selector.select(at(h, "  - B"))
+        XCTAssertFalse(BlockSelectionModel.shared.state.canMoveUp, "the button is off")
+        selector.move(up: true)
+        XCTAssertEqual(h.text, "Top\nWords\n- A\n  - B\n\nMore\n", "nothing moved")
+        XCTAssertEqual(selector.starts, [at(h, "Words"), at(h, "  - B")])
+        selector.remove()
+        XCTAssertEqual(h.text, "Top\n- A\n\nMore\n", "Delete takes what was selected")
+    }
+
+    func testAMoveOfSeveralBlocksIsOneUndo() throws {
+        let h = opened("1. a\n2. b\n3. c\n4. d\n")
+        defer { h.tearDown() }
+        let selector = try XCTUnwrap(h.coordinator.blockSelector)
+        for item in ["b", "d"] { selector.select(at(h, ". \(item)") - 1) }
+        selector.move(up: true)
+        XCTAssertEqual(h.text, "1. b\n2. a\n3. d\n4. c\n", "each group moves one place, and the list counts on")
+        XCTAssertEqual(selector.starts, [0, 10])
+        EditorHarness.spin(0.05)
+        h.view.undoManager?.undo()
+        XCTAssertEqual(h.text, "1. a\n2. b\n3. c\n4. d\n", "one Undo")
+    }
+
     /// What the More sheet's Move down does, on blocks of several lines.
     func testTablesCodeAndPostsMoveDownWhole() {
         for block in ["| Name | Role |\n| --- | --- |\n| Anna | Design |\n| Luca | Build |",
@@ -727,10 +757,10 @@ final class BlockSelectionTests: XCTestCase {
                       "- **Ada** [@ada](https://x.com/ada) [8 Dec 2026](https://x.com/ada/status/2001) [[X posts]]\n\n  > Words of the post.\n  >\n  > More of them."] {
             let h = EditorHarness(raw: "# Title\n\n\(block)\n\nThe words after it.\n", selection: NSRange(location: 0, length: 0))
             defer { h.tearDown() }
-            let at = (h.text as NSString).range(of: block).location
-            h.coordinator.blockSelector?.select(at)
+            guard let selector = h.coordinator.blockSelector else { return XCTFail("no selector") }
+            selector.select((h.text as NSString).range(of: block).location)
             XCTAssertTrue(BlockSelectionModel.shared.state.canMoveDown, "can move: \(block)")
-            h.coordinator.blockSelector?.move(up: false)
+            selector.move(up: false)
             h.save()
             XCTAssertEqual(h.file, "# Title\n\nThe words after it.\n\n\(block)\n")
         }

@@ -33,12 +33,12 @@ extension NoteEditor.Coordinator: BlockEditing {
     func canMove(_ blocks: [NSRange], up: Bool) -> Bool {
         guard let text = textView.map({ $0.textStorage.string as NSString }) else { return false }
         let fences = self.fences, runs = BlockMove.runs(of: blocks, in: text)
-        guard let leading = up ? runs.first : runs.last else { return false }
-        return BlockMove.hasPlace(for: leading, up: up, within: styler.zoom, in: text, fences: fences, block: BlockModel.reader(of: text, fences: fences, picked: blocks))
+        let block = BlockModel.reader(of: text, fences: fences, picked: blocks)
+        return !runs.isEmpty && runs.allSatisfy { BlockMove.hasPlace(for: $0, up: up, within: styler.zoom, in: text, fences: fences, block: block) }
     }
 
     func move(_ blocks: [NSRange], up: Bool) -> [Int]? {
-        guard let view = textView else { return nil }
+        guard let view = textView, canMove(blocks, up: up) else { return nil }
         // Blocks with others between them go one place each, the leading ones first.
         var runs = BlockMove.runs(of: blocks, in: view.textStorage.string as NSString).map { $0.map(\.location) }, hasMoved = false
         for index in up ? Array(runs.indices) : runs.indices.reversed() {

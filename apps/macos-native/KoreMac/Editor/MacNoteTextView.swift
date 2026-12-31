@@ -183,7 +183,7 @@ final class MacMarkerFragment: NSTextLayoutFragment, MacImageWaiter {
 
     /// An open task's state the box alone can't say ("in progress",
     /// "deferred"), as a small muted pill after its last word.
-    private func drawPill(for kind: ListItem.Kind, at point: CGPoint, in context: CGContext) {
+    private func drawPill(for kind: NoteLine.Item.Mark, at point: CGPoint, in context: CGContext) {
         guard let words = kind.task?.pill, let line = ownLines.last, line.characterRange.length > 0 else { return }
         var fill = NSColor.gray, ink = NSColor.gray
         (host?.effectiveAppearance ?? NSAppearance.currentDrawing()).performAsCurrentDrawingAppearance {
@@ -379,8 +379,6 @@ final class MacMarkerFragment: NSTextLayoutFragment, MacImageWaiter {
                 // In progress, dropped, deferred: drawn the same on the iPhone.
                 TaskGlyph.draw(state, in: box, accent: MacTokens.ns(.accent).cgColor, muted: MacTokens.ns(.textMuted).cgColor,
                                warning: NSColor(MacTokens.warning).cgColor, context: context)
-            case .ordered:
-                break
             }
         }
         context.restoreGState()
@@ -2391,13 +2389,14 @@ final class MacNoteTextView: NSTextView {
         let text = storage.string as NSString
         let line = text.paragraphRange(for: NSRange(location: selectedRange().location, length: 0))
         let raw = text.substring(with: MacMarkdownStyler.trimmingNewline(line, text))
-        if let item = ListItem.parse(raw), item.kind.task != nil {
+        let item = NoteLine.onPage(raw).listItem
+        if item?.kind == .task {
             onToggleTask?(line.location)
             return
         }
         let lead = raw.prefix { $0 == " " || $0 == "\t" }
         let rest = raw.dropFirst(lead.count)
-        let body = ListItem.parse(raw).map { String(raw.dropFirst($0.markerLength)) } ?? String(rest)
+        let body = item.map { (raw as NSString).substring(from: NSMaxRange($0.marker)) } ?? String(rest)
         let replaced = "\(lead)- [ ] \(body)"
         let r = MacMarkdownStyler.trimmingNewline(line, text)
         insertText(replaced, replacementRange: r)

@@ -92,7 +92,7 @@ private struct FlatTabsLine: View {
         let tabsAbove = !session.tabsInSidebar
         Color.clear
             .overlay(alignment: .top) {
-                if session.tabs[session.active].tiles != nil {
+                if session.tabs.front.tiles != nil {
                     MacTokens.border.frame(height: 1)
                         .opacity(tabsAbove ? 1 : 0)
                         // From the sidebar's line on, not over it.

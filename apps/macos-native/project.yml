@@ -32,9 +32,11 @@ settings:
     SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) KORE_MAC
   # The base line above replaces XcodeGen's Debug preset, so DEBUG goes
   # back here: the shared code's test hooks (-KoreAgentInkSeed) need it.
+  # KORE_BENCH compiles App/Bench: the app people get leaves it out, and the
+  # speed workflows pass it to their Release build.
   configs:
     Debug:
-      SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEBUG KORE_MAC
+      SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEBUG KORE_MAC KORE_BENCH
 targets:
   KoreMac:
     type: application
@@ -320,7 +322,7 @@ targets:
       properties:
         LSHasLocalizedDisplayName: true
         ITSAppUsesNonExemptEncryption: false
-        # A tab dragged onto a pane (UI/SplitPanes.swift TabDrag): a type of
+        # A tab dragged onto a pane (UI/PaneDrop.swift TabDrag): a type of
         # its own, so no text view or list takes it as plain text.
         UTExportedTypeDeclarations:
           - UTTypeIdentifier: app.kore.native.tab
@@ -449,6 +451,10 @@ targets:
       - path: ../ios-native/KoreNativeTests/DeletionHoldTests.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/VersionScrubTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/PathSyncTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/PrivateRenameTests.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/SyncSafetyTests.swift
         group: Shared
@@ -679,6 +685,8 @@ targets:
       - path: ../ios-native/KoreNativeTests/NoteDraftTests.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/PersonalityTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/WriteUndoTests.swift
         group: Shared
     dependencies:
       - target: KoreMac

@@ -26,13 +26,13 @@ extension MacSession {
     func follow(_ target: MacRoute, in place: LinkPlace) {
         // A daily note named by its path is its day's page, which a tab may hold already.
         let page = if case .note(let path) = target { notePage(at: path) } else { target }
-        defer { uncoverFocus() }
+        defer { tabs.front.uncoverFocus() }
         switch place {
         case .here: return go(page)
         case .tab: bringForward(page)
         case .beside:
             // Shown already, a link in it to itself makes no second copy.
-            if let shown = tabs[active].pane(showing: page) { focusPane(shown) } else { openToTheRight(page) }
+            if let shown = tabs.front.pane(showing: page) { tabs.front.focus(shown) } else { openToTheRight(page) }
         }
         if case .note(let path) = target { store?.recordOpen(path) }
     }

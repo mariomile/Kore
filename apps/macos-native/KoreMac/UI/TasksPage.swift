@@ -43,9 +43,9 @@ struct TasksPage: View {
     private var current: TaskListing {
         let daily = store.daily
         let listing = Self.listing
-        let source = TaskListing.Source(store: ObjectIdentifier(store), tasks: store.tasksVersion, pins: listing.pins(in: store),
+        let source = TaskListing.Source(store: ObjectIdentifier(store), tasks: store.tasksVersion, notes: listing.notes(in: store),
                                         filters: filters, person: person, day: session.clock.today, daily: daily.folder + "|" + daily.format)
-        listing.update(source, open: store.tasks ?? [], done: store.completedTasks ?? [], layout: daily, now: Date())
+        listing.update(source, open: store.tasks ?? [], done: store.completedTasks ?? [], layout: daily, now: Date()) { store.resolve($0)?.path }
         return listing
     }
 

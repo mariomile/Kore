@@ -30,6 +30,19 @@ final class GitHubSync: GitHubConnecting {
         case offline(String)
         case failed(Failure, String)
         case paused(GitHubSyncEngine.Paused)
+
+        init(_ outcome: GitHubSyncEngine.Outcome) {
+            self = outcome.paused.map(Status.paused) ?? outcome.waiting.map(Status.init) ?? .idle
+        }
+
+        init(_ error: GitHubError) {
+            self = switch error {
+            case .network: .offline(error.localizedDescription)
+            case .auth(let message): .failed(.auth, message)
+            case .rejected(let message), .missing(let message): .failed(.rejected, message)
+            case .rateLimited, .other: .failed(.other, error.localizedDescription)
+            }
+        }
     }
 
     enum ConnectNew { case connected, manualCreateNeeded }
@@ -150,15 +163,10 @@ final class GitHubSync: GitHubConnecting {
                 let progress = SyncProgress(step: step)
                 Task { @MainActor in self?.step = progress }
             }
-            outcome = result.paused.map(Status.paused) ?? .idle
+            outcome = Status(result)
             large = result.tooLarge
         } catch let error as GitHubError {
-            switch error {
-            case .network: outcome = .offline(error.localizedDescription)
-            case .auth(let message): outcome = .failed(.auth, message)
-            case .rejected(let message): outcome = .failed(.rejected, message)
-            case .rateLimited, .other: outcome = .failed(.other, error.localizedDescription)
-            }
+            outcome = Status(error)
         } catch is CancellationError {
             return
         } catch {

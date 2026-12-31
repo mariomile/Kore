@@ -5,11 +5,11 @@ import UIKit
 /// footnote's number shows its words.
 extension NoteEditor.Coordinator {
     /// Ticks the box at `box`, or clears it (an open state, in progress or
-    /// deferred, is done). Returns whether it was closed before.
-    func setDone(_ box: NSRange, in view: UITextView) -> Bool {
+    /// deferred, is done). Returns whether it was closed before, nil when the
+    /// box stays as it is (`setTask`).
+    func setDone(_ box: NSRange, in view: UITextView) -> Bool? {
         let state = taskState(box, in: view)
-        setTask(box, to: state.toggled, in: view)
-        return state.isClosed
+        return setTask(box, to: state.toggled, in: view) ? state.isClosed : nil
     }
 
     /// The state the mark at `box` writes.
@@ -19,15 +19,26 @@ extension NoteEditor.Coordinator {
 
     /// Writes `state`'s mark into the box; done leaves a `@repeat` task's
     /// next occurrence, as a tick does, and approves one that waits for an
-    /// ok: its details are right under it.
-    func setTask(_ box: NSRange, to state: NoteMarks.TaskState, in view: UITextView) {
+    /// ok: its details are right under it. When the file asks for something
+    /// else by now, false: the page shows that first, and nothing is written.
+    @discardableResult
+    func setTask(_ box: NSRange, to state: NoteMarks.TaskState, in view: UITextView) -> Bool {
         let before = view.textStorage.string
         if state == .done, taskState(box, in: view) == .waiting {
-            let edit = Vault.approval(at: box.location - 1, in: before)
-            return view.edit(edit.range, edit.text)
+            guard let edit = vault.approval(at: box.location - 1, in: before, of: path, base: base) else {
+                diskChanged()
+                Operations.shared.fail("Approving task", "It changed meanwhile. Read it again first.")
+                Haptics.notify(.warning)
+                return false
+            }
+            view.edit(edit.range, edit.text)
+            // At once: a last step that arrives next must find it approved.
+            flush()
+            return true
         }
         view.edit(box, state.mark)
         if state == .done { addOccurrences(since: before, in: view) }
+        return true
     }
 
     /// The box a hold at `point` is on: its own column only, so the gutter
@@ -47,17 +58,18 @@ extension NoteEditor.Coordinator {
     }
 
     /// Writes a state picked later for the box as it is now, only while its
-    /// line still reads the same: sync may change the note under the open menu.
+    /// line, and for an approval what is under it, still reads the same: sync
+    /// may change the note under the open menu.
     func taskPick(_ box: NSRange, in view: UITextView) -> (NoteMarks.TaskState) -> Void {
         let now = view.textStorage.string as NSString
         let line = now.lineRange(for: box)
-        let words = now.substring(with: line)
+        let words = now.substring(with: line), thread = TaskThread(at: box.location, in: now)
         return { [weak self, weak view] state in
             guard let self, let view else { return }
             let text = view.textStorage.string as NSString
-            guard NSMaxRange(line) <= text.length, text.substring(with: line) == words else { return Haptics.notify(.warning) }
-            self.setTask(box, to: state, in: view)
-            self.scheduleSave()
+            guard NSMaxRange(line) <= text.length, text.substring(with: line) == words,
+                  state != .done || self.taskState(box, in: view) != .waiting || TaskThread(at: box.location, in: text).reads(as: thread) else { return Haptics.notify(.warning) }
+            if self.setTask(box, to: state, in: view) { self.scheduleSave() }
         }
     }
 

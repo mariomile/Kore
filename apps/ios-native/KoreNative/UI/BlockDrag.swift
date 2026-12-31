@@ -137,7 +137,11 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
         guard let view else { return }
         let y = point.y
         switch state {
-        case .began: Self.holding = true; liftX = point.x; lift(at: y, in: view)
+        case .began:
+            guard isAsLifted(view) else { units = []; return }
+            Self.holding = true
+            liftX = point.x
+            lift(at: y, in: view)
         case .changed:
             if strip(point, in: view) {
                 // Headed for a day: a carry, never the block's menu.
@@ -178,7 +182,7 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
     /// Gathers the visible movable lines and the block under `point`; false
     /// when there is nothing there to move.
     private func collect(at point: CGPoint, in view: UITextView) -> Bool {
-        guard let layout = view.textLayoutManager, let content = layout.textContentManager else { return false }
+        guard lifted == nil, let layout = view.textLayoutManager, let content = layout.textContentManager else { return false }
         let text = view.textStorage.string as NSString
         guard text.length > 0 else { return false }
         let protected = BlockModel.protectedRanges(text)

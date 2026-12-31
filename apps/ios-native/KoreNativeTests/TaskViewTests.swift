@@ -27,7 +27,7 @@ final class TaskViewTests: XCTestCase {
     func testANoteUnderAProjectFolderGroupsUnderTheProject() {
         let notes = ["Projects/Kore/Kore.md", "Projects/Kore/Plan.md", "Solo.md"]
         let tasks = [task("Projects/Kore/Plan.md", "[ ] ship it", modified: 2), task("Projects/Kore/Kore.md", "[ ] brief", modified: 1), task("Solo.md", "[ ] alone", modified: 3)]
-        let projects = TaskProjects.build(tasks: tasks, paths: notes) { _ in nil }
+        let projects = TaskProjects.build(tasks: tasks, folderNotes: TaskProjects.folderNotes(in: notes)) { _ in nil }
         let groups = TaskView.projects.groups(tasks, layout: layout, projects: projects)
         XCTAssertEqual(groups.map(\.title), ["Solo", "Kore"], "the newest first")
         XCTAssertEqual(groups[1].notePath, "Projects/Kore/Kore.md", "the header opens the folder note")
@@ -42,7 +42,7 @@ final class TaskViewTests: XCTestCase {
         let bare = task(today, "[ ] nothing", offset: 120)
         let tasks = [linking, person, dueStamp, bare]
         let resolve: (String) -> String? = { ["Kore": "Projects/Kore/Kore.md", "Ada": "People/Ada.md"][$0] }
-        let projects = TaskProjects.build(tasks: tasks, paths: notes, resolve: resolve)
+        let projects = TaskProjects.build(tasks: tasks, folderNotes: TaskProjects.folderNotes(in: notes), resolve: resolve)
         let groups = TaskView.projects.groups(tasks, layout: layout, projects: projects)
         XCTAssertEqual(groups.map(\.title), ["Kore"], "only a link into a project counts; a person, a date or no link does not")
         XCTAssertEqual(groups.first?.tasks.map(\.id), [linking.id])
@@ -54,7 +54,7 @@ final class TaskViewTests: XCTestCase {
         let fromToday = task(today, "[ ] today [[Kore]]")
         let fromYesterday = task(yesterday, "[ ] yesterday [[Kore]]")
         let tasks = [fromYesterday, fromToday, own]
-        let projects = TaskProjects.build(tasks: tasks, paths: notes) { _ in "Projects/Kore/Kore.md" }
+        let projects = TaskProjects.build(tasks: tasks, folderNotes: TaskProjects.folderNotes(in: notes)) { _ in "Projects/Kore/Kore.md" }
         let group = TaskView.projects.groups(tasks, layout: layout, projects: projects).first
         XCTAssertEqual(group?.tasks.map(\.id), [own.id, fromToday.id, fromYesterday.id])
     }
@@ -82,15 +82,15 @@ final class TaskViewTests: XCTestCase {
         let overdue = task("Notes/A.md", "[ ] late [[2020-01-01]]")
         let jotted = task(today, "[ ] jotted")
         let old = task(yesterday, "[ ] undated old")
-        let groups = TaskView.today.groups([overdue, jotted, old], layout: layout, now: now)
+        let groups = TaskView.today.groups([overdue, jotted, old], layout: layout, now: now, projects: .none)
         XCTAssertEqual(groups.map(\.title), ["Overdue", "Today"])
-        XCTAssertEqual(TaskView.inbox.groups([overdue, jotted, old], layout: layout, now: now).flatMap(\.tasks).map(\.id), [old.id])
+        XCTAssertEqual(TaskView.inbox.groups([overdue, jotted, old], layout: layout, now: now, projects: .none).flatMap(\.tasks).map(\.id), [old.id])
     }
 
     func testEveryViewCountsItsTasks() {
         let notes = ["Projects/Kore/Kore.md"]
         let tasks = [task(yesterday, "[ ] captured"), task(today, "[ ] now [[Kore]]"), task("Solo.md", "[ ] late [[2020-01-02]]"), task("Solo.md", "[ ] whenever", offset: 30)]
-        let projects = TaskProjects.build(tasks: tasks, paths: notes) { $0 == "Kore" ? notes[0] : nil }
+        let projects = TaskProjects.build(tasks: tasks, folderNotes: TaskProjects.folderNotes(in: notes)) { $0 == "Kore" ? notes[0] : nil }
         XCTAssertEqual(TaskView.counts(tasks, layout: layout, projects: projects), [.inbox: 1, .today: 2, .upcoming: 0, .projects: 3, .all: 4])
     }
 

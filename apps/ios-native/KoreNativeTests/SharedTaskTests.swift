@@ -21,7 +21,12 @@ final class SharedTaskTests: XCTestCase {
     private func after(_ step: TaskStep, _ source: String) throws -> String {
         try source.write(to: root.appendingPathComponent("Plan.md"), atomically: true, encoding: .utf8)
         let task = try XCTUnwrap(vault.tasks(in: "Plan.md").first)
-        return try vault.take(step, on: task, now: now)
+        return try vault.take(step, on: task, now: now).after
+    }
+
+    /// `source` after its first task is approved as it reads.
+    private func approved(_ source: String) throws -> String {
+        try after(.approve(seen: TaskThread(at: 2, in: source as NSString)), source)
     }
 
     // MARK: The line
@@ -49,7 +54,7 @@ final class SharedTaskTests: XCTestCase {
         XCTAssertEqual(TaskStamps.assigning(nil, in: "[ ] Call @sam @ada ^t7k2m9"), "[ ] Call @sam. ^t7k2m9", "Sam does not get it")
         try write("- [ ] Call @sam @ada ^t7k2m9\n", to: "Plan.md")
         let task = try XCTUnwrap(vault.tasks(in: "Plan.md").first)
-        XCTAssertEqual(try vault.updateTask(task, text: task.editableWords, due: nil, time: nil, priority: 2), "- [ ] !! Call @sam @ada ^t7k2m9\n")
+        XCTAssertEqual(try vault.updateTask(task, text: task.editableWords, due: nil, time: nil, priority: 2).after, "- [ ] !! Call @sam @ada ^t7k2m9\n")
     }
 
     // MARK: Under the line
@@ -81,12 +86,12 @@ final class SharedTaskTests: XCTestCase {
     // MARK: Steps
 
     func testApprovingClosesFinishedWork() throws {
-        XCTAssertEqual(try after(.approve, "- [?] Proposal @ada #approve ^t7k2m9\n  - ready\n"),
+        XCTAssertEqual(try approved("- [?] Proposal @ada #approve ^t7k2m9\n  - ready\n"),
                        "- [x] Proposal @ada ^t7k2m9\n  - ready\n")
     }
 
     func testApprovingGivesTheTaskBackWhenALastStepIsLeft() throws {
-        XCTAssertEqual(try after(.approve, "- [?] Proposal @ada #approve ^t7k2m9\n  - Then: send it\n"),
+        XCTAssertEqual(try approved("- [?] Proposal @ada #approve ^t7k2m9\n  - Then: send it\n"),
                        "- [/] Proposal @ada ^t7k2m9\n  - Then: send it\n  - 2025-12-22 10:42Z, User: Approved\n")
     }
 
@@ -97,12 +102,12 @@ final class SharedTaskTests: XCTestCase {
         XCTAssertThrowsError(try vault.toggleTask(task, to: true))
         XCTAssertEqual(try vault.read("Plan.md"), source)
         let edit = Vault.approval(at: task.offset, in: source, now: now)
-        XCTAssertEqual((source as NSString).replacingCharacters(in: edit.range, with: edit.text), try vault.take(.approve, on: task, now: now), "its box in the note")
+        XCTAssertEqual((source as NSString).replacingCharacters(in: edit.range, with: edit.text), try vault.take(.approve(seen: vault.thread(of: task)), on: task, now: now).after, "its box in the note")
         XCTAssertLessThanOrEqual(NSMaxRange(edit.range), (source as NSString).range(of: "after").location)
     }
 
     func testTheNextOccurrenceOfARepeatingTaskAsksAgainAndHasNoID() throws {
-        let next = try after(.approve, "- [?] Report @ada #approve @repeat(weekly) ^t7k2m9\n")
+        let next = try approved("- [?] Report @ada #approve @repeat(weekly) ^t7k2m9\n")
         XCTAssertTrue(next.hasPrefix("- [x] Report @ada @repeat(weekly) ^t7k2m9\n"), next)
         let spawned = try XCTUnwrap(next.components(separatedBy: "\n").first { $0.hasPrefix("+ [ ]") })
         XCTAssertTrue(spawned.contains("#approve"), spawned)
@@ -128,7 +133,7 @@ final class SharedTaskTests: XCTestCase {
         let task = try XCTUnwrap(vault.tasks(in: "Plan.md").first)
         XCTAssertEqual(task.words, "Proposal")
         XCTAssertEqual(task.due, TaskDates.iso.date(from: "2026-12-22"))
-        let next = try vault.updateTask(task, text: "Proposal for Lume", due: TaskDates.iso.date(from: "2026-12-23"), time: "09:00", priority: 2)
+        let next = try vault.updateTask(task, text: "Proposal for Lume", due: TaskDates.iso.date(from: "2026-12-23"), time: "09:00", priority: 2).after
         XCTAssertEqual(next, "- [/] !! Proposal for Lume @ada [[2026-12-23]] @09:00 #approve ^t7k2m9\n")
     }
 
@@ -140,12 +145,12 @@ final class SharedTaskTests: XCTestCase {
     func testDeletingATaskTakesItsWordsAndLeavesItsSubtasks() throws {
         try "- [ ] Proposal @ada ^t7k2m9\n  - Fixed price\n  - [ ] sub\n- [ ] next\n".write(to: root.appendingPathComponent("Plan.md"), atomically: true, encoding: .utf8)
         let task = try XCTUnwrap(vault.tasks(in: "Plan.md").first)
-        XCTAssertEqual(try vault.removeTask(task), "  - [ ] sub\n- [ ] next\n")
+        XCTAssertEqual(try vault.removeTask(task).after, "  - [ ] sub\n- [ ] next\n")
     }
 
     func testDeletingACheckboxKeepsWhatIsUnderIt() throws {
         try write("- [ ] milk\n  - the blue one\n", to: "Plan.md")
-        XCTAssertEqual(try vault.removeTask(XCTUnwrap(vault.tasks(in: "Plan.md").first)), "  - the blue one\n")
+        XCTAssertEqual(try vault.removeTask(XCTUnwrap(vault.tasks(in: "Plan.md").first)).after, "  - the blue one\n")
     }
 
     // MARK: The list
@@ -184,7 +189,7 @@ final class SharedTaskTests: XCTestCase {
     }
 
     private func today(_ raws: [String], person: TaskPerson = .everyone) -> [TaskGroup] {
-        TaskView.today.groups(raws.enumerated().map { item($1, $0) }, layout: layout, person: person)
+        TaskView.today.groups(raws.enumerated().map { item($1, $0) }, layout: layout, person: person, projects: .none)
     }
 
     func testTodayStartsWithWhatWaitsForTheUser() {
@@ -205,7 +210,7 @@ final class SharedTaskTests: XCTestCase {
 
     func testTheFilterForYouHoldsApprovals() {
         let tasks = [item("[ ] mine", 0), item("[?] done @ada #approve", 1), item("[/] writing @bo", 2)]
-        let shown = { TaskView.all.groups(tasks, layout: self.layout, person: $0).flatMap(\.tasks).map(\.words) }
+        let shown = { TaskView.all.groups(tasks, layout: self.layout, person: $0, projects: .none).flatMap(\.tasks).map(\.words) }
         XCTAssertEqual(shown(.you), ["mine", "done"])
         XCTAssertEqual(shown(.agents), ["done", "writing"])
         XCTAssertEqual(TaskPerson.agents(in: tasks), ["ada", "bo"])
@@ -214,9 +219,9 @@ final class SharedTaskTests: XCTestCase {
     func testCheckboxesInNotesShowWhenAskedFor() {
         let tasks = [item("[ ] milk", 0, listed: false), item("[ ] mine", 1)]
         var filters = TaskFilters()
-        XCTAssertEqual(TaskView.all.groups(tasks, layout: layout, filters: filters).flatMap(\.tasks).count, 1)
+        XCTAssertEqual(TaskView.all.groups(tasks, layout: layout, filters: filters, projects: .none).flatMap(\.tasks).count, 1)
         filters.checkboxes = true
-        XCTAssertEqual(TaskView.all.groups(tasks, layout: layout, filters: filters).flatMap(\.tasks).count, 2)
+        XCTAssertEqual(TaskView.all.groups(tasks, layout: layout, filters: filters, projects: .none).flatMap(\.tasks).count, 2)
         XCTAssertEqual(TaskFilters(rawValue: filters.rawValue), filters)
         XCTAssertEqual(TaskFilters(rawValue: "111110"), TaskFilters(), "kept from before the filter")
     }
@@ -235,17 +240,17 @@ final class SharedTaskTests: XCTestCase {
     }
 
     func testATaskStaysOnTheListWithoutItsDateOrItsAgent() throws {
-        func edited(_ source: String, _ edit: (TaskItem) throws -> Void) throws -> TaskItem {
+        func edited(_ source: String, _ edit: (TaskItem) throws -> NoteChange) throws -> TaskItem {
             try source.write(to: root.appendingPathComponent("Plan.md"), atomically: true, encoding: .utf8)
-            try edit(XCTUnwrap(vault.tasks(in: "Plan.md").first))
+            _ = try edit(XCTUnwrap(vault.tasks(in: "Plan.md").first))
             return try XCTUnwrap(vault.tasks(in: "Plan.md").first)
         }
-        let undated = try edited("- [ ] Call Lume [[2026-12-22]]\n") { _ = try vault.updateTask($0, text: $0.editableWords, due: nil, time: nil, priority: 0) }
+        let undated = try edited("- [ ] Call Lume [[2026-12-22]]\n") { try vault.updateTask($0, text: $0.editableWords, due: nil, time: nil, priority: 0) }
         XCTAssertTrue(undated.isListed)
-        let mine = try edited("- [ ] Call Lume @ada\n") { _ = try vault.take(.handOver(to: nil, "mine now"), on: $0, now: now) }
+        let mine = try edited("- [ ] Call Lume @ada\n") { try vault.take(.handOver(to: nil, "mine now"), on: $0, now: now) }
         XCTAssertNil(mine.assignee)
         XCTAssertTrue(mine.isListed)
-        let checklist = try edited("- [ ] milk\n") { _ = try vault.updateTask($0, text: "oat milk", due: nil, time: nil, priority: 0) }
+        let checklist = try edited("- [ ] milk\n") { try vault.updateTask($0, text: "oat milk", due: nil, time: nil, priority: 0) }
         XCTAssertEqual(checklist.raw, "[ ] oat milk", "a checklist stays one")
     }
 
@@ -253,9 +258,51 @@ final class SharedTaskTests: XCTestCase {
         let source = "- [?] Proposal @ada #approve ^t7k2m9\n"
         let file = root.appendingPathComponent("Plan.md")
         try source.write(to: file, atomically: true, encoding: .utf8)
-        let batch = vault.change(vault.tasks(in: "Plan.md")) { _ = try vault.take(.approve, on: $0, now: now) }
-        try vault.undo(batch.rewrites)
+        let batch = vault.change(vault.tasks(in: "Plan.md")) { try vault.take(.approve(seen: vault.thread(of: $0)), on: $0, now: now) }
+        try vault.undo(batch.changes)
         XCTAssertEqual(try vault.read("Plan.md"), source)
+    }
+
+    /// Between the user reading a step and approving it, an agent changed it.
+    func testOnlyTheStepTheUserReadIsApproved() throws {
+        let line = "- [?] Clean up @ada #approve ^t7k2m9\n"
+        try write(line + "  - Then: archive the old list\n", to: "Plan.md")
+        let task = try XCTUnwrap(vault.tasks(in: "Plan.md").first), seen = try vault.thread(of: task)
+        for changed in ["  - Then: delete the old list\n", "  - Then: archive the old list\n  - 2025-12-22 09:00Z, Ada: and the new one\n", ""] {
+            try write(line + changed, to: "Plan.md")
+            XCTAssertThrowsError(try vault.take(.approve(seen: seen), on: task, now: now), changed)
+            XCTAssertEqual(try vault.read("Plan.md"), line + changed, "nothing is written")
+        }
+        try write("# Plan\n\nA new line\n" + line + "  - Then: archive the old list\n- [ ] another\n", to: "Plan.md")
+        let step = TaskStep.approve(seen: seen)
+        XCTAssertTrue(try vault.take(step, on: task, now: now).after.contains("- [/] Clean up @ada ^t7k2m9\n  - Then: archive the old list\n  - 2025-12-22 10:42Z, User: Approved\n"),
+                      "an edit elsewhere in the note is no reason to ask again")
+        XCTAssertEqual(step.outcome(for: task), "Approved. Then: archive the old list")
+    }
+
+    /// "Changed meanwhile" is said of a task that did: not of a note that can't be read.
+    func testARefusalSaysWhetherTheTaskChanged() throws {
+        let line = "- [?] Clean up @ada #approve ^t7k2m9\n"
+        try write(line, to: "Plan.md")
+        let task = try XCTUnwrap(vault.tasks(in: "Plan.md").first), step = TaskStep.approve(seen: try vault.thread(of: task))
+        let take = { [vault, now] (step: TaskStep) in vault!.change([task]) { try vault!.take(step, on: $0, now: now) } }
+        try write(line + "  - Then: delete the list\n", to: "Plan.md")
+        XCTAssertTrue(take(step).isStale)
+        try XCTUnwrap("- [?] Caf\u{e9}\n".data(using: .isoLatin1)).write(to: vault.url(for: "Plan.md"))
+        for step in [step, .comment("Fine")] {
+            let batch = take(step)
+            XCTAssertEqual(batch.failed, 1)
+            XCTAssertFalse(batch.isStale)
+            XCTAssertNotNil(batch.refusal)
+        }
+    }
+
+    func testAPageBehindItsFileSaysSo() throws {
+        let shown = "- [?] Clean up @ada #approve ^t7k2m9\n  - Then: archive\n"
+        try write("New\n" + shown, to: "Plan.md")
+        XCTAssertNotNil(vault.approval(at: 2, in: shown, of: "Plan.md", base: shown))
+        try write("- [?] Clean up @ada #approve ^t7k2m9\n  - Then: delete\n", to: "Plan.md")
+        XCTAssertNil(vault.approval(at: 2, in: shown, of: "Plan.md", base: shown))
     }
 
     func testAnAgentsNameIsTypedAsPeopleWriteIt() {

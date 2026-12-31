@@ -320,6 +320,14 @@ extension NoteEditor.Coordinator {
         }
     }
 
+    /// Whether the text may change under the reader now; when not, the change
+    /// waits (`diskChangeWaiting`). Never under marked text (Japanese,
+    /// Chinese, dictation): reloading or merging there broke the composition.
+    private func canTakeIn(_ view: UITextView) -> Bool {
+        diskChangeWaiting = view.markedTextRange != nil
+        return !diskChangeWaiting
+    }
+
     func diskChanged() {
         guard let view = self.textView else { return }
         // Another note took the name kept for this one.
@@ -327,10 +335,7 @@ extension NoteEditor.Coordinator {
             if Vault.present(vault.url(for: path)) { _ = chrome.store?.renameDraft(path) }
             return
         }
-        // Never under marked text (Japanese, Chinese, dictation):
-        // reloading or merging there broke the composition.
-        if view.markedTextRange != nil { diskChangeWaiting = true; return }
-        diskChangeWaiting = false
+        guard canTakeIn(view) else { return }
         // Sync and the lists say a note changed when its file was only
         // touched, or rewritten with what this page already shows (a
         // pull of our own push, a retried run). Reloading then threw
@@ -584,7 +589,7 @@ extension NoteEditor.Coordinator {
                     // in, merged with anything typed since this save.
                     onSaved(path, merged)
                     guard let self, let view = self.textView else { return }
-                    self.mergeFromDisk(caret: view.selectedRange.location)
+                    if self.canTakeIn(view) { self.mergeFromDisk(caret: view.selectedRange.location) }
                 case .clash(let theirs):
                     onSaved(path, text)
                     guard let self else { return }

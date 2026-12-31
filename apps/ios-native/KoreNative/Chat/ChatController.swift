@@ -99,6 +99,12 @@ final class ChatController {
         leftOut = open.subtracting(picked)
     }
 
+    /// A note attached here is not for the model that answers: it gets the title.
+    func attachesPrivate(in vault: Vault) -> Bool {
+        let tools = VaultTools(vault: vault, allowPrivate: model.onDevice)
+        return attached.contains { tools.hidden($0.path) }
+    }
+
     /// Whether a cloud model may hear of the note at all.
     private static func shareable(_ path: String, in vault: Vault) -> Bool {
         (try? vault.read(path)).map { !NoteText.isPrivate($0) } ?? false
@@ -118,6 +124,8 @@ final class ChatController {
         /// The reply as it stood at the checkpoint, or as it began.
         var reply: ChatMessage
         let model: ChatModelChoice
+        /// The conversation as the model got it.
+        let asked: [String]
         var checkpoint: ReplyCheckpoint?
     }
     @ObservationIgnored private var replyTask: Task<Void, Never>?
@@ -272,11 +280,24 @@ final class ChatController {
     /// What is kept of `reply`, when the chat's model may have it back: not
     /// once a note in its steps has been made private, or can't be told.
     private func resumable(_ reply: ChatMessage, vault: Vault) -> Kept? {
-        guard let kept, kept.reply.id == reply.id, kept.model == model else { return nil }
+        guard let kept, kept.reply.id == reply.id, kept.model == model,
+              kept.asked == asked(with: VaultTools(vault: vault, allowPrivate: model.onDevice)).map(\.text) else { return nil }
         let shareable = model.onDevice || reply.activity.allSatisfy { line in
             !VaultTools.unnamedSources.contains(line.tool) && line.paths.allSatisfy { Self.shareable($0, in: vault) }
         }
         return shareable ? kept : nil
+    }
+
+    /// The conversation as the chat's model may have it. Private notes never
+    /// reach a cloud one, also as quoted in earlier on-device answers, and one
+    /// attached goes by its title.
+    private func asked(with tools: VaultTools) -> [ChatMessage] {
+        current.messages.filter { model.onDevice || $0.onDevice != true }.map { message in
+            guard message.role == .user else { return message }
+            var message = message
+            message.text = ContextSources.hiding(tools.hidden, in: message.text)
+            return message
+        }
     }
 
     /// Ends the reply here, keeping what it wrote: the composer is free at
@@ -358,9 +379,8 @@ final class ChatController {
         current.model = model
         current.effort = current.effort ?? ChatSettings.effort
         let tools = VaultTools(vault: vault, allowPrivate: model.onDevice, pages: pages)
-        // Private notes never reach a cloud model, also as quoted in earlier
-        // on-device answers of this conversation.
-        var asked = model.onDevice ? current.messages : current.messages.filter { $0.onDevice != true }
+        var asked = asked(with: tools)
+        let words = asked.map(\.text)
         if let note, let last = asked.indices.last { asked[last].text += note }
         // An open note rides every question by itself: it counts as used only
         // when the answer's own steps read it.
@@ -370,7 +390,7 @@ final class ChatController {
         reply.onDevice = model.onDevice ? true : nil
         reply.thinking = reply.thinking ?? ChatThinking(startedAt: Date())
         reply.sources = sources.isEmpty ? nil : sources
-        kept = Kept(reply: reply, model: model, checkpoint: checkpoint)
+        kept = Kept(reply: reply, model: model, asked: words, checkpoint: checkpoint)
         current.messages.append(reply)
         let index = current.messages.count - 1
         streaming = true
@@ -470,7 +490,7 @@ final class ChatController {
               let m = current.messages.firstIndex(where: { $0.id == message.id }),
               let a = current.messages[m].activity.firstIndex(where: { $0.id == line.id }) else { return nil }
         do {
-            try ChatUndo.revert(changes, in: vault)
+            try vault.undo(changes)
         } catch {
             return error.localizedDescription
         }

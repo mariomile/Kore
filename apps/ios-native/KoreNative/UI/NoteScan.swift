@@ -65,7 +65,7 @@ struct NoteScan {
         var i = start
         while i < length, c[i] == 32 || c[i] == 9 { i += 1 }
         guard i < length else { return false }
-        if c[i] == 45 || c[i] == 42 || c[i] == 43 { return i + 1 < length && c[i + 1] == 32 }
+        if c[i] == 45 || c[i] == 42 || c[i] == 43 { return i + 1 < length && (c[i + 1] == 32 || c[i + 1] == 9) }
         let digits = i
         while i < length, (48...57).contains(c[i]) { i += 1 }
         // The ordered-list parser accepts Unicode digits. For a non-ASCII
@@ -74,6 +74,6 @@ struct NoteScan {
             guard let scalar = Unicode.Scalar(c[i]) else { return true }
             return CharacterSet.decimalDigits.contains(scalar) || CharacterSet.whitespaces.contains(scalar)
         }
-        return i > digits && i + 1 < length && (c[i] == 46 || c[i] == 41) && c[i + 1] == 32
+        return i > digits && i + 1 < length && (c[i] == 46 || c[i] == 41) && (c[i + 1] == 32 || c[i + 1] == 9)
     }
 }

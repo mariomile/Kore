@@ -125,14 +125,14 @@ extension NoteEditor.Coordinator {
         if selection.length == 0, let lead = hiddenLead(around: selection.location, in: textView), NSLocationInRange(selection.location, lead) {
             let words = NSMaxRange(lead), above = lead.location - 1
             // Left from the first letter goes on to the line above, as from any other line's.
-            let isLeft = lastSelection == NSRange(location: words, length: 0) && selection.location == words - 1 && (textView as? NoteTextView)?.isTapped != true
+            let isLeft = lastSelection == NSRange(location: words, length: 0) && selection.location == words - 1 && (textView as? NoteTextView)?.scroll.isTapped != true
             // Above the first line are the properties, no place for a caret.
             let first = max(styler.zoom?.location ?? 0, styler.textStart ?? 0)
             textView.selectedRange = NSRange(location: isLeft && above >= first ? above : words, length: 0)
             return
         }
         if selection.length == 0, let mark = pageMark(around: selection.location, in: textView), selection.location > mark.location {
-            let text = textView.textStorage.string as NSString, isTapped = (textView as? NoteTextView)?.isTapped == true
+            let text = textView.textStorage.string as NSString, isTapped = (textView as? NoteTextView)?.scroll.isTapped == true
             let place = BlockIds.step(over: mark, from: isTapped ? nil : lastSelection, to: selection.location,
                                       within: styler.zoom ?? NSRange(location: 0, length: text.length), in: text)
             textView.selectedRange = NSRange(location: place, length: 0)
@@ -463,7 +463,7 @@ extension NoteEditor.Coordinator {
             return
         }
         guard view.isEditable, let box = checkbox(at: point, in: view) else { return }
-        let checked = setDone(box, in: view)
+        guard let checked = setDone(box, in: view) else { return }
         (view as? NoteTextView)?.animateTurn(at: (view.textStorage.string as NSString).lineRange(for: box).location)
         if checked {
             Haptics.impact(.light)

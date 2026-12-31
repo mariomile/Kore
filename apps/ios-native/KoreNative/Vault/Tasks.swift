@@ -167,14 +167,14 @@ extension Vault {
     /// else, as Kore's toggleTaskMarker does. The recorded offset is trusted
     /// only while that line is still a task with the same `raw`; otherwise the
     /// unique task with those words is used, and anything else refuses (stale)
-    /// rather than ticking the wrong line. Returns the new file text.
+    /// rather than ticking the wrong line.
     /// `done`: leave it done, or open, whatever it is now. A Complete Task
     /// from a widget drawn before the task was done elsewhere must not
     /// reopen it; the file comes back unchanged instead. Completing a
     /// recurring task also appends its next occurrence to the note, and
     /// undoing that takes it back. One that waits for the user's ok is not
     /// closed by a tick: it is approved (`take`), so its last step is not lost.
-    func toggleTask(_ task: TaskItem, to done: Bool? = nil) throws -> String {
+    func toggleTask(_ task: TaskItem, to done: Bool? = nil) throws -> NoteChange {
         try edit(task.notePath) { try Self.toggled(task, in: $0, to: done) }
     }
 

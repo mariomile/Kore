@@ -32,7 +32,7 @@ struct CollectionPage: View {
 
     /// The base's rows for the view on screen.
     private var source: TypeSource? { base.flatMap { page in page.database.map(page.source) } }
-    private var shownView: String? { route.flatMap { session.shownView(on: $0, in: pane) } }
+    private var shownView: String? { route.flatMap { session.tabs.shownView(on: $0, in: pane) } }
     private var viewState: TypeViewState? { base?.state ?? state }
     private var title: String { base.map { BaseFile.displayName($0.path) } ?? type.name }
 
@@ -62,7 +62,7 @@ struct CollectionPage: View {
             guard base == nil, state == nil else { return }
             let store = store, type = type
             let state = TypeViewState(type: type, saved: store.vault.savedViews(of: type), opening: shownView) { try store.changeViews(of: type, $0) }
-            if let route { state.onShow = { [session, pane] in session.showView($0, on: route, in: pane) } }
+            if let route { state.onShow = { [session, pane] in session.tabs.showView($0, on: route, in: pane) } }
             self.state = state
         }
         // Opened again, the page goes back to the type's first view.

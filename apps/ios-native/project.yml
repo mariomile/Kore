@@ -178,6 +178,7 @@ targets:
           [
             VaultStore.swift,
             FileMoves.swift,
+            VaultStoreTasks.swift,
             OutsideAdd.swift,
             OutsideFile.swift,
             OutsideWatch.swift,
@@ -303,6 +304,7 @@ targets:
           [
             VaultStore.swift,
             FileMoves.swift,
+            VaultStoreTasks.swift,
             OutsideAdd.swift,
             OutsideFile.swift,
             OutsideWatch.swift,

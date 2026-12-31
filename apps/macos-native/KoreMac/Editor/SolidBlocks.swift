@@ -38,7 +38,7 @@ extension MacNoteTextView {
     /// the card, and an item's words are the item's.
     private func isEmbed(_ line: NSRange) -> Bool {
         guard let textStorage, textStorage.attribute(.macEmbed, at: line.location, effectiveRange: nil) != nil else { return false }
-        return textStorage.attribute(.foregroundColor, at: line.location, effectiveRange: nil) as? NSColor == .clear && ListItem.parse((string as NSString).substring(with: line)) == nil
+        return textStorage.attribute(.foregroundColor, at: line.location, effectiveRange: nil) as? NSColor == .clear && NoteLine.onPage(line, in: string as NSString).listItem == nil
     }
 
     /// Keys that go to the start or the end of a line or a paragraph have

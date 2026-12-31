@@ -57,10 +57,10 @@ final class TaskPostponeTests: XCTestCase {
             guard let day = stop.day else { continue }
             let task = TaskItem(notePath: "Plan.md", offset: 0, raw: "[ ] Call Ada [[\(TaskDates.iso.string(from: day))]]", text: "Call Ada", noteTitle: "Plan", noteModified: .now)
             for view in [TaskView.today, .upcoming, .all] {
-                let groups = view.groups([task], layout: .standard, now: now).map(\.id)
+                let groups = view.groups([task], layout: .standard, now: now, projects: .none).map(\.id)
                 switch TaskPostpone.home(of: day, in: view, now: now) {
                 case .group(let id): XCTAssertEqual(groups, [id], "\(stop.title) in \(view)")
-                case .view(let other): XCTAssertEqual([groups.count, other.groups([task], layout: .standard, now: now).count], [0, 1], "\(stop.title) in \(view)")
+                case .view(let other): XCTAssertEqual([groups.count, other.groups([task], layout: .standard, now: now, projects: .none).count], [0, 1], "\(stop.title) in \(view)")
                 case .here: XCTFail("\(view) goes by days")
                 }
             }
@@ -72,7 +72,7 @@ final class TaskPostponeTests: XCTestCase {
         let now = Calendar.current.date(bySettingHour: 10, minute: 0, second: 0, of: .now)!
         let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: now)!
         let task = TaskItem(notePath: "Plan.md", offset: 0, raw: "[/] Call Ada @claude [[\(TaskDates.iso.string(from: tomorrow))]]", text: "Call Ada @claude", noteTitle: "Plan", noteModified: .now)
-        XCTAssertEqual(TaskView.today.groups([task], layout: .standard, now: now).map(\.id), ["today"])
+        XCTAssertEqual(TaskView.today.groups([task], layout: .standard, now: now, projects: .none).map(\.id), ["today"])
         XCTAssertEqual(TaskPostpone.home(of: tomorrow, working: task.assignee != nil && task.isInProgress, in: .today, now: now), .group("today"))
     }
 

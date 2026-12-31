@@ -215,7 +215,7 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         if let box = lineText.range(of: #"^\s*[-*+] \#(TaskMarks.box) "#, options: .regularExpression) {
             let prefix = String(lineText[box])
             let mark = NSRange(location: line.location + (prefix as NSString).length - 3, length: 1)
-            let done = editor.setDone(mark, in: view)
+            guard let done = editor.setDone(mark, in: view) else { return }
             view.animateTurn(at: line.location)
             if done { Haptics.impact(.light) } else { Haptics.notify(.success) }
             editor.blocksEdited()
@@ -802,9 +802,10 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
     }
 
     func move(up: Bool) {
-        guard let editor, let landed = editor.move(covered, up: up) else { return }
+        guard let view, let editor, let landed = editor.move(covered, up: up) else { return }
         starts = landed
         editor.blocksEdited()
+        if let near = up ? starts.first : starts.last { view.scrollRangeToVisible(NSRange(location: near, length: 0)) }
         refresh()
     }
 

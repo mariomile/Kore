@@ -58,6 +58,20 @@ import XCTest
 
     private func text(_ session: EditorSession) -> String { session.textView?.string ?? "" }
 
+    func testABoxThatWaitsIsApprovedOnlyAsThePageShowsIt() throws {
+        let vault = Vault(root: root)
+        try "- [?] Send the offer\n  - Then: write to Ada\n".write(to: vault.url(for: one.path), atomically: true, encoding: .utf8)
+        one.checkDisk()
+        XCTAssertTrue(text(one).contains("write to Ada"))
+        let changed = "- [?] Send the offer\n  - Then: write to everyone\n"
+        try changed.write(to: vault.url(for: one.path), atomically: true, encoding: .utf8)
+        one.toggleTask(lineStart: 0)
+        XCTAssertEqual(try vault.read(one.path), changed, "nothing is written")
+        XCTAssertEqual(text(one), changed, "the page shows the new step")
+        tick(one, keys: window.undoManager)
+        XCTAssertFalse(text(one).contains("[?]"), "once shown, it can be approved")
+    }
+
     func testEachNoteUndoesItsOwnTyping() throws {
         try type("one", in: one)
         try type("two", in: two)

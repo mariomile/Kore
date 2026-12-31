@@ -37,7 +37,7 @@ struct TaskThreadPanel: View {
         }
         .padding(.top, MacTokens.space1)
         .frame(maxWidth: 480, alignment: .leading)
-        .task(id: store.revision) { await load() }
+        .task(id: store.revision) { if let found = await desk.read(task) { opened = found } }
         .onChange(of: onControls) { _, on in desk.onControls = on }
         .onDisappear { desk.onControls = false }
     }
@@ -72,7 +72,7 @@ struct TaskThreadPanel: View {
                 step("Cancel") { write(.comment) }
             } else {
                 if task.waitsForApproval {
-                    Button { run(.approve) } label: {
+                    Button { run(.approve(seen: opened.thread)) } label: {
                         TaskChipLabel(title: "Approve  ⌘↩", tone: .primary)
                     }
                     .buttonStyle(.korePlain)
@@ -115,11 +115,6 @@ struct TaskThreadPanel: View {
         guard !busy else { return }
         busy = true
         desk.take(step, on: task) { busy = false }
-    }
-
-    private func load() async {
-        guard let found = await store.thread(of: task), !Task.isCancelled else { return }
-        opened = found
     }
 }
 

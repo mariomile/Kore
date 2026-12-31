@@ -8,8 +8,8 @@
     "apps/ios-native/KoreNative/Perf/StoreBench.swift": 1,
     "apps/ios-native/KoreNative/Search/SemanticIndex.swift": 1,
     "apps/ios-native/KoreNative/Speed/SpeedRecorder.swift": 1,
-    "apps/ios-native/KoreNative/Sync/CloudFileSyncEngine.swift": 1,
-    "apps/ios-native/KoreNative/Sync/CloudSyncState.swift": 2,
+    "apps/ios-native/KoreNative/Sync/CloudSyncState.swift": 1,
+    "apps/ios-native/KoreNative/Sync/PathSyncState.swift": 1,
     "apps/ios-native/KoreNative/UI/EditorImages.swift": 1,
     "apps/ios-native/KoreNative/UI/NoteEditorFile.swift": 1,
     "apps/ios-native/KoreNative/Vault/LinkPreviews.swift": 1,
@@ -18,7 +18,8 @@
     "apps/ios-native/KoreNative/Vault/WriteTurn.swift": 1,
     "apps/macos-native/KoreMac/App/AppLog.swift": 1,
     "apps/macos-native/KoreMac/App/AssetOCR.swift": 1,
-    "apps/macos-native/KoreMac/App/Bench.swift": 2,
+    "apps/macos-native/KoreMac/App/Bench/Bench.swift": 1,
+    "apps/macos-native/KoreMac/App/Bench/BenchWork.swift": 1,
     "apps/macos-native/KoreMac/App/PastedResources.swift": 1,
     "apps/macos-native/KoreMac/App/Snapshot.swift": 3,
     "apps/macos-native/KoreMac/Chat/AgentCLI.swift": 2,
@@ -84,7 +85,7 @@
     "apps/macos-native/KoreMac/UI/SyncCloudSection.swift": 1
   },
   "skipped-default": {
-    "apps/ios-native/KoreNative/UI/NoteChrome.swift": 7
+    "apps/ios-native/KoreNative/UI/NoteChrome.swift": 5
   },
   "page-wide-selection": {
     "apps/ios-native/KoreNative/UI/NoteEditor.swift": 1,

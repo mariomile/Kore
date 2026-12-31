@@ -27,7 +27,7 @@ struct TaskBoard: Sendable {
     static let empty = TaskBoard(source: Source(tasks: 0, notes: 0, layout: 0, day: .distantPast), open: nil, done: nil, projects: .none, counts: [:], people: [])
 
     static func make(_ source: Source, open: [TaskItem]?, done: [TaskItem]?, layout: DailyLayout, paths: [String], resolve: (String) -> String?) -> TaskBoard {
-        let projects = TaskProjects.build(tasks: open ?? [], paths: paths, resolve: resolve)
+        let projects = TaskProjects.build(tasks: open ?? [], folderNotes: TaskProjects.folderNotes(in: paths), resolve: resolve)
         let listed = (open ?? []).filter { source.checkboxes || $0.isListed }
         return TaskBoard(source: source, open: open, done: done, projects: projects,
                          counts: open.map { TaskView.counts($0, layout: layout, now: source.day, checkboxes: source.checkboxes, person: source.person, projects: projects) } ?? [:],

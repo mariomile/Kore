@@ -15,10 +15,10 @@ extension NoteEditor.Coordinator {
     /// `leavesKey`, for the Undo and for the page, which goes to the caret of what is typed.
     private func leaves(_ text: String, over range: NSRange, in view: UITextView, isKey: Bool = true) -> Bool {
         let page = view as? NoteTextView
-        page?.keyComes()
+        page?.scroll.keyComes()
         page?.arrow = nil
         let isLeft = view.undoableKey(text, over: range) { leavesKey(range, text, in: view, isKey: isKey) }
-        if !isLeft { page?.keyDone() }
+        if !isLeft { page?.scroll.keyDone() }
         return isLeft
     }
 
@@ -138,7 +138,7 @@ extension NoteEditor.Coordinator {
 
     func textViewDidChange(_ textView: UITextView) {
         textView.editorUndo?.textChanged()
-        (textView as? NoteTextView)?.textWritten()
+        (textView as? NoteTextView)?.scroll.textWritten()
         if styler.composing, textView.markedTextRange == nil { styler.finishComposing(textView.textStorage) }
         if diskChangeWaiting, textView.markedTextRange == nil { DispatchQueue.main.async { [weak self] in self?.diskChanged() } }
         web?.textChanged()

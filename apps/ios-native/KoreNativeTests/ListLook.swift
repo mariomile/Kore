@@ -31,6 +31,10 @@ struct ListLook {
         // It ends in plain words: the caret can be left there, and a title's line shows its hashes to it.
         "0 1|- item\n·|\n1|  ## Inside\n·|\n1|  under it\n·|\n0 1|- ## Plan\n·|\n1|  held\n·|\n0|## After\n·|\n0|its words",
         "0|Steps\n·|\n0 1|1. ## First\n·|\n1|   its words",
+        "0 1|1) a\n1 2|   - b\n1 2|   - c\n0 1|2) d",
+        "0 1|1. [ ] call\n0 1|2. b",
+        "0 1|-   a\n0 1|-\tb\n0 1|- [ ]  c\n·|-\n0 1|- d",
+        "0 1|1.  a\n0 1|2.\tb\n1 2|\t1)\tc",
     ]
 
     /// From a mark to its words: 26 points on the iPhone, 31 on the Mac.
@@ -60,7 +64,7 @@ struct ListLook {
             let line = NSRange(location: location, length: (words as NSString).length)
             location = NSMaxRange(line) + 1
             guard let last = places.last else { continue }
-            let marks = NoteLine(at: line.location, in: text), first = line.location + words.prefix { $0 == " " || $0 == "\t" }.utf16.count
+            let marks = NoteLine.onPage(line, in: text), first = line.location + words.prefix { $0 == " " || $0 == "\t" }.utf16.count
             let inset = code.contains { NSLocationInRange(line.location, $0) } ? codeInset : 0
             // A title's words come after its hashes, which take no room.
             let shown = marks.heading.map(NSMaxRange) ?? max(first, marks.words)

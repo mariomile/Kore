@@ -24,9 +24,9 @@ struct KoreCommands: Commands {
             // ⌘T is Tasks (Tauri), so a new tab takes ⌥⌘T and ⇧⌘T reopens,
             // as in every browser.
             Button("New Tab") { session.newTab() }.keyboardShortcut("t", modifiers: [.command, .option])
-            Button("Reopen Closed Tab") { withAnimation(MacTokens.snappy) { session.reopenClosedTab() } }
+            Button("Reopen Closed Tab") { withAnimation(MacTokens.snappy) { session.tabs.reopen() } }
                 .keyboardShortcut("t", modifiers: [.command, .shift])
-                .disabled(session.closedTabs.isEmpty)
+                .disabled(session.tabs.closed.isEmpty)
             Divider()
             Button("Open Vault…") { session.chooseVault() }
             Button("Open from GitHub…") { session.opensFromGitHub = true }
@@ -34,11 +34,11 @@ struct KoreCommands: Commands {
             Divider()
             // Here and not in .saveItem: macOS 27 never shows that group, and
             // its own Close, the window's, stands there on ⌘W.
-            Button(session.tabs[session.active].isSplit ? "Close Pane" : "Close Tab") {
+            Button(session.tabs.front.isSplit ? "Close Pane" : "Close Tab") {
                 if let window = NSApp.keyWindow, !CloseKey.holdsTabs(window) {
                     window.performClose(nil)
                 } else {
-                    session.closeActiveTab()
+                    session.tabs.closeFront()
                 }
             }
             .keyboardShortcut("w")
@@ -69,23 +69,23 @@ struct KoreCommands: Commands {
             Button("Browser") { session.go(.browser) }
             Button("Recently Deleted") { session.go(.trash) }
             Divider()
-            Button("Back") { session.goBack() }.keyboardShortcut("[")
-            Button("Forward") { session.goForward() }.keyboardShortcut("]")
+            Button("Back") { session.tabs.goBack() }.keyboardShortcut("[")
+            Button("Forward") { session.tabs.goForward() }.keyboardShortcut("]")
             Divider()
             // In a split ⌥⌘← and ⌥⌘→ reach the pane on that side, as Tauri's;
             // where there is none they step the day.
             Button("Previous Day") { session.stepDay(-1) }
-                .keyboardShortcut(session.hasPane(toward: .left) ? nil : PaneTree.Side.left.shortcut)
+                .keyboardShortcut(session.tabs.front.neighbour(toward: .left) == nil ? PaneTree.Side.left.shortcut : nil)
             Button("Next Day") { session.stepDay(1) }
-                .keyboardShortcut(session.hasPane(toward: .right) ? nil : PaneTree.Side.right.shortcut)
+                .keyboardShortcut(session.tabs.front.neighbour(toward: .right) == nil ? PaneTree.Side.right.shortcut : nil)
         }
         CommandGroup(before: .windowList) {
-            Button("Show Next Tab") { session.stepTab(1) }.keyboardShortcut(.tab, modifiers: [.control])
-            Button("Show Previous Tab") { session.stepTab(-1) }.keyboardShortcut(.tab, modifiers: [.control, .shift])
+            Button("Show Next Tab") { session.tabs.step(1) }.keyboardShortcut(.tab, modifiers: [.control])
+            Button("Show Previous Tab") { session.tabs.step(-1) }.keyboardShortcut(.tab, modifiers: [.control, .shift])
             // ⌥⌘1–⌥⌘8 the tab in that place, ⌥⌘9 the last (Safari's order;
             // ⌘0–⌘6 are the editor's headings and body text).
             ForEach(1...9, id: \.self) { n in
-                Button(n == 9 ? "Show Last Tab" : "Show Tab \(n)") { session.selectTab(number: n) }
+                Button(n == 9 ? "Show Last Tab" : "Show Tab \(n)") { session.tabs.select(number: n) }
                     .keyboardShortcut(KeyEquivalent(Character(String(n))), modifiers: [.command, .option])
             }
             Divider()
@@ -125,11 +125,11 @@ struct KoreCommands: Commands {
             // Tauri's split bindings (pane-corner-controls.tsx).
             Button("Split Right") { session.split(.right) }.keyboardShortcut("\\", modifiers: [.command, .option])
             Button("Split Down") { session.split(.bottom) }.keyboardShortcut("\\", modifiers: [.command, .option, .shift])
-            Button(session.tabs[session.active].zoomed == nil ? "Zoom Pane" : "Show All Panes") { session.toggleZoom() }
+            Button(session.tabs.front.zoomed == nil ? "Zoom Pane" : "Show All Panes") { session.tabs.front.toggleZoom() }
                 .keyboardShortcut(.return, modifiers: [.command, .option])
-                .disabled(!session.tabs[session.active].isSplit)
+                .disabled(!session.tabs.front.isSplit)
             ForEach(PaneTree.Side.allCases, id: \.self) { side in
-                let there = session.hasPane(toward: side)
+                let there = session.tabs.front.neighbour(toward: side) != nil
                 Button(side.focusTitle) { session.focusPane(toward: side) }
                     .keyboardShortcut(there ? side.shortcut : nil)
                     .disabled(!there)
@@ -176,7 +176,7 @@ enum CloseKey {
         guard monitor == nil else { return }
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             guard isClose(event), let window = NSApp.keyWindow, holdsTabs(window), let session = MacSession.current else { return event }
-            session.closeActiveTab()
+            session.tabs.closeFront()
             return nil
         }
     }

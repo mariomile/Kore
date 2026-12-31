@@ -13,9 +13,10 @@ import UIKit
     var shut: [NSRange] { get }
     /// The table, code block, post card or callout `location` is anywhere in.
     func wholeBlock(at location: Int) -> NSRange?
+    /// Whether all of `blocks` have a place to go up or down.
     func canMove(_ blocks: [NSRange], up: Bool) -> Bool
-    /// Takes `blocks` together past the block above or below them; where each
-    /// starts then, nil when they stay.
+    /// Takes `blocks` together past the block above or below them, all of them
+    /// or none; where each starts then, nil when they stay.
     func move(_ blocks: [NSRange], up: Bool) -> [Int]?
     /// Runs a keyboard-toolbar action on the block at `location`; the block's start after it.
     func runOnBlock(_ action: FormatBar.Action, at location: Int) -> Int
@@ -23,7 +24,7 @@ import UIKit
     func moveBranches(_ ranges: [NSRange], to note: NoteSummary)
     /// The text changed under the editor: restyle, save, refresh.
     func blocksEdited()
-    func setDone(_ box: NSRange, in view: UITextView) -> Bool
+    func setDone(_ box: NSRange, in view: UITextView) -> Bool?
     func notes(matching query: String) -> [NoteSummary]
     /// Zooms the page into the block at `location` (a page opens).
     func zoomBlock(at location: Int)

@@ -775,7 +775,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         guard let storage = textView?.textStorage else { return }
         let text = storage.string as NSString
         let line = text.paragraphRange(for: NSRange(location: min(lineStart, text.length), length: 0))
-        guard let state = ListItem.parse(text.substring(with: MacMarkdownStyler.trimmingNewline(line, text)))?.kind.task else { return }
+        guard let state = NoteLine.onPage(line, in: text).item?.task else { return }
         setTask(lineStart: lineStart, to: state.toggled)
     }
 
@@ -788,29 +788,38 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         let text = storage.string as NSString
         let line = text.paragraphRange(for: NSRange(location: min(lineStart, text.length), length: 0))
         let raw = text.substring(with: line) as NSString
-        guard let item = ListItem.parse(raw as String), let current = item.kind.task, current != state else { return }
-        let r = raw.range(of: "[", options: [], range: NSRange(location: 0, length: item.markerLength))
+        guard let item = NoteLine.onPage(raw as String).item, let current = item.task, current != state else { return }
+        let r = raw.range(of: "[", options: [], range: NSRange(location: 0, length: item.marker.length))
         guard r.location != NSNotFound else { return }
-        let approval = state == .done && current == .waiting ? Vault.approval(at: line.location + r.location, in: storage.string) : nil
-        let edit = approval ?? (range: NSRange(location: line.location + r.location + 1, length: 1), text: state.mark)
+        let box = line.location + r.location
+        if state == .done, current == .waiting { return approve(at: box, in: view) }
         let task = "[ ]" + raw.substring(from: r.location + 3).trimmingCharacters(in: .newlines)
-        let spawned = state == .done && approval == nil && !current.isClosed ? TaskRepeats.spawnLine(afterCompleting: task) : nil
+        let spawned = state == .done && !current.isClosed ? TaskRepeats.spawnLine(afterCompleting: task) : nil
         if state == .done { MainActor.assumeIsolated { MacAppearance.knock() } }
         defer { MainActor.assumeIsolated { view.turnBox(at: line.location) } }
         view.undoManager?.beginUndoGrouping()
         defer { view.undoManager?.endUndoGrouping() }
         view.keepingCaret {
-            if view.shouldChangeText(in: edit.range, replacementString: edit.text) {
-                storage.replaceCharacters(in: edit.range, with: edit.text)
-                view.didChangeText()
-            }
+            view.write(state.mark, over: NSRange(location: box + 1, length: 1))
             guard let spawned else { return }
             let end = NSRange(location: storage.length, length: 0)
-            let block = (storage.string.hasSuffix("\n") ? "" : "\n") + spawned + "\n"
-            guard view.shouldChangeText(in: end, replacementString: block) else { return }
-            storage.replaceCharacters(in: end, with: block)
-            view.didChangeText()
+            view.write((storage.string.hasSuffix("\n") ? "" : "\n") + spawned + "\n", over: end)
         }
+    }
+
+    /// Approves the waiting task whose box is at `box`, one undo step. When
+    /// the file asks for something else by now, the page shows that instead.
+    private func approve(at box: Int, in view: MacNoteTextView) {
+        guard let edit = vault.approval(at: box, in: view.string, of: path, base: base) else {
+            if dirty { flush() } else { checkDisk() }
+            return MainActor.assumeIsolated { _ = MacSession.current?.notify(TaskDesk.changed, failed: true) }
+        }
+        MainActor.assumeIsolated { MacAppearance.knock() }
+        view.undoManager?.beginUndoGrouping()
+        defer { view.undoManager?.endUndoGrouping() }
+        view.keepingCaret { view.write(edit.text, over: edit.range) }
+        // At once: a last step that arrives next must find it approved.
+        flush()
     }
 
     // MARK: Save

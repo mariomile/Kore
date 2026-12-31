@@ -119,14 +119,20 @@ extension MacNoteTextView {
     }
 
     /// The selected picture's edge follows the pointer to `edge`; nil: it was
-    /// let go there, and its embed takes the width.
+    /// let go there, and its embed takes the width, unless it moved or is no
+    /// longer selected: then it is as wide as before.
     func pullPicture(to edge: CGFloat?) {
-        guard let styler, let storage = textStorage, let selectedPicture, let drawn = drawnPicture(selectedPicture) else { return }
+        guard let styler, let storage = textStorage else { return }
         guard let edge else {
-            guard let width = styler.stretched?.width else { return }
-            setPictureWidth(selectedPicture, to: width)
+            guard let pulled = styler.stretched else { return }
+            styler.stretched = nil
+            if let selectedPicture, selectedPicture.location == pulled.at { return setPictureWidth(selectedPicture, to: pulled.width) }
+            for at in [pulled.at, selectedPicture?.location].compactMap({ $0 }) {
+                styler.restyle(BlockModel.line(at: at, in: storage.string as NSString), in: storage)
+            }
             return
         }
+        guard let selectedPicture, let drawn = drawnPicture(selectedPicture) else { return }
         let settled = ImageWidthEdit.settled(edge - drawn.box.minX, column: drawn.column, widest: drawn.widest)
         guard settled.width != drawn.box.width.rounded() else { return }
         if settled.isStop { MacAppearance.knock(.alignment) }
@@ -149,7 +155,6 @@ extension MacNoteTextView {
     /// still selected. The width it has by itself is not written.
     func setPictureWidth(_ range: NSRange, to width: CGFloat) {
         guard let styler, let storage = textStorage, let drawn = drawnPicture(range) else { return }
-        styler.stretched = nil
         let old = (storage.string as NSString).substring(with: range)
         let new = ImageWidthEdit.written(old, width: width == drawn.own ? nil : Int(width))
         guard new != old else { return styler.restyle(range, in: storage) }

@@ -584,7 +584,10 @@ struct KoreNativeApp: App {
         }
         guard let note = store.note(at: target) ?? store.vault.summary(of: target) else { return }
         Perf.shared.begin("note_open")
-        tabs.open(.all, NavigationPath([note]))
+        let page = NavigationPath([note]), isOpen = tabs[.all] == page
+        tabs.open(.all, page)
+        // The page that is there already goes to the place it is asked for at.
+        if isOpen { NotificationCenter.default.post(name: .koreLand, object: note.path) }
     }
 
     /// A file from Files or another app, on the Notes tab: one of the vault

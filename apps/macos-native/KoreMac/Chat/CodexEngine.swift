@@ -73,6 +73,8 @@ struct CodexEngine: ChatEngine {
             "-c", "default_permissions=\"\(profile)\"",
             "-c", "permissions.\(profile).filesystem=\(filesystem(root: root, privatePaths: privatePaths, hasPageTools: hasPageTools))",
         ]
+            // Codex takes the vault's AGENTS.md into every run by itself: not a private one.
+            + (AgentRules.areHidden(by: privatePaths) ? ["-c", "project_doc_max_bytes=0"] : [])
     }
 
     /// codexCliFilesystemToml with edits on: the vault writable, attachments

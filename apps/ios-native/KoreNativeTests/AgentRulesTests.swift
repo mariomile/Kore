@@ -36,7 +36,7 @@ final class AgentRulesTests: XCTestCase {
 
     func testAVaultWithoutRulesGetsAStarterThatClaudeCodeReadsToo() throws {
         let place = try AgentRules.open(in: vault)
-        XCTAssertEqual(place, AgentRules.Place(path: "AGENTS.md", heading: nil))
+        XCTAssertEqual(place, AgentRules.Place(path: "AGENTS.md", written: ["AGENTS.md", "CLAUDE.md"]))
         XCTAssertTrue(text("AGENTS.md")?.hasPrefix("# Agent rules\n") == true)
         XCTAssertTrue(text("CLAUDE.md")?.contains("\n@AGENTS.md\n") == true)
     }
@@ -56,25 +56,40 @@ final class AgentRulesTests: XCTestCase {
 
     func testAnEmptyFileOrAPointerToNothingGetsTheStarter() throws {
         try put("AGENTS.md", "\n")
-        try put("CLAUDE.md", "@AGENTS.md\n")
+        try put("CLAUDE.md", "# CLAUDE.md\r\n\r\nFollow the contract:\r\n\r\n@AGENTS.md\r\n")
         XCTAssertEqual(try AgentRules.open(in: vault).path, "AGENTS.md")
         XCTAssertTrue(text("AGENTS.md")?.contains("# Agent rules") == true)
-        XCTAssertEqual(text("CLAUDE.md"), "@AGENTS.md\n")
+        XCTAssertTrue(text("CLAUDE.md")?.hasSuffix("@AGENTS.md\r\n") == true, "left as it was")
+    }
+
+    func testRulesWrittenAroundAPointerStillCount() throws {
+        try put("CLAUDE.md", "@AGENTS.md\n\n- Ask first.\n")
+        XCTAssertEqual(try AgentRules.open(in: vault).path, "CLAUDE.md")
+        XCTAssertTrue(told().contains("Ask first."))
+    }
+
+    func testRulesThatCannotBeReadAreNotReplacedByOthers() throws {
+        try Data([0xFF, 0xFE, 0x00, 0xD8]).write(to: root.appendingPathComponent("AGENTS.md"))
+        try put("CLAUDE.md", "- Older rule.\n")
+        XCTAssertThrowsError(try AgentRules.open(in: vault))
+        XCTAssertNil(AgentRules.prompt(in: vault))
     }
 
     func testAKitVaultOpensOnTheUsersOwnRules() throws {
         try put("AGENTS.md", kit)
-        XCTAssertEqual(try AgentRules.open(in: vault), AgentRules.Place(path: "AGENTS.md", heading: "My rules"))
+        XCTAssertEqual(try AgentRules.open(in: vault), AgentRules.Place(path: "AGENTS.md", heading: "My rules", written: ["AGENTS.md"]))
         let once = try XCTUnwrap(text("AGENTS.md"))
         XCTAssertTrue(once.hasPrefix(kit), "the kit's part stays as it was")
         XCTAssertTrue(once.contains("\n## My rules\n"))
-        _ = try AgentRules.open(in: vault)
+        XCTAssertEqual(try AgentRules.open(in: vault).written, [])
         XCTAssertEqual(text("AGENTS.md"), once, "the heading is added once")
     }
 
     func testRulesStillArrivingAreNotWrittenOver() throws {
         XCTAssertThrowsError(try AgentRules.open(in: vault, arriving: true))
+        XCTAssertThrowsError(try AgentRules.openProfile(in: vault, arriving: true))
         XCTAssertNil(text("AGENTS.md"))
+        XCTAssertNil(text("agents/user.md"))
         try put("AGENTS.md", "# Mine\n")
         XCTAssertEqual(try AgentRules.open(in: vault, arriving: true).path, "AGENTS.md")
     }
@@ -82,11 +97,13 @@ final class AgentRulesTests: XCTestCase {
     // MARK: About you
 
     func testAboutYouIsTheProfileTheVaultsAgentsRead() throws {
-        XCTAssertEqual(try AgentRules.openProfile(in: vault), "agents/user.md")
+        XCTAssertEqual(try AgentRules.openProfile(in: vault).path, "agents/user.md")
         XCTAssertTrue(text("agents/user.md")?.hasPrefix("# About you\n") == true)
         try put("AGENTS.md", kit)
         try put("Brain/identity/USER.md", "# User\n\nAda.\n")
-        XCTAssertEqual(try AgentRules.openProfile(in: vault), "Brain/identity/USER.md")
+        XCTAssertEqual(try AgentRules.openProfile(in: vault), AgentRules.Place(path: "Brain/identity/USER.md"))
+        try put("AGENTS.md", kit.replacingOccurrences(of: "paths:", with: "private: true\npaths:"))
+        XCTAssertEqual(try AgentRules.openProfile(in: vault).path, "Brain/identity/USER.md", "a private kit keeps its profile")
         XCTAssertEqual(text("Brain/identity/USER.md"), "# User\n\nAda.\n")
     }
 
@@ -102,7 +119,7 @@ final class AgentRulesTests: XCTestCase {
     func testPrivateRulesNeverReachTheChat() throws {
         try put("AGENTS.md", "---\nprivate: true\n---\n# Mine\n\n- Secret habit.\n")
         try put("CLAUDE.md", "# Other\n\n- Older rule.\n")
-        XCTAssertTrue(AgentRules.isPrivate(in: vault))
+        XCTAssertTrue(AgentRules.summary(in: vault).hasPrefix("Private"))
         XCTAssertFalse(told().contains("Secret habit"))
         XCTAssertFalse(told().contains("Older rule"), "hidden rules are not swapped for others")
     }

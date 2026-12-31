@@ -11,7 +11,7 @@ struct ConnectAgentsSettings: View {
     @State private var local: Set<MCPClients.Client> = []
     @State private var busy: MCPClients.Client?
     @State private var problem: (client: MCPClients.Client, text: String)?
-    @State private var rulesPrivate = false
+    @State private var rulesSummary = AgentRules.purpose
     /// Why the rules or the profile could not be opened.
     @State private var openProblem: String?
     /// Counts the returns to Kore, from the browser where an app finishes connecting.
@@ -101,8 +101,8 @@ struct ConnectAgentsSettings: View {
             localNote
         }
         SettingsSection("What your AIs go by") {
-            openRow("Rules", AgentRules.summary(isPrivate: rulesPrivate), icon: "Checklist", action: openRules)
-            openRow("About you", "Who you are and how you work. Your AIs keep it current.", icon: "User", action: openAboutYou)
+            openRow("Rules", rulesSummary, icon: "Checklist") { open(AgentRules.open) }
+            openRow("About you", "Who you are and how you work. Your AIs keep it current.", icon: "User") { open(AgentRules.openProfile) }
             openRow("Memory", "Facts, open loops and sessions your AIs save on their own.", icon: "Book") {
                 close()
                 session.go(.memory)
@@ -111,7 +111,7 @@ struct ConnectAgentsSettings: View {
         }
         .task(id: session.showsSettings) {
             guard session.showsSettings, let vault = session.store?.vault else { return }
-            rulesPrivate = AgentRules.isPrivate(in: vault)
+            rulesSummary = AgentRules.summary(in: vault)
             openProblem = nil
         }
         AgentsAdvancedSettings()
@@ -216,27 +216,19 @@ struct ConnectAgentsSettings: View {
 
     private func close() { session.showsSettings = false }
 
-    private func openRules() {
+    /// Leaves Settings for the note `place` finds or makes.
+    private func open(_ place: @escaping (Vault, Bool) throws -> AgentRules.Place) {
+        guard let store = session.store else { return }
         Task {
             let arriving = await session.cloud?.arriving ?? false
-            open { try AgentRules.open(in: $0, arriving: arriving) }
-        }
-    }
-
-    private func openAboutYou() {
-        open { AgentRules.Place(path: try AgentRules.openProfile(in: $0)) }
-    }
-
-    /// Leaves Settings for the note `place` finds or makes.
-    private func open(_ place: (Vault) throws -> AgentRules.Place) {
-        guard let vault = session.store?.vault else { return }
-        do {
-            let place = try place(vault)
-            close()
-            session.go(.note(place.path))
-            if let heading = place.heading { session.land(on: .fragment(heading), in: place.path) }
-        } catch {
-            openProblem = error.localizedDescription
+            do {
+                let place = try place(store.vault, arriving)
+                place.written.forEach(store.wrote)
+                close()
+                session.go(to: place.path, heading: place.heading)
+            } catch {
+                openProblem = error.localizedDescription
+            }
         }
     }
 }

@@ -93,7 +93,12 @@ final class AgentInputTests: XCTestCase {
         XCTAssertTrue(ClaudeCodeEngine.settings(root: "/v", privatePaths: ["idea [draft].md"]).contains("idea ?draft?.md"))
     }
 
-    /// Claude Code loads the vault's CLAUDE.md by itself, and with it the AGENTS.md it imports.
+    /// Each CLI loads the vault's rules by itself, past what it may read.
+    func testPrivateRulesNeverRideACodexRun() {
+        XCTAssertTrue(CodexEngine.arguments(root: "/v", privatePaths: ["agents.md"]).contains("project_doc_max_bytes=0"))
+        XCTAssertFalse(CodexEngine.arguments(root: "/v", privatePaths: ["Journal/Secret.md"]).contains("project_doc_max_bytes=0"))
+    }
+
     func testPrivateRulesNeverRideAClaudeCodeRun() throws {
         func excluded(_ privatePaths: [String]) throws -> [String] {
             let settings = try JSONSerialization.jsonObject(with: Data(ClaudeCodeEngine.settings(root: "/v", privatePaths: privatePaths).utf8)) as? [String: Any]

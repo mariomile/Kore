@@ -140,8 +140,7 @@ struct ClaudeCodeEngine: ChatEngine {
         let permissions = ["allow": mcp.map { "mcp__\($0)" }, "deny": deny]
         // The CLI takes the vault's CLAUDE.md, and the AGENTS.md it imports,
         // into every run by itself: private rules in either keep both out.
-        let rules = [AgentRules.claudePath, AgentRules.path]
-        let hidden = privatePaths.contains(where: rules.contains) ? rules.flatMap { AgentCLI.denyPatterns("\(folder)/\($0)") } : []
+        let hidden = AgentRules.areHidden(by: privatePaths) ? [AgentRules.claudePath, AgentRules.path].flatMap { AgentCLI.denyPatterns("\(folder)/\($0)") } : []
         let json = try? JSONSerialization.data(withJSONObject: ["permissions": permissions, "claudeMdExcludes": hidden])
         return json.map { String(decoding: $0, as: UTF8.self) } ?? #"{"permissions":{"deny":["Grep","Bash"]}}"#
     }

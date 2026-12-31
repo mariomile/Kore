@@ -94,14 +94,14 @@ struct MemoryGroup: View {
     @Environment(GitHubSync.self) private var github
     @Environment(\.closeSettings) private var close
     @Environment(\.openNote) private var openNote
-    @State private var rulesPrivate = false
+    @State private var rulesSummary = AgentRules.purpose
 
     var body: some View {
         let memory = KoreRow(glyph: "Notebook", title: "Memory", subtitle: "Facts, open loops and sessions your AIs save on their own.", accessory: .chevron)
         KoreSection(label: "What your AIs go by", footer: "Kept as notes in your vault. Your AIs read them, and you can edit them any time.") {
-            KoreButtonRow(row: KoreRow(glyph: "Checklist", title: "Rules", subtitle: AgentRules.summary(isPrivate: rulesPrivate), accessory: .chevron)) { openRules() }
+            KoreButtonRow(row: KoreRow(glyph: "Checklist", title: "Rules", subtitle: rulesSummary, accessory: .chevron)) { open("the rules", AgentRules.open) }
                 .accessibilityIdentifier("agent-rules")
-            KoreButtonRow(row: KoreRow(glyph: "User", title: "About you", subtitle: "Who you are and how you work. Your AIs keep it current.", accessory: .chevron)) { openAboutYou() }
+            KoreButtonRow(row: KoreRow(glyph: "User", title: "About you", subtitle: "Who you are and how you work. Your AIs keep it current.", accessory: .chevron)) { open("About you", AgentRules.openProfile) }
                 .accessibilityIdentifier("about-you")
             if openNote.onTab {
                 KoreButtonRow(row: memory) { openNote.route(.memory) }
@@ -109,29 +109,22 @@ struct MemoryGroup: View {
                 KoreLinkRow(row: memory) { MemoryScreen() }
             }
         }
-        .onAppear { rulesPrivate = AgentRules.isPrivate(in: store.vault) }
-    }
-
-    private func openRules() {
-        Task {
-            let onCloud = await cloud.arriving, onGitHub = await github.arriving
-            open("the rules") { try AgentRules.open(in: store.vault, arriving: onCloud || onGitHub) }
-        }
-    }
-
-    private func openAboutYou() {
-        open("About you") { AgentRules.Place(path: try AgentRules.openProfile(in: store.vault)) }
+        .onAppear { rulesSummary = AgentRules.summary(in: store.vault) }
     }
 
     /// Leaves Settings for the note `place` finds or makes.
-    private func open(_ name: String, _ place: () throws -> AgentRules.Place) {
-        do {
-            let place = try place()
-            IntentInbox.shared.anchor = place.heading.map { NoteAnchor(path: place.path, spot: .fragment($0)) }
-            IntentInbox.shared.openPath = place.path
-            close?()
-        } catch {
-            Operations.shared.fail("Opening \(name)", error.localizedDescription)
+    private func open(_ name: String, _ place: @escaping (Vault, Bool) throws -> AgentRules.Place) {
+        Task {
+            let onCloud = await cloud.arriving, onGitHub = await github.arriving
+            do {
+                let place = try place(store.vault, onCloud || onGitHub)
+                place.written.forEach(store.wrote)
+                IntentInbox.shared.anchor = place.heading.map { NoteAnchor(path: place.path, spot: .fragment($0)) }
+                IntentInbox.shared.openPath = place.path
+                close?()
+            } catch {
+                Operations.shared.fail("Opening \(name)", error.localizedDescription)
+            }
         }
     }
 }

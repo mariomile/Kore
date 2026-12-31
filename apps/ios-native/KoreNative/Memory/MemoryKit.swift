@@ -147,11 +147,17 @@ struct CyberBrainConfig: Equatable {
         return path.split(separator: "/", omittingEmptySubsequences: false).allSatisfy { $0 != "" && $0 != "." && $0 != ".." }
     }
 
-    /// The configuration in an `AGENTS.md` source, or nil when it declares
-    /// none (no `cyber_brain:` key), is private, or has no readable front matter.
+    /// The configuration in an `AGENTS.md` source agents may read, or nil when
+    /// it declares none or is private.
     static func parse(_ source: String) -> CyberBrainConfig? {
+        if MiniYAML.parse(MiniYAML.split(source).yaml)["private"]?.string?.lowercased() == "true" { return nil }
+        return declared(source)
+    }
+
+    /// The configuration an `AGENTS.md` source declares, private or not; nil
+    /// without a `cyber_brain:` key or a readable front matter.
+    static func declared(_ source: String) -> CyberBrainConfig? {
         let data = MiniYAML.parse(MiniYAML.split(source).yaml)
-        if data["private"]?.string?.lowercased() == "true" { return nil }
         guard let version = data["cyber_brain"]?.string?.trimmingCharacters(in: .whitespaces), !version.isEmpty else { return nil }
         var system = "System"
         var episodes: String?

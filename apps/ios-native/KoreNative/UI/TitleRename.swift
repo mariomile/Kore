@@ -27,11 +27,11 @@ enum TitleRename {
     /// The new name for the file at `path` once its title line reads `title`;
     /// nil when it keeps the one it has, as the files agents look up do.
     static func stem(for title: String, at path: String, in vault: Vault) -> String? {
-        guard !AgentRules.keepsName(path, in: vault) else { return nil }
         let folder = (path as NSString).deletingLastPathComponent
-        return stem(for: title, currentStem: NoteNaming.stem(path), byFileName: vault.naming.byFileName, taken: { name in
+        let stem = stem(for: title, currentStem: NoteNaming.stem(path), byFileName: vault.naming.byFileName, taken: { name in
             FileManager.default.fileExists(atPath: vault.url(for: (folder.isEmpty ? "" : folder + "/") + name + ".md").path)
         })
+        return stem == nil || AgentRules.keepsName(path, in: vault) ? nil : stem
     }
 
     /// The file name for `title`, by the vault's rule: a slug, or the title

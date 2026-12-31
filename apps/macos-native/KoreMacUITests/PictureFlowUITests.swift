@@ -60,7 +60,7 @@ final class PictureFlowUITests: KoreFlowTestCase {
         shot(app, "picture-handle")
         let before = picture.frame
         let grab = handle.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-        grab.press(forDuration: 0.1, thenDragTo: grab.withOffset(CGVector(dx: -before.width / 3, dy: 0)))
+        grab.click(forDuration: 0.1, thenDragTo: grab.withOffset(CGVector(dx: -before.width / 3, dy: 0)))
         let narrower = expectation(for: NSPredicate { _, _ in picture.frame.width < before.width - 10 }, evaluatedWith: nil)
         wait(for: [narrower], timeout: 5)
         shot(app, "picture-narrower")

@@ -61,7 +61,8 @@ final class EveryPageFlowUITests: KoreFlowTestCase {
             month.click()
             look(app, "Month, \(name)")
             app.typeKey(.escape, modifierFlags: [])
-            quickOpen(app, name == "small" ? "Audit post" : "Page key flow")
+            // Notes long enough for their earlier versions to differ.
+            quickOpen(app, name == "small" ? "Audit post" : "Trip flow")
             menu(app, "Version History")
             walkTheVersions(app, "Versions, \(name)")
             if name != "small" {

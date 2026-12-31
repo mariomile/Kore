@@ -185,6 +185,9 @@ actor CloudSyncEngine {
 
     var trackedCount: Int { state.count }
 
+    /// Whether the first pull has yet to end: a note not here may be on its way.
+    var arriving: Bool { state.joining || state.hasNeverJoined }
+
     /// Notes Kore Cloud refused, with its reason: kept here, shown, and sent
     /// again by every full sync until Kore Cloud takes them.
     var refused: [String: String] { state.refused }

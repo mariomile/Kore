@@ -125,7 +125,8 @@ struct ClaudeCodeEngine: ChatEngine {
     /// note's file gets one rule, not three: `permits` lets no file but a note
     /// be written, and these all ride in the launch arguments, which macOS caps.
     static func settings(root: String, privatePaths: [String], mcp: [String] = []) -> String {
-        let anchored = "/" + (root.hasSuffix("/") ? String(root.dropLast()) : root)
+        let folder = root.hasSuffix("/") ? String(root.dropLast()) : root
+        let anchored = "/" + folder
         func isNote(_ path: String) -> Bool { path.lowercased().hasSuffix(".md") }
         func anchor(_ paths: [String]) -> [String] { paths.flatMap(AgentCLI.denyPatterns).map { "\(anchored)/\($0)" } }
         let fenced = anchor(privatePaths.filter(isNote)) + ["\(anchored)/.kore/**", "\(anchored)/.git/**"]
@@ -137,7 +138,11 @@ struct ClaudeCodeEngine: ChatEngine {
             + (mcp.contains(PageToolProtocol.name) ? ["Write", "Edit"].map { "\($0)(\(anchored)/\(PageTools.folder)/**)" } : [])
             + ["Grep", "Bash", "WebSearch", "WebFetch"]
         let permissions = ["allow": mcp.map { "mcp__\($0)" }, "deny": deny]
-        let json = try? JSONSerialization.data(withJSONObject: ["permissions": permissions])
+        // The CLI takes the vault's CLAUDE.md, and the AGENTS.md it imports,
+        // into every run by itself: private rules in either keep both out.
+        let rules = [AgentRules.claudePath, AgentRules.path]
+        let hidden = privatePaths.contains(where: rules.contains) ? rules.flatMap { AgentCLI.denyPatterns("\(folder)/\($0)") } : []
+        let json = try? JSONSerialization.data(withJSONObject: ["permissions": permissions, "claudeMdExcludes": hidden])
         return json.map { String(decoding: $0, as: UTF8.self) } ?? #"{"permissions":{"deny":["Grep","Bash"]}}"#
     }
 

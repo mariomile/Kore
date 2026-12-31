@@ -64,7 +64,7 @@ final class AgentsTests: XCTestCase {
         XCTAssertTrue(search.waitForExistence(timeout: 4), "the button opens the search field")
         search.tap()
         search.typeText("memory")
-        XCTAssertTrue(app.staticTexts["What they know about you"].firstMatch.waitForExistence(timeout: 3), "search finds Memory")
+        XCTAssertTrue(app.staticTexts["What your AIs go by"].firstMatch.waitForExistence(timeout: 3), "search finds Memory")
         shot("search")
     }
 

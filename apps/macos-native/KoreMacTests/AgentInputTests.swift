@@ -93,6 +93,16 @@ final class AgentInputTests: XCTestCase {
         XCTAssertTrue(ClaudeCodeEngine.settings(root: "/v", privatePaths: ["idea [draft].md"]).contains("idea ?draft?.md"))
     }
 
+    /// Claude Code loads the vault's CLAUDE.md by itself, and with it the AGENTS.md it imports.
+    func testPrivateRulesNeverRideAClaudeCodeRun() throws {
+        func excluded(_ privatePaths: [String]) throws -> [String] {
+            let settings = try JSONSerialization.jsonObject(with: Data(ClaudeCodeEngine.settings(root: "/v", privatePaths: privatePaths).utf8)) as? [String: Any]
+            return settings?["claudeMdExcludes"] as? [String] ?? []
+        }
+        XCTAssertEqual(try excluded(["AGENTS.md"]), ["/v/CLAUDE.md", "/v/AGENTS.md"])
+        XCTAssertEqual(try excluded(["Journal/Secret.md"]), [])
+    }
+
     /// A folder with only closed files in it is one entry, so a vault full of
     /// them still fits in the launch arguments.
     func testAClosedFolderStaysLockedWithAllInIt() {

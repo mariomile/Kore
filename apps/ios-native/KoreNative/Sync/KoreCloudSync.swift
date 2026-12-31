@@ -30,6 +30,8 @@ final class KoreCloudSync {
     private(set) var access: CloudAccess?
     private(set) var status: Status = .off
     private(set) var notesInSync = 0
+    /// Whether this device is still on its first pull (`CloudSyncEngine.arriving`).
+    var arriving: Bool { get async { await engine?.arriving ?? false } }
     /// Notes and attachments Kore Cloud refused, by path, with its reason:
     /// still here, waiting, and sent again by every full sync.
     var notUploaded: [String: String] { notesRefused.merging(filesRefused) { note, _ in note } }

@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// Settings > Connect Agents: the apps that can use your notes, the ones you
-/// can add, each with one button (AgentDialogs.swift), and what they know
-/// about you. The iPhone's AgentsPage, plus the agents that run on this Mac.
+/// can add, each with one button (AgentDialogs.swift), and what your
+/// AIs go by. The iPhone's AgentsPage, plus the agents that run on this Mac.
 struct ConnectAgentsSettings: View {
     @Environment(MacSession.self) private var session
     @AppStorage(SettingsSheet.pageKey) private var settingsPage = SettingsSheet.Page.sync.rawValue
@@ -11,6 +11,9 @@ struct ConnectAgentsSettings: View {
     @State private var local: Set<MCPClients.Client> = []
     @State private var busy: MCPClients.Client?
     @State private var problem: (client: MCPClients.Client, text: String)?
+    @State private var rulesPrivate = false
+    /// Why the rules or the profile could not be opened.
+    @State private var openProblem: String?
     /// Counts the returns to Kore, from the browser where an app finishes connecting.
     @State private var returns = 0
 
@@ -97,12 +100,19 @@ struct ConnectAgentsSettings: View {
             }
             localNote
         }
-        SettingsSection("What they know about you") {
+        SettingsSection("What your AIs go by") {
+            openRow("Rules", AgentRules.summary(isPrivate: rulesPrivate), icon: "Checklist", action: openRules)
             openRow("About you", "Who you are and how you work. Your AIs keep it current.", icon: "User", action: openAboutYou)
             openRow("Memory", "Facts, open loops and sessions your AIs save on their own.", icon: "Book") {
                 close()
                 session.go(.memory)
             }
+            if let openProblem { SettingsProblem(openProblem) }
+        }
+        .task(id: session.showsSettings) {
+            guard session.showsSettings, let vault = session.store?.vault else { return }
+            rulesPrivate = AgentRules.isPrivate(in: vault)
+            openProblem = nil
         }
         AgentsAdvancedSettings()
     }
@@ -206,15 +216,28 @@ struct ConnectAgentsSettings: View {
 
     private func close() { session.showsSettings = false }
 
-    /// `agents/user.md`, made the first time it is opened (the iPhone's row).
-    private func openAboutYou() {
-        guard let store = session.store else { return }
-        let path = "agents/user.md"
-        if !store.exists(path) {
-            try? store.vault.append("# About you\n\nWhat your agents know about you — name, role, preferences, how you like to work. Agents keep this current; edit it any time.", to: path)
+    private func openRules() {
+        Task {
+            let arriving = await session.cloud?.arriving ?? false
+            open { try AgentRules.open(in: $0, arriving: arriving) }
         }
-        close()
-        session.go(.note(path))
+    }
+
+    private func openAboutYou() {
+        open { AgentRules.Place(path: try AgentRules.openProfile(in: $0)) }
+    }
+
+    /// Leaves Settings for the note `place` finds or makes.
+    private func open(_ place: (Vault) throws -> AgentRules.Place) {
+        guard let vault = session.store?.vault else { return }
+        do {
+            let place = try place(vault)
+            close()
+            session.go(.note(place.path))
+            if let heading = place.heading { session.land(on: .fragment(heading), in: place.path) }
+        } catch {
+            openProblem = error.localizedDescription
+        }
     }
 }
 

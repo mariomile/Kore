@@ -63,6 +63,13 @@ final class GitHubSync: GitHubConnecting {
     /// Connected: a repository and a sign-in. A repository with no sign-in is
     /// `linkedRepo`: connecting again resumes it rather than choosing a new one.
     var connected: Bool { link != nil && signedIn }
+    /// Whether the first sync has yet to end: a note not here may be on its way.
+    var arriving: Bool {
+        get async {
+            guard let engine else { return false }
+            return await engine.lastSyncedAt == nil
+        }
+    }
     var repo: GitHubRepoRef? { connected ? link?.repo : nil }
     var linkedRepo: GitHubRepoRef? { link != nil && !signedIn ? link?.repo : nil }
 

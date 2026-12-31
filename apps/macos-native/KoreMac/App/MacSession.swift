@@ -1132,7 +1132,7 @@ final class MacSession {
     /// A place in the note a link or a quote opens: an editor already showing
     /// that note goes there now, one still loading takes it when it has
     /// (`takeLanding`).
-    private func land(on spot: NoteSpot, in path: String) {
+    func land(on spot: NoteSpot, in path: String) {
         landing = (path, spot)
         NotificationCenter.default.post(name: .koreRevealOffset, object: path, userInfo: ["spot": spot])
     }

@@ -8,9 +8,11 @@ import Foundation
 /// same bundle id, so with the same settings, login keychain and Application
 /// Support. Under the same names it would sync whatever vault it opens with
 /// the person's own Kore Cloud, and could update the Worker there. So it
-/// has names of its own: it starts with no key and no pairing, and one made
-/// in it by hand stays in it. The rest of the settings are still one set for
-/// both. The iPhone keeps two apps apart by itself.
+/// has names of its own: it starts with no key, no pairing and no vault, and
+/// one made or opened in it by hand stays in it. The unit tests run inside
+/// such a build, so they never open the person's vault either. The rest of
+/// the settings are still one set for both. The iPhone keeps two apps apart
+/// by itself.
 struct AppBuild {
     static let current = AppBuild(updateKey: Bundle.main.object(forInfoDictionaryKey: "SUPublicEDKey") as? String)
 

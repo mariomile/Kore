@@ -305,8 +305,11 @@ struct CollectionBoard: View {
     let rows: [TypeRow]
     let lane: SchemaProperty
     let properties: [SchemaProperty]
+    /// The room its tallest lane asks for, for a board that ends with its cards.
+    var onFit: (CGFloat) -> Void = { _ in }
     let write: (NoteSummary, String, FrontmatterValue?) -> Void
     let create: ([String: FrontmatterValue]) -> Void
+    @State private var fits: [String: CGFloat] = [:]
 
     var body: some View {
         let lanes = TypeLens.lanes(rows, by: lane)
@@ -314,13 +317,16 @@ struct CollectionBoard: View {
             HStack(alignment: .top, spacing: MacTokens.space4) {
                 ForEach(lanes) { column in
                     CollectionLane(column: column, lanes: lanes, field: lane, properties: properties.filter { $0.key != lane.key },
-                              write: write, create: create)
+                                   onFit: { fits[column.id] = $0 }, write: write, create: create)
                 }
             }
             .padding(.leading, NotesTable.inset)
             .padding(.trailing, MacTokens.space6)
             .padding(.bottom, MacTokens.space6)
             .frame(maxHeight: .infinity, alignment: .top)
+        }
+        .onChange(of: lanes.compactMap { fits[$0.id] }.max(), initial: true) {
+            if let tallest = $1 { onFit(tallest + MacTokens.space6 + NSScroller.shownWidth) }
         }
     }
 }
@@ -330,9 +336,12 @@ private struct CollectionLane: View {
     let lanes: [TypeLane]
     let field: SchemaProperty
     let properties: [SchemaProperty]
+    let onFit: (CGFloat) -> Void
     let write: (NoteSummary, String, FrontmatterValue?) -> Void
     let create: ([String: FrontmatterValue]) -> Void
     @State private var targeted = false
+
+    private static let headerHeight: CGFloat = 28
 
     /// About to receive a card with a grey accent, whose soft fill alone is
     /// close to the lane's own tone.
@@ -356,7 +365,7 @@ private struct CollectionLane: View {
                 .iconHelp("New note in \(column.label)")
             }
             .padding(.horizontal, MacTokens.space2)
-            .frame(height: 28)
+            .frame(height: Self.headerHeight)
             PageScroll {
                 VStack(spacing: MacTokens.space2) {
                     ForEach(column.rows) { row in
@@ -365,6 +374,8 @@ private struct CollectionLane: View {
                     }
                 }
                 .padding(.bottom, MacTokens.space2)
+                // The lane's own room: its header, the gap under it and its padding around the cards.
+                .onGeometryChange(for: CGFloat.self) { ceil($0.size.height) } action: { onFit($0 + Self.headerHeight + 3 * MacTokens.space2) }
             }
             .scrollIndicators(.never)
         }

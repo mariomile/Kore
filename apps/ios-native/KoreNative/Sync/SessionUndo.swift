@@ -9,12 +9,15 @@ struct SessionChange: Codable, Equatable, Sendable {
     let pathBefore: String
     /// Oldest first.
     let edits: [NoteUndo.Edit]
+    /// Where in the trash the file they took away went, when an Undo took it.
+    let trashed: String?
 
     /// `edits` with those nobody wrote between as one: a note made and then
     /// filled in was made whole.
-    init(path: String, pathBefore: String, edits: [NoteUndo.Edit]) {
+    init(path: String, pathBefore: String, edits: [NoteUndo.Edit], trashed: String? = nil) {
         self.path = path
         self.pathBefore = pathBefore
+        self.trashed = trashed
         self.edits = edits.reduce(into: []) { joined, edit in
             if let last = joined.last, last.after == edit.before {
                 joined[joined.count - 1] = NoteUndo.Edit(before: last.before, after: edit.after)
@@ -38,6 +41,8 @@ enum SessionUndo {
         /// Lines written in it since, which stay.
         let stayed: Int
         let action: Action
+        /// The file in the trash that may hold the text that goes back.
+        let trashed: String?
 
         enum Action: Sendable, Equatable {
             /// The edits made the note: it goes to the trash.
@@ -47,8 +52,9 @@ enum SessionUndo {
             /// It was renamed only in letter case: on APFS both names are one
             /// file, so it is renamed back with its text, never trashed.
             case renameBack(to: String, String)
-            /// It was renamed or moved: the text goes back at the old path,
-            /// never over a file there, and only then the new one is trashed.
+            /// It was renamed or moved: its file goes back to the old path
+            /// with the text, never over a file there. When that text is
+            /// there already, the new file is trashed.
             case moveBack(to: String, String)
         }
 
@@ -60,18 +66,20 @@ enum SessionUndo {
             }
         }
 
-        /// What this step does, as a change to take back.
-        var change: SessionChange {
+        /// What this step did, as a change to take back: the file it took
+        /// away is at `trashed`.
+        func change(trashed: String?) -> SessionChange {
             let text: String? = switch action {
             case .remove: nil
             case .rewrite(let text), .renameBack(_, let text), .moveBack(_, let text): text
             }
-            return SessionChange(path: target ?? path, pathBefore: path, edits: [NoteUndo.Edit(before: now, after: text)])
+            return SessionChange(path: target ?? path, pathBefore: path, edits: [NoteUndo.Edit(before: now, after: text)], trashed: trashed)
         }
 
         /// `text` is what the note should hold, nil when it should go.
-        init(path: String, restorePath: String, now: String?, text: String?, stayed: Int) {
+        init(path: String, restorePath: String, now: String?, text: String?, stayed: Int, trashed: String? = nil) {
             self.path = path
+            self.trashed = trashed
             self.now = now
             self.stayed = stayed
             action = switch text {
@@ -145,7 +153,7 @@ enum SessionUndo {
             case .write(let restored): text = restored
             case .remove: text = nil
             }
-            let step = Step(path: note.path, restorePath: note.pathBefore, now: now, text: text, stayed: undo.stayed)
+            let step = Step(path: note.path, restorePath: note.pathBefore, now: now, text: text, stayed: undo.stayed, trashed: note.trashed)
             // A note made again at the old name since the rename: putting the
             // renamed one back would overwrite it.
             if case .moveBack(let target, let text) = step.action, !Disk.read(target, root: root).isFree(for: text) {
@@ -160,9 +168,9 @@ enum SessionUndo {
     struct Outcome: Sendable {
         /// The notes written back.
         var restored: [String] = []
-        /// The files moved to the trash.
-        var removed: [String] = []
-        /// What is no longer at its path: the removed files and the renamed ones.
+        /// The files moved to the trash, and where in it each went.
+        var trashed: [String: String] = [:]
+        /// What is no longer at its path: the trashed files and the renamed ones.
         var departures: [Departure] = []
         /// Lines written since in the notes that went back, which stay.
         var stayed = 0
@@ -192,15 +200,27 @@ enum SessionUndo {
             Vault.wrote(vault.url(for: path))
             outcome.restored.append(path)
         }
+        func trash() -> LeftNote? {
+            guard let trashed = try? vault.trash(step.path) else {
+                return LeftNote(path: step.path, reason: "couldn’t be moved to the trash")
+            }
+            outcome.trashed[step.path] = trashed
+            outcome.departures.append(Departure(path: step.path, movedTo: step.target))
+            return nil
+        }
         guard Disk.read(step.path, root: vault.root).holds(step.now) else {
             return LeftNote(path: step.path, reason: "changed while undoing")
         }
         do {
             switch step.action {
             case .remove:
-                break
+                return trash()
             case .rewrite(let text):
-                try write(text, to: vault.url(for: step.path), new: step.now == nil)
+                if step.now == nil {
+                    try bringBack(text, to: step.path, from: step.trashed, in: vault)
+                } else {
+                    try rewrite(step.path, step.now, as: text, in: vault)
+                }
                 restored(step.path)
             case .renameBack(let target, let text):
                 try renameBack(step.path, to: target, text, in: vault)
@@ -209,28 +229,51 @@ enum SessionUndo {
             case .moveBack(let target, let text):
                 let there = Disk.read(target, root: vault.root)
                 guard there.isFree(for: text) else { return LeftNote(path: target, reason: "a note is there again") }
-                if there == .missing { try write(text, to: vault.url(for: target), new: true) }
+                if there != .missing {
+                    restored(target)
+                    return trash()
+                }
+                try moveBack(step, to: target, text, in: vault)
                 restored(target)
+                outcome.departures.append(Departure(path: step.path, movedTo: target))
             }
+        } catch is ChangedMeanwhile {
+            return LeftNote(path: step.path, reason: "changed while undoing")
         } catch {
             return LeftNote(path: step.target ?? step.path, reason: "couldn’t be written")
-        }
-        switch step.action {
-        case .remove, .moveBack:
-            guard (try? vault.trash(step.path)) != nil else {
-                return LeftNote(path: step.path, reason: "couldn’t be moved to the trash")
-            }
-            outcome.removed.append(step.path)
-            outcome.departures.append(Departure(path: step.path, movedTo: step.target))
-        case .rewrite, .renameBack:
-            break
         }
         return nil
     }
 
-    /// A `new` note never goes over a file made at that name meanwhile.
-    private static func write(_ text: String, to url: URL, new: Bool) throws {
-        guard new else { return try text.write(to: url, atomically: true, encoding: .utf8) }
+    private struct ChangedMeanwhile: Error {}
+
+    /// `text` in place of `now`, which the file must still hold.
+    private static func rewrite(_ path: String, _ now: String?, as text: String, in vault: Vault) throws {
+        var isStill = false
+        try vault.change(path) { onDisk in
+            isStill = onDisk == now
+            return isStill ? text : nil
+        }
+        guard isStill else { throw ChangedMeanwhile() }
+    }
+
+    /// The file itself goes back to its old path, then takes the old text; it
+    /// returns to where it was when it can't.
+    private static func moveBack(_ step: Step, to target: String, _ text: String, in vault: Vault) throws {
+        try vault.restore(step.path, to: target)
+        guard text != step.now else { return }
+        do { try rewrite(target, step.now, as: text, in: vault) } catch {
+            try vault.restore(target, to: step.path)
+            throw error
+        }
+    }
+
+    /// A note that has no file at `path`, back with `text`: the `trashed` file
+    /// itself while it still holds it, or a new one. Neither goes over a file
+    /// made at that name meanwhile.
+    private static func bringBack(_ text: String, to path: String, from trashed: String?, in vault: Vault) throws {
+        if let trashed, Disk.read(trashed, root: vault.root).holds(text) { return try vault.restore(trashed, to: path) }
+        let url = vault.url(for: path)
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Data(text.utf8).write(to: url, options: .withoutOverwriting)
     }

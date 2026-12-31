@@ -119,18 +119,16 @@ extension EditorSession {
     }
 
     /// Runs a change of the whole text with the zoom set aside, then zooms
-    /// back into the same block when its first line is still there.
+    /// back into the same block, unless its first line was taken out.
     func keepingZoom(_ change: () -> Void) {
         guard let zoom = styler.zoom, let view = textView, let storage = view.textStorage else { return change() }
-        let text = storage.string as NSString
-        let root = text.substring(with: text.lineRange(for: NSRange(location: zoom.location, length: 0)))
+        let was = view.string
         styler.setZoom(nil, in: storage)
         change()
-        let now = storage.string as NSString
-        let found = now.range(of: root)
-        if found.location != NSNotFound, let range = BlockZoomPath.zoomRange(in: now, at: found.location) {
+        let now = view.string
+        if let line = TextChange.lineThere(zoom.location, from: was, to: now), let range = BlockZoomPath.zoomRange(in: now as NSString, at: line) {
             styler.setZoom(range, in: storage)
-            view.zoomBar = breadcrumb(above: range, in: now)
+            view.zoomBar = breadcrumb(above: range, in: now as NSString)
         } else {
             view.zoomBar = nil
             beforeZoom = nil

@@ -193,7 +193,10 @@ struct CollectionTimeline: View {
                             .padding(.top, Self.headerHeight)
                         }
                         .frame(width: CGFloat(window.days) * dayWidth, height: height, alignment: .topLeading)
+                        .frame(maxHeight: .infinity, alignment: .top)
                     }
+                    // A scroll bar that always shows comes a pass after the bars: its room is there from the first.
+                    .frame(height: height + NSScroller.shownWidth)
                     .scrollPosition($position)
                     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { viewport = $0 }
                     .onAppear { position.scrollTo(x: max(0, todayX - viewport / 4)) }
@@ -223,6 +226,7 @@ struct CollectionTimeline: View {
 
     private func bar(_ row: TypeRow, _ span: TypeTimelineLayout.Span, x: CGFloat, dayWidth: CGFloat) -> some View {
         let length = max(CGFloat(span.days) * dayWidth, 8)
+        let days = span.startText == span.endText ? span.startText : "\(span.startText) to \(span.endText)"
         return HStack(spacing: 0) {
             Color.clear.frame(width: x, height: 1)
             Button { session.go(.note(row.note.path)) } label: {
@@ -232,7 +236,9 @@ struct CollectionTimeline: View {
                     .background(RoundedRectangle(cornerRadius: MacTokens.radiusMd, style: .continuous).fill(MacTokens.accentFill))
             }
             .buttonStyle(.korePlain)
-            .help(span.startText == span.endText ? "\(row.note.displayTitle), \(span.startText)" : "\(row.note.displayTitle), \(span.startText) to \(span.endText)")
+            // A short bar shows no words.
+            .accessibilityLabel("\(row.note.displayTitle), \(days)")
+            .help("\(row.note.displayTitle), \(days)")
         }
         .frame(height: Self.rowHeight)
     }

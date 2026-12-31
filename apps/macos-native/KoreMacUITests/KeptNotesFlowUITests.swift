@@ -10,7 +10,7 @@ final class KeptNotesFlowUITests: KoreFlowTestCase {
         let app = XCUIApplication()
         // An argument stands over the stored setting: a run on a Mac with a
         // vault of its own does not open it.
-        app.launchArguments = ["-kore.mac.vaultPath", lost ?? "/nowhere/Studio Notes", "-ApplePersistenceIgnoreState", "YES", "-kore.mac.theme", theme] + Self.knownWindow
+        app.launchArguments = ["-kore.mac.vaultPath.test-build", lost ?? "/nowhere/Studio Notes", "-ApplePersistenceIgnoreState", "YES", "-kore.mac.theme", theme] + Self.knownWindow
         app.launch()
         XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 30), "the window opens")
         return app
@@ -93,6 +93,8 @@ final class KeptNotesFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(first.waitForExistence(timeout: 5), "and the note asks again")
         first.click()
         XCTAssertTrue(first.waitForNonExistence(timeout: 5), "the note is open to write again")
+        // ⌘Z left the caret where it was, at the note's start: the words go at its end.
+        app.typeKey(.downArrow, modifierFlags: .command)
         app.typeText("Qz")
         element(app, "notice.undo").click()
         XCTAssertTrue(waitForFile { $0.contains("January 14") && $0.contains("Qz") && $0.components(separatedBy: "# Conflict flow").count == 2 },

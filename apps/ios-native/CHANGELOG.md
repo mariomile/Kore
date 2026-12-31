@@ -10,6 +10,54 @@ such title, or the first change.
 `scripts/testflight.sh` refuses to upload a version without that shape. Plain
 words for the person using the app: what they can now do, what works better.
 
+## 0.3.60 (2026-12-31)
+
+> Tables you change by hand, tasks you drag to another day, and notes you speak
+
+### New
+- The notes the AI reads come in as cards while it reads them.
+- Tick a task, in Tasks or in a note, and its check draws itself.
+- Pinch a picture in a note to resize it. It rests at a third, half and all of the page.
+- Change a tag's view and the titles go to their new place, so you never lose the note you were looking at.
+- Put your types in order: Edit beside Types, then drag one to its place.
+- Every table in a note shows its rows and columns, the empty ones too, and `/table` starts with three rows.
+- Hold a cell and pick Table to sort by its column, move the row or the column, and line a column up left, center or right.
+- Drag a task to the right to give it another day: tonight, tomorrow, Monday or any other. It flies to where that day is, and Undo brings it back.
+- Hold the microphone on Daily and speak: your words come up at the end of today's note as you say them. Lift your finger and they are written, with Undo. A tap still records. On iPad, hold + from any tab.
+- Type `/` and see everything a note can hold, in groups: text, lists, media, your types, templates and callouts.
+- Pinch a note and it becomes the list of its headings, each with how many words it holds. Tap one, or spread your fingers over it, and the note opens there.
+- Open an earlier version of a note and slide along the ribbon under it: the note goes back and forth, word by word, with who wrote each version.
+- While an agent such as Claude writes in your notes, the Dynamic Island and the Lock Screen show who it is, the note it is in and the last words it wrote, also with Kore closed. A tap opens the note. It needs Kore Cloud with push turned on.
+
+### Fixed
+- A `|` typed in a cell stays in it, and adding rows or columns keeps a table's alignment, its indent and the spaces in its cells.
+- A table you tap stays a table. Its pipes and marks no longer come back on the row you write in: the caret goes among the words of each cell, line by line, also in a table that scrolls sideways.
+- Move, drag or duplicate a title and everything under it goes along. It passes the whole section beside it.
+- A block moves up and down past a whole list, and the first and last item can leave theirs. Blocks picked one after the other move together, with one Undo, and the numbers count on. The empty lines between blocks stay as they were.
+- With a keyboard, ⌘A takes the block first and the whole note on the second press, Tab in a table's last cell makes a row, and opening a block full size keeps the keyboard.
+- Copied items paste at the depth of the line they land on.
+- When an answer in the chat stops, it says why and what to do next.
+- Double tap a word on any line and that word is selected, also beside bold, links and titles.
+- Tap past the end of a line and the caret goes to its end, also after a link or a highlight.
+- Backspace beside a divider or a picture selects it first, and what you type at its end goes under it.
+- The arrows go from a table's header straight to its first row.
+- With a keyboard, up and down go row by row and keep their place across, never on an empty line out of sight. A divider, a picture or a card is selected whole, and the next arrow goes past it.
+- Return picks the first command of the `/` menu.
+
+## 0.3.59 (2026-12-31)
+
+> Kore stays quick while your agents write many notes
+
+### Faster
+- Kore stays quick while your agents or sync write many notes at once.
+
+### Fixed
+- iOS no longer asks to save a token or an API key as a password.
+- With a hardware keyboard, the bar at the bottom stays away while you write.
+- A note saved again right after sync took it away keeps its place in your lists.
+- Undo of what an agent renamed gives the note its old name back and leaves no copy in the Trash. Put back leaves none either.
+- A type whose name starts with a vowel is called right: "An expedition".
+
 ## 0.3.58 (2026-12-30)
 
 > A bar with four icons, each with a menu of its own, and Notes that opens on cards
@@ -28,37 +76,11 @@ words for the person using the app: what they can now do, what works better.
 - A table with more columns than fit scrolls sideways under your finger, with its words whole. It follows the caret.
 - With a block selected, slide your finger along the circles and every block it passes is selected. Slide back and it lets them go; near the edge the page scrolls by itself.
 - Settings say how many Granola meetings are in your vault.
-- The notes the AI reads come in as cards while it reads them.
-- Tick a task, in Tasks or in a note, and its check draws itself.
-- Pinch a picture in a note to resize it. It rests at a third, half and all of the page.
-- Change a tag's view and the titles go to their new place, so you never lose the note you were looking at.
-- Put your types in order: Edit beside Types, then drag one to its place.
-- Every table in a note shows its rows and columns, the empty ones too, and `/table` starts with three rows.
-- Hold a cell and pick Table to sort by its column, move the row or the column, and line a column up left, center or right.
-- Drag a task to the right to give it another day: tonight, tomorrow, Monday or any other. It flies to where that day is, and Undo brings it back.
-- Hold the microphone on Daily and speak: your words come up at the end of today's note as you say them. Lift your finger and they are written, with Undo. A tap still records. On iPad, hold + from any tab.
-- Type `/` and see everything a note can hold, in groups: text, lists, media, your types, templates and callouts.
-- Pinch a note and it becomes the list of its headings, each with how many words it holds. Tap one, or spread your fingers over it, and the note opens there.
-- Open an earlier version of a note and slide along the ribbon under it: the note goes back and forth, word by word, with who wrote each version.
-- While an agent such as Claude writes in your notes, the Dynamic Island and the Lock Screen show who it is, the note it is in and the last words it wrote, also with Kore closed. A tap opens the note. It needs Kore Cloud with push turned on.
 - A new note makes no file until you write in it, and you can choose its folder first.
 - Search starts with cards of your recent notes, and names the folders that match.
 - Record for today from the microphone on Daily.
 
 ### Fixed
-- A `|` typed in a cell stays in it, and adding rows or columns keeps a table's alignment, its indent and the spaces in its cells.
-- A table you tap stays a table. Its pipes and marks no longer come back on the row you write in: the caret goes among the words of each cell, line by line, also in a table that scrolls sideways.
-- Move, drag or duplicate a title and everything under it goes along. It passes the whole section beside it.
-- A block moves up and down past a whole list, and the first and last item can leave theirs. Blocks picked one after the other move together, with one Undo, and the numbers count on. The empty lines between blocks stay as they were.
-- With a keyboard, ⌘A takes the block first and the whole note on the second press, Tab in a table's last cell makes a row, and opening a block full size keeps the keyboard.
-- Copied items paste at the depth of the line they land on.
-- When an answer in the chat stops, it says why and what to do next.
-- Double tap a word on any line and that word is selected, also beside bold, links and titles.
-- Tap past the end of a line and the caret goes to its end, also after a link or a highlight.
-- Backspace beside a divider or a picture selects it first, and what you type at its end goes under it.
-- The arrows go from a table's header straight to its first row.
-- With a keyboard, up and down go row by row and keep their place across, never on an empty line out of sight. A divider, a picture or a card is selected whole, and the next arrow goes past it.
-- Return picks the first command of the `/` menu.
 - Backlinks and the Graph no longer go empty when Kore's own index is deleted while the app is open: Kore builds it again.
 - Tables written without outer pipes, with a named link or with a line break in a cell show as tables in a note too.
 - Columns set to the center or to the right are drawn there.

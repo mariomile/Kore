@@ -292,7 +292,8 @@ final class MacSession {
     }
     var tabsInSidebar: Bool { showsSidebar && sidebarTabs }
 
-    static let vaultKey = "kore.mac.vaultPath"
+    /// The vault the next launch opens. A test build remembers its own.
+    static let vaultKey = AppBuild.current.own("kore.mac.vaultPath")
     /// The name of the vault open last time while its folder is missing (`LastVault`).
     private(set) var lostVault: String?
 

@@ -57,7 +57,8 @@ final class EditorImagesTests: XCTestCase {
             EditorHarness.spin(0.3)
             let pinch = try XCTUnwrap(h.coordinator.picturePinch), place = (note as NSString).range(of: "![[assets/0.png]]").location
             let line = try XCTUnwrap(h.view.position(from: h.view.beginningOfDocument, offset: place).map(h.view.caretRect(for:)))
-            XCTAssertTrue(pinch.begin(at: CGPoint(x: h.view.bounds.midX, y: line.midY)), "the fingers are on a picture")
+            // The picture stands over its line's letters, where the caret is.
+            XCTAssertTrue(pinch.begin(at: CGPoint(x: h.view.bounds.midX, y: line.minY - 60)), "the fingers are on a picture")
             pinch.resize(by: 0.6)
             XCTAssertNotNil(h.coordinator.styler.stretched)
             h.coordinator.transformText { _ in changed }

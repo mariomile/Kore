@@ -787,28 +787,6 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         return parts
     }
 
-    /// The line that wears an agent's mark for `line`: its own, and the first
-    /// of the callout, the table or the fence it is in, which reads as one piece
-    /// (`corner`). A card has only its first. Nil for a line the page does not show.
-    func markedLine(for line: NSRange, in text: NSString, unseen: [NSRange]) -> (line: NSRange, corner: NSRange?)? {
-        guard !unseen.holds(line.location), !NoteMarks.isCommentLine(text.substring(with: line).trimmingCharacters(in: .newlines)) else { return nil }
-        guard let piece = self.piece(at: line, in: text) else { return (line, nil) }
-        let corner = text.lineRange(for: NSRange(location: piece.range.location, length: 0))
-        return (piece.isCard ? corner : line, corner)
-    }
-
-    /// The closed page that stands for the line at `location`, the outermost one.
-    func closedPage(over location: Int, in text: NSString) -> HeadingFolds.Section? {
-        foldableSections(text).first { $0.isPage && $0.isFolded(folded) && NSLocationInRange(location, $0.whole) }
-    }
-
-    /// The card, the callout, the table or the fence `line` is in.
-    func piece(at line: NSRange, in text: NSString) -> (range: NSRange, isCard: Bool)? {
-        let card = blocks.widgets.first { NSLocationInRange(line.location, $0.range) }?.range ?? closedPage(over: line.location, in: text)?.whole
-        if let card { return (card, true) }
-        return BlockModel.whole(at: line, in: text, fences: fences(in: text)).map { ($0, false) }
-    }
-
     /// Words still being composed keep their marks: `finishComposing` styles
     /// the text once they are committed.
     private func restyleUnlessComposing(_ storage: NSTextStorage) {

@@ -25,7 +25,8 @@ final class TaskPostponeFlowTests: KoreFlowTestCase {
     func testARowDraggedToTomorrowLeavesTodayAndComesBack() throws {
         let written = "# Plan\n\n- [ ] Water the garden [[\(today)]]\n- [ ] Call Ada [[\(today)]]\n- [ ] Book the train [[\(today)]]\n"
         try write(written, to: note)
-        launch(theme: scheme)
+        // All, where a row says its day and moves in sight.
+        launch(["-kore.tasks.view", "all"], theme: scheme)
         app.buttons["Tasks"].firstMatch.tap()
         XCTAssertTrue(row("Call Ada").waitForExistence(timeout: 15), "today's tasks")
 

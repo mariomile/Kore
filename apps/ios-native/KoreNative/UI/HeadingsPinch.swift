@@ -205,7 +205,8 @@ final class HeadingsPage: UIScrollView, UIGestureRecognizerDelegate {
         frame = note.frame
         rows = []
         makeRows()
-        if progress < 1 { scrollToReading() }
+        // On the way back to the note it stays under the fingers.
+        if progress < 1, left == nil, isUserInteractionEnabled { scrollToReading() }
         cut(redrawn: true)
         place(progress)
     }

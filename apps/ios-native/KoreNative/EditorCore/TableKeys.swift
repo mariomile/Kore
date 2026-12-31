@@ -85,8 +85,6 @@ enum TableKeys {
         guard selection.length > 0 else { return nil }
         let first = reached(at: selection.location, by: selection, in: text), last = reached(at: NSMaxRange(selection) - 1, by: selection, in: text)
         guard let table = first ?? last else { return nil }
-        // Written in a cell, a pipe is a letter of it.
-        let typed = typed == "|" && first != nil ? "\\|" : typed
         if first?.location == last?.location, isPlain(selection, in: table.rows, typing: typed, of: text) { return nil }
         var edits = first.map { cleared($0.rows, by: selection, in: text) } ?? []
         // Of the lines before and after, the newlines that hold the table apart stay.
@@ -100,7 +98,10 @@ enum TableKeys {
         let head = edits.first ?? stay(Row(BlockModel.line(at: selection.location, in: text), in: text)
             .map { EditorSyntax.place(selection.location, among: $0.cells.map(\.words), forward: false) } ?? selection.location)
         let into = head.caret - head.range.location, letters = head.text as NSString
-        let written = Edit(range: head.range, text: letters.substring(to: into) + typed + letters.substring(from: into), caret: head.caret + (typed as NSString).length)
+        // Written in a cell, a pipe is a letter of it: one after a backslash of its own already is.
+        let slashes = (text.substring(to: head.range.location) + letters.substring(to: into)).reversed().prefix { $0 == "\\" }.count
+        let word = typed == "|" && first != nil && slashes.isMultiple(of: 2) ? "\\|" : typed
+        let written = Edit(range: head.range, text: letters.substring(to: into) + word + letters.substring(from: into), caret: head.caret + (word as NSString).length)
         guard let whole = BlockOps.merged(([written] + edits.dropFirst()).map { ($0.range, $0.text) }, in: text) else { return nil }
         return Edit(range: whole.range, text: whole.replacement, caret: written.caret)
     }

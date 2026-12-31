@@ -46,6 +46,17 @@ final class NoteKeysTests: XCTestCase {
         XCTAssertEqual(EditorSyntax.tableCells(row.trimmingCharacters(in: .newlines)).cells.count, 3, row)
     }
 
+    /// The backslash before the words makes the pipe a letter already.
+    func testAPipeTypedOverCellsAfterABackslashIsNotEscapedTwice() throws {
+        let (text, selection) = NoteKeyCase.parse("| a\\⟦b | c⟧ | d |\n|---|---|---|\n| 1 | 2 | 3 |")
+        let note = text as NSString
+        let edit = try XCTUnwrap(TableKeys.clearing(selection, typing: "|", in: note))
+        let written = note.replacingCharacters(in: edit.range, with: edit.text) as NSString
+        let row = written.substring(with: written.lineRange(for: NSRange(location: 0, length: 0))).trimmingCharacters(in: .newlines)
+        XCTAssertTrue(row.hasPrefix("| a\\| |"), row)
+        XCTAssertEqual(EditorSyntax.tableCells(row).cells.count, 3, row)
+    }
+
     /// The words say which way a line runs, never its marker.
     func testALineRunsTheWayItsWordsDo() {
         for (line, isRightToLeft) in [("عربى", true), ("עברית 12", true), ("- [x] عربى", true), ("### 12 عربى", true), ("> - عربى a", true), ("😀 עברית", true),

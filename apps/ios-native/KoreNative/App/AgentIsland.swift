@@ -16,7 +16,7 @@ enum AgentIsland {
     private static var followed: Set<String> = []
     /// What this iPhone last added, by activity: Kore Cloud's next push leaves it out.
     private static var added: [String: AgentActivityAttributes.ContentState] = [:]
-    private static var showing: Task<Void, Never>?
+    private static var last: Task<Void, Never>?
 
     /// Once for a launch, also the one iOS makes for an activity just started.
     static func listen() {
@@ -40,9 +40,11 @@ enum AgentIsland {
         guard followed.insert(activity.id).inserted else { return }
         Task { for await token in activity.pushTokenUpdates { took(token, .update) } }
         Task {
-            for await content in activity.contentUpdates {
-                guard let known = added[activity.id], let whole = content.state.named(as: known) else { continue }
-                await activity.update(ActivityContent(state: whole, staleDate: content.staleDate))
+            for await _ in activity.contentUpdates {
+                await inTurn {
+                    guard let known = added[activity.id], let whole = activity.content.state.named(as: known) else { return }
+                    await activity.update(ActivityContent(state: whole, staleDate: activity.content.staleDate))
+                }
             }
         }
     }
@@ -53,12 +55,9 @@ enum AgentIsland {
     }
 
     /// Agents' writes just came in: the activity names the note, and shows the last words.
-    /// It returns once they do: a wake in the background ends with it. One
-    /// sync's words after the other's.
+    /// It returns once they do: a wake in the background ends with it.
     static func show(_ writes: [AgentWrite]) async {
-        let before = showing
-        let now = Task {
-            await before?.value
+        await inTurn {
             for activity in Running.activities where activity.activityState == .active || activity.activityState == .stale {
                 guard let next = activity.content.state.after(writes) else { continue }
                 added[activity.id] = next
@@ -66,7 +65,17 @@ enum AgentIsland {
                 await activity.update(ActivityContent(state: next, staleDate: stale))
             }
         }
-        showing = now
+    }
+
+    /// One change to what the activity says after the other, each made on what
+    /// the one before left: older words never land on newer ones.
+    private static func inTurn(_ change: @escaping @MainActor () async -> Void) async {
+        let before = last
+        let now = Task {
+            await before?.value
+            await change()
+        }
+        last = now
         await now.value
     }
 

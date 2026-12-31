@@ -11,18 +11,8 @@ struct CellWords {
     /// The dates and the pictures drawn in the place of what is written.
     private let things: [NSRange]
 
-    /// `drawn` holds the places in `shown` where a date or a picture starts.
-    init(_ words: NSRange, shown: NSAttributedString, drawn: [Int]) {
-        (self.words, self.shown) = (words, shown)
-        things = drawn.compactMap { start in
-            // Its room is on its last letter, the only one to have any.
-            var at = start
-            while at < shown.length, Self.isHidden(at, in: shown) {
-                if (shown.attribute(.kern, at: at, effectiveRange: nil) as? CGFloat ?? 0) > 1 { return NSRange(location: words.location + start, length: at + 1 - start) }
-                at += 1
-            }
-            return nil
-        }
+    init(_ words: NSRange, shown: NSAttributedString, things: [NSRange]) {
+        (self.words, self.shown, self.things) = (words, shown, things)
     }
 
     /// The letter, the date or the picture a caret at `offset` has beside it;
@@ -67,18 +57,19 @@ extension NoteTextView {
         let start = words.location - line.location
         if let row, index < row.cells.count, case let own = row.cells[index], own.range.location == start, own.range.length >= words.length {
             let shown = own.text.attributedSubstring(from: NSRange(location: 0, length: words.length))
-            return (cells, index, CellWords(words, shown: shown, drawn: Self.drawn(in: shown)))
+            return (cells, index, CellWords(words, shown: shown, things: Self.things(in: shown, from: words.location)))
         }
         let shown = textStorage.attributedSubstring(from: words)
-        return (cells, index, CellWords(words, shown: shown, drawn: Self.drawn(in: shown).map { $0 - start }.filter { $0 >= 0 }))
+        return (cells, index, CellWords(words, shown: shown, things: Self.things(in: shown, from: line.location)))
     }
 
-    /// Where the dates and the pictures of `shown` start, from its paragraph's start.
-    private static func drawn(in shown: NSAttributedString) -> [Int] {
+    /// The dates and the pictures of `shown`, whose paragraph starts at `start`.
+    private static func things(in shown: NSAttributedString, from start: Int) -> [NSRange] {
         guard shown.length > 0 else { return [] }
         let chips = (shown.attribute(.koreChips, at: 0, effectiveRange: nil) as? DateChips)?.chips ?? []
         let pictures = (shown.attribute(.koreImages, at: 0, effectiveRange: nil) as? EmbedImages)?.inline ?? []
-        return chips.filter { $0.tone != .tag && $0.tone != .mention }.map(\.index) + pictures.map(\.index)
+        return (chips.filter(\.hidesText).map { NSRange(location: $0.index, length: $0.length) } + pictures.map { NSRange(location: $0.index, length: $0.length) })
+            .map { NSRange(location: start + $0.location, length: $0.length) }
     }
 
     /// Where an arrow that starts in a table goes: a letter on, from the end of

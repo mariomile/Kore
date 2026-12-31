@@ -232,6 +232,19 @@ enum BlockOps {
         return BlockModel.trimmed(NSUnionRange(NSUnionRange(first, last), block), in: text)
     }
 
+    /// `piece`, a block of another note, set down at the line starting at
+    /// `target`: the whole text, and where the block starts in it. It goes there
+    /// from the note's end, as a block of the note would.
+    static func setDown(_ piece: String, at target: Int, in text: NSString) -> (text: String, start: Int) {
+        let words = piece.trimmingCharacters(in: .newlines) + "\n"
+        guard !BlockModel.isBlank(text as String) else { return (words, 0) }
+        let over = text.hasSuffix("\n") ? text as String : (text as String) + "\n"
+        let whole = over + "\n" + words as NSString, end = (over as NSString).length
+        let from = NSRange(location: end + 1, length: (words as NSString).length)
+        guard let move = relocate([from], to: target == text.length ? end : target, in: whole, piece: reindented) else { return (whole as String, from.location) }
+        return (whole.replacingCharacters(in: move.edit.range, with: move.edit.replacement), move.landed.location)
+    }
+
     /// A list item takes the depth of where it lands, as Tauri's block move
     /// (block-move.test.ts, "nests an item dropped among another item's
     /// children"): set before a list item it becomes that item's sibling;

@@ -48,15 +48,17 @@ struct TextChange {
         var tail = 0
         while tail < shorter - head, before[before.count - 1 - tail] == after[after.count - 1 - tail] { tail += 1 }
         if before.count - offset <= tail { return next.wholeCaret(at: offset + after.count - before.count) }
-        // Changed above and below it: its own line, the nearest of its kind.
-        let lines = before.split(separator: 10, omittingEmptySubsequences: false)
-        if let row = lines.firstIndex(where: { offset <= $0.endIndex }) {
-            let same = after.split(separator: 10, omittingEmptySubsequences: false).enumerated().filter { $0.element == lines[row] }
-            if let line = same.min(by: { abs($0.offset - row) < abs($1.offset - row) })?.element {
-                return next.wholeCaret(at: line.startIndex + offset - lines[row].startIndex)
-            }
-        }
-        return next.wholeCaret(at: min(offset, after.count - tail))
+        // Changed above and below it: its own line, as far along it.
+        let lines = NoteMerge.lines(old), now = NoteMerge.lines(new)
+        let line = NoteMerge.lines((old as NSString).substring(to: offset)).count - 1, found = row(line, of: lines, in: now)
+        guard found.isThere else { return next.wholeCaret(at: min(offset, after.count - tail)) }
+        return next.wholeCaret(at: start(ofRow: found.row, in: now) + min(offset - start(ofRow: line, in: lines), now[found.row].utf16.count))
+    }
+
+    /// The same for a selection: the words between its two ends.
+    static func selection(_ range: NSRange, from old: String, to new: String) -> NSRange {
+        let start = caret(range.location, from: old, to: new)
+        return NSRange(location: start, length: range.length == 0 ? 0 : max(0, caret(NSMaxRange(range), from: old, to: new) - start))
     }
 
     /// Where the line that starts at `start` of `old` starts in `new`: past

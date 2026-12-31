@@ -388,7 +388,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     /// The note is a file, or was one when last looked at.
     private(set) var hasFile = false
     /// The disk was heard of while a save was under way, and not read yet.
-    private var heardWhileSaving = false
+    private var heardMeanwhile = false
 
     private var revealWatch: NSObjectProtocol?
     private var previewWatch: NSObjectProtocol?
@@ -589,7 +589,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
 
     private func set(_ text: String) {
         guard let view = textView, let storage = view.textStorage else { return }
-        let caret = TextChange.caret(view.selectedRange().location, from: storage.string, to: text)
+        let selection = TextChange.selection(view.selectedRange(), from: storage.string, to: text)
         // What agents wrote keeps its place until the text is read again.
         let change = TextChange(from: storage.string, to: text)
         MainActor.assumeIsolated { agentMarks.edited(change.range, change.string) }
@@ -599,7 +599,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
                 // every line it is given again, and the styler styles each one.
                 storage.replaceCharacters(in: change.range, with: change.string)
             }
-            view.setSelectedRange(NSRange(location: caret, length: 0))
+            view.setSelectedRange(selection)
         }
         history.clear()
         view.placeEmbedsSoon()
@@ -830,7 +830,13 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         pending?.cancel()
         let first = unsavedSince ?? .now()
         unsavedSince = first
-        let work = DispatchWorkItem { [weak self] in self?.flush() }
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            // A word still being composed is not text yet.
+            guard self.textView?.hasMarkedText() == true else { return self.flush() }
+            self.unsavedSince = nil
+            self.scheduleSave()
+        }
         pending = work
         DispatchQueue.main.asyncAfter(deadline: min(.now() + 0.35, first + 2), execute: work)
     }
@@ -991,7 +997,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         let edit = TextChange(from: old, to: new)
         // Before the first change the caret stays (a contact's details land at
         // the end); after it, it moves with the text (icon, cover, property).
-        let caret = NSRange(location: TextChange.caret(view.selectedRange().location, from: old, to: new), length: 0)
+        let selection = TextChange.selection(view.selectedRange(), from: old, to: new)
         view.keepingPlace(writing: new) {
             view.breakUndoCoalescing()
             view.undoManager?.beginUndoGrouping()
@@ -1002,7 +1008,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
             if storage.string != old { view.undoManager?.registerUndo(withTarget: self) { session in session.rewrite { _ in old } } }
             // Once zoomed again: the whole note shows the caret's page as a card.
             guard storage.string == new else { return }
-            view.setSelectedRange(caret)
+            view.setSelectedRange(selection)
         }
         guard storage.string == new else { return }
         flush()
@@ -1123,7 +1129,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     /// first, and their save merges.
     func checkDisk() {
         guard movedTo == nil, !dirty, pending == nil else { return }
-        guard saving == 0 else { heardWhileSaving = true; return }
+        guard saving == 0, textView?.hasMarkedText() != true else { heardMeanwhile = true; return }
         guard let disk = try? vault.read(path) else { return }
         hasFile = true
         guard disk != base else { return }
@@ -1138,10 +1144,10 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         if disk != textView?.string { set(disk) }
     }
 
-    /// Once the last save under way has ended.
-    private func readWhatWasHeard() {
-        guard heardWhileSaving, saving == 0 else { return }
-        heardWhileSaving = false
+    /// Once the last save under way has ended, or the word being composed.
+    func readWhatWasHeard() {
+        guard heardMeanwhile, saving == 0 else { return }
+        heardMeanwhile = false
         checkDisk()
     }
 }

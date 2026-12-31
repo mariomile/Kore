@@ -91,6 +91,24 @@ final class BlockGapsTests: XCTestCase {
                        "A\n\nC\n\nB\n\nD\n")
     }
 
+    /// A block of another note lands as one of this note does.
+    func testABlockOfAnotherNoteStandsApart() {
+        func landing(_ piece: String, before words: String?, in text: String) -> String {
+            let ns = text as NSString, at = words.map { ns.range(of: $0).location } ?? ns.length
+            let landed = BlockOps.setDown(piece, at: at, in: ns)
+            XCTAssertTrue((landed.text as NSString).substring(from: landed.start).trimmingCharacters(in: .whitespaces).hasPrefix(piece.trimmingCharacters(in: .whitespacesAndNewlines).components(separatedBy: "\n")[0]), "starts at \(landed.start) of \(landed.text.debugDescription)")
+            return landed.text
+        }
+        XCTAssertEqual(landing("New\n", before: "B", in: "A\n\nB\n"), "A\n\nNew\n\nB\n")
+        XCTAssertEqual(landing("New", before: nil, in: "A\n\nB\n"), "A\n\nB\n\nNew\n")
+        XCTAssertEqual(landing("New\n", before: nil, in: "A"), "A\n\nNew\n")
+        XCTAssertEqual(landing("New\n", before: nil, in: ""), "New\n")
+        XCTAssertEqual(landing("New\n", before: "A", in: "# H\nA\n"), "# H\nNew\n\nA\n")
+        XCTAssertEqual(landing("- new\n  - under\n", before: "- b", in: "- a\n- b\n"), "- a\n- new\n  - under\n- b\n")
+        XCTAssertEqual(landing("  - new\n", before: nil, in: "- a\n- b\n"), "- a\n- b\n  - new\n")
+        XCTAssertEqual(landing("- new\n", before: nil, in: "- a\n- b"), "- a\n- b\n- new\n")
+    }
+
     /// The first block stands right under the properties, or a heading: it
     /// is apart all the same, and never lands glued to the words over it.
     func testABlockUnderThePropertiesOrAHeadingStandsApart() {

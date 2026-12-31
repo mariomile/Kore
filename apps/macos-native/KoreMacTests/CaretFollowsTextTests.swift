@@ -125,6 +125,27 @@ import XCTest
         }
     }
 
+    /// Its line off the screen, then the whole note deleted: the caret is back,
+    /// also once the keys went elsewhere and returned.
+    func testTheCaretShowsInANoteDeletedWhole() async throws {
+        for glides in [true, false] {
+            let view = try await editor(caret: "Answer 1.", glides: glides), window = try XCTUnwrap(view.window)
+            view.setSelectedRange(NSRange(location: 0, length: 0))
+            try await scroll(view, by: 120, frames: 50, "scrolled away")
+            XCTAssertFalse(isOnScreen(view), "its line is off the screen")
+            view.selectAll(nil)
+            view.deleteBackward(nil)
+            for step in ["deleted", "back from elsewhere"] {
+                try await LiveWindow.live(0.4)
+                XCTAssertEqual(view.string, "", step)
+                XCTAssertTrue(view.smoothCaret?.isHidden == false || view.insertionPointColor != .clear, "\(step), the bar \(glides): a caret shows")
+                window.makeFirstResponder(nil)
+                try await LiveWindow.live(0.1)
+                window.makeFirstResponder(view)
+            }
+        }
+    }
+
     func testTheCaretGoesWithItsLineUnderAHeaderThatGrows() async throws {
         let view = try await editor(caret: "Answer 1."), before = try row(in: view).midY
         for height in [180.0, 60] {

@@ -484,6 +484,8 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNativeTests/TextChangeTests.swift
         group: Shared
+      - path: ../ios-native/KoreNativeTests/NoteVersionsTests.swift
+        group: Shared
       - path: ../ios-native/KoreNativeTests/NoteKeyCases.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/NoteKeysTests.swift

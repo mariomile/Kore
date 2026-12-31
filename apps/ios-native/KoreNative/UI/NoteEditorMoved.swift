@@ -58,9 +58,7 @@ extension NoteEditor.Coordinator {
         // A title changed there and not settled yet is this page's to settle.
         if TitleRename.title(of: typed) != left.titleAtOpen { titleAtOpen = left.titleAtOpen }
         left.onTitleSettled = nil
-        let start = TextChange.caret(from.selectedRange.location, from: typed, to: shown)
-        let end = TextChange.caret(NSMaxRange(from.selectedRange), from: typed, to: shown)
-        view.selectedRange = NSRange(location: start, length: max(0, end - start))
+        view.selectedRange = TextChange.selection(from.selectedRange, from: typed, to: shown)
         let typing = from.isFirstResponder
         var place = from.place()
         let offset = TextChange.caret(place?.offset ?? 0, from: typed, to: shown)

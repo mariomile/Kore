@@ -68,6 +68,14 @@ final class AppBuildTests: XCTestCase {
         XCTAssertFalse(CloudSyncState.folder(for: access, vault: root).pathComponents.contains("KoreCloud"))
     }
 
+    /// This test's host is a whole Kore: under the installed one's name it
+    /// would open the person's vault, and write in it.
+    func testTheInstalledKoresVaultIsNotTheOneATestBuildOpens() {
+        guard !AppBuild.current.isReleased else { return XCTFail("a released build opens it") }
+        XCTAssertEqual(AppBuild(updateKey: "key").own("kore.mac.vaultPath"), "kore.mac.vaultPath", "a released Kore finds its vault after an update")
+        XCTAssertNotEqual(MacSession.vaultKey, "kore.mac.vaultPath")
+    }
+
     /// Setting one up uploads over the Worker of the installed Kore, with a new key.
     func testATestBuildInstallsNoWorker() async throws {
         guard !AppBuild.current.isReleased else { return XCTFail("a released build may") }

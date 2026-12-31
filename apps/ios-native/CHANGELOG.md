@@ -10,6 +10,20 @@ such title, or the first change.
 `scripts/testflight.sh` refuses to upload a version without that shape. Plain
 words for the person using the app: what they can now do, what works better.
 
+## 0.3.59 (2026-12-31)
+
+> Kore stays quick while your agents write many notes
+
+### Faster
+- Kore stays quick while your agents or sync write many notes at once.
+
+### Fixed
+- iOS no longer asks to save a token or an API key as a password.
+- With a hardware keyboard, the bar at the bottom stays away while you write.
+- A note saved again right after sync took it away keeps its place in your lists.
+- Undo of what an agent renamed gives the note its old name back and leaves no copy in the Trash. Put back leaves none either.
+- A type whose name starts with a vowel is called right: "An expedition".
+
 ## 0.3.58 (2026-12-30)
 
 > A bar with four icons, each with a menu of its own, and Notes that opens on cards

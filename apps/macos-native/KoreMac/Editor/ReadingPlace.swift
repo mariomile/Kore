@@ -15,6 +15,13 @@ struct ReadingPlace {
     /// a very long note.
     fileprivate(set) var isWhole = true
 
+    /// The same place, with the note laid out whole to keep it.
+    var whole: ReadingPlace {
+        var place = self
+        place.isWhole = true
+        return place
+    }
+
     /// An edit over the line moves it along.
     mutating func move(withEditAt location: Int, removed: Int, by delta: Int) {
         length += delta
@@ -61,6 +68,59 @@ extension MacNoteTextView {
         guard placeBeforeEdit == nil, let place = readingPlace else { return }
         placeBeforeEdit = place
         DispatchQueue.main.async { [weak self] in self?.placeBeforeEdit = nil }
+    }
+
+    /// Runs `write`, which makes the note `text` in one go: another writer's
+    /// words, or the note's own with a property changed. The line being read
+    /// stays, found again in the new text. A page left at its old scroll could
+    /// stand under the text's end, blank.
+    func keepingPlace(writing text: String, _ write: () -> Void) {
+        let isOnScreen = window != nil && !isHiddenOrHasHiddenAncestor
+        let was = isOnScreen ? shownPlace : placeLeft, line = was.map { TextChange.line($0.line, from: string, to: text) }
+        let isShorter = MacMarkdownStyler.shownLength(text as NSString) < MacMarkdownStyler.shownLength(string as NSString)
+        write()
+        guard var place = was, let line, string == text, let layout = textLayoutManager else { return }
+        // Lines still to be styled show their Markdown, and take other rows.
+        styler?.styleTail(through: line + MacMarkdownStyler.firstChars)
+        // Lines under the ones taken out stand where they were until TextKit
+        // lays them out again, and a page can stop under them all: a guess
+        // from there was seen never to come back. No key waits for this.
+        place.isWhole = place.isWhole || isShorter
+        if place.isWhole { layout.invalidateLayout(for: layout.documentRange) }
+        place.line = line
+        place.length = (text as NSString).length
+        if isOnScreen { goBack(to: place) } else { placeLeft = place }
+    }
+
+    /// The page leaves the screen (another tab, another day). TextKit lets go
+    /// of the lines of a view nobody sees, and guesses their height again.
+    func leavePlace() { placeLeft = placeLeft ?? shownPlace }
+
+    /// The page is back on screen, at the line it was left at.
+    func goBackToPlaceLeft() {
+        guard window != nil, !isHiddenOrHasHiddenAncestor, let place = placeLeft else { return }
+        placeLeft = nil
+        goBack(to: place)
+    }
+
+    private func goBack(to place: ReadingPlace) {
+        guard textStorage?.length == place.length else { return }
+        if place.isWhole { goBack(to: place, at: place.line) } else { hold(place, layingOutFrom: max(0, place.line - Self.settledLength)) }
+        // With no lines left from there on, the page stops at its own end.
+        guard let scroll = enclosingScrollView, let layout = textLayoutManager else { return }
+        sizeToFit()
+        let clip = scroll.contentView, end = clip.constrainBoundsRect(clip.bounds).origin
+        guard end.y < clip.bounds.minY - 0.5 else { return }
+        heldPlace = nil
+        clip.setBoundsOrigin(end)
+        scroll.reflectScrolledClipView(clip)
+        layout.textViewportLayoutController.layoutViewport()
+    }
+
+    /// The page goes to a place of its own: no line it was read at comes back.
+    func forgetPlace() {
+        heldPlace = nil
+        placeLeft = nil
     }
 
     /// Lays out again the lines an edit moved elsewhere. Those over the screen
@@ -116,9 +176,6 @@ extension MacNoteTextView {
         let place = shownPlace
         styler.styleUnseenLines(in: near, of: textStorage)
         if let place { hold(place, layingOutFrom: near.location) }
-        // They stay where the caret's line was until they are asked too.
-        updateInsertionPointStateAndRestartTimer(true)
-        followCaretSoon()
         updateFocusVeil()
     }
 
@@ -127,8 +184,8 @@ extension MacNoteTextView {
     private var shownPlace: ReadingPlace? {
         guard !embedded, let clip = enclosingScrollView?.contentView, let length = textStorage?.length else { return nil }
         let top = clip.bounds.minY - textContainerOrigin.y
-        guard top > 0, let line = shownParagraph(at: top) else { return nil }
-        func place(_ offset: CGFloat) -> ReadingPlace { ReadingPlace(line: line, offset: offset, length: length, scroll: clip.bounds.minY) }
+        guard top > 0, let line = shownParagraph(at: top, withWords: true) else { return nil }
+        func place(_ offset: CGFloat) -> ReadingPlace { ReadingPlace(line: line, offset: offset, length: length, scroll: clip.bounds.minY, isWhole: false) }
         return distance(from: place(0)).map(place)
     }
 
@@ -149,16 +206,18 @@ extension MacNoteTextView {
 
     /// Where the paragraph at `height` in the text starts, of those TextKit
     /// last put on screen, or the text's end when they reach it above there.
-    private func shownParagraph(at height: CGFloat) -> Int? {
+    /// `withWords`: one whose words all stand over it gives way to the next,
+    /// or lines written between the two would push down what is being read.
+    private func shownParagraph(at height: CGFloat, withWords: Bool = false) -> Int? {
         guard let layout = textLayoutManager, let shown = embedRange,
               let first = layout.location(layout.documentRange.location, offsetBy: shown.location) else { return nil }
         var isBelowFirst = false, found: Int?
         layout.enumerateTextLayoutFragments(from: first, options: .ensuresLayout) { fragment in
             guard let start = fragment.paragraphStart, start < NSMaxRange(shown) else { return false }
-            let frame = fragment.layoutFragmentFrame
+            let frame = fragment.layoutFragmentFrame, words = withWords ? fragment.textLineFragments.last?.typographicBounds.maxY : nil
             isBelowFirst = isBelowFirst || frame.minY <= height
             if frame.maxY > height { found = start }
-            return frame.maxY <= height
+            return frame.minY + (words ?? frame.height) <= height
         }
         guard isBelowFirst else { return nil }
         return found ?? (NSMaxRange(shown) == textStorage?.length ? textStorage?.length : nil)

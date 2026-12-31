@@ -101,7 +101,7 @@ struct SettingsSheet: View {
             // page's own column, the close button at the bar's end.
             PageScroll {
                 VStack(alignment: .leading, spacing: 0) { content }
-                    .id("\(page.rawValue)#\(look)")
+                    .id(look)
                     .padding(.top, MacTokens.space3)
                     .padding(.bottom, MacTokens.pageGutter)
                     .settingsColumn()
@@ -110,6 +110,8 @@ struct SettingsSheet: View {
                     .panelWidth(max(0, width - Self.navigatorWidth))
             }
             .scrollIndicators(.automatic)
+            // A scroller for each page: the next one opens at its top.
+            .id(page)
             // On the page's own surface: macOS's soft edge drew the rows through the title.
             .safeAreaInset(edge: .top, spacing: 0) {
                 Text(page.title).font(MacTokens.font(MacTokens.textSm, .semibold)).foregroundStyle(MacTokens.text)

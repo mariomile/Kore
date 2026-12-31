@@ -453,9 +453,9 @@ struct MacFolderTree: View {
     /// Every folder's direct subfolders, sorted, keyed by parent ("" = root).
     static func index(_ notes: some Sequence<NoteSummary>) -> [String: [String]] {
         var all = Set<String>()
-        for note in notes where !note.folder.isEmpty {
+        for folder in Set(notes.lazy.map(\.folder)) where !folder.isEmpty {
             var path = ""
-            for part in note.folder.split(separator: "/") {
+            for part in folder.split(separator: "/") {
                 if part.hasPrefix(".") { break }
                 path = path.isEmpty ? String(part) : path + "/" + part
                 all.insert(path)

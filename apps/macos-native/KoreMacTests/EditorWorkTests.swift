@@ -225,6 +225,37 @@ import XCTest
         spin(1)
         XCTAssertGreaterThan(headingSize(storage), MacMarkdownStyler.bodySize)
     }
+
+    /// A property changed leaves the note's lines as they are drawn; one that
+    /// makes it private, or a properties' end that goes, reads it all again.
+    func testAPropertyStylesNoLineOfTheNote() throws {
+        func styled(_ text: String) -> (styler: MacMarkdownStyler, storage: NSTextStorage) {
+            let styler = MacMarkdownStyler(), storage = NSTextStorage()
+            storage.delegate = styler
+            storage.replaceCharacters(in: NSRange(location: 0, length: 0), with: text)
+            spin(0.2)
+            return (styler, storage)
+        }
+        func looks(_ storage: NSTextStorage) -> [[NSObject?]] {
+            (0..<storage.length).map { at in
+                [NSAttributedString.Key.font, .paragraphStyle].map { storage.attribute($0, at: at, effectiveRange: nil) as? NSObject }
+            }
+        }
+        let kept = NSAttributedString.Key("test.kept")
+        let note = "---\nstatus: active\ntags:\n  - tide\n---\n\n# Harbour\n\n- Pier **one**\n\t- Boat\n\n```\ncode\n```\n\nLast words.\n"
+        for (old, new, isKept) in [("active", "a long time done", true), ("active", "off", true), ("  - tide\n", "  - tide\n  - sea\n", true), ("tags:\n  - tide\n", "", true),
+                                   ("status: active", "private: true", false), ("tide\n---\n", "tide\n", false)] {
+            let page = styled(note)
+            page.storage.addAttribute(kept, value: true, range: (note as NSString).range(of: "Last"))
+            page.storage.replaceCharacters(in: (note as NSString).range(of: old), with: new)
+            let now = page.storage.string, fresh = styled(now)
+            XCTAssertEqual(page.storage.attribute(kept, at: (now as NSString).range(of: "Last").location, effectiveRange: nil) != nil, isKept, "\(old) is \(new)")
+            XCTAssertEqual(page.styler.frontmatter, fresh.styler.frontmatter, "\(old) is \(new)")
+            XCTAssertEqual(page.styler.fences, fresh.styler.fences, "\(old) is \(new)")
+            XCTAssertEqual(page.styler.previewsAllowed, fresh.styler.previewsAllowed, "\(old) is \(new)")
+            XCTAssertTrue(looks(page.storage) == looks(fresh.storage), "\(old) is \(new): it looks as if opened that way")
+        }
+    }
 }
 
 /// A note written `---…---`, a blank line, `# Title` (Mario's Priorità P0):

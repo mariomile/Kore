@@ -276,6 +276,20 @@ final class TableCellsTests: XCTestCase {
         XCTAssertEqual(offset(h, at: CGPoint(x: hoe.minX + columns[1] + 20, y: hoe.midY)), place(h, "| hoe |  |") + 8, "an empty cell takes the caret")
     }
 
+    /// The words before a `<br>` have their place in the cell, as the ones after it.
+    func testTheWordsBeforeABreakHaveTheirPlace() throws {
+        let h = opened("Words\n\n| Bed | Plants |\n|---|---|\n| one | mint<br>sage |\n\nEnd")
+        defer { h.tearDown() }
+        let mint = try XCTUnwrap(rects(h, "mint").first), sage = try XCTUnwrap(rects(h, "sage").first)
+        XCTAssertEqual(mint.width, ("mint" as NSString).size(withAttributes: [.font: Tokens.prose(Tokens.bodySize)]).width, accuracy: 1)
+        XCTAssertEqual(mint.minX, sage.minX, accuracy: 0.5)
+        XCTAssertEqual(mint.maxY, sage.minY, accuracy: 1)
+        XCTAssertEqual(rects(h, "mint<br>sage").count, 2, "a line each")
+        let start = place(h, "mint")
+        XCTAssertEqual(offset(h, at: CGPoint(x: mint.minX + 1, y: mint.midY)), start, "at its first letter")
+        XCTAssertEqual(offset(h, at: CGPoint(x: mint.maxX + 6, y: mint.midY)), start + 4, "after its last letter")
+    }
+
     func testALinkInACellOpens() throws {
         let h = opened()
         defer { h.tearDown() }
@@ -310,6 +324,46 @@ final class TableCellsTests: XCTestCase {
         let page = h.coordinator.styler.tablePage(in: h.view.textStorage), first = try XCTUnwrap(rects(h, "soon").first).minX
         for pill in ["2019-05-14", "[[2019-05-15]]", "[Seeds](https://example.com/seeds)", "#garden"] {
             XCTAssertLessThan(first + page.measure(pill, false), words[0], pill)
+        }
+    }
+
+    /// A day, a time or a day's link hides every letter it is written with:
+    /// with no word on its line, its pill still shows whole and level with
+    /// the words beside it.
+    func testADayAloneOnACellsLineShowsItsWholePill() throws {
+        let more = (1...8).map { " column \($0) |" }.joined(), rule = String(repeating: "---|", count: 10)
+        // Each cell with a pill, and how many lines down it is.
+        let tables: [(rows: String, first: String, scrolls: Bool, pills: [(cell: Int, line: CGFloat)])] = [
+            ("| Day | Why |\n|---|---|\n| 2019-05-14 | \(Self.words) |", "for a", false, [(0, 0)]),
+            ("| Seen | Time |\(more)\n|\(rule)\n| first<br>[[2019-05-16]] | @16:30 |\(more)", "first", true, [(0, 1), (1, 0)]),
+        ]
+        for table in tables {
+            let h = opened("Words\n\n\(table.rows)\n\nEnd")
+            defer { h.tearDown() }
+            let row = try XCTUnwrap(card(h, table.first)?.cells, table.rows)
+            XCTAssertEqual(row.scroll != nil, table.scrolls, table.rows)
+            // What a wash inks (Focus mode, Find) is what keeps a font that shows.
+            for pill in table.pills where pill.line == 0 {
+                let text = row.cells[pill.cell].text
+                text.enumerateAttribute(.font, in: NSRange(location: 0, length: text.length)) { font, run, _ in
+                    guard let font = font as? UIFont, font.pointSize > 1 else { return }
+                    XCTAssertEqual((text.string as NSString).substring(with: run), "\u{A0}", "a letter under the pill in cell \(pill.cell) of \(table.rows)")
+                }
+            }
+            let edge = h.view.textContainerInset.left + h.view.textContainer.lineFragmentPadding
+            let words = try XCTUnwrap(rects(h, table.first).first, table.rows)
+            let font = Tokens.prose(Tokens.bodySize), middle = words.maxY + font.descender - font.capHeight / 2
+            EditorHarness.spin(0.1)
+            let page = Drawing(h.view)
+            for pill in table.pills {
+                // Short of the scroll bar a wide table shows for a moment under its last line.
+                let center = middle + pill.line * words.height, reach = DateChip.height / 2 + 2
+                // Inside the pill, before its words and past its round corner.
+                let left = edge + row.cells[pill.cell].left + DateChip.radius + 1
+                let drawn = try XCTUnwrap(page.span(at: left, in: center - reach...center + reach), "no pill in cell \(pill.cell) of \(table.rows)")
+                XCTAssertEqual(drawn.upperBound - drawn.lowerBound, DateChip.height, accuracy: 1.5, "cut in cell \(pill.cell) of \(table.rows)")
+                XCTAssertEqual((drawn.lowerBound + drawn.upperBound) / 2, center, accuracy: 1.5, "not level in cell \(pill.cell) of \(table.rows)")
+            }
         }
     }
 

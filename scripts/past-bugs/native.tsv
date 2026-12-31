@@ -901,6 +901,8 @@ fa45231c7	apps/ios-native/KoreNativeTests/EditorUIRowsBTests.swift#testSYN03_eve
 3fb767eb7	apps/ios-native/KoreNativeTests/ZoomMoveTests.swift#testUndoUnderAnOpenBlockLeavesItsLine	fix(ios-native): an open block keeps its lines when an Undo or a sync changes what is under it
 27906b066	apps/ios-native/KoreNativeTests/BlockSelectionTests.swift#testABlockHeldWhileTheNoteChangesMovesNothing	fix(ios-native): a block held while the note changes elsewhere goes back to its place
 39bb75eea	apps/ios-native/KoreNativeTests/BlockSelectionTests.swift#testABlockHeldWhileTheNoteChangesMovesNothing	fix(ios-native): a held block knows in a Release build too that the note changed
+61249ab2b	apps/ios-native/KoreNativeTests/TableCellsTests.swift#testADayAloneOnACellsLineShowsItsWholePill	fix(ios-native): a date or a time alone in a table's cell shows whole
+0aedeed0b	apps/ios-native/KoreNativeTests/TableCellsTests.swift#testTheWordsBeforeABreakHaveTheirPlace	fix(native): words before a line break in a table's cell have their place
 98324a79b	apps/ios-native/KoreNativeTests/KeyboardRoomTests.swift#testTheTabBarStaysAwayWhileAHardwareKeyboardWrites	fix(ios-native): the tab bar stays away while a hardware keyboard writes
 973c3a927	apps/macos-native/KoreMacTests/AppBuildTests.swift#testTheInstalledKoresVaultIsNotTheOneATestBuildOpens	fix(macos-native): a test build no longer opens the vault of the installed Kore
 9141ab5e0	apps/ios-native/KoreNativeTests/ZoomMoveTests.swift#testUndoUnderAnOpenBlockLeavesItsLine	fix(macos-native): an open block keeps its lines when an Undo or a sync changes what is under it

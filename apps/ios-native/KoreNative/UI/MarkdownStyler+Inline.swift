@@ -89,7 +89,7 @@ extension MarkdownStyler {
             } else if !active, let label = EditorSyntax.dateChipLabel(target) {
                 // `[[2026-11-16]]` reads as a chip: the link hides and keeps
                 // the chip's room on its last character.
-                let chip = DateChip(label: label, index: m.range.location)
+                let chip = DateChip(label: label, index: m.range.location, length: m.range.length)
                 s.addAttributes(hidden, range: at(m.range))
                 s.removeAttribute(.underlineStyle, range: at(m.range))
                 s.addAttribute(.kern, value: chip.width + Tokens.space1, range: NSRange(location: NSMaxRange(at(m.range)) - 1, length: 1))
@@ -236,7 +236,7 @@ extension MarkdownStyler {
         let local = NSRange(location: 0, length: ns.length)
         var chips: [DateChip] = []
         func chip(_ range: NSRange, _ label: String, icon: String? = nil, tone: DateChip.Tone = .accent) {
-            let made = DateChip(label: label, index: range.location, icon: icon, tone: tone)
+            let made = DateChip(label: label, index: range.location, icon: icon, tone: tone, length: range.length)
             let at = NSRange(location: line.location + range.location, length: range.length)
             s.addAttributes(hidden, range: at)
             s.addAttribute(.kern, value: made.width + Tokens.space1, range: NSRange(location: NSMaxRange(at) - 1, length: 1))
@@ -309,7 +309,7 @@ extension MarkdownStyler {
                     s.addAttributes(hidden, range: at(m.range))
                     // The hidden syntax's last character carries the picture's room.
                     s.addAttribute(.kern, value: size.width + Tokens.space2, range: NSRange(location: NSMaxRange(at(m.range)) - 1, length: 1))
-                    inline.append(InlineImage(source: embed.source, size: size, index: m.range.location, round: round))
+                    inline.append(InlineImage(source: embed.source, size: size, index: m.range.location, length: m.range.length, round: round))
                     continue
                 }
             }

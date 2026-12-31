@@ -546,6 +546,8 @@ final class KoreCloudSync {
     #if os(iOS)
     /// The Live Activity tokens Kore Cloud took since launch, and from which device key.
     private static var activitySent: [ActivityTarget.Kind: (deviceId: String, target: ActivityTarget)] = [:]
+    /// Kore Cloud knows no such call: a wake leaves it alone, and opening the app asks again, as it may be a newer one by then.
+    private static var activityRefused = false
 
     /// Gives Kore Cloud the tokens that show an agent at work with the app closed.
     func sendActivityTokens() {
@@ -556,7 +558,9 @@ final class KoreCloudSync {
             if let sent = Self.activitySent[kind], sent.deviceId == access.deviceId, sent.target == target { continue }
             Task {
                 do {
-                    if try await CloudClient(access: access).registerActivity(target) == .accepted { Self.activitySent[kind] = (access.deviceId, target) }
+                    let accepted = try await CloudClient(access: access).registerActivity(target) == .accepted
+                    Self.activityRefused = !accepted
+                    if accepted { Self.activitySent[kind] = (access.deviceId, target) }
                 } catch {
                     print("[kore-native] Live Activity token not sent: \(error.localizedDescription)")
                 }
@@ -576,7 +580,7 @@ final class KoreCloudSync {
         guard let access, status != .needsDeviceVault else { return .failed }
         #if os(iOS)
         // One iOS gave while the key could not be read, or whose sending failed.
-        sendActivityTokens()
+        if !Self.activityRefused { sendActivityTokens() }
         #endif
         if engine == nil { engine = CloudSyncEngine(access: access, vault: store.vault) }
         if let engine, !push.isNews(after: await engine.cursor), !unsent, edited.isEmpty, !editedAll { return .nothingNew }

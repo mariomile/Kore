@@ -56,6 +56,8 @@ final class FakeWorker: @unchecked Sendable {
     }
     /// Another device's change, right before the next one is put.
     var organizedMeanwhile: [String: Any]?
+    /// The next one put is kept, and its answer lost on the way.
+    var losesAnAnswer = false
 
     private func organize(_ request: Request) -> (Int, Data) {
         guard let there = organization else { return (404, json(["error": "not found"])) }
@@ -67,6 +69,10 @@ final class FakeWorker: @unchecked Sendable {
         let body = (try? JSONSerialization.jsonObject(with: request.body)) as? [String: Any]
         guard let held = body?["organization"] as? [String: Any], let now = organization, body?["base"] as? Int == now.version else { return (409, json(["error": "changed meanwhile"])) }
         organization = (now.version + 1, held)
+        if losesAnAnswer {
+            losesAnAnswer = false
+            return (502, Data())
+        }
         return (200, json(["version": now.version + 1]))
     }
 
@@ -648,6 +654,56 @@ final class PairingFlowTests: XCTestCase {
             try await wait("both changes are kept") { store.pins.map(\.id) == ["folder:Work", "type:book"] }
             try await wait("and sent") { VaultOrganization(file: worker.organization?.held ?? [:]).pins.map(\.id) == ["folder:Work", "type:book"] }
             XCTAssertTrue(try String(contentsOf: root.appendingPathComponent(".kore.json"), encoding: .utf8).contains("ink"), "the rest of the file stays")
+        }
+    }
+
+    /// Kore Cloud took a pin and its answer was lost: taking the pin out
+    /// before the two spoke again brought it back, on every device.
+    func testAPinTakenOutAfterALostAnswerStaysOut() async throws {
+        let worker = try FakeWorker(selfRevoke: true)
+        worker.organization = (3, ["pinned": [["folder": "Trips"]]])
+        let url = try await worker.start()
+        defer { worker.stop() }
+        try await keepingPairing {
+            let (store, root) = try store()
+            defer { try? FileManager.default.removeItem(at: root) }
+            await store.load()
+            let cloud = KoreCloudSync(store: store)
+            try await cloud.connect(link: tauriLink(url: url, code: worker.startPairing()))
+            defer { cloud.disconnect() }
+            try await wait("Kore Cloud's pin shows") { store.pins.map(\.id) == ["folder:Trips"] }
+
+            worker.losesAnAnswer = true
+            store.unpin("folder:Trips")
+            try await wait("Kore Cloud took it") { worker.organization?.version == 4 }
+            store.pin(VaultPin(kind: .folder, target: "Trips"))
+            try await wait("the pin put back is sent") { VaultOrganization(file: worker.organization?.held ?? [:]).pins.map(\.id) == ["folder:Trips"] }
+            XCTAssertEqual(store.pins.map(\.id), ["folder:Trips"])
+        }
+    }
+
+    /// A Worker without Live Activities is asked when the app opens, not at every silent push.
+    func testAWakeAsksAnOlderWorkerForNoLiveActivity() async throws {
+        let worker = try FakeWorker(selfRevoke: true)
+        let url = try await worker.start()
+        defer { worker.stop() }
+        try await keepingPairing {
+            let (store, root) = try store(), tokens = AgentIsland.tokens
+            defer {
+                AgentIsland.tokens = tokens
+                try? FileManager.default.removeItem(at: root)
+            }
+            AgentIsland.tokens = [.start: "abcd4567"]
+            let cloud = KoreCloudSync(store: store)
+            try await cloud.connect(link: tauriLink(url: url, code: worker.startPairing()))
+            func asked() -> Int { worker.calls.count { $0 == "POST /devices/activity-token" } }
+            try await wait("in sync") { if case .synced = cloud.status { asked() > 0 } else { false } }
+            try await Task.sleep(for: .milliseconds(200))
+            cloud.suspend()
+            let before = asked()
+            for _ in 0..<3 { _ = await cloud.wake(PushWake(seq: worker.seq)) }
+            try await Task.sleep(for: .milliseconds(200))
+            XCTAssertEqual(asked(), before)
         }
     }
 

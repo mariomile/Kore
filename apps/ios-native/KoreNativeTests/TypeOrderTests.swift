@@ -93,6 +93,16 @@ final class TypeOrderTests: XCTestCase {
         XCTAssertEqual(VaultOrganization.merged(file([], ["Mine"]), file(["a"], ["One"]), from: VaultOrganization()), file(["a"], ["One", "Mine"]), "a first meeting")
     }
 
+    /// `sent` may have arrived or not: what was undone here since stays undone, and what another device did stays too.
+    func testAChangeSentWithoutAnAnswerIsUndoneOnce() {
+        func pins(_ folders: String...) -> VaultOrganization { VaultOrganization(file: ["pinned": folders.map { ["folder": $0] }]) }
+        XCTAssertEqual(VaultOrganization.merged(pins("One"), pins("One", "New"), from: pins("One"), sent: pins("One", "New")), pins("One"), "pinned, sent, taken out")
+        XCTAssertEqual(VaultOrganization.merged(pins("One"), pins(), from: pins("One"), sent: pins()), pins("One"), "taken out, sent, pinned again")
+        XCTAssertEqual(VaultOrganization.merged(pins("One"), pins("One", "New", "Theirs"), from: pins("One"), sent: pins("One", "New")), pins("One", "Theirs"), "another device wrote after it")
+        XCTAssertEqual(VaultOrganization.merged(pins("One", "New"), pins("One", "Theirs"), from: pins("One"), sent: pins("One", "New")), pins("One", "Theirs", "New"), "it never arrived")
+        XCTAssertEqual(VaultOrganization.merged(pins("One", "New"), pins("New"), from: pins("One"), sent: pins("One", "New")), pins("New"), "taken out there after it")
+    }
+
     func testAKoreCloudStartedAgainTakesNothingAway() throws {
         try write(#"{"pinned":[{"folder":"One"}]}"#)
         let one = VaultOrganization(file: ["pinned": [["folder": "One"]]])

@@ -12,8 +12,17 @@ final class PinsTests: XCTestCase {
 
     private var env: [String: String] { ProcessInfo.processInfo.environment }
 
+    /// The pins and the types' order, as they were: the flows after these
+    /// open the same vault.
+    private var choices: URL { URL(fileURLWithPath: env["KORE_VAULT"] ?? "/nonexistent").appendingPathComponent(".kore.json") }
+
     override func setUp() {
         continueAfterFailure = false
+        let before = try? Data(contentsOf: choices)
+        addTeardownBlock { @MainActor [app, choices] in
+            app.terminate()
+            if let before { try? before.write(to: choices, options: .atomic) } else { try? FileManager.default.removeItem(at: choices) }
+        }
         app.launchArguments = ["-KoreVaultPath", env["KORE_VAULT"] ?? "/nonexistent", "-list.openOnFolders", "NO", "-appearance.theme", env["KORE_SCHEME"] ?? "light"]
         app.launch()
         _ = app.buttons["Daily"].firstMatch.waitForExistence(timeout: 10)

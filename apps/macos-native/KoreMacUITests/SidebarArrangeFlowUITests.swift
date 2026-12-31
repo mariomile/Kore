@@ -130,6 +130,7 @@ final class SidebarArrangeFlowUITests: KoreFlowTestCase {
     /// The types go by name until one is dragged; the order is the vault's.
     func testTypesMoveByDragAndStayMoved() throws {
         var app = launchFresh()
+        fold(app, ["Types"])
         let types = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'sidebar.type.'"))
         XCTAssertTrue(types.element(boundBy: 1).waitForExistence(timeout: 15), "the vault has two types to order")
         func order() -> [String] {
@@ -154,6 +155,7 @@ final class SidebarArrangeFlowUITests: KoreFlowTestCase {
     /// The arrow on a folder's icon closes it and opens it, on the page you are on.
     func testAFoldersArrowClosesIt() {
         let app = launchFresh()
+        fold(app, ["Folders"])
         let parent = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'sidebar.branch.'")).firstMatch
         XCTAssertTrue(parent.waitForExistence(timeout: 15), "a folder with folders has its arrow")
         let folders = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'sidebar.folder.'"))

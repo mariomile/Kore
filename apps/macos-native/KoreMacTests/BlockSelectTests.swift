@@ -270,6 +270,18 @@ final class BlockSelectTests: XCTestCase {
         }
     }
 
+    /// Sync or an agent writes the note while a grip carries a block: the note stays as it came in.
+    func testABlockCarriedWhileTheNoteChangesMovesNothing() throws {
+        let (session, view) = try editor(selecting: "One\n")
+        session.liftedFrom = view.string
+        view.textStorage?.replaceCharacters(in: NSRange(location: 0, length: 0), with: "First\n\n")
+        drag("Two", before: nil, session, view)
+        assertText(of: view, "First\n\n" + note, "changed while it was carried")
+        XCTAssertNil(session.dropTarget)
+        drag("Two", before: nil, session, view)
+        assertText(of: view, "First\n\n# Title\n\nOne\n\nThree\n\nFour\n\nTwo\n", "the next one moves as ever")
+    }
+
     /// The grip of a block that is not selected carries that block alone.
     func testTheGripOfAnotherBlockLeavesTheSelectedOnes() throws {
         let (session, view) = try editor(selecting: "Two\n\nThree\n")

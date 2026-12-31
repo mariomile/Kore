@@ -116,7 +116,15 @@ struct MacEditor<Header: View>: NSViewRepresentable {
                 switch block.kind {
                 case .collection(let fence):
                     guard let current = MacSession.current, let store = current.store else { return NSView() }
-                    return NSHostingView(rootView: CollectionEmbedCard(written: fence, actions: actions, onHeight: keep).environment(store).environment(current))
+                    weak var made: NSView?
+                    // A block above the window's top changes its room under a line being read, which stays.
+                    let settle: (CGFloat) -> Void = { [weak text] height in
+                        guard let text, let made else { return keep(height) }
+                        text.keepingPlace(under: made.frame) { keep(height) }
+                    }
+                    let card = NSHostingView(rootView: CollectionEmbedCard(written: fence, actions: actions, onHeight: settle).environment(store).environment(current))
+                    made = card
+                    return card
                 case .note(let embed):
                     guard let current = MacSession.current, let store = current.store, let session else { return NSView() }
                     // The line keeps the room the card laid itself out in.
@@ -413,6 +421,8 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     var dropTarget: Int?
     /// What those blocks cover.
     var dragged = NSRange()
+    /// The note as it was when the grip lifted them, whose places it carries.
+    var liftedFrom: String?
 
     init(path: String, vault tools: Vault, outside: OutsideFile? = nil) {
         self.path = path
@@ -535,6 +545,8 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         openPage(hiding: offset, focus: true)
         let line = (view.string as NSString).lineRange(for: NSRange(location: offset, length: 0))
         view.setSelectedRange(NSRange(location: view.firstWord(after: line.location) ?? line.location, length: 0))
+        // A page still out of sight comes back here, not where it was left.
+        view.forgetPlace()
         // Let TextKit lay out the destination before aligning it. A distant
         // fragment can still have an estimated vertical position.
         view.scrollRangeToVisible(line)
@@ -581,13 +593,14 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         // What agents wrote keeps its place until the text is read again.
         let change = TextChange(from: storage.string, to: text)
         MainActor.assumeIsolated { agentMarks.edited(change.range, change.string) }
-        keepingZoom {
-            storage.beginEditing()
-            // The styler restyles the whole note as the edit is processed.
-            storage.replaceCharacters(in: NSRange(location: 0, length: storage.length), with: text)
-            storage.endEditing()
+        view.keepingPlace(writing: text) {
+            keepingZoom {
+                // Only the lines that changed: TextKit lets go of the height of
+                // every line it is given again, and the styler styles each one.
+                storage.replaceCharacters(in: change.range, with: change.string)
+            }
+            view.setSelectedRange(NSRange(location: caret, length: 0))
         }
-        view.setSelectedRange(NSRange(location: caret, length: 0))
         history.clear()
         view.placeEmbedsSoon()
         MainActor.assumeIsolated {
@@ -957,27 +970,32 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         }
     }
 
-    /// Replaces the whole text with `change(text)` as one undoable edit.
+    /// Makes the text `change(text)` in one edit of the lines that change. Undo
+    /// and Redo are the same edit again, the other way round: the page and the
+    /// caret stay, where AppKit's own Undo goes to the words it puts back.
     func rewrite(_ change: (String) -> String) {
         closePostWords()
         guard let view = textView, let storage = view.textStorage else { return }
         let old = storage.string
         let new = change(old)
         guard new != old else { return }
-        let all = NSRange(location: 0, length: (old as NSString).length)
-        // Replacing everything drops the caret at the start, inside the
-        // frontmatter, which then unfolds as raw `---` text. Keep it where it
-        // was: before the first change it stays (a contact's details land at
+        let edit = TextChange(from: old, to: new)
+        // Before the first change the caret stays (a contact's details land at
         // the end); after it, it moves with the text (icon, cover, property).
-        let was = view.selectedRange()
-        keepingZoom {
-            guard view.shouldChangeText(in: all, replacementString: new) else { return }
-            storage.replaceCharacters(in: all, with: new)
-            view.didChangeText()
+        let caret = NSRange(location: TextChange.caret(view.selectedRange().location, from: old, to: new), length: 0)
+        view.keepingPlace(writing: new) {
+            view.breakUndoCoalescing()
+            view.undoManager?.beginUndoGrouping()
+            defer { view.undoManager?.endUndoGrouping() }
+            view.undoManager?.disableUndoRegistration()
+            keepingZoom { replace(edit.range, with: edit.string) }
+            view.undoManager?.enableUndoRegistration()
+            if storage.string != old { view.undoManager?.registerUndo(withTarget: self) { session in session.rewrite { _ in old } } }
+            // Once zoomed again: the whole note shows the caret's page as a card.
+            guard storage.string == new else { return }
+            view.setSelectedRange(caret)
         }
-        // Once zoomed again: the whole note shows the caret's page as a card.
         guard storage.string == new else { return }
-        view.setSelectedRange(NSRange(location: TextChange.caret(was.location, from: old, to: new), length: 0))
         flush()
         // One pick, not typing: the page shows it now. A beat behind, the
         // field's old value was drawn again as its card closed.

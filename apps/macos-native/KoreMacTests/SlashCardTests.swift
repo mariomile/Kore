@@ -91,6 +91,24 @@ final class SlashCardTests: XCTestCase {
         XCTAssertEqual(model.templates["templates/Meeting.md"], "# Plan\n\n- [ ] Agenda\n")
     }
 
+    func testATemplateNamedBeforeTheListComesIsFound() throws {
+        try open(templates: ["Standup": "# Standup notes\n"])
+        type("/")
+        type("standup")
+        XCTAssertEqual(model.commands, [.template("templates/Standup.md", "Standup notes")])
+        XCTAssertNotNil(card)
+    }
+
+    func testTheCardKeepsToWhatShowsOfAWindowPastTheScreensEdge() throws {
+        try open()
+        let screen = try XCTUnwrap(window.screen?.visibleFrame, "needs a screen")
+        window.setFrameOrigin(NSPoint(x: screen.maxX - 400, y: window.frame.minY))
+        let whole = SlashList.width + SlashPreview.width
+        XCTAssertLessThan(whole, window.frame.width)
+        XCTAssertFalse(TypedCard.fits(width: whole, in: window), "the window shows 400 points of its \(window.frame.width)")
+        XCTAssertTrue(TypedCard.fits(width: 300, in: window))
+    }
+
     /// Without the margins a page leaves around its words.
     func testASampleStartsAtTheCornerAndTakesTheWholeWidth() throws {
         try open()

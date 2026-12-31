@@ -76,6 +76,16 @@ import XCTest
         }
     }
 
+    /// Opened again, a task is open at the click, though its line is still the ticked one until the reload.
+    func testAReopenedTaskIsDrawnOpen() {
+        var ticked = task("[x] Call the pier")
+        ticked.checked = true
+        XCTAssertEqual(TaskRow.state(of: ticked, done: true), .done)
+        XCTAssertEqual(TaskRow.state(of: ticked, done: false), .todo)
+        XCTAssertEqual(TaskRow.state(of: task("[/] Call the pier"), done: false), .progress)
+        XCTAssertEqual(TaskRow.state(of: task("[ ] Call the pier"), done: true), .done)
+    }
+
     func testATickInANoteEndsAsTheIcon() {
         XCTAssertEqual([TaskTick.drawn(0), TaskTick.drawn(1), TaskTick.drawn(nil)], [0, 1, 1])
         XCTAssertEqual(TaskTick.scale(0), 0.7, accuracy: 0.001)

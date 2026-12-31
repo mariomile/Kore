@@ -34,6 +34,18 @@ final class AgentIslandTests: XCTestCase {
         XCTAssertEqual(next.lastAt, 1_020)
     }
 
+    /// Kore Cloud's later pushes hold no note: this iPhone puts back what it had added.
+    func testKoreCloudsNextPushKeepsTheNote() throws {
+        let known = try XCTUnwrap(started.after([write()]))
+        let pushed = State(agent: "Claude", startedAt: 1_000, lastAt: 1_060)
+        let whole = try XCTUnwrap(pushed.named(as: known))
+        XCTAssertEqual([whole.path, whole.title, whole.words], [known.path, known.title, known.words])
+        XCTAssertEqual(whole.lastAt, 1_060)
+        XCTAssertNil(whole.named(as: known), "it is all there")
+        XCTAssertNil(State(agent: "Codex", startedAt: 1_000, lastAt: 1_060).named(as: known), "another agent's note is not this one")
+        XCTAssertNil(pushed.named(as: started), "a private note left nothing to put back")
+    }
+
     func testAnOldWriteOrADeletionSaysNothing() {
         XCTAssertNil(started.after([]))
         XCTAssertNil(started.after([write(at: 200)]), "a catch-up of this morning's")

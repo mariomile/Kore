@@ -91,22 +91,28 @@ final class HeadingsPinch: NSObject, UIGestureRecognizerDelegate {
         view.panGestureRecognizer.isEnabled = true
         let writing = view.isFirstResponder
         _ = view.resignFirstResponder()
-        let page = HeadingsPage(over: view, headings: headings(in: view), changed: writing) { [weak self] in self?.open($0) }
+        let page = HeadingsPage(over: view, headings: headings(in: view), changed: writing) { [weak self] in self?.open($0) ?? {} }
         host.insertSubview(page, aboveSubview: view)
         self.page = page
     }
 
     /// The note, out of sight under its headings, goes to the one picked,
-    /// opening the fold it is in.
-    private func open(_ heading: NoteHeading) {
-        guard let view, let note else { return }
+    /// opening the fold it is in. The answer shuts that fold again.
+    private func open(_ heading: NoteHeading) -> () -> Void {
+        guard let view, let note else { return {} }
         let text = view.textStorage.string as NSString
+        var opened: [String] = []
         for fold in note.styler.foldableSections(text)
         where note.styler.isShut(fold) && NSLocationInRange(heading.location, fold.body) && !fold.key.hasPrefix(HeadingFolds.listKey) {
             note.toggleFold(fold.key, in: view)
+            opened.append(fold.key)
         }
         view.reveal(heading.location, arriving: true)
         view.layoutIfNeeded()
+        return { [weak view, weak note] in
+            guard let view, let note else { return }
+            for key in opened.reversed() { note.toggleFold(key, in: view) }
+        }
     }
 }
 
@@ -137,7 +143,9 @@ final class HeadingsPage: UIScrollView, UIGestureRecognizerDelegate {
     private let note: NoteTextView
     private let headings: [NoteHeading]
     private let text: String
-    private let open: (NoteHeading) -> Void
+    private let open: (NoteHeading) -> () -> Void
+    /// Shuts the folds the last landing opened.
+    private var shutAgain: () -> Void = {}
     private var rows: [Row] = []
     private var words: [Words] = []
     private var rowTop: CGFloat = 0
@@ -149,15 +157,19 @@ final class HeadingsPage: UIScrollView, UIGestureRecognizerDelegate {
     private var left: CGPoint?
     /// The note is going to a heading picked here.
     private var isLanding = false
+    /// The size of the page it was cut from.
+    private var madeFor: CGSize
     private let spread = UIPinchGestureRecognizer()
 
     /// `changed`: the page was just drawn anew, the keyboard gone
-    init(over note: NoteTextView, headings: [NoteHeading], changed: Bool, open: @escaping (NoteHeading) -> Void) {
+    init(over note: NoteTextView, headings: [NoteHeading], changed: Bool, open: @escaping (NoteHeading) -> () -> Void) {
         self.note = note
         self.headings = headings
         self.open = open
         text = note.textStorage.string
+        madeFor = note.bounds.size
         super.init(frame: note.frame)
+        autoresizingMask = [.flexibleWidth, .flexibleHeight]
         backgroundColor = Tokens.surfaceApp
         contentInsetAdjustmentBehavior = .never
         showsVerticalScrollIndicator = false
@@ -177,10 +189,26 @@ final class HeadingsPage: UIScrollView, UIGestureRecognizerDelegate {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
 
-    /// Made once, for this page: another size takes it away.
+    /// The keyboard that goes as the fingers close leaves a higher page; a
+    /// page of another width has its lines elsewhere, and takes it away.
     override func layoutSubviews() {
         super.layoutSubviews()
-        if superview != nil, bounds.size != note.bounds.size { removeFromSuperview() }
+        guard superview != nil, madeFor != note.bounds.size else { return }
+        guard madeFor.width == note.bounds.width else { return removeFromSuperview() }
+        madeFor = note.bounds.size
+        // A picture of the page can't be taken while it is being laid out.
+        DispatchQueue.main.async { [weak self] in self?.cutAnew() }
+    }
+
+    private func cutAnew() {
+        guard superview != nil else { return }
+        frame = note.frame
+        rows = []
+        makeRows()
+        // On the way back to the note it stays under the fingers.
+        if progress < 1, left == nil, isUserInteractionEnabled { scrollToReading() }
+        cut(redrawn: true)
+        place(progress)
     }
 
     /// VoiceOver finds the headings where it found the note: SwiftUI tells it
@@ -228,7 +256,10 @@ final class HeadingsPage: UIScrollView, UIGestureRecognizerDelegate {
         case .ended, .cancelled, .failed:
             letGo(at: spread.velocity)
             // Not opened after all: the note stands where it was.
-            if progress == 1, let left { note.setContentOffset(left, animated: false) }
+            if progress == 1, let left {
+                shutAgain()
+                note.setContentOffset(left, animated: false)
+            }
             left = nil
         default: break
         }
@@ -281,7 +312,7 @@ final class HeadingsPage: UIScrollView, UIGestureRecognizerDelegate {
         // A sync may have changed the note since: the heading is found by its words.
         let now = note.textStorage.string == text ? picked : NoteHeading.all(in: note.textStorage.string).first { $0.text == picked.text && $0.level == picked.level }
         isLanding = true
-        if let now { open(now) }
+        shutAgain = now.map(open) ?? {}
         isLanding = false
         cut(redrawn: true)
         place(1)

@@ -10,7 +10,7 @@ final class KeptNotesFlowUITests: KoreFlowTestCase {
         let app = XCUIApplication()
         // An argument stands over the stored setting: a run on a Mac with a
         // vault of its own does not open it.
-        app.launchArguments = ["-kore.mac.vaultPath", lost ?? "/nowhere/Studio Notes", "-ApplePersistenceIgnoreState", "YES", "-kore.mac.theme", theme] + Self.knownWindow
+        app.launchArguments = ["-kore.mac.vaultPath.test-build", lost ?? "/nowhere/Studio Notes", "-ApplePersistenceIgnoreState", "YES", "-kore.mac.theme", theme] + Self.knownWindow
         app.launch()
         XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 30), "the window opens")
         return app
@@ -34,9 +34,9 @@ final class KeptNotesFlowUITests: KoreFlowTestCase {
             XCTAssertTrue(named(app, "Versions").waitForExistence(timeout: 15), "the versions are at the foot of the note")
             XCTAssertTrue(named(app, "Restore this version").waitForExistence(timeout: 10), "an earlier one can be restored")
             shot(app, "versions-\(theme)")
-            let ribbon = app.descendants(matching: .any).matching(identifier: "versions.ribbon").firstMatch, newest = ribbon.value as? String
-            ribbon.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.7)).press(forDuration: 0.1, thenDragTo: ribbon.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.7)))
-            XCTAssertNotEqual(ribbon.value as? String, newest, "a drag along the ribbon goes to an earlier one")
+            let ribbon = app.descendants(matching: .any).matching(identifier: "versions.ribbon").firstMatch, pill = element(app, "versions.pill"), newest = pill.label
+            ribbon.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.7)).click(forDuration: 0.1, thenDragTo: ribbon.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.7)))
+            XCTAssertNotEqual(pill.label, newest, "a drag along the ribbon goes to an earlier one")
             shot(app, "versions-dragged-\(theme)")
             app.typeKey(.end, modifierFlags: [])
             XCTAssertTrue(named(app, "Restore this version").waitForNonExistence(timeout: 5), "there is nothing to restore on Now")
@@ -93,6 +93,8 @@ final class KeptNotesFlowUITests: KoreFlowTestCase {
         XCTAssertTrue(first.waitForExistence(timeout: 5), "and the note asks again")
         first.click()
         XCTAssertTrue(first.waitForNonExistence(timeout: 5), "the note is open to write again")
+        // ⌘Z left the caret where it was, at the note's start: the words go at its end.
+        app.typeKey(.downArrow, modifierFlags: .command)
         app.typeText("Qz")
         element(app, "notice.undo").click()
         XCTAssertTrue(waitForFile { $0.contains("January 14") && $0.contains("Qz") && $0.components(separatedBy: "# Conflict flow").count == 2 },

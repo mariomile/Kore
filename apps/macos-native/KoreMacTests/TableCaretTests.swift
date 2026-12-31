@@ -229,6 +229,23 @@ final class TableCaretTests: XCTestCase {
         }
     }
 
+    /// A press in the room beside a cell's words writes right after them, never
+    /// after the space that keeps them off the pipe.
+    func testAPressBesideTheWordsWritesAfterThem() throws {
+        for table in [Self.wrapped, Self.fitting] {
+            let view = try opened(table), hoe = range("hoe", in: view), seen = try XCTUnwrap(view.glyphRect(for: hoe))
+            for room in [4, 9, 14] as [CGFloat] {
+                let pressed = view.characterIndexForInsertion(at: NSPoint(x: seen.maxX + room, y: seen.midY))
+                XCTAssertEqual(view.placePressed(pressed), NSMaxRange(hoe), "\(room) points after the words")
+            }
+            XCTAssertEqual(view.placePressed(NSMaxRange(hoe) + 1), NSMaxRange(hoe), "beside the pipe")
+            XCTAssertEqual(view.placePressed(hoe.location - 1), hoe.location, "before the words")
+            XCTAssertEqual(view.placePressed(hoe.location + 1), hoe.location + 1, "among them")
+            let row = range("| hoe |  |", in: view)
+            XCTAssertEqual(view.placePressed(NSMaxRange(row)), NSMaxRange(row), "past the last pipe a cell opens")
+        }
+    }
+
     func testComposedWordsMoveNothingElse() throws {
         let view = try opened(Self.fitting)
         put(NSMaxRange(range("rake", in: view)), in: view)

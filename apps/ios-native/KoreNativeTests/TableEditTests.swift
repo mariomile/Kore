@@ -105,6 +105,11 @@ final class TableEditTests: XCTestCase {
         XCTAssertEqual(try resized("| A |\n|---|\n|  |\n|  |\n", to: 1, by: 0), "| A |\n|---|\n|  |\n", "one row stays")
     }
 
+    func testAColumnKoreNamedIsNothingWhereverItWentTo() throws {
+        let moved = try XCTUnwrap(table(in: "| A | Column 3 | Column 2 | Notes |\n|---|---|---|---|\n| 1 |  |  |  |\n"))
+        XCTAssertEqual((0..<moved.width).map { moved.isEmpty(column: $0) }, [false, true, true, false], "a name of the writer's own is words")
+    }
+
     func testEachCellIsFoundAgainWhereItWent() throws {
         var table = try XCTUnwrap(table(in: "| A | B |\n|---|---|\n| b | 2 |\n| a | 1 |\n"))
         table.sort(by: 0, ascending: true)

@@ -36,14 +36,26 @@ final class ChromeRest {
         !NSWorkspace.shared.isVoiceOverEnabled && (MacAppearance.focusMode || UserDefaults.standard.object(forKey: key) as? Bool ?? true)
     }
 
+    /// Whether a pane's buttons fade: only on the window's top row, where the
+    /// pointer's way back is (`isOnEdge`).
+    static func fades(_ pane: MacPane.ID, in tab: MacTab) -> Bool { tab.tree.neighbour(of: pane, toward: .top) == nil }
+
     /// A piece of the window that fades with the rest.
     func add(_ piece: NSView) { pieces.add(piece) }
+
+    /// A piece that comes into a window already resting (the sidebar rebuilt
+    /// by a change of look) starts faded, as the others are.
+    func settle(_ piece: NSView) {
+        if resting, piece.window.map(CloseKey.holdsTabs) == true { piece.alphaValue = Self.faded }
+    }
 
     // MARK: Writing
 
     /// A key changed a note's text. Every letter comes through here: it is
     /// two comparisons until the window has something to do.
     func typed(at time: TimeInterval, in window: NSWindow?) {
+        // A note's own window has nothing to hide, and its letters are not the main window's.
+        guard window.map(CloseKey.holdsTabs) ?? true else { return }
         travelled = 0
         guard !resting else { return }
         letters.append(time)
@@ -53,8 +65,6 @@ final class ChromeRest {
     }
 
     private func rest(_ window: NSWindow?) {
-        // A window with one note has no sidebar and no tabs to hide.
-        guard window.map(CloseKey.holdsTabs) ?? true else { return }
         self.window = window
         resting = true
         fade()
@@ -69,7 +79,10 @@ final class ChromeRest {
 
     // MARK: Coming back
 
-    func wake() {
+    /// `leaving` is the window whose note lost the keys: a note's own window
+    /// takes nothing from the main window's count.
+    func wake(leaving window: NSWindow? = nil) {
+        guard window.map(CloseKey.holdsTabs) ?? true else { return }
         letters = []
         travelled = 0
         guard resting else { return }
@@ -99,16 +112,18 @@ final class ChromeRest {
 
     /// Over the sidebar's column, the title bar's line or the page's buttons under it, where things faded.
     private func isOnEdge(_ event: NSEvent) -> Bool {
-        guard let window, event.window === window, let height = window.contentView?.bounds.height else { return false }
+        guard let window = event.window, CloseKey.holdsTabs(window), let height = window.contentView?.bounds.height else { return false }
         let place = event.locationInWindow
         return place.x < MacSession.current?.sideColumn ?? 0 || place.y > height - MacTokens.titleBar - MacTokens.pageBar
     }
 
     /// On layers the render server fades, turning around from where they are.
+    /// Every main window rests as one: they share the tabs and the buttons'
+    /// state, so one left in view would show what the others hide.
     private func fade() {
         let shown = resting ? Self.faded : 1
-        var pieces = pieces.allObjects.filter { $0.window === window }
-        if let window, !window.styleMask.contains(.fullScreen) {
+        var pieces = pieces.allObjects.filter { $0.window.map(CloseKey.holdsTabs) == true }
+        for window in NSApplication.shared.windows where CloseKey.holdsTabs(window) && !window.styleMask.contains(.fullScreen) {
             pieces += [.closeButton, .miniaturizeButton, .zoomButton].compactMap(window.standardWindowButton)
         }
         NSAnimationContext.runAnimationGroup { context in
@@ -119,13 +134,16 @@ final class ChromeRest {
 }
 
 extension View {
-    /// Fades with the window's other buttons while a note is written.
-    func restsWhileWriting() -> some View { modifier(RestsWhileWriting()) }
+    /// Fades with the window's other buttons while a note is written; `rests`
+    /// false for what the pointer has no way back to when it fades.
+    func restsWhileWriting(_ rests: Bool = true) -> some View { modifier(RestsWhileWriting(rests: rests)) }
 }
 
 private struct RestsWhileWriting: ViewModifier {
+    let rests: Bool
+
     func body(content: Content) -> some View {
-        let resting = ChromeRest.shared.resting
+        let resting = rests && ChromeRest.shared.resting
         content
             .opacity(resting ? ChromeRest.faded : 1)
             .animation(MacTokens.fade, value: resting)

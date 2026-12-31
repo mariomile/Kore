@@ -52,6 +52,56 @@ final class LinkPlaceTests: XCTestCase {
         XCTAssertEqual(session.tabs.map(\.panes.count), [1])
     }
 
+    func testALinkToTodayFindsTheTabHoldingItAsADay() {
+        let session = session(on: .day(Date()))
+        session.follow(plan, in: .tab)
+        session.follow(.today, in: .tab)
+        XCTAssertEqual(session.tabs.count, 2, "no second tab for today")
+        XCTAssertEqual(session.active, 0, "it comes to the front")
+        session.follow(.today, in: .beside)
+        XCTAssertEqual(session.tabs[session.active].panes.count, 1, "nor a second pane")
+    }
+
+    func testADailyNoteNamedByItsPathIsItsDayNotASecondCopy() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("link-place-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let session = MacSession()
+        session.open(folder, remember: false)
+        session.go(.today)
+        let today = try XCTUnwrap(session.store?.daily.path(for: session.clock.today))
+        session.follow(plan, in: .tab)
+        session.follow(.note(today), in: .tab)
+        XCTAssertEqual(session.tabs.map(\.route), [.today, plan])
+        XCTAssertEqual(session.route, .today)
+    }
+
+    func testALinkOpenedLaterKeepsTheClicksOwnPlace() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("link-place-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let session = MacSession()
+        session.open(folder, remember: false)
+        session.openLink("2020-01-02", in: .beside)
+        XCTAssertEqual(session.tabs.map(\.panes.count), [2], "no key is held now, as after a peek has closed")
+        session.openLink("2020-01-03", in: .tab)
+        XCTAssertEqual(session.tabs.count, 2)
+    }
+
+    func testAZoomedPaneGivesWayToTheLinkFollowed() {
+        let session = session(on: trip)
+        let left = session.tabs[session.active].focus
+        session.follow(plan, in: .beside)
+        session.toggleZoom(session.tabs[0].focus)
+        XCTAssertNotNil(session.tabs[0].zoomed)
+        session.follow(trip, in: .beside)
+        XCTAssertEqual(session.tabs[0].focus, left)
+        XCTAssertNil(session.tabs[0].zoomed, "the page the link went to shows")
+        session.toggleZoom(left)
+        session.follow(plan, in: .tab)
+        XCTAssertNil(session.tabs[0].zoomed)
+    }
+
     func testTheSettingTurnsBesideOff() throws {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: "kore-links-\(UUID().uuidString)"))
         XCTAssertEqual(LinkPlace.clicked(command: false, defaults: defaults), .tab)

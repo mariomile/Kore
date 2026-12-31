@@ -57,13 +57,22 @@ enum TableKeys {
 
     /// Whether a pipe typed at `caret` would cut a cell in two: between two of
     /// the row's own pipes, not in a link, where it starts the words shown, nor
-    /// after a backslash. A row still being written by hand has none after it.
+    /// after a backslash that escapes it (an odd run of them; after an even
+    /// one the pipe is bare). A row still being written by hand has none after it.
     static func isInCell(_ caret: Int, in text: NSString) -> Bool {
         let line = NoteLine(at: caret, in: text)
-        guard caret == 0 || text.character(at: caret - 1) != 92, let table = EditorSyntax.table(text, line.range), table.row != Row.dashes, !line.isLiteral else { return false }
+        guard let table = EditorSyntax.table(text, line.range), table.row != Row.dashes, !line.isLiteral else { return false }
         let row = text.substring(with: line.range) as NSString, at = caret - line.range.location, pipes = EditorSyntax.tableCells(row as String).pipes
-        // One more pipe there is one more that cuts, unless a link holds it.
+        // One more pipe there is one more that cuts, unless a link holds it or a backslash escapes it.
         return pipes.contains { $0 >= at } && EditorSyntax.tableCells(row.replacingCharacters(in: NSRange(location: at, length: 0), with: "|")).pipes.count > pipes.count
+    }
+
+    /// `isInCell` for a pipe typed over `selection` that stays in the words of
+    /// one cell. Over several cells, `clearing` writes the pipe as a letter.
+    static func isInCell(replacing selection: NSRange, in text: NSString) -> Bool {
+        guard selection.length > 0 else { return isInCell(selection.location, in: text) }
+        guard let table = EditorSyntax.table(text, NoteLine(at: selection.location, in: text).range) else { return false }
+        return words(in: table.rows, of: text, touching: selection).contains { $0.holds(selection) } && isInCell(selection.location, in: text)
     }
 
     // MARK: Over several cells
@@ -89,7 +98,10 @@ enum TableKeys {
         let head = edits.first ?? stay(Row(BlockModel.line(at: selection.location, in: text), in: text)
             .map { EditorSyntax.place(selection.location, among: $0.cells.map(\.words), forward: false) } ?? selection.location)
         let into = head.caret - head.range.location, letters = head.text as NSString
-        let written = Edit(range: head.range, text: letters.substring(to: into) + typed + letters.substring(from: into), caret: head.caret + (typed as NSString).length)
+        // Written in a cell, a pipe is a letter of it: one after a backslash of its own already is.
+        let slashes = (text.substring(to: head.range.location) + letters.substring(to: into)).reversed().prefix { $0 == "\\" }.count
+        let word = typed == "|" && first != nil && slashes.isMultiple(of: 2) ? "\\|" : typed
+        let written = Edit(range: head.range, text: letters.substring(to: into) + word + letters.substring(from: into), caret: head.caret + (word as NSString).length)
         guard let whole = BlockOps.merged(([written] + edits.dropFirst()).map { ($0.range, $0.text) }, in: text) else { return nil }
         return Edit(range: whole.range, text: whole.replacement, caret: written.caret)
     }

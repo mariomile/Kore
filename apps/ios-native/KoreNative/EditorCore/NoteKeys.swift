@@ -317,7 +317,11 @@ private struct Draft {
 
     mutating func type(_ typed: String) -> Bool {
         let isOnThing = !typed.isEmpty && goesUnderThing()
-        guard selection.length == 0 else { return overwrite(with: typed) }
+        guard selection.length == 0 else {
+            guard typed == "|", TableKeys.isInCell(replacing: selection, in: text) else { return overwrite(with: typed) }
+            write("\\|", over: selection)
+            return true
+        }
         if typed == "|", TableKeys.isInCell(caret, in: text) {
             write("\\|", over: selection)
             return true

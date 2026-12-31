@@ -136,7 +136,7 @@ e0d88e84c	none	fix(native-mac): the page card's glide starts whichever way the l
 eb473a651	apps/macos-native/KoreMacTests/BlockMoveLinksTests.swift#testABareNameThatMeansAnotherNoteIsNotFollowed	fix(macos-native): Move to note follows block links through BlockMoveLinks, reading only the notes that link here
 c6eab2f53	scripts/check-native-targets.test.mjs#a type whose file the target leaves out is found	fix(native): ReplaceScan stands on its own so every iOS base compiles; 0.2.35
 80bb0ceac	scripts/check-native-rules.mjs#'late-answer': {	fix(macos-native): a note's backlinks never land from a read that was superseded
-ac8fe958e	apps/macos-native/KoreMacTests/ActivityUndoTests.swift#testUndoRenamePutsTheNoteBackAndTrashesTheNewName	fix(macos-native): Activity undo never writes over a note made since, never trashes before the restore worked
+ac8fe958e	apps/macos-native/KoreMacTests/ActivityUndoTests.swift#testUndoRenameMovesTheNoteBack	fix(macos-native): Activity undo never writes over a note made since, never trashes before the restore worked
 75e3b925c	apps/ios-native/KoreNativeTests/CloudLayoutTests.swift#testTemplatesOutsideTheVaultAreNeverUsed	fix(ios-native): a template folder from Kore Cloud never leaves the vault, and a new Kore Cloud starts without the old one's layout
 c43422f5d	apps/ios-native/KoreNativeTests/CloudLayoutTests.swift#testOnlyChosenSettingsCount	fix(ios-native): only a layout someone chose on the Mac counts, never Kore's defaults
 6916513b1	none	fix(ios-native): the outline takes its taps over the strip under the date, and forgets a pick once you edit
@@ -888,3 +888,32 @@ b58e75fe1	apps/macos-native/KoreMacTests/LinkPeekTests.swift#testALinksCardComes
 37d202f1f	apps/macos-native/KoreMacTests/FullScreenCoverTests.swift#testAWindowInFullScreenIsNeverAlone	fix(macos): scrolling stays smooth in full screen on a 120 Hz screen
 98322a772	apps/macos-native/KoreMacUITests/LinkPeekFlowUITests.swift#testTheKeysStayInTheNoteWhileACardIsUp	fix(macos-native): a link's preview leaves the keyboard with the note
 edab164fe	apps/macos-native/KoreMacTests/KeychainOwnerTests.swift#testABuildWithoutATeamNeverReadsTheInstalledAppsSecrets	fix(macos-native): a local build of Kore no longer asks for the login password
+6c19067f2	apps/ios-native/KoreNativeTests/FirstReadTests.swift#testASearchBeforeTheFirstReadAnswersAtOnce	fix(ios-native): a search opened by a link answers during a vault's first read
+3fb767eb7	apps/ios-native/KoreNativeTests/ZoomMoveTests.swift#testUndoUnderAnOpenBlockLeavesItsLine	fix(ios-native): an open block keeps its lines when an Undo or a sync changes what is under it
+27906b066	apps/ios-native/KoreNativeTests/BlockSelectionTests.swift#testABlockHeldWhileTheNoteChangesMovesNothing	fix(ios-native): a block held while the note changes elsewhere goes back to its place
+39bb75eea	apps/ios-native/KoreNativeTests/BlockSelectionTests.swift#testABlockHeldWhileTheNoteChangesMovesNothing	fix(ios-native): a held block knows in a Release build too that the note changed
+98324a79b	apps/ios-native/KoreNativeTests/KeyboardRoomTests.swift#testTheTabBarStaysAwayWhileAHardwareKeyboardWrites	fix(ios-native): the tab bar stays away while a hardware keyboard writes
+973c3a927	apps/macos-native/KoreMacTests/AppBuildTests.swift#testTheInstalledKoresVaultIsNotTheOneATestBuildOpens	fix(macos-native): a test build no longer opens the vault of the installed Kore
+9141ab5e0	apps/ios-native/KoreNativeTests/ZoomMoveTests.swift#testUndoUnderAnOpenBlockLeavesItsLine	fix(macos-native): an open block keeps its lines when an Undo or a sync changes what is under it
+7914fca5f	apps/macos-native/KoreMacTests/BlockSelectTests.swift#testABlockCarriedWhileTheNoteChangesMovesNothing	fix(macos-native): a block carried by its grip stays when the note changes elsewhere
+870e29c19	apps/ios-native/KoreNativeTests/ActivityModelTests.swift#testPutBackLeavesATrashedNoteThatWasWrittenSince	fix(native): putting a session back leaves no copy of its note in the trash
+d4c7ab235	apps/macos-native/KoreMacUITests/EveryPageFlowUITests.swift#testTheNextSettingsPageOpensAtItsTop	fix(macos-native): Settings pages open at their top and Advanced fits a small window
+c22e246ac	apps/ios-native/KoreNativeTests/SaveShapeTests.swift#testNotesFromOutsideChangeTheListsOnce	fix(native): notes written by another app or device change the lists once
+09babc8a6	apps/ios-native/KoreNativeTests/SaveShapeTests.swift#testANoteSavedAgainAfterItWasTakenAwayStays	fix(native): a note saved again after sync took it away stays in the list
+c475d6361	apps/ios-native/KoreNativeTests/TypeDefinitionTests.swift#testATypeSaysWhatItsNotesAre	fix(ios-native): a type's move bar says "An expedition", not "A expedition"
+4602bcc69	apps/ios-native/KoreNativeTests/TextChangeTests.swift#testABlockIsFoundWhileItsOwnLinesStand	fix(macos-native): a block dragged to another note leaves its own even when that one changed meanwhile
+94d80cb49	apps/ios-native/KoreNativeTests/ActivityModelTests.swift#testARenamedNoteGoesBackAndForthWithItsWords	fix(native): undoing an agent's rename moves the note back and leaves no copy in the trash
+d0e305fdc	apps/macos-native/KoreMacTests/VaultWatcherTests.swift#testAnOpenNoteShowsWhatABigBatchWrote	fix(macos-native): an open note shows what a big batch from outside wrote
+9706a1cfe	apps/macos-native/KoreMacTests/BlockFitTests.swift#testABlockOpensAtTheHeightItIsDrawnAt	fix(macos-native): a board, calendar or timeline in a note ends with its cards
+cd5731a9d	scripts/check-native-rules.mjs#function endsMenu(	fix(macos): a view block's menu has a name for VoiceOver, and a double click names a tab
+75dab63cc	apps/macos-native/KoreMacTests/BlockFitTests.swift#testABlockOpensAtTheHeightItIsDrawnAt	fix(macos-native): a view in a note opens at the height it was last drawn at
+c8b774756	apps/macos-native/KoreMacTests/BlockFitTests.swift#testABlockOpensAtTheHeightItIsDrawnAt	fix(macos-native): a timeline has its scroll bar's room from the first pass
+aa33babb2	scripts/check-native-rules.mjs#'saved-secret': {	fix(ios-native): iOS no longer asks to save a token as a password
+6e245990a	apps/ios-native/KoreNativeTests/SecretFieldTests.swift#testTheFieldLeavesTheWindowEmptyAndComesBackFull	fix(ios-native): a token's field leaves the window empty
+f2346ad7c	apps/macos-native/KoreMacTests/TaskListingTests.swift#testAWrittenNoteGroupsNothingAgainUntilItIsPinned	fix(macos-native): a note written elsewhere no longer regroups the tasks of a page nobody sees
+50a26b206	apps/macos-native/KoreMacTests/CaretFollowsTextTests.swift#testTheCaretGoesWithItsLineWhileThePageScrolls	fix(macos-native): the caret stays on its row while the page scrolls, and the page never stays empty
+1d4c3ac8f	apps/macos-native/KoreMacTests/CaretClickTests.swift#testAClickBesideAPostSelectsIt	fix(macos): a click beside a saved post selects it, the caret stays by the click
+c41bf99fd	apps/macos-native/KoreMacTests/LongNotePlaceTests.swift#testAWriteFromElsewhereLeavesTheEndInSight	fix(macos): a note written elsewhere keeps the line being read in sight
+1e40870c5	apps/macos-native/KoreMacTests/SpellingGuessesTests.swift#testTheCaretInAMisspelledWordOpensNoGuesses	fix(macos): macOS's guesses never go into a note by themselves, on macOS 27.0 too
+97fc95d0c	apps/macos-native/KoreMacTests/LongNotePlaceTests.swift#testAPropertyChangedLeavesTheLineBeingRead	fix(macos): a property changed in a long note keeps up, and leaves the line being read
+8f3a71ec2	apps/macos-native/KoreMacTests/LongNotePlaceTests.swift#testAnOpenBlockStaysTheOneOfTwoAlike	fix(macos): the open block stays open when another one starts with the same words

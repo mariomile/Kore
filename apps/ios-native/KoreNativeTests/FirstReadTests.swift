@@ -31,11 +31,20 @@ final class FirstReadTests: XCTestCase {
         XCTAssertFalse(pacer.admit(at(6_000, 6_000), now: t0 + .milliseconds(900)), "nothing new")
     }
 
-    func testAWalkReportsItsProgressPaced() throws {
+    /// A vault never read before.
+    private func newVault(of count: Int) throws -> URL {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("first-read-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: root) }
+        addTeardownBlock {
+            VaultIndex.forget(root)
+            try? FileManager.default.removeItem(at: root)
+        }
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        for i in 0..<300 { try "# n\(i)\n".write(to: root.appendingPathComponent("n\(i).md"), atomically: false, encoding: .utf8) }
+        for i in 0..<count { try "# n\(i)\n".write(to: root.appendingPathComponent("n\(i).md"), atomically: false, encoding: .utf8) }
+        return root
+    }
+
+    func testAWalkReportsItsProgressPaced() throws {
+        let root = try newVault(of: 300)
         let heard = OSAllocatedUnfairLockBox()
         let listed = Vault(root: root).listNotes { heard.append($0) }
         XCTAssertEqual(listed.count, 300)
@@ -43,6 +52,32 @@ final class FirstReadTests: XCTestCase {
         XCTAssertEqual(ticks.first?.done, 0, "the start goes out")
         XCTAssertEqual(ticks.last?.done, 300, "the end goes out")
         XCTAssertLessThan(ticks.count, 20, "not one tick per file")
+    }
+
+    /// A search opened by a link is there before the list: it does not read
+    /// the whole vault itself, with nothing on screen meanwhile.
+    func testASearchBeforeTheFirstReadAnswersAtOnce() async throws {
+        let vault = Vault(root: try newVault(of: 300))
+        let index = try XCTUnwrap(vault.index)
+        XCTAssertEqual(vault.search(.parse("n7"), waits: false), [])
+        XCTAssertTrue(index.isBehind, "the read is still to come")
+        let isSettled = await index.settled()
+        XCTAssertTrue(isSettled)
+        XCTAssertEqual(vault.search(.parse("n7"), waits: false)?.first?.title, "n7")
+    }
+
+    /// The page waiting for its full answer can start the read before the
+    /// list asks for it: the list says how far that one is.
+    func testTheListHearsOfAFirstReadSomeoneElseStarted() async throws {
+        let vault = Vault(root: try newVault(of: 4_000))
+        let index = try XCTUnwrap(vault.index)
+        async let isSettled = index.settled()
+        while !index.isReadingNotes { await Task.yield() }
+        let heard = OSAllocatedUnfairLockBox()
+        XCTAssertEqual(vault.listNotes { heard.append($0) }.count, 4_000)
+        XCTAssertTrue(heard.values.contains(where: \.shown))
+        let settled = await isSettled
+        XCTAssertTrue(settled)
     }
 }
 

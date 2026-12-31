@@ -28,10 +28,10 @@ final class UndoCaretFlowUITests: KoreFlowTestCase {
         }
         XCTAssertTrue(holds(start), "the note opens")
         let undo = { app.typeKey("z", modifierFlags: .command) }
-        let selectTwo = { app.typeKey(.upArrow, modifierFlags: []); app.typeKey(.escape, modifierFlags: []) }
 
         app.typeKey(.downArrow, modifierFlags: .command)
-        selectTwo()
+        app.typeKey(.upArrow, modifierFlags: [])
+        app.typeKey(.escape, modifierFlags: [])
         app.typeText("new plan")
         XCTAssertTrue(holds("- one\n- new plan\n- three"), "typed: \(String(describing: text.value))")
         shot(app, "written-over-a-block")
@@ -41,7 +41,8 @@ final class UndoCaretFlowUITests: KoreFlowTestCase {
         app.typeKey(.downArrow, modifierFlags: .command)
         app.typeKey(.escape, modifierFlags: [])
         app.typeKey("c", modifierFlags: .command)
-        selectTwo()
+        // With a block selected, the arrow selects the one above.
+        app.typeKey(.upArrow, modifierFlags: [])
         app.typeKey("v", modifierFlags: .command)
         XCTAssertTrue(holds("- one\n- three\n- three"), "pasted: \(String(describing: text.value))")
         undo()

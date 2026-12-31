@@ -12,8 +12,10 @@
 #     -f ref=<branch> [-f 'inputs[flows]=GesturesTests'] [-f 'inputs[suites]=NoteMarksEditorTests'] \
 #     [-f 'inputs[dark]=true'] [-f 'inputs[full]=true'] [-f 'inputs[again]=true']
 #
-# TestFlight's own gates (apps/ios-native/scripts/*-gate.sh) are not here and
-# do not read these runs.
+# With `inputs[gate]=all` it runs TestFlight's own gates on that commit instead
+# (apps/ios-native/scripts/release-gate.sh and e2e-gate.sh), in three jobs, all
+# but the speed budgets, which hold for one Mac only. The gates on that Mac then
+# take the green jobs as done (scripts/gate-stages.sh).
 name: iOS native prototype build
 
 on:
@@ -62,6 +64,9 @@ on:
         description: Only the smoke tests and the ones asked for, to run a branch's red ones again
         type: boolean
         default: false
+      gate:
+        description: Only the release gates of this commit, all of them but speed, or one part (units, screens, flows) for this kind of Mac
+        default: ''
       dark_runner:
         description: Runner label for the dark flows, when they go to another kind of Mac than the rest
         default: ''
@@ -69,9 +74,10 @@ on:
 # The owner branch tests its pushes in groups: the run under way ends, and the
 # newest push waits for it. On a feature branch only the newest run matters.
 # Full passes queue apart, or a push would replace the nightly one that waits.
+# So does a gate, which a push must not cancel: it is about its own commit.
 concurrency:
-  group: ios-native-proto-${{ github.ref }}${{ inputs.full && '-full' || '' }}-${{ inputs.runner || 'xcode-27' }}
-  cancel-in-progress: ${{ github.ref_name != 'claude/project-thread-8mb9ds' }}
+  group: ios-native-proto-${{ github.ref }}${{ inputs.full && '-full' || '' }}${{ inputs.gate && format('-gate-{0}-{1}', inputs.gate, github.sha) || '' }}-${{ inputs.runner || 'xcode-27' }}
+  cancel-in-progress: ${{ !inputs.gate && github.ref_name != 'claude/project-thread-8mb9ds' }}
 
 permissions:
   contents: read
@@ -179,7 +185,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -o pipefail
-          node --test scripts/native-ci-plan.test.mjs
+          node --test scripts/native-ci-plan.test.mjs scripts/native-cloud-gate.test.mjs
           since=$(scripts/native-ci-since.sh ios-native-proto.yml)
           [ "$AGAIN" != true ] || since=$(git rev-parse HEAD)
           pick() {
@@ -193,7 +199,7 @@ jobs:
   iphone:
     name: iphone (${{ matrix.part }})
     needs: plan
-    if: github.event_name != 'push' || needs.plan.outputs.owed == 'true'
+    if: ${{ !inputs.gate && (github.event_name != 'push' || needs.plan.outputs.owed == 'true') }}
     runs-on: ${{ contains(matrix.part, 'dark') && inputs.dark_runner || inputs.runner || 'xcode-27' }}
     # A push on the owner branch owes the tests of every merge since its last green one.
     timeout-minutes: ${{ needs.plan.outputs.full == 'true' && 340 || 200 }}
@@ -265,3 +271,66 @@ jobs:
           grep -hE "error:|XCTAssert|failed" build-*.log unit.log flows-*.log 2>/dev/null | sort -u | head -100
           # Where the app stopped, when it crashed under a test.
           find ~/Library/Logs/DiagnosticReports -name "Kore Native*.ips" -exec ci/crash-frames.py {} +
+
+  # The names are what scripts/cloud-gate.py looks for.
+  gate:
+    name: gate (${{ matrix.part }})
+    needs: plan
+    if: ${{ inputs.gate }}
+    runs-on: ${{ inputs.runner || 'xcode-27' }}
+    # GitHub's Macs take about 2.5 times as long as the others.
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(inputs.gate == 'all' && '["units", "screens", "flows"]' || format('["{0}"]', inputs.gate)) }}
+    defaults:
+      run:
+        working-directory: apps/ios-native
+    env:
+      GATE_PART: ${{ matrix.part }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Generate the project
+        run: ci/generate.sh
+      - name: A runner's day that does not end mid-run
+        run: ../../scripts/native-ci-morning.sh
+      - name: Boot one simulator
+        run: ci/boot-simulator.sh
+      # The gates sign as Xcode does on our Mac, with a team no runner has.
+      - name: Unsigned builds, with the Xcode picked above
+        run: |
+          printf '%s\n' 'CODE_SIGN_IDENTITY = -' 'CODE_SIGN_STYLE = Manual' 'DEVELOPMENT_TEAM =' > "$RUNNER_TEMP/unsigned.xcconfig"
+          # Before it ci/generate.sh swaps files of the app for stand-ins: not what ships.
+          [ "$(xcrun --sdk iphonesimulator --show-sdk-version | cut -d. -f1)" -ge 27 ] || { echo "::error::the gate needs the iOS 27 SDK"; exit 1; }
+          { echo "XCODE_XCCONFIG_FILE=$RUNNER_TEMP/unsigned.xcconfig"; echo "DEVELOPER_DIR=$(xcode-select -p)"; } >> "$GITHUB_ENV"
+      - name: Release gate
+        if: ${{ matrix.part != 'flows' }}
+        run: scripts/release-gate.sh "$DEVICE"
+      - name: End to end, the app as TestFlight gets it
+        if: ${{ matrix.part == 'flows' }}
+        run: scripts/e2e-gate.sh "$DEVICE"
+      - name: Errors
+        if: failure() || cancelled()
+        run: |
+          grep -hE "error:|XCTAssert|Test Case .* failed" "${TMPDIR:-/tmp}"/kore-native-{gate,e2e}/*.log 2>/dev/null | sort -u | head -100
+          find ~/Library/Logs/DiagnosticReports -name "Kore Native*.ips" -exec ci/crash-frames.py {} +
+      - name: Verdicts and shots, in the log and in one place
+        if: always()
+        env:
+          SHOT_SIDE: ${{ inputs.shot_side || '900' }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/gate"
+          for gate in gate e2e; do cp -R "${TMPDIR:-/tmp}/kore-native-$gate" "$RUNNER_TEMP/gate/$gate" 2>/dev/null || true; done
+          rm -rf "$RUNNER_TEMP"/gate/*/vault
+          for gate in gate e2e; do (cd "$RUNNER_TEMP/gate/$gate" 2>/dev/null && "$GITHUB_WORKSPACE/apps/ios-native/ci/log-shots.sh" "$SHOT_SIDE") || true; done
+          # When each test passed, in the log: what a release says it proved, and how long it took.
+          grep -hE "Test Case .*(passed|failed) \(" "$RUNNER_TEMP"/gate/*/*.log 2>/dev/null || true
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: always()
+        with:
+          name: gate (${{ matrix.part }})
+          path: ${{ runner.temp }}/gate
+          if-no-files-found: ignore

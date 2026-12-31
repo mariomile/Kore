@@ -57,7 +57,7 @@ struct ClaudeCodeEngine: ChatEngine {
                 input: Self.fence + "\n" + Self.userLine(input) + "\n",
                 keepStdinOpen: true,
                 friendly: Self.friendly,
-                reader: ClaudeCodeLines(root: root, privatePaths: privatePaths, allowOwnTools: own)
+                reader: ClaudeCodeLines(root: root, privatePaths: privatePaths, allowOwnTools: own, resolve: { tools.resolve($0) })
             )
         }
     }
@@ -212,11 +212,14 @@ final class ClaudeCodeLines: AgentLineReader {
     /// Calls waiting for their result, by id: the chat shows a step as done
     /// once it is known to have worked, never a refused one.
     private var waiting: [String: ToolActivity] = [:]
+    /// The note a title, an alias or a link names, as the vault's index resolves it.
+    private let resolve: (String) -> String?
 
-    init(root: String, privatePaths: [String], allowOwnTools: Bool) {
+    init(root: String, privatePaths: [String], allowOwnTools: Bool, resolve: @escaping (String) -> String? = { _ in nil }) {
         self.root = root.hasSuffix("/") ? root : root + "/"
         self.privatePaths = privatePaths
         self.allowOwnTools = allowOwnTools
+        self.resolve = resolve
     }
 
     func read(_ line: String, send: (String) -> Void) -> [AgentLine] {
@@ -327,12 +330,12 @@ final class ClaudeCodeLines: AgentLineReader {
         }
     }
 
-    /// The vault's note a Kore tool names, as a path or as a day; nil for a
-    /// title or an alias, which only the tool itself can look up.
+    /// The vault's note a Kore tool names: a path, else a title, an alias or
+    /// a day, as the vault's index resolves it.
     private func note(_ named: String) -> String? {
         let path = named.hasSuffix(".md") ? named : named + ".md"
         guard !path.hasPrefix("/"), !path.contains("..") else { return nil }
-        return [path, "daily/" + path].first { FileManager.default.fileExists(atPath: root + $0) }
+        return [path, "daily/" + path].first { FileManager.default.fileExists(atPath: root + $0) } ?? resolve(named)
     }
 
     /// What a Write or Edit changed, so the chat can undo it: the text before

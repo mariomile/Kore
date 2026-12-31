@@ -26,8 +26,8 @@ settings:
     SWIFT_STRICT_CONCURRENCY: minimal
     DEVELOPMENT_TEAM: ZQG9377GFQ
     CODE_SIGN_STYLE: Automatic
-    MARKETING_VERSION: '0.2.63'
-    CURRENT_PROJECT_VERSION: '202612300500'
+    MARKETING_VERSION: '0.2.64'
+    CURRENT_PROJECT_VERSION: '202612310400'
     # The iPhone sources gate their few platform bits on this.
     SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) KORE_MAC
   # The base line above replaces XcodeGen's Debug preset, so DEBUG goes
@@ -148,6 +148,8 @@ targets:
       - path: ../ios-native/KoreNative/EditorCore/NotePick.swift
         group: Shared
       - path: ../ios-native/KoreNative/EditorCore/OpenPage.swift
+        group: Shared
+      - path: ../ios-native/KoreNative/EditorCore/ZoomMove.swift
         group: Shared
       - path: ../ios-native/KoreNative/EditorCore/KeysAroundPages.swift
         group: Shared
@@ -672,6 +674,9 @@ targets:
         group: Shared
       # Files that are no notes, and personalities: another name, the trash and back.
       - path: ../ios-native/KoreNativeTests/FileMovesTests.swift
+        group: Shared
+      # A new note, without a file until its first word.
+      - path: ../ios-native/KoreNativeTests/NoteDraftTests.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/PersonalityTests.swift
         group: Shared

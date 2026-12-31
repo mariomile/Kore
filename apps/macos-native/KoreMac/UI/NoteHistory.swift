@@ -28,7 +28,7 @@ enum NoteGit {
 
     static func history(of path: String, in root: URL, limit: Int = 20) -> [NoteVersion] {
         guard available,
-              let out = run("/usr/bin/git", ["log", "--follow", "-n", String(limit), "--raw", "--no-abbrev",
+              let out = run("/usr/bin/git", ["log", "--follow", "-n", String(limit), "--raw", "--diff-merges=first-parent", "--no-abbrev",
                                              "--format=%x1e%H%x1f%ct%x1f%an%x1f%(trailers:key=Kore-Agent,valueonly,separator=%x2C)%x1f%(trailers:key=Kore-Why,valueonly,separator=%x1d)%x1f%s", "--", path], in: root)
         else { return [] }
         return out.split(separator: "\u{1e}").compactMap { record in

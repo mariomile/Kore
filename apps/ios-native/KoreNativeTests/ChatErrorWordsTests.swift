@@ -15,6 +15,12 @@ final class ChatErrorWordsTests: XCTestCase {
         ] { XCTAssertEqual(ChatErrorWords.plain(raw), words, raw) }
     }
 
+    func testAnotherNotFoundErrorIsNotAboutTheModel() {
+        let raw = #"{"type":"error","error":{"type":"not_found_error","message":"Resource not found"}}"#
+        XCTAssertEqual(ChatErrorWords.plain(raw), raw)
+        XCTAssertEqual(ChatErrorWords.plain(#"{"type":"not_found_error","message":"model: claude-nope"}"#), "Your account can\u{2019}t use this model. Pick another one.")
+    }
+
     func testALimitSaysWhenItEnds() {
         let words = ChatErrorWords.plain("Claude AI usage limit reached|1735603200")
         XCTAssertTrue(words.hasPrefix("You\u{2019}ve reached your Claude limit. It starts again on "), words)

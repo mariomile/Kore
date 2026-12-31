@@ -22,10 +22,7 @@ final class FolderPagesTests: XCTestCase {
     }
 
     private func openFolders(titled title: String) {
-        app.buttons["New"].firstMatch.tap()
-        XCTAssertTrue(app.descendants(matching: .any)["capture-field"].firstMatch.waitForExistence(timeout: 4))
-        app.typeText(title)
-        app.buttons["capture-note"].tap()
+        app.openCapture(title, to: "note")
         XCTAssertTrue(app.buttons["capture-folder"].waitForExistence(timeout: 3), "a note says where it goes")
         shot("capture-note-folder")
         app.buttons["capture-folder"].tap()

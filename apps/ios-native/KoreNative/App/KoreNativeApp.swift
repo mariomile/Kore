@@ -22,8 +22,9 @@ struct KoreNativeApp: App {
     /// What's new, opened from that toast (`since`: the version before the update).
     @State private var showsWhatsNew = false
     @State private var showCapture = false
+    @State private var showRecord = false
     @State private var showChat = false
-    /// Settings, opened on one of its pages: the sync pill's tap, or search.
+    /// Settings, opened on one of its pages: search.
     @State private var settingsPage: SettingsPage?
     /// Global search, opened by pulling down from the top of a root screen.
     @State private var showSearch = false
@@ -130,6 +131,7 @@ struct KoreNativeApp: App {
                             capturedTask = task
                         })
                     }
+                    .sheet(isPresented: $showRecord) { RecordSheet() }
                     .fullScreenCover(isPresented: $showChat, onDismiss: loadRecentChats) {
                         ChatScreen(openNote: { path in
                             showChat = false
@@ -281,7 +283,7 @@ struct KoreNativeApp: App {
                 fillSourceNotes()
                 publishShareTargets()
                 if inbox.newNote { openNewNote() }
-                if inbox.captureTask || inbox.record { showCapture = true }
+                if inbox.captureTask { showCapture = true } else { recordIfAsked() }
                 if let target = inbox.openPath { inbox.openPath = nil; openNote(at: target) }
                 let files = waitingFiles
                 waitingFiles = []
@@ -347,9 +349,9 @@ struct KoreNativeApp: App {
             .onChange(of: inbox.captureTask) { _, pending in
                 if pending, session.phase == .ready { showCapture = true }
             }
-            // Record: Siri, the widget, the quick action or `korenative://record`.
+            // Record: the mic in Daily, Siri, the widget, the quick action or `korenative://record`.
             .onChange(of: inbox.record) { _, pending in
-                if pending, session.phase == .ready { showCapture = true }
+                if pending, session.phase == .ready { recordIfAsked() }
             }
             .onChange(of: inbox.search) { _, words in
                 guard words != nil else { return }
@@ -418,39 +420,13 @@ struct KoreNativeApp: App {
 
     private func tabBar(vertical: Bool, chatZoom: Namespace.ID) -> some View {
         KoreTabBar(tab: $tabs.tab, reselect: popToRoot, doubleTap: doubleTap, chat: { openChat(.new) }, new: { showCapture = true }, showToday: { tabs.openToday() },
-                   quick: quickItems, recentChats: recentChats.map { chat in
-                       QuickItem(id: chat.id.uuidString, title: chat.title, icon: "Chat") { openChat(.conversation(chat.id)) }
-                   }, vertical: vertical, chatZoom: chatZoom, openSync: { settingsPage = .sync })
+                   menu: { holdMenus.menu($0) }, actions: holdMenus.actions, vertical: vertical, chatZoom: chatZoom)
             .transition(ReduceMotion.isOn ? .opacity : .move(edge: vertical ? .leading : .bottom).combined(with: .opacity))
     }
 
-    /// Holding a tab: Daily offers the last six days, All notes the notes
-    /// opened last on this phone. Tasks has no shortcuts.
-    private func quickItems(_ item: AppTab) -> [QuickItem] {
-        guard store.loaded else { return [] }
-        switch item {
-        case .daily:
-            let calendar = Calendar.current
-            let today = calendar.startOfDay(for: .now)
-            return (0..<6).compactMap { calendar.date(byAdding: .day, value: -$0, to: today) }.map { day in
-                let title = calendar.isDateInToday(day) ? "Today" : calendar.isDateInYesterday(day) ? "Yesterday"
-                    : DatePrefs.mobileDayTitle(day)
-                return QuickItem(id: day.ISO8601Format(), title: title, icon: "CalendarDays") {
-                    tabs.open(day: day)
-                }
-            }
-        case .all:
-            // Opened on this phone, latest first, as Tauri's noteOpens.
-            let notes = store.opens.sorted { $0.value > $1.value }
-                .compactMap { open in open.key.hasSuffix(".md") ? store.note(at: open.key) : nil }
-                .prefix(6)
-            guard !notes.isEmpty else { return [QuickItem(id: "", title: "No notes opened yet", icon: "Note", disabled: true) {}] }
-            return notes.map { note in
-                QuickItem(id: note.path, title: note.displayTitle, icon: "Note") { openNote(at: note.path) }
-            }
-        case .tasks:
-            return []
-        }
+    /// What holding a tab offers, and what VoiceOver starts from any of them.
+    private var holdMenus: HoldMenus {
+        HoldMenus(store: store, tabs: tabs, chats: recentChats, openNote: openNote(at:), openChat: openChat)
     }
 
     /// Search by meaning: embeds new and changed notes in the background.
@@ -471,10 +447,10 @@ struct KoreNativeApp: App {
         }
     }
 
-    /// The Chat button's long-press menu: the six latest chats.
+    /// The held Chat button's menu: the latest chats.
     private func loadRecentChats() {
         let history = ChatHistory()
-        recentChats = history.conversations.prefix(6).map { ($0.id, $0.title) }
+        recentChats = history.conversations.prefix(3).map { ($0.id, $0.title) }
     }
 
     /// Global search on `query`, or empty.
@@ -504,7 +480,7 @@ struct KoreNativeApp: App {
         case .memory: tabs.open(.all, NavigationPath([FileRoute.memory]))
         case .activity: tabs.open(.all, NavigationPath([FileRoute.activity]))
         case .recentlyDeleted: tabs.open(.all, NavigationPath([FileRoute.recentlyDeleted]))
-        case .settings: tabs.open(.daily, NavigationPath([SettingsRoute()]))
+        case .settings: tabs.open(.all, NavigationPath([SettingsRoute()]))
         case .settingsPage(let page): settingsPage = page
         case .chat: openChat(.new)
         }
@@ -518,18 +494,13 @@ struct KoreNativeApp: App {
     }
 
     /// Tauri's double tap on a tab: Daily lands on today with the caret at
-    /// its end, Notes opens All notes searching, Tasks focuses its search.
+    /// its end, Notes searches everything, Tasks focuses its search.
     private func doubleTap(_ item: AppTab) {
         switch item {
         case .daily:
-            tabs.openToday()
-            let path = store.daily.path(for: .now)
-            // After the pager settles on today and its editor is built.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
-                NotificationCenter.default.post(name: .koreWriteAtEnd, object: path)
-            }
+            holdMenus.write(in: .now)
         case .all:
-            tabs.open(.all, NavigationPath([NoteListScreen.Place(focusSearch: true)]))
+            search("")
         case .tasks:
             tabs.open(.tasks)
             NotificationCenter.default.post(name: .koreFocusTaskSearch, object: nil)
@@ -631,10 +602,16 @@ struct KoreNativeApp: App {
         }
     }
 
+    /// The memo's own sheet; a capture sheet already open records in place.
+    private func recordIfAsked() {
+        guard inbox.record, !showCapture else { return }
+        inbox.record = false
+        showRecord = true
+    }
+
     private func openNewNote() {
         inbox.newNote = false
-        guard let note = store.newNote() else { return }
-        tabs.open(.all, NavigationPath([note]))
+        tabs.open(.all, NavigationPath([store.newDraft(at: nil)]))
     }
 
     /// Offers what the old iPhone app handed over, when there is any and it

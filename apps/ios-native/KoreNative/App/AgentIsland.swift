@@ -13,6 +13,10 @@ enum AgentIsland {
     /// What Kore Cloud needs, in hex: to start one, and to go on with the one there is.
     private(set) static var tokens: [ActivityTarget.Kind: String] = [:]
     private static var isListening = false
+    private static var followed: Set<String> = []
+    /// What this iPhone last added, by activity: Kore Cloud's next push leaves it out.
+    private static var added: [String: AgentActivityAttributes.ContentState] = [:]
+    private static var last: Task<Void, Never>?
 
     /// Once for a launch, also the one iOS makes for an activity just started.
     static func listen() {
@@ -25,7 +29,22 @@ enum AgentIsland {
             for await activity in Running.activityUpdates {
                 // Another one is still there when Kore Cloud lost track of it.
                 for old in Running.activities where old.id != activity.id { await old.end(nil, dismissalPolicy: .immediate) }
-                Task { for await token in activity.pushTokenUpdates { took(token, .update) } }
+                follow(activity)
+            }
+        }
+        // The one iOS launched the app for may have begun before this listened.
+        Running.activities.forEach(follow)
+    }
+
+    private static func follow(_ activity: Running) {
+        guard followed.insert(activity.id).inserted else { return }
+        Task { for await token in activity.pushTokenUpdates { took(token, .update) } }
+        Task {
+            for await _ in activity.contentUpdates {
+                await inTurn {
+                    guard let known = added[activity.id], let whole = activity.content.state.named(as: known) else { return }
+                    await activity.update(ActivityContent(state: whole, staleDate: activity.content.staleDate))
+                }
             }
         }
     }
@@ -36,12 +55,34 @@ enum AgentIsland {
     }
 
     /// Agents' writes just came in: the activity names the note, and shows the last words.
-    static func show(_ writes: [AgentWrite]) {
-        for activity in Running.activities where activity.activityState == .active || activity.activityState == .stale {
-            guard let next = activity.content.state.after(writes) else { continue }
-            let stale = Date(timeIntervalSince1970: Double(next.lastAt + AgentActivityAttributes.quiet))
-            Task { await activity.update(ActivityContent(state: next, staleDate: stale)) }
+    /// It returns once they do: a wake in the background ends with it.
+    static func show(_ writes: [AgentWrite]) async {
+        await inTurn {
+            for activity in Running.activities where activity.activityState == .active || activity.activityState == .stale {
+                guard let next = activity.content.state.after(writes) else { continue }
+                added[activity.id] = next
+                let stale = Date(timeIntervalSince1970: Double(next.lastAt + AgentActivityAttributes.quiet))
+                await activity.update(ActivityContent(state: next, staleDate: stale))
+            }
         }
+    }
+
+    /// One change to what the activity says after the other, each made on what
+    /// the one before left: older words never land on newer ones.
+    private static func inTurn(_ change: @escaping @MainActor () async -> Void) async {
+        let before = last
+        let now = Task {
+            await before?.value
+            await change()
+        }
+        last = now
+        await now.value
+    }
+
+    /// Kore Cloud is off: nothing of the vault stays on the Lock Screen.
+    static func clear() {
+        added = [:]
+        for activity in Running.activities { Task { await activity.end(nil, dismissalPolicy: .immediate) } }
     }
 
     /// The user is in Kore: one whose agent is long done goes, should Kore
@@ -62,7 +103,7 @@ enum AgentIsland {
         guard let path = UserDefaults.standard.string(forKey: "KoreDemoAgentIslandNote"), let vault = BackgroundSync.session?.store.vault,
               let text = try? vault.read(path) else { return }
         let before = text.split(separator: "\n", omittingEmptySubsequences: false).dropLast(2).joined(separator: "\n")
-        show([AgentWrite(path: path, agent: agent, why: nil, atMs: Int64(now) * 1000, seq: 1, before: before, after: text)])
+        Task { await show([AgentWrite(path: path, agent: agent, why: nil, atMs: Int64(now) * 1000, seq: 1, before: before, after: text)]) }
     }
 }
 
@@ -80,6 +121,15 @@ extension AgentActivityAttributes.ContentState {
         next.title = hidden ? nil : NoteText.summarize(text, path: last.path).title
         next.words = hidden ? nil : Self.lastWords(from: last.before, to: text)
         return next == self ? nil : next
+    }
+
+    /// The note and its words as this iPhone last gave them, for the same agent's
+    /// state from Kore Cloud, which has none; nil when there is nothing to add.
+    func named(as known: Self) -> Self? {
+        guard path == nil, known.path != nil, known.agent == agent, known.startedAt == startedAt else { return nil }
+        var next = self
+        (next.path, next.title, next.words) = (known.path, known.title, known.words)
+        return next
     }
 
     /// The last line written that says something, without its marks: a task and a heading count too.

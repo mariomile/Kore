@@ -68,6 +68,14 @@ final class BlockMoveTests: XCTestCase {
         XCTAssertNil(moving("- in", up: false, in: "- a\n  - in\n- b\n"))
     }
 
+    /// An item with words set in under it is one of its list too: no room comes between.
+    func testItemsWithWordsUnderThemStayTight() {
+        XCTAssertEqual(dropping("Two", before: "- One", in: "Up.\n\n- One\n  a\n- Two\n  b\n\nDown.\n"), "Up.\n\n- Two\n  b\n- One\n  a\n\nDown.\n")
+        XCTAssertEqual(moving("One", up: false, in: "Up.\n\n- One\n  a\n- Two\n  b\n\nDown.\n"), "Up.\n\n- Two\n  b\n- One\n  a\n\nDown.\n")
+        // Words of no list that end set in keep their room.
+        XCTAssertEqual(dropping("Item", before: "Down", in: "- Item\n\nWords\n  set in\nDown.\n"), "Words\n  set in\n\n- Item\n\nDown.\n")
+    }
+
     /// Numbers go by place, from the one the list started with, in the same edit.
     func testNumbersCountAgainInTheListsLeftAndJoined() {
         XCTAssertEqual(moving("b", up: true, in: "3. a\n4. b\n"), "3. b\n4. a\n")

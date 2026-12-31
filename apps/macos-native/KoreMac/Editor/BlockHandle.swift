@@ -333,6 +333,12 @@ extension EditorSession {
     /// several selected blocks carries them all, and they stay selected.
     func dragBlock(from line: NSRange, to point: NSPoint?, event: NSEvent) {
         guard let view = textView else { return }
+        // The note changed under the blocks (a sync, an agent): they stay, whatever is there now.
+        guard isAsLifted(view) else {
+            view.showDrop(at: nil)
+            if point == nil { endDrag(in: view) }
+            return
+        }
         let text = view.string as NSString
         let carried = { line.location < text.length ? BlockMove.carried(self.blocks(at: line.location), in: text, fences: self.styler.fences) : [] }
         guard let point else {
@@ -354,6 +360,7 @@ extension EditorSession {
             let blocks = carried()
             guard let first = blocks.first else { endDrag(in: view); return }
             dragged = blocks.reduce(first, NSUnionRange)
+            liftedFrom = view.string
             view.gripDragging = true
             wakeDays()
         }
@@ -367,7 +374,11 @@ extension EditorSession {
         MainActor.assumeIsolated { MacDayDrop.shared.begin(from: vault.naming.daily.date(of: path)) }
     }
 
+    /// Whether the note is the one the grip lifted its blocks from.
+    func isAsLifted(_ view: MacNoteTextView) -> Bool { liftedFrom.map { ($0 as NSString).isEqual(to: view.string) } ?? true }
+
     func endDrag(in view: MacNoteTextView) {
+        liftedFrom = nil
         view.gripDragging = false
         view.showDrop(at: nil)
         dropTarget = nil

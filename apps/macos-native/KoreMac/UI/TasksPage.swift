@@ -42,12 +42,10 @@ struct TasksPage: View {
 
     private var current: TaskListing {
         let daily = store.daily
-        let source = TaskListing.Source(store: ObjectIdentifier(store), tasks: store.tasksVersion, notes: store.notesVersion,
-                                        filters: filters, person: person, day: session.clock.today, daily: daily.folder + "|" + daily.format)
         let listing = Self.listing
-        listing.update(source, open: store.tasks ?? [], done: store.completedTasks ?? [], layout: daily, now: Date()) {
-            Set(store.notes.filter(\.pinned).map(\.path))
-        }
+        let source = TaskListing.Source(store: ObjectIdentifier(store), tasks: store.tasksVersion, pins: listing.pins(in: store),
+                                        filters: filters, person: person, day: session.clock.today, daily: daily.folder + "|" + daily.format)
+        listing.update(source, open: store.tasks ?? [], done: store.completedTasks ?? [], layout: daily, now: Date())
         return listing
     }
 
@@ -274,7 +272,7 @@ struct TasksPage: View {
     // MARK: Rows
 
     /// One just ticked is still on screen, and no longer counted.
-    private func count(of group: TaskGroup) -> Int { group.count - group.tasks.count { task in desk.ticking[task.id].map { $0 != task.checked } ?? false } }
+    private func count(of group: TaskGroup) -> Int { group.count - (group.tasks + group.folded).count { task in desk.ticking[task.id].map { $0 != task.checked } ?? false } }
 
     /// What the list shows of `group`: its folded tasks once they are opened.
     private func rows(of group: TaskGroup) -> [TaskItem] { unfolded ? group.tasks + group.folded : group.tasks }

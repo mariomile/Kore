@@ -87,7 +87,8 @@ final class BlockSelectionTests: XCTestCase {
     }
 
     /// A hold on `from`, a slide to below `to`, a let go (BlockDrag's own steps).
-    private func drag(_ h: EditorHarness, from: String, to: String) -> Bool {
+    /// `change` comes in while the block is held, `late` once it is let go.
+    private func drag(_ h: EditorHarness, from: String, to: String, change: () -> Void = {}, late: () -> Void = {}) -> Bool {
         guard let blocks = h.coordinator.blockDrag else { return false }
         let a = CGPoint(x: 8, y: caret(h, at(h, from)).midY)
         let b = CGPoint(x: 8, y: caret(h, at(h, to) + 1).maxY + 12)
@@ -96,7 +97,9 @@ final class BlockSelectionTests: XCTestCase {
             blocks.track(.changed, at: CGPoint(x: 8, y: a.y + (b.y - a.y) * CGFloat(i) / 8))
             EditorHarness.spin(0.02)
         }
+        change()
         blocks.track(.ended, at: b)
+        late()
         EditorHarness.spin(0.9)
         return true
     }
@@ -618,6 +621,23 @@ final class BlockSelectionTests: XCTestCase {
         EditorHarness.spin(0.3)
         XCTAssertTrue(drag(h, from: "c", to: "d"), "the held block lifts")
         XCTAssertEqual(h.text, "b\nd\na\nc", "the held block joins the selection and both move, got \(h.text.debugDescription)")
+    }
+
+    /// Sync or an agent writes the note while a finger holds a block: the block
+    /// goes back and the note stays as it came in, longer or shorter.
+    func testABlockHeldWhileTheNoteChangesMovesNothing() {
+        for (text, last) in [("first\n\na\nb\nc\nd", "d"), ("a\nb", "b")] {
+            for late in [false, true] {
+                let h = opened("a\nb\nc\nd")
+                defer { h.tearDown() }
+                let write = { h.diskChange(text) }
+                XCTAssertTrue(drag(h, from: "b", to: "d", change: late ? {} : write, late: late ? write : {}), "the held block lifts")
+                XCTAssertEqual(h.text, text, late ? "changed as the card came down" : "changed under the finger")
+                XCTAssertFalse(BlockDrag.holding)
+                XCTAssertTrue(drag(h, from: "a", to: last), "the next hold lifts as ever")
+                XCTAssertTrue(h.text.hasSuffix(last + "\na"), "and moves: \(h.text.debugDescription)")
+            }
+        }
     }
 
     func testAHoldLetGoInPlaceSelectsTheBlock() {

@@ -93,10 +93,23 @@ struct CollectionPage: View {
         flight.change(keepsPlace: [.table, .list, .grid].contains(state.current.view), work)
     }
 
+    /// How far ⇧⌘] (1) and ⇧⌘[ (-1) move through the views: by the character
+    /// the key types on this layout, which Shift may have made a brace. Where
+    /// a bracket takes Option (Italian, German) it is the key in its US place,
+    /// unless that one zooms or asks for help (Dvorak).
+    static func viewStep(_ characters: String?, key: UInt16) -> Int? {
+        switch characters ?? "" {
+        case "]", "}": 1
+        case "[", "{": -1
+        case "+", "=", "?", "/": nil
+        default: [30: 1, 33: -1][key]
+        }
+    }
+
     /// ⇧⌘] and ⇧⌘[ show the next view and the one before, around the ends.
     private func step(_ event: NSEvent, _ state: TypeViewState) -> Bool {
         guard visibility.front, event.modifierFlags.intersection([.command, .option, .control, .shift]) == [.command, .shift],
-              let by = [30: 1, 33: -1][event.keyCode], state.views.count > 1,
+              let by = Self.viewStep(event.charactersIgnoringModifiers, key: event.keyCode), state.views.count > 1,
               let place = state.views.firstIndex(where: { $0.id == state.current.id }) else { return false }
         let next = state.views[(place + by + state.views.count) % state.views.count].id
         turn(state) { state.show(next) }
@@ -292,8 +305,11 @@ struct CollectionBoard: View {
     let rows: [TypeRow]
     let lane: SchemaProperty
     let properties: [SchemaProperty]
+    /// The room its tallest lane asks for, for a board that ends with its cards.
+    var onFit: (CGFloat) -> Void = { _ in }
     let write: (NoteSummary, String, FrontmatterValue?) -> Void
     let create: ([String: FrontmatterValue]) -> Void
+    @State private var fits: [String: CGFloat] = [:]
 
     var body: some View {
         let lanes = TypeLens.lanes(rows, by: lane)
@@ -301,13 +317,16 @@ struct CollectionBoard: View {
             HStack(alignment: .top, spacing: MacTokens.space4) {
                 ForEach(lanes) { column in
                     CollectionLane(column: column, lanes: lanes, field: lane, properties: properties.filter { $0.key != lane.key },
-                              write: write, create: create)
+                                   onFit: { fits[column.id] = $0 }, write: write, create: create)
                 }
             }
             .padding(.leading, NotesTable.inset)
             .padding(.trailing, MacTokens.space6)
             .padding(.bottom, MacTokens.space6)
             .frame(maxHeight: .infinity, alignment: .top)
+        }
+        .onChange(of: lanes.compactMap { fits[$0.id] }.max(), initial: true) {
+            if let tallest = $1 { onFit(tallest + MacTokens.space6 + NSScroller.shownWidth) }
         }
     }
 }
@@ -317,9 +336,12 @@ private struct CollectionLane: View {
     let lanes: [TypeLane]
     let field: SchemaProperty
     let properties: [SchemaProperty]
+    let onFit: (CGFloat) -> Void
     let write: (NoteSummary, String, FrontmatterValue?) -> Void
     let create: ([String: FrontmatterValue]) -> Void
     @State private var targeted = false
+
+    private static let headerHeight: CGFloat = 28
 
     /// About to receive a card with a grey accent, whose soft fill alone is
     /// close to the lane's own tone.
@@ -343,7 +365,7 @@ private struct CollectionLane: View {
                 .iconHelp("New note in \(column.label)")
             }
             .padding(.horizontal, MacTokens.space2)
-            .frame(height: 28)
+            .frame(height: Self.headerHeight)
             PageScroll {
                 VStack(spacing: MacTokens.space2) {
                     ForEach(column.rows) { row in
@@ -352,6 +374,8 @@ private struct CollectionLane: View {
                     }
                 }
                 .padding(.bottom, MacTokens.space2)
+                // The lane's own room: its header, the gap under it and its padding around the cards.
+                .onGeometryChange(for: CGFloat.self) { ceil($0.size.height) } action: { onFit($0 + Self.headerHeight + 3 * MacTokens.space2) }
             }
             .scrollIndicators(.never)
         }
@@ -419,11 +443,14 @@ struct CollectionGrid: View {
     let rows: [TypeRow]
     let properties: [SchemaProperty]
     @Environment(TitleFlight.self) private var flight: TitleFlight?
+    /// Where the grid opens, kept until its cards are there to scroll to.
+    @State private var opening: String?
+    @State private var isDealt = false
 
     var body: some View {
         ScrollViewReader { scroll in
             ScrollView {
-                CardColumns(items: rows, content: { .note($0.note) }) { row in
+                CardColumns(items: rows, content: { .note($0.note) }, dealt: { isDealt = true; open(scroll) }) { row in
                     NoteCard(note: row.note, chips: CardChip.shown(row, properties))
                 }
                 .padding(.leading, NotesTable.inset)
@@ -432,10 +459,18 @@ struct CollectionGrid: View {
                 .padding(.bottom, MacTokens.space10)
             }
             .onAppear {
-                if let place = flight?.opening, place != rows.first?.id { scroll.scrollTo(place, anchor: .top) }
+                opening = flight?.opening
+                open(scroll)
             }
         }
         .accessibilityIdentifier("type.grid")
+    }
+
+    /// Scrolls to where the grid opens, once its cards are in.
+    private func open(_ scroll: ScrollViewProxy) {
+        guard isDealt, let place = opening else { return }
+        opening = nil
+        if place != rows.first?.id { Task { @MainActor in scroll.scrollTo(place, anchor: .top) } }
     }
 }
 

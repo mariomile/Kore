@@ -72,7 +72,7 @@ struct VersionText: NSViewRepresentable {
             styler.restyle((storage.string as NSString).paragraphRange(for: changed), in: storage)
         }
         // What changes is in sight: on a long page it can be far below.
-        if let place = edge ?? step.start { bring(place, in: text, scroll) }
+        if let start = step.start { bring(edge ?? start, in: text, scroll) }
     }
 
     private var overlays: [(range: NSRange, attributes: [NSAttributedString.Key: Any])] {

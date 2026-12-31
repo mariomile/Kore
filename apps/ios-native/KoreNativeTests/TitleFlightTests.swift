@@ -109,6 +109,25 @@ final class TitleFlightTests: XCTestCase {
         XCTAssertNil(opening, "a board has no first note")
     }
 
+    func testWithReduceMotionNothingFliesOrFadesButAnOrderedLayoutKeepsItsPlace() {
+        let calm = flight()
+        calm.reducesMotion = { true }
+        var shown = 0
+        calm.change { shown += 1 }
+        XCTAssertEqual(shown, 1)
+        XCTAssertFalse(calm.asks)
+        XCTAssertEqual(calm.changes, 0, "the page does not fade")
+
+        var opening: String?
+        calm.change(keepsPlace: true) { opening = calm.opening }
+        XCTAssertTrue(calm.asks, "the old titles are read first")
+        calm.read(column(["b", "c"]), in: page)
+        XCTAssertEqual(opening, "b")
+        XCTAssertFalse(calm.asks)
+        XCTAssertTrue(calm.flyers.isEmpty)
+        XCTAssertEqual(calm.changes, 0)
+    }
+
     func testAnotherPickOnTheWayGoesOnFromThere() {
         let flight = flight()
         flight.change {}

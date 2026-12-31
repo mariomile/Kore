@@ -80,6 +80,28 @@ final class HeadingsPinchTests: XCTestCase {
         XCTAssertEqual(harness.view.contentOffset.y, 300, accuracy: 1)
     }
 
+    /// The keyboard leaves while the fingers close: the page gets higher.
+    func testAPageThatGetsHigherKeepsItsHeadings() throws {
+        let harness = page(Self.note(sections: 6))
+        defer { harness.tearDown() }
+        let full = harness.window.frame.height
+        harness.window.frame.size.height = full - 300
+        harness.window.layoutIfNeeded()
+        let list = try pinched(harness)
+        let low = list.frame.height
+        list.close(to: 0.7)
+        harness.window.frame.size.height = full
+        harness.window.layoutIfNeeded()
+        EditorHarness.spin(0.2)
+        XCTAssertGreaterThan(harness.view.frame.height, low, "the page is higher")
+        XCTAssertNotNil(list.superview, "the headings stay under the fingers")
+        XCTAssertEqual(list.frame, harness.view.frame)
+        list.close(to: 0.4)
+        list.letGo(at: 0)
+        XCTAssertEqual(list.progress, 1)
+        XCTAssertEqual(buttons(list).count, 7, "each heading once")
+    }
+
     func testAQuickPinchGoesOnByItself() throws {
         let harness = page(Self.note(sections: 3))
         defer { harness.tearDown() }

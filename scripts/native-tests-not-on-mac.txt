@@ -42,14 +42,15 @@ SemanticExclusionsTests.swift
 SlidePickTests.swift
 SourceNoteTests.swift
 SpeedRecorderTests.swift
+SpokenWordsTests.swift
 SubfolderPagesTests.swift
 SyncRowTests.swift
-TableEditTests.swift
 TableRowsTests.swift
 TagMembershipTests.swift
 TagRenameTests.swift
 TagToolsTests.swift
 TarExtractorTests.swift
+TaskPostponeTests.swift
 TaskReminderTests.swift
 TaskViewTests.swift
 TauriSecretFormatsTests.swift
@@ -64,3 +65,4 @@ VaultPathTests.swift
 VaultPinsTests.swift
 VaultSwitchSyncTests.swift
 WireLinesTests.swift
+ZoomMoveTests.swift

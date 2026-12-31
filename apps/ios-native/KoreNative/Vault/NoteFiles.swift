@@ -133,7 +133,8 @@ extension Vault {
         throw WrittenMeanwhile()
     }
 
-    /// Puts a trashed note back where it was.
+    /// Puts a note's file, trashed or renamed, back where it was; never over
+    /// another.
     func restore(_ trashed: String, to path: String) throws {
         try FileManager.default.createDirectory(at: url(for: path).deletingLastPathComponent(), withIntermediateDirectories: true)
         try writing(path) { try FileManager.default.moveItem(at: url(for: trashed), to: url(for: path)) }

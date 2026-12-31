@@ -809,7 +809,7 @@ struct PaneCorner: View {
                 StripButton(icon: "Close", size: 14, muted: true, help: "Close pane  ⌘W") { session.closePane(pane) }
             }
         }
-        .restsWhileWriting()
+        .restsWhileWriting(ChromeRest.fades(pane, in: session.tabs[session.active]))
     }
 }
 

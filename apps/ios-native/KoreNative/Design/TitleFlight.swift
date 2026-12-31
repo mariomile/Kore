@@ -55,6 +55,8 @@ final class TitleFlight {
     @ObservationIgnored var fly: (_ move: () -> Void, _ landed: @escaping () -> Void) -> Void = { move, landed in
         withAnimation(.koreSmooth, completionCriteria: .logicallyComplete, move, completion: landed)
     }
+    /// Whether Reduce Motion is on. A test sets it.
+    @ObservationIgnored var reducesMotion: () -> Bool = { ReduceMotion.isOn }
     @ObservationIgnored private var show: (() -> Void)?
     @ObservationIgnored private var keepsPlace = false
     /// The titles as the old layout had them: read again before the new one is
@@ -67,16 +69,14 @@ final class TitleFlight {
     var asks: Bool { stage != .still }
 
     /// Switches the layout with `show`. With Reduce Motion, or no page to fly
-    /// over, it only shows.
+    /// over, it only shows, and the page does not fade: an ordered layout
+    /// still reads the old titles first, for where the new one opens.
     /// `keepsPlace`: the old layout runs in the notes' order, so the new one
     /// can open where it was.
     func change(keepsPlace: Bool = false, _ show: @escaping () -> Void) {
         self.keepsPlace = keepsPlace
         opening = nil
-        guard isHeld, !ReduceMotion.isOn else {
-            changes += 1
-            return show()
-        }
+        guard isHeld, keepsPlace || !reducesMotion() else { return show() }
         // A second pick before the first was read: only the last one shows.
         self.show = show
         stage = .leaving
@@ -99,6 +99,12 @@ final class TitleFlight {
         let flying = Set(flyers.map(\.id))
         let ordered = marks.sorted { ($0.value.frame.minY, $0.value.frame.minX) < ($1.value.frame.minY, $1.value.frame.minX) }
         if keepsPlace { opening = ordered.first?.key }
+        guard !reducesMotion() else {
+            stage = .still
+            show?()
+            show = nil
+            return
+        }
         let more = ordered.filter { !flying.contains($0.key) }
         flyers += more.prefix(max(0, Self.limit - flyers.count)).map { Flyer(id: $0.key, mark: $0.value) }
         away = Set(flyers.map(\.id))

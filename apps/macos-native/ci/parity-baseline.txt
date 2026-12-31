@@ -42,8 +42,6 @@ Timeline zoom | all-notes/collection-timeline.tsx
 Column options | all-notes/column-header-menu.tsx
 Delete property | all-notes/column-header-menu.tsx
 Hide column = Hide, in the column's own menu
-Sort ascending = in the words of the field's kind (TypeLens.sortWords): A to Z, Earliest first
-Sort descending = in the words of the field's kind (TypeLens.sortWords): A to Z, Earliest first
 Then by, ascending = under Then sort by this
 Then by, descending = under Then sort by this
 Add date = "Calendar" under Add a view brings the Date it needs (TypeViewsEdit)
@@ -244,7 +242,6 @@ Chat proposes properties from its notes | tags/tag-suggest-row.tsx
 New-row template | tags/tag-template-field.tsx
 Add task | tasks/task-quick-add.tsx
 Call Anna tomorrow at 3pm p1 #Project | tasks/task-quick-add.tsx
-Understood | tasks/task-quick-add.tsx
 Priority: none → ! → !! | tasks/task-row.tsx
 Add a task in plain words (Q) | tasks/tasks-screen.tsx
 Couldn’t load tasks. | tasks/tasks-screen.tsx
@@ -259,7 +256,6 @@ With Kore Cloud on, a note deleted on any device stays here for 12 months. | tra
 Search for a command to run... | ui/command.tsx
 Close toast | ui/toast.tsx
 Some of this vault looks different in Kore | vault-compat/vault-compat-notice.tsx
-Faster | whats-new/whats-new-releases.tsx
 New in this update | whats-new/whats-new-releases.tsx
 Workspace rail | workspace-content.tsx
 A book-style serif | settings/editor-section.tsx = the setting is there, its line went where the name says it (Settings, simpler words)

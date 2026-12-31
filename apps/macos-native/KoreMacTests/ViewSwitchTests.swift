@@ -8,6 +8,15 @@ import XCTest
 final class ViewSwitchTests: XCTestCase {
     @Observable final class Shown { var cards = false }
 
+    /// ⇧⌘[ and ⇧⌘] by what the key types; where a bracket takes Option, by its US place.
+    func testTheViewShortcutsFollowTheCharacterOnTheKey() {
+        let steps: [(String?, UInt16, Int?)] = [("}", 30, 1), ("{", 33, -1), ("}", 24, 1), ("{", 27, -1),
+                                                ("*", 30, 1), ("é", 33, -1), ("+", 30, nil), ("?", 33, nil), ("a", 0, nil), (nil, 0, nil)]
+        for (characters, key, step) in steps {
+            XCTAssertEqual(CollectionPage.viewStep(characters, key: key), step, "\(characters ?? "nothing") on \(key)")
+        }
+    }
+
     private struct Page: View {
         let flight: TitleFlight
         let shown: Shown

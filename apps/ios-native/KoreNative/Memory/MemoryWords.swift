@@ -42,8 +42,7 @@ enum MemoryWords {
     /// `A fact from Codex, for Preferences`.
     static func waiting(_ entry: MemoryTransit) -> String {
         let kind = kinds[entry.kind] ?? entry.kind
-        let article = kind.first.map { "aeiou".contains($0) } == true ? "An" : "A"
-        let line = "\(article) \(kind) from \(AgentLook.name(entry.agent))"
+        let line = "\(kind.withArticle) from \(AgentLook.name(entry.agent))"
         return entry.target == "?" ? line : line + ", for \(MemoryText.stem(MemoryText.linkName(entry.target)))"
     }
 

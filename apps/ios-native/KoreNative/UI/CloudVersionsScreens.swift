@@ -296,7 +296,7 @@ private struct VersionText: UIViewRepresentable {
             styler.restyleLines(storage, at: lines)
         }
         // What changes is in sight: on a long page it can be far below.
-        if let place = edge ?? step.start { bring(place, in: view) }
+        if let start = step.start { bring(edge ?? start, in: view) }
     }
 
     private var overlays: [(range: NSRange, attributes: [NSAttributedString.Key: Any])] {

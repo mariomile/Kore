@@ -32,9 +32,9 @@ open "build/Build/Products/Release/Kore Native.app" --args -KoreVaultPath /path/
 ```
 
 A build you make yourself is a test build: only the DMG workflow marks an app
-as released. It keeps its keys, its Kore Cloud pairing and its sync record
-apart from those of the Kore installed on the same Mac (`AppBuild`), so it
-syncs with no Kore Cloud until you pair it in Settings > Sync with a pairing
+as released. It keeps its keys, the vault it opened last, its Kore Cloud pairing
+and its sync record apart from those of the Kore installed on the same Mac
+(`AppBuild`), so it syncs with no Kore Cloud until you pair it in Settings > Sync with a pairing
 link. Without a team in its signature its keys belong to that one compile, so
 the next one asks for the link again; one signed with a team goes on syncing
 until you disconnect it there. The other settings are shared with the

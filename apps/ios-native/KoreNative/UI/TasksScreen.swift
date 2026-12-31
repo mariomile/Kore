@@ -38,7 +38,7 @@ struct TasksScreen: View, Equatable {
     @State private var undoable: TaskItem?
     @State private var query = ""
     @FocusState private var searchFocused: Bool
-    @AppStorage("kore.tasks.view") private var view = TaskView.today
+    @AppStorage(TaskView.key) private var view = TaskView.today
     @AppStorage("kore.tasks.filters") private var filters = TaskFilters()
     /// Whose tasks show.
     @AppStorage("kore.tasks.person") private var person = TaskPerson.everyone
@@ -295,7 +295,7 @@ struct TasksScreen: View, Equatable {
                             .lineLimit(1)
                             .foregroundStyle(Color(token: style.labelColor))
                         // One just ticked is still on screen, and no longer counted.
-                        let count = group.count - group.tasks.count { ticked[$0.id] != nil }
+                        let count = group.count - (group.tasks + group.folded).count { ticked[$0.id] != nil }
                         Text("\(count)")
                             .font(.kore(.secondary))
                             .monospacedDigit()
@@ -471,7 +471,7 @@ struct TasksScreen: View, Equatable {
             return
         }
         let time = stop.time ?? task.dueTime
-        let home = TaskPostpone.home(of: day, in: view)
+        let home = TaskPostpone.home(of: day, working: task.assignee != nil && task.isInProgress, in: view)
         let leaves = home != .here && home != .group(group)
         if leaves {
             withAnimation(.koreSnappy) {
@@ -501,7 +501,8 @@ struct TasksScreen: View, Equatable {
     }
 
     private func takeBack(_ made: TaskNotice) {
-        withAnimation(.koreSnappy) { notice = nil }
+        // A moved task's old line is back: its row has no reason to stay hidden.
+        withAnimation(.koreSnappy) { notice = nil; moved = [:] }
         Task { if !(await store.undo(made.rewrites)) { refused("Undoing") } }
     }
 
@@ -727,7 +728,7 @@ struct TaskEditSheet: View {
         self.discuss = discuss
         _words = State(initialValue: task.map { TaskRepeats.removing(from: $0.editableWords) } ?? "")
         _repeatRule = State(initialValue: task?.repeatRule)
-        _due = State(initialValue: task?.due)
+        _due = State(initialValue: task?.due ?? (picksDay ? Calendar.current.startOfDay(for: .now) : nil))
         _time = State(initialValue: task?.dueTime)
         _priority = State(initialValue: task?.priority ?? 0)
         _picking = State(initialValue: picksDay)

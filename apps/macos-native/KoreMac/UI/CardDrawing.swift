@@ -207,16 +207,21 @@ import AppKit
     /// lines from end to end, half way up its small letters.
     static func middles(of words: NSAttributedString, width: CGFloat, lines: Int = 0) -> [(from: CGPoint, to: CGPoint)] {
         guard words.length > 0, let font = words.attribute(.font, at: 0, effectiveRange: nil) as? NSFont else { return [] }
-        let storage = NSTextStorage(attributedString: words), manager = NSLayoutManager()
+        let content = NSTextContentStorage(), manager = NSTextLayoutManager()
         let room = NSTextContainer(size: CGSize(width: max(1, width), height: .greatestFiniteMagnitude))
         room.lineFragmentPadding = 0
         room.maximumNumberOfLines = lines
-        manager.addTextContainer(room)
-        storage.addLayoutManager(manager)
+        manager.textContainer = room
+        content.addTextLayoutManager(manager)
+        content.attributedString = words
         var found: [(from: CGPoint, to: CGPoint)] = []
-        manager.enumerateLineFragments(forGlyphRange: manager.glyphRange(for: room)) { rect, used, _, glyphs, _ in
-            let y = rect.minY + manager.location(forGlyphAt: glyphs.location).y - font.xHeight / 2
-            found.append((CGPoint(x: used.minX, y: y), CGPoint(x: used.maxX, y: y)))
+        manager.enumerateTextLayoutFragments(from: nil, options: [.ensuresLayout, .ensuresExtraLineFragment]) { fragment in
+            for line in fragment.textLineFragments {
+                let line = (box: line.typographicBounds, baseline: line.glyphOrigin.y), top = fragment.layoutFragmentFrame.origin
+                let y = top.y + line.box.minY + line.baseline - font.xHeight / 2
+                found.append((CGPoint(x: top.x + line.box.minX, y: y), CGPoint(x: top.x + line.box.maxX, y: y)))
+            }
+            return true
         }
         return found
     }

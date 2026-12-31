@@ -1,7 +1,7 @@
 import XCTest
 
 /// The Pinned card on the Notes home, its Add folder or type sheet, the
-/// home search handing off to All notes, and Pin in a folder's actions
+/// home's search, and Pin in a folder's actions
 /// (bench/screenshots/v27-*). Pins write `.kore.json`, so run it on a copy
 /// of bench/make-types-vault.py's vault.
 ///
@@ -12,8 +12,17 @@ final class PinsTests: XCTestCase {
 
     private var env: [String: String] { ProcessInfo.processInfo.environment }
 
+    /// The pins and the types' order, as they were: the flows after these
+    /// open the same vault.
+    private var choices: URL { URL(fileURLWithPath: env["KORE_VAULT"] ?? "/nonexistent").appendingPathComponent(".kore.json") }
+
     override func setUp() {
         continueAfterFailure = false
+        let before = try? Data(contentsOf: choices)
+        addTeardownBlock { @MainActor [app, choices] in
+            app.terminate()
+            if let before { try? before.write(to: choices, options: .atomic) } else { try? FileManager.default.removeItem(at: choices) }
+        }
         app.launchArguments = ["-KoreVaultPath", env["KORE_VAULT"] ?? "/nonexistent", "-list.openOnFolders", "NO", "-appearance.theme", env["KORE_SCHEME"] ?? "light"]
         app.launch()
         _ = app.buttons["Daily"].firstMatch.waitForExistence(timeout: 10)
@@ -65,44 +74,86 @@ final class PinsTests: XCTestCase {
         XCTAssertFalse(app.buttons["Add folder or type"].firstMatch.exists)
     }
 
-    /// The types not pinned go in the order they are dragged into, which the vault keeps.
+    /// The types go in the order they are dragged into, which the vault keeps.
     func testTypesArePutInOrder() {
-        let label = app.descendants(matching: .any)["home-types-label"].firstMatch
-        XCTAssertTrue(label.waitForExistence(timeout: 5))
-        XCTAssertLessThan(row("Book").frame.minY, row("Meeting").frame.minY, "by name until moved")
+        let types = app.descendants(matching: .any)["home-types"].firstMatch, label = app.descendants(matching: .any)["home-types-label"].firstMatch
+        func reveal() {
+            for _ in 0..<6 where !(types.exists && types.frame.maxY < app.barFadeTop) { app.swipeUp(velocity: .slow) }
+            p(0.8)
+        }
+        func type(_ name: String) -> XCUIElement { types.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "\(name), ")).firstMatch }
+        /// Two to a row, from the left.
+        func isBefore(_ one: XCUIElement, _ other: XCUIElement) -> Bool { (one.frame.minY, one.frame.minX) < (other.frame.minY, other.frame.minX) }
+        reveal()
+        XCTAssertTrue(isBefore(type("Book"), type("Meeting")), "by name until moved")
         label.buttons["Edit"].tap()
         p(0.8)
-        func handle(_ type: String) -> XCUIElement { app.descendants(matching: .any)["Reorder \(type)"].firstMatch }
-        XCTAssertTrue(handle("Meeting").exists)
+        func moving(_ name: String) -> XCUIElement { app.descendants(matching: .any)["Reorder \(name)"].firstMatch }
+        XCTAssertTrue(moving("Meeting").exists)
         shot("types-edit")
-        handle("Meeting").press(forDuration: 0.6, thenDragTo: handle("Book"), withVelocity: 200, thenHoldForDuration: 0.4)
+        moving("Meeting").press(forDuration: 0.8, thenDragTo: moving("Book"), withVelocity: 200, thenHoldForDuration: 0.4)
         p(1)
-        XCTAssertLessThan(row("Meeting").frame.minY, row("Book").frame.minY, "it takes the other's place")
+        XCTAssertTrue(isBefore(moving("Meeting"), moving("Book")), "it takes the other's place")
         label.buttons["Done"].tap()
         p(0.8)
-        XCTAssertFalse(handle("Meeting").exists, "its rows are places again")
-        XCTAssertTrue(row("Meeting, 2 notes").exists, "with their counts")
+        XCTAssertFalse(moving("Meeting").exists, "its tiles are places again")
+        XCTAssertTrue(type("Meeting").label.hasSuffix("2 notes"), "with their counts")
         app.terminate()
         app.launch()
         app.buttons["Notes"].firstMatch.tap()
         p(1.2)
-        XCTAssertLessThan(row("Meeting").frame.minY, row("Book").frame.minY, "the order is kept")
+        reveal()
+        XCTAssertTrue(isBefore(type("Meeting"), type("Book")), "the order is kept")
         shot("types-order")
     }
 
-    func testSearchOpensAllNotesAndSwipesBack() {
+    /// A pin takes the place it is dragged to. A type let go outside the tiles
+    /// stays where it was, also when a pin is dragged over the types after it.
+    func testADragLetGoOutsideMovesNothingLater() {
+        let types = app.descendants(matching: .any)["home-types"].firstMatch, label = app.descendants(matching: .any)["home-types-label"].firstMatch
+        func moving(_ name: String) -> XCUIElement { app.descendants(matching: .any)["Reorder \(name)"].firstMatch }
+        func order() -> [String] {
+            ["Book", "Meeting", "Person", "Project"].sorted { (moving($0).frame.minY, moving($0).frame.minX) < (moving($1).frame.minY, moving($1).frame.minX) }
+        }
+        app.buttons["Edit"].firstMatch.tap()
+        p(0.8)
+        /// The tile under the x on its corner.
+        func pin(_ name: String) -> XCUICoordinate {
+            app.buttons["Unpin \(name)"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).withOffset(CGVector(dx: -70, dy: 40))
+        }
+        func place(_ name: String) -> CGPoint { app.buttons["Unpin \(name)"].firstMatch.frame.origin }
+        XCTAssertLessThan(place("Daily").x, place("Projects").x)
+        pin("Projects").press(forDuration: 0.8, thenDragTo: pin("Daily"), withVelocity: 200, thenHoldForDuration: 0.4)
+        p(1)
+        XCTAssertLessThan(place("Projects").x, place("Daily").x, "a pin takes the other's place")
+        for _ in 0..<30 where !(types.exists && types.frame.minY + 40 < app.barFadeTop) {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55)), withVelocity: .slow, thenHoldForDuration: 0.1)
+            p(0.6)
+        }
+        label.buttons["Edit"].tap()
+        p(0.8)
+        let before = order()
+        moving("Meeting").press(forDuration: 0.8, thenDragTo: label.buttons["Done"], withVelocity: 200, thenHoldForDuration: 0.4)
+        p(1)
+        XCTAssertEqual(order(), before, "let go on the heading")
+        shot("types-drag-outside")
+        XCTAssertGreaterThan(place("Project").y, 40, "the pin is still on the screen")
+        pin("Project").press(forDuration: 0.8, thenDragTo: moving("Book").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)), withVelocity: 200, thenHoldForDuration: 0.6)
+        p(1)
+        shot("types-pin-over")
+        XCTAssertEqual(order(), before, "a pin over the types moves none")
+    }
+
+    func testSearchOpensAndCancelIsTheHomeAgain() {
         tap("Search notes", 1.5)
         let field = app.textFields.matching(NSPredicate(format: "hasKeyboardFocus == true")).firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 3), "search is focused")
         app.typeText("Atlas")
         p(1)
-        shot("v27-all-notes-search")
-        app.typeText("\n")
-        p(0.5)
-        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5))
-        start.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5)))
-        p(1.2)
-        XCTAssertTrue(app.staticTexts["Pinned"].firstMatch.waitForExistence(timeout: 3), "swipe back lands on the home")
+        shot("v27-home-search")
+        app.buttons["Cancel"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Cancel"].firstMatch.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Pinned"].firstMatch.isHittable, "Cancel is the home again")
     }
 
     func testFolderActionsPin() {

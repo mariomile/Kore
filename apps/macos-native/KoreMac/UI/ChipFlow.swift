@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// Chips that wrap onto the next line instead of widening their container
-/// (Tauri's `flex flex-wrap gap-1.5`): note cards, collection cells and the
-/// properties panel's values. What stands on a line shares its centre.
+/// (Tauri's `flex flex-wrap gap-1.5`): note cards, collection cells, the
+/// properties panel's values, a setting's buttons. What stands on a line shares its centre.
 struct ChipFlow: Layout {
     var spacing: CGFloat = 6
     /// The least height of a line.

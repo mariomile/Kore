@@ -15,6 +15,9 @@ final class PostponeDrag {
     /// The task in the hand, or springing back from it.
     private(set) var task: TaskItem?
     private(set) var offset: CGFloat = 0
+    /// Counts the drags, so a spring back that ends after the next drag began
+    /// does not let go of it.
+    private var drags = 0
     private(set) var stops: [TaskPostpone] = []
     private(set) var current: Int?
     private(set) var flight: Flight?
@@ -33,6 +36,7 @@ final class PostponeDrag {
         stops = TaskPostpone.stops(due: task.due, time: task.dueTime)
         current = nil
         offset = 0
+        drags += 1
         self.task = task
     }
 
@@ -52,8 +56,9 @@ final class PostponeDrag {
     /// The row goes back where it was.
     func settle() {
         current = nil
+        let drag = drags
         withAnimation(.koreSnappy, completionCriteria: .logicallyComplete) { offset = 0 } completion: {
-            if self.offset == 0, self.flight == nil { self.task = nil }
+            if self.drags == drag, self.offset == 0, self.flight == nil { self.task = nil }
         }
     }
 

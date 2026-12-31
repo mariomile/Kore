@@ -7,9 +7,10 @@
 #
 #   apps/ios-native/scripts/e2e-gate.sh [simulator udid]
 #
-# Stopped or red, it goes on from its green look on the same code
-# (gate-stages.sh). E2E_ONLY tries some flows alone, apart.
-# Ends with a pass or fail table, also in $work/table.md.
+# Stopped or red, it goes on from its green look on the same code, and takes as
+# done what the cloud passed on this commit (gate-stages.sh). E2E_ONLY tries some
+# flows alone, apart. Ends with a pass or fail table of the looks that ran here,
+# also in $work/table.md.
 set -eu
 
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
@@ -19,56 +20,71 @@ repo="$(cd "$here/../.." && pwd)"
 udid="${1:-9C39DD6E-A4E2-4167-AF0B-FF90F3026110}"
 id=app.kore.native.proto
 work="${TMPDIR:-/tmp}/kore-native-e2e${E2E_ONLY:+-try}"
+. "$here/scripts/gate-flows.sh"
 . "$here/scripts/gate-stages.sh"
+[ -z "${E2E_ONLY:-}" ] || GATE_CLOUD=no
 
 cd "$here"
 open_stages
 rm -f build-e2e.stamp
-xcodegen -q
-echo "e2e: Release build"
-"$repo/scripts/heavy" xcodebuild build-for-testing -project KoreNative.xcodeproj -scheme KoreNative -destination "id=$udid" \
-  -derivedDataPath build-ui -configuration Release CODE_SIGN_ENTITLEMENTS="$here/scripts/app-group.entitlements" > "$work/build.log" 2>&1 \
-  || { grep -E "error:" "$work/build.log" | sort -u | head -20; echo "e2e: build FAILED ($work/build.log)" >&2; exit 1; }
-
-xcrun simctl bootstatus "$udid" -b > /dev/null
-red=0
+looks=""
 for scheme in light dark; do
-  [ -z "${E2E_ONLY:-}" ] && stage_green "$scheme" && continue
-  echo "e2e: $scheme"
-  xcrun simctl uninstall "$udid" "$id"
-  xcrun simctl keychain "$udid" reset
-  xcrun simctl ui "$udid" appearance "$scheme"
-  xcrun simctl install "$udid" "build-ui/Build/Products/Release-iphonesimulator/Kore Native.app"
-  xcrun simctl privacy "$udid" grant microphone "$id"
-  # shellcheck disable=SC2086
-  TEST_RUNNER_KORE_SHOTS="$work/shots" TEST_RUNNER_KORE_SCHEME="$scheme" \
-    "$repo/scripts/heavy" xcodebuild test-without-building -project KoreNative.xcodeproj -scheme KoreNative -destination "id=$udid" \
-    -derivedDataPath build-ui -configuration Release ${E2E_ONLY:--only-testing:KoreNativeUITests/EndToEndTests} > "$work/$scheme.log" 2>&1 \
-    && { [ -n "${E2E_ONLY:-}" ] || end_stage "$scheme"; } || red=1
+  [ -z "${E2E_ONLY:-}" ] && stage_green "e2e $scheme" || looks="$looks $scheme"
 done
-xcrun simctl ui "$udid" appearance light
-xcrun simctl shutdown "$udid" 2>/dev/null || true
 
-python3 - "$work" KoreNativeUITests/EndToEndTests.swift > "$work/table.md" <<'P' || red=1
+if [ -n "$looks" ]; then
+  xcodegen -q
+  echo "e2e: Release build"
+  "$repo/scripts/heavy" xcodebuild build-for-testing -project KoreNative.xcodeproj -scheme KoreNative -destination "id=$udid" \
+    -derivedDataPath build-ui -configuration Release CODE_SIGN_ENTITLEMENTS="$here/scripts/app-group.entitlements" > "$work/build.log" 2>&1 \
+    || { grep -E "error:" "$work/build.log" | sort -u | head -20; echo "e2e: build FAILED ($work/build.log)" >&2; exit 1; }
+
+  xcrun simctl bootstatus "$udid" -b > /dev/null
+  red=0
+  for scheme in $looks; do
+    echo "e2e: $scheme"
+    xcrun simctl uninstall "$udid" "$id" || true
+    xcrun simctl keychain "$udid" reset
+    xcrun simctl ui "$udid" appearance "$scheme"
+    xcrun simctl install "$udid" "build-ui/Build/Products/Release-iphonesimulator/Kore Native.app"
+    xcrun simctl privacy "$udid" grant microphone "$id"
+    # shellcheck disable=SC2086
+    if TEST_RUNNER_KORE_SHOTS="$work/shots" TEST_RUNNER_KORE_SCHEME="$scheme" \
+      "$repo/scripts/heavy" xcodebuild test-without-building -project KoreNative.xcodeproj -scheme KoreNative -destination "id=$udid" \
+      -derivedDataPath build-ui -configuration Release ${E2E_ONLY:--only-testing:KoreNativeUITests/EndToEndTests} > "$work/$scheme.log" 2>&1; then
+      # xcodebuild also succeeds when a flow was skipped: the table turns that red.
+      if grep -q "Executed $(flow_count EndToEndTests) tests, with 0 failures" "$work/$scheme.log"; then end_stage "e2e $scheme"; fi
+    else
+      red=1
+    fi
+  done
+  xcrun simctl ui "$udid" appearance light
+  xcrun simctl shutdown "$udid" 2>/dev/null || true
+
+  # shellcheck disable=SC2086
+  python3 - "$work" KoreNativeUITests/EndToEndTests.swift $looks > "$work/table.md" <<'P' || red=1
 import re, sys
-work, source = sys.argv[1:]
+work, source, *looks = sys.argv[1:]
 names = re.findall(r"func (test\d\d\w+)\(", open(source).read())
-runs = {s: dict(re.findall(r"Test Case '-\[KoreNativeUITests\.EndToEndTests (\w+)\]' (passed|failed)", open(f"{work}/{s}.log", errors="replace").read())) for s in ("light", "dark")}
-print("| Flow | Light | Dark |\n|---|---|---|")
+runs = {s: dict(re.findall(r"Test Case '-\[KoreNativeUITests\.EndToEndTests (\w+)\]' (passed|failed)", open(f"{work}/{s}.log", errors="replace").read())) for s in looks}
+print("| Flow |" + "".join(f" {s.capitalize()} |" for s in looks) + "\n|---|" + "---|" * len(looks))
 ok = True
 for name in names:
     words = re.sub(r"(?<=[a-z])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])", " ", name[6:]).capitalize()
-    cells = [runs[s].get(name, "not run") for s in ("light", "dark")]
-    ok &= cells == ["passed"] * 2
-    print(f"| {words} | {cells[0]} | {cells[1]} |")
+    cells = [runs[s].get(name, "not run") for s in looks]
+    ok &= set(cells) == {"passed"}
+    print(f"| {words} |" + "".join(f" {cell} |" for cell in cells))
 sys.exit(not ok)
 P
-cat "$work/table.md"
-if [ $red -ne 0 ]; then
-  grep -hE "error: -\[" "$work"/light.log "$work"/dark.log | sed 's/^.*error: -/-/' | cut -c1-260
-  echo "e2e: FAILED ($work)" >&2
-  exit 1
+  cat "$work/table.md"
+  if [ $red -ne 0 ]; then
+    # shellcheck disable=SC2046,SC2086
+    grep -hE "error: -\[" $(printf "$work/%s.log " $looks) | sed 's/^.*error: -/-/' | cut -c1-260
+    echo "e2e: FAILED ($work)" >&2
+    exit 1
+  fi
 fi
-"$here/scripts/gate-stamp.sh" > "$here/build-e2e.stamp"
-close_stages
+
+[ -z "${GATE_PART:-}" ] || { echo "e2e: part $GATE_PART green"; exit 0; }
+close_stages "$here/build-e2e.stamp"
 echo "e2e: green. Shots in $work/shots"

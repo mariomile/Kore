@@ -53,7 +53,7 @@ final class PageFlowUITests: KoreBlockFlowTestCase {
         holds(editor, #"  - Ask Ada\n\s*  ## Before we go\n"#, "a heading stays in the page")
         shot(app, "page-written")
 
-        app.typeKey(.escape, modifierFlags: [])
+        app.typeKey(",", modifierFlags: [.command, .shift])
         XCTAssertTrue(page.waitForExistence(timeout: 10), "out of the page, its card is back")
         XCTAssertFalse(crumb.exists)
         XCTAssertTrue((page.value as? String ?? "").contains("Copy the passports"), "the card shows the new lines")
@@ -119,7 +119,7 @@ final class PageFlowUITests: KoreBlockFlowTestCase {
         XCTAssertTrue(collapse.waitForExistence(timeout: 5))
         collapse.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).withOffset(CGVector(dx: 200, dy: 0)).click()
         XCTAssertTrue(element(app, "zoom.crumb").waitForExistence(timeout: 5), "the rest of the row opens it full size")
-        app.typeKey(.escape, modifierFlags: [])
+        app.typeKey(",", modifierFlags: [.command, .shift])
         XCTAssertTrue(collapse.waitForExistence(timeout: 5), "back in the note it is still open")
         pointerFinds(collapse, "back from full size", app)
         collapse.click()

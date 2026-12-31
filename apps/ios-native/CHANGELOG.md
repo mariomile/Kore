@@ -38,6 +38,7 @@ words for the person using the app: what they can now do, what works better.
 - Columns set to the center or to the right are drawn there.
 - Columns stay in line beside code, days, links and tags.
 - A date or a time alone in a table's cell shows whole.
+- Words before a line break in a table's cell are lit when you select them, and a tap on them puts the caret where you tapped.
 - A block you carry to the foot of the page scrolls it before your finger reaches the bar.
 - Kore no longer closes when you undo, or a sync changes, the lines under a block you opened on its own.
 - A block you hold while the note changes from another device goes back to its place, and nothing else moves.

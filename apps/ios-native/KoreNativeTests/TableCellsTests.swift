@@ -286,6 +286,20 @@ final class TableCellsTests: XCTestCase {
         XCTAssertEqual(offset(h, at: CGPoint(x: hoe.minX + columns[1] + 20, y: hoe.midY)), place(h, "| hoe |  |") + 8, "an empty cell takes the caret")
     }
 
+    /// The words before a `<br>` have their place in the cell, as the ones after it.
+    func testTheWordsBeforeABreakHaveTheirPlace() throws {
+        let h = opened("Words\n\n| Bed | Plants |\n|---|---|\n| one | mint<br>sage |\n\nEnd")
+        defer { h.tearDown() }
+        let mint = try XCTUnwrap(rects(h, "mint").first), sage = try XCTUnwrap(rects(h, "sage").first)
+        XCTAssertEqual(mint.width, ("mint" as NSString).size(withAttributes: [.font: Tokens.prose(Tokens.bodySize)]).width, accuracy: 1)
+        XCTAssertEqual(mint.minX, sage.minX, accuracy: 0.5)
+        XCTAssertEqual(mint.maxY, sage.minY, accuracy: 1)
+        XCTAssertEqual(rects(h, "mint<br>sage").count, 2, "a line each")
+        let start = place(h, "mint")
+        XCTAssertEqual(offset(h, at: CGPoint(x: mint.minX + 1, y: mint.midY)), start, "at its first letter")
+        XCTAssertEqual(offset(h, at: CGPoint(x: mint.maxX + 6, y: mint.midY)), start + 4, "after its last letter")
+    }
+
     func testALinkInACellOpens() throws {
         let h = opened()
         defer { h.tearDown() }

@@ -108,6 +108,8 @@ struct TableSample {
             frames.append(range.cells.map { $0.length > 0 ? lines($0) : [] })
             for (column, cell) in range.cells.enumerated() where cell.length > 0 {
                 if frames[row][column].isEmpty { faults.append("row \(row) column \(column) has no words in sight") }
+                let least = EditorSyntax.breaks(in: Array(text.substring(with: cell).utf16)[...]).count + 1
+                if frames[row][column].count < least { faults.append("row \(row) column \(column) shows \(frames[row][column].count) of its \(least) lines") }
                 faults += broken(cell, in: text, lines).map { "row \(row) breaks the word \($0)" }
             }
         }

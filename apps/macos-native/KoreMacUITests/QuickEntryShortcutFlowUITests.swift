@@ -25,7 +25,8 @@ final class QuickEntryShortcutFlowUITests: KoreFlowTestCase {
 
         let field = element(app, "settings.quickEntryShortcut")
         XCTAssertTrue(field.waitForExistence(timeout: 10), "Writing offers the Quick Entry shortcut")
-        // The row sits in Daily notes, below the fold: click() scrolls it into view first.
+        // The row sits in Daily notes, below the fold: a click there would land outside Settings and close it.
+        reveal(app, field)
         field.click()
         let recording = shows(field, "Press shortcut")
         shot(app, "quick-entry-recording")

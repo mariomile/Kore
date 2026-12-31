@@ -138,8 +138,7 @@ extension NoteEditor.Coordinator {
             textView.selectedRange = NSRange(location: place, length: 0)
             return
         }
-        if selection.length == 0, textView.markedTextRange == nil,
-           let place = TableKeys.pastDashes(selection.location, from: lastSelection?.location, in: textView.textStorage.string as NSString), place != selection.location {
+        if selection.length == 0, let view = textView as? NoteTextView, let place = offUnseen(selection.location, in: view), place != selection.location {
             textView.selectedRange = NSRange(location: place, length: 0)
             return
         }

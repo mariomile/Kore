@@ -681,26 +681,7 @@ final class NoteTextView: HistoryTextView {
         caret.move(to: CGRect(x: rect.minX, y: rect.minY, width: max(rect.width, 2), height: rect.height))
     }
 
-    /// A touch in the room between two blocks belongs to the nearer one, a
-    /// card counting from edge to edge. UIKit gives some of it (the last
-    /// points under an X post's card) to the note's end or to the next card.
-    override func closestPosition(to point: CGPoint) -> UITextPosition? {
-        if let twice = placeTappedTwice(point) { return twice }
-        // On a table row whose words wrap, the words drawn there.
-        if let cell = placeInCells(at: point) { return cell }
-        let position = super.closestPosition(to: point)
-        if let position, let cell = placeInRow(position, at: point) { return cell }
-        guard let position, let near = nearestRow(to: point.y) else { return position }
-        let answer = offset(from: beginningOfDocument, to: position)
-        let atEnd = answer == textStorage.length && near.distance > 0
-        guard !near.underNote, atEnd || near.inCard || isInCard(answer), !NSLocationInRange(answer, near.paragraph) else { return position }
-        if let there = super.closestPosition(to: CGPoint(x: point.x, y: near.y)),
-           NSLocationInRange(offset(from: beginningOfDocument, to: there), near.paragraph) { return there }
-        // UIKit can miss a line it is asked for right after the text rewraps.
-        let text = textStorage.string as NSString, end = NSMaxRange(near.paragraph)
-        let ended = end > near.paragraph.location && text.character(at: end - 1) == 10
-        return self.position(from: beginningOfDocument, offset: ended ? end - 1 : end) ?? position
-    }
+    override func closestPosition(to point: CGPoint) -> UITextPosition? { placeTapped(point) { super.closestPosition(to: $0) } }
 
     override func firstRect(for range: UITextRange) -> CGRect { firstRectInCells(range) ?? super.firstRect(for: range) }
 

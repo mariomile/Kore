@@ -57,21 +57,7 @@ extension MarkdownStyler {
         // The columns take the whole line, to the point.
         p.tailIndent = 0
         s.addAttribute(.paragraphStyle, value: p, range: line)
-        padCells(s, content, table, cells, pipes, widths)
-    }
-
-    /// Lines up the columns of a row whose cells fit on their line: the
-    /// padding rides on the hidden pipe that closes each cell.
-    private func padCells(_ s: NSTextStorage, _ content: NSRange, _ table: EditorSyntax.TableLayout, _ cells: [NSRange], _ pipes: [Int], _ widths: [CGFloat]) {
-        let hasSpace = { (place: Int) in s.mutableString.character(at: content.location + place) == 32 }
-        let isHidden = { (place: Int) in (s.attribute(.font, at: content.location + place, effectiveRange: nil) as? UIFont)?.pointSize ?? 99 <= 1 }
-        for (cell, room) in zip(cells, table.rooms(after: widths)) {
-            guard var closer = pipes.first(where: { $0 >= NSMaxRange(cell) }) else { continue }
-            // TextKit places what is right after a kern halfway through it, the
-            // caret past the row's last pipe too: the space before has it then.
-            if cell.length > 1, hasSpace(closer - 1), isHidden(closer - 1), closer + 1 >= content.length || !hasSpace(closer + 1) { closer -= 1 }
-            s.addAttribute(.kern, value: room, range: NSRange(location: content.location + closer, length: 1))
-        }
+        s.padCells(content, table, cells, pipes, widths)
     }
 
     /// A row whose words wrap inside their columns: each cell taken as it is
@@ -79,7 +65,7 @@ extension MarkdownStyler {
     private func wrapCells(_ s: NSTextStorage, _ text: NSString, _ content: NSRange, _ line: NSRange, _ table: EditorSyntax.TableLayout, _ cells: [NSRange], caret: Int?) {
         wash(s, text, content)
         let images = s.attribute(.koreImages, at: line.location, effectiveRange: nil) as? EmbedImages
-        let row = TableCells(cells, of: content, in: s, text, table: table, caret: caret, least: (body.lineHeight * 1.15).rounded(.up), prepare: Self.cellParagraph(in: s, at: line.location))
+        let row = TableCells(cells, of: content, in: s, text, table: table, caret: caret, least: (body.lineHeight * 1.15).rounded(.up), prepare: cellParagraph(in: s, at: line.location))
         for key in [NSAttributedString.Key.koreChips, .koreImages, .backgroundColor, .strikethroughStyle, .underlineStyle] { s.removeAttribute(key, range: line) }
         s.addAttributes(hidden, range: line)
         let p = collapsedParagraph.mutableCopy() as! NSMutableParagraphStyle
@@ -96,9 +82,10 @@ extension MarkdownStyler {
 
     /// Makes the words of a cell a paragraph of their own, with the chips and
     /// the pictures that the row at `start` of `s` draws among them.
-    private static func cellParagraph(in s: NSTextStorage, at start: Int) -> (NSMutableAttributedString, NSRange) -> Void {
+    private func cellParagraph(in s: NSTextStorage, at start: Int) -> (NSMutableAttributedString, NSRange) -> Void {
         let images = s.attribute(.koreImages, at: start, effectiveRange: nil) as? EmbedImages
         let chips = (s.attribute(.koreChips, at: start, effectiveRange: nil) as? DateChips)?.chips ?? []
+        let body = body
         return { shown, range in
             let whole = NSRange(location: 0, length: shown.length)
             let inline = (images?.inline ?? []).filter { NSLocationInRange($0.index, range) }
@@ -110,6 +97,14 @@ extension MarkdownStyler {
             // What is drawn at a character counts from the paragraph's start.
             let own = chips.filter { NSLocationInRange($0.index, range) }.map { $0.moved(by: -range.location) }
             if !own.isEmpty { shown.addAttribute(.koreChips, value: DateChips(own), range: whole) }
+            // On the page a line's end keeps it as tall as text. A cell has
+            // none: a day alone on its line does it with its first character.
+            // A blank that takes no room, so no ink laid over the words shows it.
+            for chip in own where chip.hidesText {
+                let first = NSRange(location: chip.index, length: 1), blank = "\u{A0}"
+                shown.replaceCharacters(in: first, with: blank)
+                shown.addAttributes([.font: body, .kern: -(blank as NSString).size(withAttributes: [.font: body]).width], range: first)
+            }
             if !inline.isEmpty { shown.addAttribute(.koreImages, value: EmbedImages([], inline: inline.map { $0.moved(by: -range.location) }, indent: 0), range: whole) }
         }
     }
@@ -124,25 +119,14 @@ extension MarkdownStyler {
             guard !row.columns.isEmpty, let table = composedTable, table.rows.contains(where: { $0.location == line.location }) else { return }
             let widths = EditorSyntax.cellWords(in: content, of: text, caret: NSMaxRange(edited)).map { storage.wordsWidth($0.words) }
             let (cells, pipes) = EditorSyntax.tableCells(text.substring(with: content))
-            return padCells(storage, content, table, cells, pipes, widths)
+            return storage.padCells(content, table, cells, pipes, widths)
         }
         var face = baseAttributes
         if row.first { face[.font] = Tokens.prose(Tokens.bodySize, .semibold) }
         let words = text.substring(with: content), whole = NSRange(location: 0, length: content.length)
         let copy = NSTextStorage(string: words, attributes: face)
         styleInline(copy, words, whole, active: false)
-        // What the keyboard marks the words with.
-        storage.enumerateAttributes(in: NSIntersectionRange(edited, content)) { attributes, run, _ in
-            let marks = attributes.filter { [.underlineStyle, .underlineColor, .backgroundColor].contains($0.key) }
-            copy.addAttributes(marks, range: NSRange(location: run.location - content.location, length: run.length))
-        }
-        row.cells = cells.with(EditorSyntax.tableCells(words).cells, of: whole, in: copy, words as NSString, caret: NSMaxRange(edited) - content.location,
-                               prepare: Self.cellParagraph(in: copy, at: 0))
-        // A line more in a cell takes its room from the page at once.
-        guard let grown = row.cells?.height, grown != cells.height,
-              let p = (storage.attribute(.paragraphStyle, at: line.location, effectiveRange: nil) as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle else { return }
-        p.paragraphSpacingBefore += grown - cells.height
-        storage.addAttribute(.paragraphStyle, value: p, range: line)
+        row.cells = cells.composing(copy, at: content, in: line, of: storage, edited: edited, prepare: cellParagraph(in: copy, at: 0))
     }
 
     /// What a mention's pill adds to its words: the site's icon and the ends.

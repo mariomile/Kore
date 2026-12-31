@@ -44,8 +44,8 @@ struct DateChip {
     let index: Int
     var icon: String? = nil
     var tone: Tone = .accent
-    /// A tag's length: its pill sits behind its own text.
-    var length: Int = 0
+    /// How many characters it is drawn behind, as a tag's, or in place of.
+    let length: Int
     /// A mention's site icon, and the letter its tile shows until the icon arrives.
     var favicon: String? = nil
     var letter: String = ""
@@ -62,6 +62,9 @@ struct DateChip {
     func moved(by offset: Int) -> DateChip {
         DateChip(label: label, index: index + offset, icon: icon, tone: tone, length: length, favicon: favicon, letter: letter)
     }
+
+    /// Whether it is drawn in place of its characters, not behind them.
+    var hidesText: Bool { tone != .tag && tone != .mention }
 
     var width: CGFloat {
         ceil((label as NSString).size(withAttributes: [.font: Self.font]).width) + 2 * Tokens.space2
@@ -98,11 +101,13 @@ struct InlineImage {
     let size: CGSize
     /// The embed's first character, from the start of its paragraph.
     let index: Int
+    /// The embed's own.
+    let length: Int
     /// A face in an X byline: a round tile.
     let round: Bool
 
     /// The same picture in a text that starts `offset` characters before.
-    func moved(by offset: Int) -> InlineImage { InlineImage(source: source, size: size, index: index + offset, round: round) }
+    func moved(by offset: Int) -> InlineImage { InlineImage(source: source, size: size, index: index + offset, length: length, round: round) }
 }
 
 final class EmbedImages: NSObject {

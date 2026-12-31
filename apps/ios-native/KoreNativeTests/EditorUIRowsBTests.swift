@@ -68,32 +68,6 @@ final class EditorUIRowsBTests: XCTestCase {
         h.view.textStorage.attribute(key, at: i, effectiveRange: nil)
     }
 
-    /// The page as it is drawn, read pixel by pixel.
-    private struct Drawing {
-        private let image: UIImage
-
-        init(_ view: UIView) {
-            image = UIGraphicsImageRenderer(bounds: view.bounds).image { view.layer.render(in: $0.cgContext) }
-        }
-
-        func pixel(_ x: CGFloat, _ y: CGFloat) -> [UInt8] {
-            let drawn = image.cgImage!, scale = image.scale
-            let context = CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(),
-                                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
-            context.draw(drawn, in: CGRect(x: -x * scale, y: -(CGFloat(drawn.height) - y * scale - 1), width: CGFloat(drawn.width), height: CGFloat(drawn.height)))
-            let read = context.data!.assumingMemoryBound(to: UInt8.self)
-            return [read[0], read[1], read[2]]
-        }
-
-        /// Whether anything in `area` is drawn in another colour than its corner.
-        func hasInk(in area: CGRect) -> Bool {
-            let paper = pixel(area.minX, area.minY)
-            return stride(from: area.minX, to: area.maxX, by: 1).contains { x in
-                stride(from: area.minY, to: area.maxY, by: 1).contains { pixel(x, $0) != paper }
-            }
-        }
-    }
-
     private func isMono(_ f: UIFont?) -> Bool { f?.fontName == Tokens.mono(Tokens.bodySize - 2).fontName }
 
     /// Where the character at `offset` is, in the text view.
@@ -207,6 +181,12 @@ final class EditorUIRowsBTests: XCTestCase {
         for mark in ["== b", "== d", "~~x", "~~`"] {
             XCTAssertGreaterThan((attribute(code, .font, at(code, mark)) as? UIFont)?.pointSize ?? 0, 5, "code keeps its \(mark)")
         }
+        let linked = opened("Write `[[Note]]` or `[words](https://example.com/a)`\n\nlast")
+        defer { linked.tearDown() }
+        for mark in ["[[", "]]", "[words", "](https"] {
+            XCTAssertGreaterThan((attribute(linked, .font, at(linked, mark)) as? UIFont)?.pointSize ?? 0, 5, "code keeps its \(mark)")
+        }
+        XCTAssertNil(attribute(linked, .koreLink, at(linked, "Note")), "a link in code opens nothing")
         XCTAssertNil(attribute(code, .backgroundColor, at(code, "and")), "no pen between two codes")
         XCTAssertNil(attribute(code, .strikethroughStyle, at(code, "x~~")), "nor a strike in one")
         XCTAssertNotNil(attribute(code, .backgroundColor, at(code, "pen")), "a pen over words with code still shows")

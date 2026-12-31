@@ -20,7 +20,7 @@ enum ImageAtoms {
     }
 
     /// One embed of either shape, a note embed included (filtered by `atoms`).
-    static let embedPattern = try! NSRegularExpression(pattern: #"!\[[^\]\n]*\]\((?:[^()\n]|\([^()\n]*\))+\)|!\[\[[^\]\n]+\]\]"#)
+    static let embedPattern = try! NSRegularExpression(pattern: #"!\[[^\]\n]*\]\((?:[^()\n]++|\([^()\n]*\))+\)|!\[\[[^\]\n]+\]\]"#)
 
     /// The picture embeds within `range` of `text`. A note embed or a web
     /// video is not one: only names with a picture's extension.

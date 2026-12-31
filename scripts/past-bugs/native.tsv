@@ -901,6 +901,8 @@ fa45231c7	apps/ios-native/KoreNativeTests/EditorUIRowsBTests.swift#testSYN03_eve
 3fb767eb7	apps/ios-native/KoreNativeTests/ZoomMoveTests.swift#testUndoUnderAnOpenBlockLeavesItsLine	fix(ios-native): an open block keeps its lines when an Undo or a sync changes what is under it
 27906b066	apps/ios-native/KoreNativeTests/BlockSelectionTests.swift#testABlockHeldWhileTheNoteChangesMovesNothing	fix(ios-native): a block held while the note changes elsewhere goes back to its place
 39bb75eea	apps/ios-native/KoreNativeTests/BlockSelectionTests.swift#testABlockHeldWhileTheNoteChangesMovesNothing	fix(ios-native): a held block knows in a Release build too that the note changed
+61249ab2b	apps/ios-native/KoreNativeTests/TableCellsTests.swift#testADayAloneOnACellsLineShowsItsWholePill	fix(ios-native): a date or a time alone in a table's cell shows whole
+0aedeed0b	apps/ios-native/KoreNativeTests/TableCellsTests.swift#testTheWordsBeforeABreakHaveTheirPlace	fix(native): words before a line break in a table's cell have their place
 98324a79b	apps/ios-native/KoreNativeTests/KeyboardRoomTests.swift#testTheTabBarStaysAwayWhileAHardwareKeyboardWrites	fix(ios-native): the tab bar stays away while a hardware keyboard writes
 973c3a927	apps/macos-native/KoreMacTests/AppBuildTests.swift#testTheInstalledKoresVaultIsNotTheOneATestBuildOpens	fix(macos-native): a test build no longer opens the vault of the installed Kore
 9141ab5e0	apps/ios-native/KoreNativeTests/ZoomMoveTests.swift#testUndoUnderAnOpenBlockLeavesItsLine	fix(macos-native): an open block keeps its lines when an Undo or a sync changes what is under it
@@ -934,3 +936,9 @@ cc79b5291	apps/macos-native/KoreMacTests/CaretFollowsTextTests.swift#testTheCare
 ac354b6f9	apps/macos-native/KoreMacTests/BlockSelectTests.swift#testTheListADeletedItemLeavesCountsOnFromItsFirstNumber	fix(native): blocks leave a note one way, and the list they leave counts on
 00e0a91ce	apps/ios-native/KoreNativeTests/EditorImagesTests.swift#testAPictureHeldWhileTheNoteChangesIsLetGo	fix(native): a picture held while the note changes is let go as it was
 128e56240	apps/ios-native/KoreNativeTests/BlockMoveTests.swift#testNothingGoesOverTheTitle	fix(native): no block goes over the note's title
+020199190	apps/ios-native/KoreNativeTests/TableCaretTests.swift#testADateInACellGoesWhole	fix(ios-native): a date in a table's cell is deleted whole
+59b6fb682	apps/macos-native/KoreMacTests/EditorEdgesTests.swift#testADividerIsTakenWhole	fix(macos-native): three stars at a line's start can open bold italic
+d55c8c7e8	apps/ios-native/KoreNativeTests/EditorUIRowsBTests.swift#testSYN03_everyMarkFollowsTheSameRevealRule	fix(native): links in code and addresses beside it read as they are written
+9b21a4d24	apps/ios-native/KoreNativeTests/InlineMarksTests.swift#testADeleteLeavesMarksAgainstTheirWords	fix(native): a delete leaves the marks against the words that stay
+ff09bad7d	apps/ios-native/KoreNativeTests/CaretStepsTests.swift#testNoTapLeavesTheCaretOutOfSight	fix(ios-native): a tap never leaves the caret on a line out of sight
+7c01a9c96	apps/ios-native/KoreNativeTests/TableEditTests.swift#testTheBlocksIdStaysOnTheLastLine	fix(native): a table's id stays on its last row

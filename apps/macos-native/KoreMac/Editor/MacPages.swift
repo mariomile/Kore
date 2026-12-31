@@ -268,7 +268,7 @@ extension MacNoteTextView {
         let gone = NSIntersectionRange(NSIntersectionRange(selectedRange(), words), side)
         setSelectedRange(caret)
         if gone.length > 0 {
-            if let removal = markRemoval(of: gone) { type(removal.kept, in: removal.range, caret: removal.caret) } else { type("", in: gone, caret: gone.location) }
+            if let removal = markRemoval(of: gone) { type(removal.text, in: removal.range, caret: removal.caret) } else { type("", in: gone, caret: gone.location) }
         } else if forward { deleteForward(nil) } else { deleteBackward(nil) }
         return true
     }

@@ -74,6 +74,12 @@ extension MacNoteTextView {
         return place(at: column, edge)
     }
 
+    /// `place`, past a marker out of sight.
+    func words(on stop: CaretMap.Stop, forward: Bool) -> Int {
+        let place = place(on: stop, forward: forward)
+        return firstWord(after: place) ?? place
+    }
+
     /// The end of the last line of code over the closing line the caret is on.
     var codeEndOverCaret: Int? {
         let caret = selectedRange()

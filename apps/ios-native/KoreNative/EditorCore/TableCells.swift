@@ -120,10 +120,25 @@ final class TableCells: NSObject {
         self.init(cells, of: content, in: styled, text, columns: columns, scroll: table.scroll, caret: caret, least: least, prepare: prepare)
     }
 
-    /// The same row with other words, in the columns it has.
-    func with(_ cells: [NSRange], of content: NSRange, in styled: NSAttributedString, _ text: NSString, caret: Int?,
-              prepare: (_ words: NSMutableAttributedString, _ range: NSRange) -> Void) -> TableCells {
-        TableCells(cells, of: content, in: styled, text, columns: columns, scroll: scroll, caret: caret, least: least, prepare: prepare)
+    /// The row with the words being composed in it. The page keeps its look
+    /// until they are committed: `copy` is the row's words styled again, at
+    /// `content` of `page`, for the cells alone, with what the input method
+    /// marks the words `edited` with.
+    func composing(_ copy: NSMutableAttributedString, at content: NSRange, in line: NSRange, of page: NSMutableAttributedString, edited: NSRange,
+                   prepare: (_ words: NSMutableAttributedString, _ range: NSRange) -> Void) -> TableCells {
+        page.enumerateAttributes(in: NSIntersectionRange(edited, content)) { attributes, run, _ in
+            let marks = attributes.filter { [.underlineStyle, .underlineColor, .backgroundColor].contains($0.key) }
+            copy.addAttributes(marks, range: NSRange(location: run.location - content.location, length: run.length))
+        }
+        let words = copy.string
+        let row = TableCells(EditorSyntax.tableCells(words).cells, of: NSRange(location: 0, length: content.length), in: copy, words as NSString, columns: columns,
+                             scroll: scroll, caret: NSMaxRange(edited) - content.location, least: least, prepare: prepare)
+        // A line more in a cell takes its room from the page at once.
+        if row.height != height, let style = (page.attribute(.paragraphStyle, at: line.location, effectiveRange: nil) as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle {
+            style.paragraphSpacingBefore += row.height - height
+            page.addAttribute(.paragraphStyle, value: style, range: line)
+        }
+        return row
     }
 
     private init(_ cells: [NSRange], of content: NSRange, in styled: NSAttributedString, _ text: NSString, columns: [Column], scroll: TableScroll?, caret: Int?,
@@ -243,12 +258,7 @@ final class TableCells: NSObject {
         guard let row = rows.first(where: { point.y < $0.bounds.maxY }) ?? rows.last else { return cell.range.location }
         var nearest = (offset: row.characters.location, distance: CGFloat.infinity)
         // A wrapped row's end is the next one's start.
-        var end = row.characters.upperBound - (row.characters.upperBound < cell.text.length ? 1 : 0)
-        // And no place is inside the `<br>` that ended it.
-        let letters = cell.text.string as NSString
-        if end < letters.length, letters.character(at: end) == 0x2028 {
-            while end > row.characters.location, letters.character(at: end - 1) == 0x200B { end -= 1 }
-        }
+        let end = row.brokenAt ?? row.characters.upperBound - (row.characters.upperBound < cell.text.length ? 1 : 0)
         for offset in row.characters.location...max(row.characters.location, end) {
             let letter = cell.left + row.x(offset), distance = abs(letter - point.x)
             // Hidden syntax takes no room, so several places share a spot: the
@@ -369,7 +379,21 @@ final class TableCells: NSObject {
             return (bounds.minY + line.glyphOrigin.y - font.ascender, font.ascender - font.descender)
         }
 
-        func x(_ offset: Int) -> CGFloat { bounds.minX + line.locationForCharacter(at: offset).x }
+        /// Where the `<br>` that ends it starts: no place is inside one.
+        var brokenAt: Int? {
+            let letters = line.attributedString.string as NSString
+            var start = characters.upperBound - 1
+            guard start >= characters.location, letters.character(at: start) == 0x2028 else { return nil }
+            while start > characters.location, letters.character(at: start - 1) == 0x200B { start -= 1 }
+            return start
+        }
+
+        /// TextKit puts the letters of a `<br>` at the line's start: they are
+        /// where its words end.
+        func x(_ offset: Int) -> CGFloat {
+            if let brokenAt, offset >= brokenAt { return bounds.maxX }
+            return bounds.minX + line.locationForCharacter(at: offset).x
+        }
     }
 
     private static func rows(of cell: Cell) -> [Row] {
@@ -404,6 +428,23 @@ extension NSAttributedString {
             start = end.upperBound
         }
         return widest
+    }
+}
+
+extension NSMutableAttributedString {
+    /// Lines up the columns of the row `content` of `table`, whose cells fit on
+    /// their line `widths` wide: the padding rides on the hidden pipe that
+    /// closes each cell.
+    func padCells(_ content: NSRange, _ table: EditorSyntax.TableLayout, _ cells: [NSRange], _ pipes: [Int], _ widths: [CGFloat]) {
+        let hasSpace = { (place: Int) in self.mutableString.character(at: content.location + place) == 32 }
+        let isHidden = { (place: Int) in (self.attribute(.font, at: content.location + place, effectiveRange: nil) as? HostFont)?.pointSize ?? 99 <= 1 }
+        for (cell, room) in zip(cells, table.rooms(after: widths)) {
+            guard var closer = pipes.first(where: { $0 >= NSMaxRange(cell) }) else { continue }
+            // TextKit places what is right after a kern halfway through it, the
+            // caret past the row's last pipe too: the space before has it then.
+            if cell.length > 1, hasSpace(closer - 1), isHidden(closer - 1), closer + 1 >= content.length || !hasSpace(closer + 1) { closer -= 1 }
+            addAttribute(.kern, value: room, range: NSRange(location: content.location + closer, length: 1))
+        }
     }
 }
 

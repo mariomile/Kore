@@ -47,6 +47,26 @@ final class CaretStepsTests: XCTestCase {
         }
     }
 
+    /// Wherever a finger comes down, the caret stands on a line that shows:
+    /// never on a break, a table's dashes or the line that closes code.
+    func testNoTapLeavesTheCaretOutOfSight() {
+        let h = open("one|\n\n```\nlet a\n```\n\ntwo\n\n")
+        h.diskChange("one\n\n```\nlet a\n```\n\n| a | b |\n|---|---|\n| c | d |\n\ntwo")
+        let text = h.text as NSString, shown = ["one", "```", "let a", "| a | b |", "| c | d |", "two"], closing = text.range(of: "```", options: .backwards)
+        h.view.layoutIfNeeded()
+        for y in stride(from: h.view.textContainerInset.top, to: h.view.contentSize.height, by: 1) {
+            for x in [30, 200] as [CGFloat] {
+                let point = CGPoint(x: x, y: y)
+                h.view.scroll.touched(at: point)
+                guard let place = h.view.closestPosition(to: point) else { continue }
+                h.view.selectedTextRange = h.view.textRange(from: place, to: place)
+                h.coordinator.textViewDidChangeSelection(h.view)
+                let line = text.lineRange(for: h.view.selectedRange), words = text.substring(with: line).trimmingCharacters(in: .newlines)
+                XCTAssertTrue(shown.contains(words) && line.location != closing.location, "a tap at \(point) leaves the caret on \(words.debugDescription)")
+            }
+        }
+    }
+
     /// A tap beside a divider leaves the caret at its end, to write under it.
     func testUpAndDownLeaveTheDividerTheCaretIsBeside() {
         for (key, line) in [(UIKeyCommand.inputDownArrow, "two"), (UIKeyCommand.inputUpArrow, "one")] {

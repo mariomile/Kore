@@ -83,6 +83,20 @@ extension NoteEditor.Coordinator {
         return true
     }
 
+    /// Where a caret put on a line out of sight goes: a finger that came down
+    /// on one meant the words over it. A thing there keeps the caret at its end,
+    /// to write under it. Nil where the caret stands well, and on a table's
+    /// dashes while they are written. (No arrow is asked: `goOn` moved it.)
+    func offUnseen(_ caret: Int, in view: NoteTextView) -> Int? {
+        let text = view.textStorage.string as NSString, line = text.lineRange(for: NSRange(location: caret, length: 0))
+        let isWritten = lastSelection.map { NSLocationInRange($0.location, line) || $0.location == NSMaxRange(line) && $0.location == text.length } ?? false
+        guard view.markedTextRange == nil, !isWritten, view.isTapped(on: line) || EditorSyntax.table(text, line)?.row == 1 else { return nil }
+        let map = caretMap(of: text, in: view)
+        guard map.line(at: caret) == .unseen, let stop = map.stop(pressedAt: caret) else { return nil }
+        let isAbove = stop.isThing || stop.range.location < caret
+        return view.placeInWords(isAbove ? NSMaxRange(stop.range) : stop.range.location, isForward: !isAbove)
+    }
+
     private func caretMap(of text: NSString, in view: NoteTextView) -> CaretMap {
         let start = styler.textStart ?? 0
         return CaretMap(text: text, fences: fences, shown: styler.zoom ?? NSRange(location: start, length: text.length - start),

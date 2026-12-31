@@ -584,7 +584,7 @@ extension NoteEditor.Coordinator {
                     // in, merged with anything typed since this save.
                     onSaved(path, merged)
                     guard let self, let view = self.textView else { return }
-                    self.mergeFromDisk(caret: view.selectedRange.location)
+                    self.mergeFromDisk(selected: view.selectedRange)
                 case .clash(let theirs):
                     onSaved(path, text)
                     guard let self else { return }

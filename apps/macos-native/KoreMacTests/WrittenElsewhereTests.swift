@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import XCTest
 @testable import Kore_Native
 
@@ -110,12 +111,28 @@ import XCTest
             let place = try XCTUnwrap(session.dropLocation(for: NSPoint(x: row.midX, y: row.midY)), words)
             XCTAssertTrue(place == block.location || place == NSMaxRange(block), "\(words): \(place), not in \(block)")
         }
-        let title = try XCTUnwrap(view.firstRectForLine(ns.lineRange(for: NSRange(location: 0, length: 0))))
-        XCTAssertNil(session.dropLocation(for: NSPoint(x: title.midX, y: title.minY + 1)), "over the title")
         XCTAssertTrue(session.setDown("Moved\n", at: ns.range(of: "Second").location))
         XCTAssertTrue(view.string.hasSuffix("| 3 | 4 |\n\nMoved\n\nSecond\n"), view.string)
         view.undoManager?.undo()
         XCTAssertEqual(view.string, text, "one step of Undo")
+    }
+
+    /// Nothing lands over the note's title, nor in the room above it.
+    func testNoBlockLandsOverTheTitle() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("kore-elsewhere-\(UUID().uuidString)")
+        addTeardownBlock { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let vault = Vault(root: root)
+        try "# Tides\n\nFirst\n\nSecond\n".write(to: vault.url(for: "Note.md"), atomically: true, encoding: .utf8)
+        let page = MacEditor(path: "Note.md", vault: vault, header: Color.clear.frame(height: 24),
+                             footer: AnyView(Color.clear.frame(height: 84)), titleAccessory: AnyView(Color.clear.frame(height: 90)))
+        let window = LiveWindow.make(page, size: NSSize(width: 900, height: 600), isAlwaysKey: true, in: self)
+        try await LiveWindow.live(0.6)
+        let view = try XCTUnwrap(MacSession.descendants(of: XCTUnwrap(window.contentView)).compactMap { $0 as? MacNoteTextView }.first)
+        let session = try XCTUnwrap(view.session), title = try XCTUnwrap(view.firstRectForLine(NSRange(location: 0, length: 8)))
+        for y in [title.minY + 1, title.midY - 1] {
+            XCTAssertNil(session.dropLocation(for: NSPoint(x: title.midX, y: y)), "over the title, at \(y)")
+        }
     }
 
     func testAnItemOfAnotherNoteCountsInItsNewList() throws {

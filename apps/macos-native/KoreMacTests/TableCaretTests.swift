@@ -235,25 +235,15 @@ final class TableCaretTests: XCTestCase {
         for table in [Self.wrapped, Self.fitting] {
             let view = try opened(table), hoe = range("hoe", in: view), seen = try XCTUnwrap(view.glyphRect(for: hoe))
             for room in [4, 9, 14] as [CGFloat] {
-                put(0, in: view)
-                try click(view, at: NSPoint(x: seen.maxX + room, y: seen.midY))
-                XCTAssertEqual(view.selectedRange(), NSRange(location: NSMaxRange(hoe), length: 0), "\(room) points after the words")
+                let pressed = view.characterIndexForInsertion(at: NSPoint(x: seen.maxX + room, y: seen.midY))
+                XCTAssertEqual(view.placePressed(pressed), NSMaxRange(hoe), "\(room) points after the words")
             }
-            press(#selector(NSResponder.moveLeft(_:)), in: view)
-            XCTAssertEqual(view.selectedRange().location, NSMaxRange(hoe) - 1)
+            XCTAssertEqual(view.placePressed(NSMaxRange(hoe) + 1), NSMaxRange(hoe), "beside the pipe")
+            XCTAssertEqual(view.placePressed(hoe.location - 1), hoe.location, "before the words")
+            XCTAssertEqual(view.placePressed(hoe.location + 1), hoe.location + 1, "among them")
+            let row = range("| hoe |  |", in: view)
+            XCTAssertEqual(view.placePressed(NSMaxRange(row)), NSMaxRange(row), "past the last pipe a cell opens")
         }
-    }
-
-    private func click(_ view: MacNoteTextView, at point: NSPoint) throws {
-        let window = try XCTUnwrap(view.window), place = view.convert(point, to: nil)
-        let events = try [NSEvent.EventType.leftMouseDown, .leftMouseUp].map { kind in
-            try XCTUnwrap(NSEvent.mouseEvent(with: kind, location: place, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-                                             windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
-        }
-        // AppKit follows a press until the button is up: that is in the queue already.
-        NSApp.postEvent(events[1], atStart: false)
-        view.mouseDown(with: events[0])
-        RunLoop.main.run(until: Date())
     }
 
     func testComposedWordsMoveNothingElse() throws {

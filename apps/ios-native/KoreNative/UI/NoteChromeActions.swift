@@ -204,11 +204,9 @@ extension NoteChromeModel {
 /// note's `gist` property through the editor, so merge and sync treat it as
 /// any other edit. Undo leaves it alone: it can't bring a gist back, or delete one.
 extension NoteChromeModel {
-    /// An older version's text, with the link the note has now: the version's
-    /// own may be deleted since, and the live one must stay in reach.
     @MainActor
     func restoreVersion(_ source: String) {
-        edit { now in NoteGist.setting(NoteGist.record(in: now), in: source) }
+        edit { now in NoteVersions.restored(source, over: now) }
     }
 
     /// The open editor's text as it would be saved, unsaved typing included;

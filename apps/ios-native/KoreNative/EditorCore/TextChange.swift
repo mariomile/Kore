@@ -50,7 +50,7 @@ struct TextChange {
         if before.count - offset <= tail { return next.wholeCaret(at: offset + after.count - before.count) }
         // Changed above and below it: its own line, as far along it.
         let lines = NoteMerge.lines(old), now = NoteMerge.lines(new)
-        let line = NoteMerge.lines((old as NSString).substring(to: offset)).count - 1, found = row(line, of: lines, in: now)
+        let line = before[..<offset].count { $0 == 10 }, found = row(line, of: lines, in: now)
         guard found.isThere else { return next.wholeCaret(at: min(offset, after.count - tail)) }
         return next.wholeCaret(at: start(ofRow: found.row, in: now) + min(offset - start(ofRow: line, in: lines), now[found.row].utf16.count))
     }

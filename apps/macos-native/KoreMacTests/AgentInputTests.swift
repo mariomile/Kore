@@ -135,8 +135,8 @@ final class AgentInputTests: XCTestCase {
             let arguments = ClaudeCodeEngine(system: "", model: "opus", effort: nil).arguments(root: "/v", privatePaths: ["Secret.md"], mcp: [], own: own)
             func value(_ flag: String) throws -> String { arguments[try XCTUnwrap(arguments.firstIndex(of: flag)) + 1] }
             XCTAssertEqual(try value("--permission-mode"), "default")
-            let settings = try JSONSerialization.jsonObject(with: Data(try value("--settings").utf8)) as? [String: [String: [String]]]
-            let rules = try XCTUnwrap(settings?["permissions"])
+            let settings = try JSONSerialization.jsonObject(with: Data(try value("--settings").utf8)) as? [String: Any]
+            let rules = try XCTUnwrap(settings?["permissions"] as? [String: [String]])
             XCTAssertEqual(rules["allow"], [], "Kore answers for each file")
             for rule in ["Read(//v/Secret.md)", "Edit(//v/Secret.md)", "Edit(//v/.kore/**)", "Edit(//v/**/.*/**)", "Bash"] {
                 XCTAssertEqual(rules["deny"]?.contains(rule), true, "denied: \(rule)")

@@ -4,7 +4,8 @@ import { readSetting } from './settings-row'
 /**
  * The order of the vault's types and its pins: the `typeOrder`, `pinned` and
  * `pinnedPages` of `.kore.json`, a hidden file no device syncs. A pin's keys
- * are kept as they come, so one of a kind only a newer app knows survives.
+ * are kept as they come: a new kind of pin needs no new Worker. An app that
+ * doesn't know the kind drops it the next time it sends its own pins.
  */
 const words = z.string().max(1_000)
 const organization = z.object({

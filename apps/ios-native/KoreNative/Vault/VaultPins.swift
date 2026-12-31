@@ -59,7 +59,7 @@ struct VaultPin: Hashable, Identifiable, Sendable {
         pins(in: (try? ConnectorSettingsStore.readVaultFile(root: root)) ?? [:])
     }
 
-    private static func pins(in file: [String: Any]) -> [VaultPin] {
+    static func pins(in file: [String: Any]) -> [VaultPin] {
         var seen = Set<String>()
         let places = ((file[fileKey] as? [Any]) ?? []).compactMap(VaultPin.init(json:))
         let pages = ((file[pagesKey] as? [Any]) ?? []).compactMap { $0 as? String }.filter { !$0.isEmpty }.map { VaultPin(kind: .page, target: $0) }
@@ -74,11 +74,15 @@ struct VaultPin: Hashable, Identifiable, Sendable {
         var next: [VaultPin] = []
         try ConnectorSettingsStore.updateVaultFile(root: root) { file in
             next = change(pins(in: file))
-            file[fileKey] = next.filter { $0.kind != .page }.map(\.json)
-            let pages = next.filter { $0.kind == .page }.map(\.target)
-            file[pagesKey] = pages.isEmpty ? nil : pages
+            write(next, into: &file)
         }
         return next
+    }
+
+    static func write(_ pins: [VaultPin], into file: inout [String: Any]) {
+        file[fileKey] = pins.filter { $0.kind != .page }.map(\.json)
+        let pages = pins.filter { $0.kind == .page }.map(\.target)
+        file[pagesKey] = pages.isEmpty ? nil : pages
     }
 
     static func toggled(_ pin: VaultPin, in pins: [VaultPin]) -> [VaultPin] {
@@ -99,10 +103,7 @@ struct VaultPin: Hashable, Identifiable, Sendable {
 extension VaultStore {
     /// Reads the types, every note's member tags, the pins and the hidden fields.
     func loadOrganization() async {
-        let vault = self.vault
-        let (types, tags, pins) = await Task.detached(priority: .userInitiated) {
-            (vault.noteTypes(), vault.memberTags(), VaultPin.load(root: vault.root))
-        }.value
+        let (types, tags, pins) = await settled { ($0.noteTypes(), $0.memberTags(), VaultPin.load(root: $0.root)) }
         self.types = types
         knowsTypes = true
         noteTags = tags
@@ -168,19 +169,33 @@ extension VaultStore {
         return types.first { $0.homeFolder.map(NoteType.fold) == wanted }
     }
 
-    /// Reads the types again, once the writes queued on the pins are done: a
-    /// read before one lands would put back the order it is about to change.
-    func reloadTypes() async {
+    func reloadTypes() async { types = await settled { $0.noteTypes() } }
+
+    /// What `read` finds once the writes queued on the pins and the types are
+    /// done: a read before one lands would put back what it is about to change.
+    private func settled<Found: Sendable>(_ read: @escaping @Sendable (Vault) -> Found) async -> Found {
         let vault = self.vault
         while true {
             let pending = pinWrites.last
             await pending?.value
-            let read = await Task.detached(priority: .userInitiated) { vault.noteTypes() }.value
-            // A change queued meanwhile has its own order on screen: read after it.
-            guard pinWrites.last == pending else { continue }
-            types = read
-            return
+            let found = await Task.detached(priority: .userInitiated) { read(vault) }.value
+            // A change queued meanwhile is on screen already: read after it.
+            if pinWrites.last == pending { return found }
         }
+    }
+
+    /// Takes in the order and the pins Kore Cloud holds, after the changes
+    /// made here before them, and shows them. Answers what this vault has now.
+    func take(_ there: CloudOrganization, from url: String) async throws -> VaultOrganization {
+        let root = vault.root, before = pinWrites.last
+        let taking = Task {
+            await before?.value
+            return try await Task.detached(priority: .userInitiated) { try there.take(from: url, root: root) }.value
+        }
+        pinWrites.last = Task { _ = try? await taking.value }
+        let (organization, isNew) = try await taking.value
+        if isNew { (types, pins) = await settled { ($0.noteTypes(), VaultPin.load(root: $0.root)) } }
+        return organization
     }
 
     /// Shows a type moved to another's place at once, then writes it, after

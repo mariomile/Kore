@@ -165,6 +165,30 @@ final class TaskDeskTests: XCTestCase {
         XCTAssertEqual(note, "- [ ] one [[2026-12-25]]\n- [ ] two [[2026-11-10]] @15:00\n", "it replaces the day before, at the same time")
     }
 
+    /// The menu's days are the iPhone's: tonight brings its time, any other
+    /// day keeps each task's own, and one still to pick opens the month.
+    func testADayFromTheMenuIsGivenToTheWholeSelection() async throws {
+        let desk = try await desk("- [ ] one [[2026-12-28]] @09:00\n- [ ] two\n")
+        let morning = try XCTUnwrap(Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 30, hour: 9)))
+        let stops = TaskPostpone.stops(due: nil, time: nil, now: morning)
+        XCTAssertEqual(stops.map(\.title), ["Tonight", "Tomorrow", "Monday", "Pick a day"])
+        func give(_ stop: Int) async throws {
+            // The page shows the rows as they are after each change.
+            desk.show((store?.tasks ?? []).sorted { $0.offset < $1.offset })
+            desk.selectAll()
+            desk.postpone(try XCTUnwrap(desk.selected.first), to: stops[stop])
+            await desk.settled()
+        }
+        try await give(1)
+        XCTAssertEqual(note, "- [ ] one [[2026-12-31]] @09:00\n- [ ] two [[2026-12-31]]\n")
+        try await give(0)
+        XCTAssertEqual(note, "- [ ] one [[2026-12-30]] @19:00\n- [ ] two [[2026-12-30]] @19:00\n")
+        XCTAssertNil(desk.panel)
+        try await give(3)
+        XCTAssertEqual(desk.panel?.kind, .schedule)
+        XCTAssertEqual(desk.panel?.tasks.count, 2)
+    }
+
     func testANewTaskWithNoDayPickedKeepsTheOneItLinks() throws {
         let vault = Vault(root: root)
         try "".write(to: root.appendingPathComponent("List.md"), atomically: true, encoding: .utf8)

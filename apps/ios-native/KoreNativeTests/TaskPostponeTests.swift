@@ -17,6 +17,35 @@ final class TaskPostponeTests: XCTestCase {
         TaskPostpone.stops(due: due.map { date($0) }, time: time, now: now, calendar: calendar)
     }
 
+    // MARK: The row it leaves
+
+    private func task(_ offset: Int, _ raw: String) -> TaskItem {
+        TaskItem(notePath: "List.md", offset: offset, raw: raw, text: raw, noteTitle: "List", noteModified: .distantPast)
+    }
+
+    /// Ticked rows stay where they were, each under the one it was under.
+    func testATickedRowStaysInItsPlace() {
+        let rows = (0..<4).map { task($0, "[ ] \($0)") }
+        let states = [rows[1].id: RowState(tick: .init(task: rows[1], above: rows[0].id)), rows[2].id: RowState(tick: .init(task: rows[2], above: rows[1].id))]
+        XCTAssertEqual(RowState.rows([rows[0], rows[3]], states), rows)
+    }
+
+    /// What is done to one row says nothing of another: with a tick's list and
+    /// a move's apart, taking one back showed all the others again.
+    func testARowThatLeftHidesUntilItsNoteIsRead() {
+        let one = task(0, "[ ] one"), two = task(9, "[ ] two"), dated = task(0, "[ ] one [[2026-12-31]]")
+        var states = [one.id: RowState(left: one, isFlying: true), two.id: RowState(left: two)]
+        XCTAssertEqual(RowState.rows([one, two], states), [])
+        states[two.id]?.left = nil
+        XCTAssertEqual(RowState.rows([one, two], states), [two], "only the one taken back")
+        XCTAssertEqual(RowState.rows([dated], states), [], "still on its way")
+        states[one.id]?.isFlying = false
+        XCTAssertEqual(RowState.rows([one, two], states), [two], "listed as it was")
+        XCTAssertEqual(RowState.rows([dated], states), [dated], "its note was read")
+        XCTAssertEqual(RowState.settled(states, in: [one, two]), [one.id: RowState(left: one)])
+        XCTAssertEqual(RowState.settled(states, in: [dated, two]), [:])
+    }
+
     // 30 December 2026 is a Wednesday.
     func testTheNearestDaysComeFirst() {
         let found = stops(now: date(30, 10))

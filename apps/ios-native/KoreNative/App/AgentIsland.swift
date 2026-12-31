@@ -11,7 +11,7 @@ enum AgentIsland {
     typealias Running = Activity<AgentActivityAttributes>
 
     /// What Kore Cloud needs, in hex: to start one, and to go on with the one there is.
-    private(set) static var tokens: [ActivityTarget.Kind: String] = [:]
+    static var tokens: [ActivityTarget.Kind: String] = [:]
     private static var isListening = false
     private static var followed: Set<String> = []
     /// What this iPhone last added, by activity: Kore Cloud's next push leaves it out.
@@ -38,6 +38,8 @@ enum AgentIsland {
 
     private static func follow(_ activity: Running) {
         guard followed.insert(activity.id).inserted else { return }
+        // One left from an agent long done, on an iPhone that was off or out of reach.
+        tidy()
         Task { for await token in activity.pushTokenUpdates { took(token, .update) } }
         Task {
             for await _ in activity.contentUpdates {
@@ -56,10 +58,12 @@ enum AgentIsland {
 
     /// Agents' writes just came in: the activity names the note, and shows the last words.
     /// It returns once they do: a wake in the background ends with it.
-    static func show(_ writes: [AgentWrite]) async {
+    static func show(_ writes: [AgentWrite], root: URL) async {
+        guard !writes.isEmpty, !Running.activities.isEmpty else { return }
+        let system = MemoryWriter.load(root: root)?.config.systemPath
         await inTurn {
             for activity in Running.activities where activity.activityState == .active || activity.activityState == .stale {
-                guard let next = activity.content.state.after(writes) else { continue }
+                guard let next = activity.content.state.after(writes, system: system) else { continue }
                 added[activity.id] = next
                 let stale = Date(timeIntervalSince1970: Double(next.lastAt + AgentActivityAttributes.quiet))
                 await activity.update(ActivityContent(state: next, staleDate: stale))
@@ -103,20 +107,22 @@ enum AgentIsland {
         guard let path = UserDefaults.standard.string(forKey: "KoreDemoAgentIslandNote"), let vault = BackgroundSync.session?.store.vault,
               let text = try? vault.read(path) else { return }
         let before = text.split(separator: "\n", omittingEmptySubsequences: false).dropLast(2).joined(separator: "\n")
-        Task { await show([AgentWrite(path: path, agent: agent, why: nil, atMs: Int64(now) * 1000, seq: 1, before: before, after: text)]) }
+        Task { await show([AgentWrite(path: path, agent: agent, why: nil, atMs: Int64(now) * 1000, seq: 1, before: before, after: text)], root: vault.root) }
     }
 }
 
 extension AgentActivityAttributes.ContentState {
-    /// What it says once `writes` came in; nil when none of them is news.
-    func after(_ writes: [AgentWrite]) -> Self? {
-        guard let last = writes.max(by: { ($0.atMs, $0.seq) < ($1.atMs, $1.seq) }), let text = last.after,
+    /// What it says once `writes` came in; nil when none of them is news. The
+    /// logs of the memory kit, in its folder `system`, are no note it writes.
+    func after(_ writes: [AgentWrite], system: String?) -> Self? {
+        let notes = writes.filter { write in system.map { !MemoryParse.isLog(write.path, system: $0) } ?? true }
+        guard let last = notes.max(by: { ($0.atMs, $0.seq) < ($1.atMs, $1.seq) }), let text = last.after,
               Int(last.atMs / 1000) >= lastAt - AgentActivityAttributes.quiet else { return nil }
         var next = self
         next.agent = last.agent
         next.lastAt = max(lastAt, Int(last.atMs / 1000))
-        // A private note is never named outside Kore.
-        let hidden = NoteText.isPrivate(text)
+        // A private note is never named outside Kore, nor one that was until this write.
+        let hidden = NoteText.isPrivate(text) || last.before.map(NoteText.isPrivate) == true
         next.path = hidden ? nil : last.path
         next.title = hidden ? nil : NoteText.summarize(text, path: last.path).title
         next.words = hidden ? nil : Self.lastWords(from: last.before, to: text)

@@ -942,3 +942,8 @@ d55c8c7e8	apps/ios-native/KoreNativeTests/EditorUIRowsBTests.swift#testSYN03_eve
 9b21a4d24	apps/ios-native/KoreNativeTests/InlineMarksTests.swift#testADeleteLeavesMarksAgainstTheirWords	fix(native): a delete leaves the marks against the words that stay
 ff09bad7d	apps/ios-native/KoreNativeTests/CaretStepsTests.swift#testNoTapLeavesTheCaretOutOfSight	fix(ios-native): a tap never leaves the caret on a line out of sight
 7c01a9c96	apps/ios-native/KoreNativeTests/TableEditTests.swift#testTheBlocksIdStaysOnTheLastLine	fix(native): a table's id stays on its last row
+cdcd0801a	apps/ios-native/KoreNativeTests/SaveShapeTests.swift#testANoteFromOutsideKeepsItsDateAndItsPlace	fix(native): a note from another device keeps its date, and its copy is up for review
+ae2db1bef	apps/ios-native/KoreNativeTests/AgentIslandTests.swift#testANotePrivateUntilThisWriteIsNotNamedEither	fix(ios-native): an agent's Live Activity names no log and no note that was private until now
+2670c99ee	apps/ios-native/KoreNativeTests/SpokenWordsTests.swift#testWordsAreTheDaysTheHoldBeganAndWrittenAtOnce	fix(ios-native): words said into today are written at once, in the day the hold began
+f72967dd9	apps/ios-native/KoreNativeTests/TaskPostponeTests.swift#testARowThatLeftHidesUntilItsNoteIsRead	fix(ios-native): taking back one moved task leaves the others where they went
+1ec5abf4f	apps/ios-native/KoreNativeTests/PairingFlowTests.swift#testTheOrderOfTypesAndThePinsTravel	feat(native): the order of types and the pins travel with Kore Cloud

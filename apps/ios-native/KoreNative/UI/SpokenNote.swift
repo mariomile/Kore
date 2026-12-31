@@ -13,8 +13,9 @@ final class SpokenNote {
     private(set) var heard = SpokenWords()
     let dictation = Dictation()
 
-    /// Today's note, while words go into it.
+    /// Today's note, while words go into it: still that day's when they end after midnight.
     @ObservationIgnored private(set) var path: String?
+    @ObservationIgnored private var day = Date.now
     @ObservationIgnored private weak var page: NoteTextView?
     @ObservationIgnored private var paragraph: UIHostingController<SpokenParagraph>?
     @ObservationIgnored private var store: VaultStore?
@@ -23,10 +24,10 @@ final class SpokenNote {
     @ObservationIgnored private var next: (() -> Void)?
 
     /// The finger stayed on the button. `showToday` brings today's note on screen.
-    func begin(in store: VaultStore, showToday: @escaping () -> Void) {
+    func begin(in store: VaultStore, on day: Date = .now, showToday: @escaping () -> Void) {
         guard phase != .closing else { next = { [weak self] in self?.begin(in: store, showToday: showToday) }; return }
         guard phase == .idle, store.loaded else { return }
-        let path = store.daily.path(for: .now)
+        let path = store.daily.path(for: day)
         switch Dictation.access {
         case .refused: return refuse()
         case .unknown:
@@ -43,6 +44,7 @@ final class SpokenNote {
         }
         self.store = store
         self.path = path
+        self.day = day
         heard = SpokenWords()
         phase = .listening
         Haptics.impact(.medium)
@@ -77,27 +79,33 @@ final class SpokenNote {
         if !Task.isCancelled { end() }
     }
 
-    /// The last words settle one by one, then the paragraph is the note's.
+    /// The words settle one by one while the last ones are waited for, then
+    /// the paragraph is the note's at once: the app may be left any moment.
     private func close() async {
         let time = UIApplication.shared.beginBackgroundTask(withName: "kore.spoken")
         defer { UIApplication.shared.endBackgroundTask(time) }
         // Let go before the microphone was open: there is nothing to wait for.
         await listening?.value
-        heard.hear(await dictation.finish())
-        while heard.settleNext() { try? await Task.sleep(for: .milliseconds(30)) }
+        let settling = Task {
+            while !Task.isCancelled, heard.settleNext() { try? await Task.sleep(for: .milliseconds(30)) }
+        }
+        let last = await dictation.finish()
+        settling.cancel()
+        heard.hear(last)
+        while heard.settleNext() {}
         if let store, let path { await write(in: store, at: path) }
         leave()
     }
 
     private func write(in store: VaultStore, at path: String) async {
-        let before = (try? store.vault.read(path)) ?? NoteTemplates.seed(forPath: path, dailyDate: .now, vault: store.vault)
+        let before = (try? store.vault.read(path)) ?? NoteTemplates.seed(forPath: path, dailyDate: day, vault: store.vault)
         guard let paragraph = heard.paragraph(after: before) else {
             IntentInbox.shared.tell(dictation.denied ? "Speech recognition isn\u{2019}t available now. Try again in a moment." : "Nothing heard", icon: "Microphone")
             dictation.denied = false
             return
         }
         let said = paragraph.trimmingCharacters(in: .newlines)
-        guard let moved = await store.moveBlock(paragraph, toDay: .now) else {
+        guard let moved = await store.moveBlock(paragraph, toDay: day) else {
             Haptics.notify(.error)
             IntentInbox.shared.tell("Couldn\u{2019}t write in today\u{2019}s note", icon: "Info", undo: { UIPasteboard.general.string = said }, button: "Copy words")
             return

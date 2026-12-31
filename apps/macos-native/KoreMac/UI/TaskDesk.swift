@@ -251,9 +251,10 @@ final class TaskDesk {
                                      time: task.linkedTime(in: words) ?? task.dueTime, priority: task.priority)
             }
         }
-        static func due(_ day: Date?) -> Change {
+        /// No `time` keeps the one each task has.
+        static func due(_ day: Date?, time: String? = nil) -> Change {
             Change(name: "Schedule Task") {
-                try $0.updateTask($1, text: $1.editableWords, due: day, time: day == nil ? nil : $1.dueTime, priority: $1.priority)
+                try $0.updateTask($1, text: $1.editableWords, due: day, time: day == nil ? nil : time ?? $1.dueTime, priority: $1.priority)
             }
         }
         static func priority(_ level: @escaping @Sendable (Int) -> Int) -> Change {
@@ -348,9 +349,16 @@ final class TaskDesk {
         }
     }
 
-    func schedule(_ tasks: [TaskItem], on day: Date?) {
+    func schedule(_ tasks: [TaskItem], on day: Date?, time: String? = nil) {
         clear()
-        run(.due(day), on: tasks)
+        run(.due(day, time: time), on: tasks)
+    }
+
+    /// A day from a row's menu, for what its commands act on; one still to
+    /// pick opens the month on that row.
+    func postpone(_ task: TaskItem, to stop: TaskPostpone) {
+        guard let day = stop.day else { return open(.schedule, on: task) }
+        schedule(scope(of: task), on: day, time: stop.time)
     }
 
     func move(_ tasks: [TaskItem], to target: TaskMove.Target, label: String) {

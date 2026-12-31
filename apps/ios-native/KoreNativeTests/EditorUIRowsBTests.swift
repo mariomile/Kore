@@ -787,7 +787,8 @@ final class EditorUIRowsBTests: XCTestCase {
         drop.days = [today, try XCTUnwrap(Calendar.current.date(byAdding: .day, value: 1, to: today))]
         drop.move = { block, _ in VaultStore.MovedBlock(path: "daily/x.md", landing: .init(piece: block, text: block, at: 0)) }
         drop.takeBack = { _ in true }
-        for (text, left) in [("One\n\nTwo\n\nThree", "One\n\nThree"), ("One\n\nTwo", "One"), ("1. One\n2. Two\n3. Three", "1. One\n2. Three")] {
+        let cases = [("One\n\nTwo\n\nThree", "One\n\nThree"), ("One\n\nTwo", "One"), ("1. One\n2. Two\n3. Three", "1. One\n2. Three")]
+        for (text, left, new) in cases.flatMap({ [($0.0, $0.1, ""), ($0.0, $0.1, "Zero\n\n")] }) {
             let h = EditorHarness(text + "|")
             defer { h.tearDown() }
             let blocks = try XCTUnwrap(h.coordinator.blockDrag)
@@ -799,10 +800,10 @@ final class EditorUIRowsBTests: XCTestCase {
             blocks.track(.ended, at: CGPoint(x: 250, y: -60))
             EditorHarness.spin(0.9)
             XCTAssertEqual(h.text, left)
-            h.view.edit(NSRange(location: 0, length: 0), "Zero\n\n")
+            if !new.isEmpty { h.view.edit(NSRange(location: 0, length: 0), new) }
             drop.moved?.undo()
             EditorHarness.spin(0.2)
-            XCTAssertEqual(h.text, "Zero\n\n" + text, "Undo")
+            XCTAssertEqual(h.text, new + text, "Undo")
         }
     }
 

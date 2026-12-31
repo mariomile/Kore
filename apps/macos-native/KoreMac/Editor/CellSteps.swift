@@ -62,6 +62,15 @@ extension MacNoteTextView {
         return EditorSyntax.place(offset, among: words, forward: forward)
     }
 
+    /// Where a press at `offset` writes: among the words of its cell, off the
+    /// spaces beside a pipe, which show only while they are typed. Past the
+    /// row's last pipe it opens a cell.
+    func placePressed(_ offset: Int) -> Int {
+        guard let cells = cellWords(in: BlockModel.line(at: offset, in: string as NSString)),
+              let cell = cells.last(where: { $0.cell.location <= offset }) ?? cells.first, offset <= NSMaxRange(cell.cell) else { return offset }
+        return min(max(offset, cell.words.location), NSMaxRange(cell.words))
+    }
+
     /// The `<br>` around, right after or right before `offset` in a row's cell:
     /// it is drawn as the new line it asks for, one step and one delete.
     func lineBreakInCell(beside offset: Int, forward: Bool) -> NSRange? {

@@ -25,7 +25,11 @@ extension MacNoteTextView {
     /// The selection a key or a press makes of the place it found.
     func goneOn(_ proposed: NSRange) -> NSRange {
         guard proposed.length == 0 else { return proposed }
-        guard let arrow else { return isPressing ? pressed(proposed) : proposed }
+        guard let arrow else {
+            guard isPressing else { return proposed }
+            let place = pressed(proposed)
+            return place.length == 0 ? NSRange(location: placePressed(place.location), length: 0) : place
+        }
         guard !arrow.extends, let map = caretMap else { return proposed }
         if arrow.column != nil, let row = rowStep(from: arrow.isForward ? NSMaxRange(arrow.start) : arrow.start.location, on: map) { return row }
         guard let stop = staysOnRow(proposed.location) ? map.stop(beyond: arrow.start, forward: arrow.isForward)

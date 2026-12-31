@@ -229,6 +229,33 @@ final class TableCaretTests: XCTestCase {
         }
     }
 
+    /// A press in the room beside a cell's words writes right after them, never
+    /// after the space that keeps them off the pipe.
+    func testAPressBesideTheWordsWritesAfterThem() throws {
+        for table in [Self.wrapped, Self.fitting] {
+            let view = try opened(table), hoe = range("hoe", in: view), seen = try XCTUnwrap(view.glyphRect(for: hoe))
+            for room in [4, 9, 14] as [CGFloat] {
+                put(0, in: view)
+                try click(view, at: NSPoint(x: seen.maxX + room, y: seen.midY))
+                XCTAssertEqual(view.selectedRange(), NSRange(location: NSMaxRange(hoe), length: 0), "\(room) points after the words")
+            }
+            press(#selector(NSResponder.moveLeft(_:)), in: view)
+            XCTAssertEqual(view.selectedRange().location, NSMaxRange(hoe) - 1)
+        }
+    }
+
+    private func click(_ view: MacNoteTextView, at point: NSPoint) throws {
+        let window = try XCTUnwrap(view.window), place = view.convert(point, to: nil)
+        let events = try [NSEvent.EventType.leftMouseDown, .leftMouseUp].map { kind in
+            try XCTUnwrap(NSEvent.mouseEvent(with: kind, location: place, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                             windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        }
+        // AppKit follows a press until the button is up: that is in the queue already.
+        NSApp.postEvent(events[1], atStart: false)
+        view.mouseDown(with: events[0])
+        RunLoop.main.run(until: Date())
+    }
+
     func testComposedWordsMoveNothingElse() throws {
         let view = try opened(Self.fitting)
         put(NSMaxRange(range("rake", in: view)), in: view)

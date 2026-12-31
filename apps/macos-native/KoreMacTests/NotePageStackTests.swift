@@ -948,8 +948,8 @@ import XCTest
                 }
                 XCTAssertEqual(gone, Array(walk.dropFirst()), "\(key) in \(text.debugDescription)")
             }
-            // From where a press can leave the caret, beside a pipe, a key takes the letter seen.
-            for (from, key, place) in [(NSMaxRange(first) + 1, left, note.range(of: "Leo").location + 2), (NSMaxRange(second) + 2, right, note.range(of: "Io").location + 1),
+            // From beside a pipe a key takes the letter seen.
+            for (from, key, place) in [(NSMaxRange(second) + 2, right, note.range(of: "Io").location + 1),
                                        (8, wordRight, 15), (11, wordLeft, 6)] {
                 view.setSelectedRange(NSRange(location: from, length: 0))
                 view.doCommand(by: key)

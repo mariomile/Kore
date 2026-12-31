@@ -113,44 +113,46 @@ extension MacNoteTextView {
         return NSRect(x: left, y: top.minY, width: width, height: bottom.maxY - top.minY)
     }
 
-    /// A block dragged from another note: the line start it lands on, nil
-    /// for none (its own note's drags stay the grip's).
-    func blockDrop(for sender: any NSDraggingInfo) -> Int? {
-        guard isEditable, sender.draggingPasteboard.availableType(from: [.koreBlock]) != nil,
-              (sender.draggingSource as? BlockGrip) !== grip else { return nil }
-        let text = string as NSString
-        let point = convert(sender.draggingLocation, from: nil)
-        guard text.length > 0 else { return 0 }
-        let last = text.lineRange(for: NSRange(location: text.length - 1, length: 0))
-        let line = lineLevel(with: point) ?? last
-        // After a page's card is after the lines it hides; over an open page's title is under it.
-        let after = styler?.pages.first { $0.line == line }.map { NSMaxRange($0.block) } ?? NSMaxRange(line)
-        guard let rect = firstRectForLine(line), styler?.isZoomedTitle(line, in: text) != true else { return after }
-        return point.y < rect.midY ? line.location : after
+    /// Whether `sender` carries a block of another note (its own note's drags
+    /// stay the grip's).
+    private func isBlockDrop(_ sender: any NSDraggingInfo) -> Bool {
+        isEditable && sender.draggingPasteboard.availableType(from: [.koreBlock]) != nil && (sender.draggingSource as? BlockGrip) !== grip
+    }
+
+    /// The line start it lands on, as a block of this note would; nil for none.
+    private func blockDrop(for sender: any NSDraggingInfo) -> Int? {
+        string.isEmpty ? 0 : session?.dropLocation(for: convert(sender.draggingLocation, from: nil))
     }
 
     func blockDragOperation(_ sender: any NSDraggingInfo) -> NSDragOperation? {
-        guard let target = blockDrop(for: sender) else { return nil }
+        guard isBlockDrop(sender) else { return nil }
+        let target = blockDrop(for: sender)
         showDrop(at: target)
+        guard target != nil else { return [] }
         return NSEvent.modifierFlags.contains(.option) ? .copy : .move
     }
 
     /// Puts a dropped block's Markdown at its line start, one undo step.
     func performBlockDrop(_ sender: any NSDraggingInfo) -> Bool? {
-        guard let target = blockDrop(for: sender),
-              let dragged = sender.draggingPasteboard.string(forType: .koreBlock) else { return nil }
+        guard isBlockDrop(sender) else { return nil }
+        guard let target = blockDrop(for: sender), let dragged = sender.draggingPasteboard.string(forType: .koreBlock) else { return false }
         showDrop(at: nil)
         MacAppearance.knock(.alignment)
-        var piece = onLandBlock?(dragged, sender) ?? dragged
-        let text = string as NSString
-        if !piece.hasSuffix("\n") { piece += "\n" }
-        if target == text.length, text.length > 0, !text.hasSuffix("\n") { piece = "\n" + piece }
-        let at = NSRange(location: target, length: 0)
-        guard shouldChangeText(in: at, replacementString: piece) else { return false }
-        textStorage?.replaceCharacters(in: at, with: piece)
-        didChangeText()
+        guard session?.setDown(onLandBlock?(dragged, sender) ?? dragged, at: target) == true else { return false }
         window?.makeFirstResponder(self)
-        setSelectedRange(NSRange(location: target + (piece.hasPrefix("\n") ? 1 : 0), length: 0))
         return true
+    }
+}
+
+extension EditorSession {
+    /// Writes `piece`, a block of another note, at the line starting at `target`,
+    /// and counts the numbered list it lands in again.
+    func setDown(_ piece: String, at target: Int) -> Bool {
+        guard let view = textView else { return false }
+        let landed = BlockOps.setDown(piece, at: target, in: view.string as NSString), change = TextChange(from: view.string, to: landed.text)
+        guard editStaysInZoom(change.range) else { return false }
+        return moving(change.range, to: change.string) {
+            rest(at: recount(around: [landed.start], after: .moved, keeping: NSRange(location: landed.start, length: 0)).location)
+        }
     }
 }

@@ -71,9 +71,6 @@ struct DateChip {
             + (icon == nil ? 0 : Self.iconSize + Self.iconGap)
     }
 
-    /// Whether it is drawn in place of its characters, not behind them.
-    var hidesText: Bool { tone != .tag && tone != .mention }
-
     /// Tauri's date chip: the tag's shape in a neutral fill and the text's ink.
     var fill: UIColor {
         switch tone {

@@ -7,15 +7,16 @@ struct TabStrip: View {
     /// The front tab's pill glides to the tab brought forward.
     @Namespace private var front
 
+    /// Where it starts: after the traffic lights, which full screen hides.
+    static var lead: CGFloat { WindowChrome.shared.fullScreen ? SidebarAxis.titleBarLead : MacTokens.trafficLightClearance }
+    /// The room its toggle and arrows take.
+    static let controls: CGFloat = 3 * 28 + 2 * MacTokens.space1
+
     var body: some View {
         HStack(spacing: MacTokens.space1) {
-            StripButton(icon: "PanelLeft", size: 14, help: "Toggle sidebar  ⌘\\") { session.showsSidebar.toggle() }
-            StripButton(icon: "ChevronLeft", help: "Back  ⌘[") { session.goBack() }
-                .disabled(!session.canGoBack)
-                .modifier(HistoryMenu(pages: session.tabs[session.active].back) { session.goBack($0) })
-            StripButton(icon: "ChevronRight", help: "Forward  ⌘]") { session.goForward() }
-                .disabled(!session.canGoForward)
-                .modifier(HistoryMenu(pages: session.tabs[session.active].forward) { session.goForward($0) })
+            controls
+                // On the page's corner, what scrolls under them stays under.
+                .background { Capsule().fill(MacTokens.surface.opacity(0.9)).opacity(session.controlsLieOnPage ? 1 : 0) }
             // Tabs in the sidebar: the line keeps only the toggle and the
             // arrows, as Tauri's (note-tabs-strip.tsx); the tab names the
             // page in the sidebar, the page its own title.
@@ -43,6 +44,18 @@ struct TabStrip: View {
             }
             Spacer(minLength: 0)
             if !session.tabsInSidebar { AgentCapsules().layoutPriority(1) }
+        }
+    }
+
+    private var controls: some View {
+        HStack(spacing: MacTokens.space1) {
+            StripButton(icon: "PanelLeft", size: 14, help: "Toggle sidebar  ⌘\\") { session.showsSidebar.toggle() }
+            StripButton(icon: "ChevronLeft", help: "Back  ⌘[") { session.goBack() }
+                .disabled(!session.canGoBack)
+                .modifier(HistoryMenu(pages: session.tabs[session.active].back) { session.goBack($0) })
+            StripButton(icon: "ChevronRight", help: "Forward  ⌘]") { session.goForward() }
+                .disabled(!session.canGoForward)
+                .modifier(HistoryMenu(pages: session.tabs[session.active].forward) { session.goForward($0) })
         }
     }
 }

@@ -57,6 +57,7 @@ struct MemoryPage: View {
             headerRow(config, overview, titled: true)
             headerRow(config, overview, titled: false)
         }
+        .clearsWindowControls()
         .padding(.leading, NotesTable.inset)
         .padding(.trailing, visibility.split ? MacTokens.space6 : PaneCorner.room(for: .memory))
         .frame(height: MacTokens.pageBar)

@@ -60,6 +60,7 @@ struct FilePage: View {
                 .buttonStyle(.korePlain)
                 .fixedSize()
             }
+            .clearsWindowControls()
             .padding(.leading, NotesTable.inset)
             // A lone pane's split button sits in this corner: its controls
             // stop the same gap before it as a note's do.

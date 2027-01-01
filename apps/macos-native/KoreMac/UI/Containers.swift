@@ -56,6 +56,8 @@ struct ColumnPage<Title: View, Content: View>: View {
     var body: some View {
         VStack(spacing: 0) {
             title()
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .clearsWindowControls()
                 .pageColumn(width)
                 .frame(height: MacTokens.pageBar)
             GeometryReader { pane in

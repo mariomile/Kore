@@ -17,6 +17,7 @@ struct ActivityPage: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             PageTitle("Activity")
+                .clearsWindowControls()
                 .padding(.leading, MacTokens.space3)
                 .frame(height: MacTokens.pageBar)
             if let model, model.isLoaded || model.failure != nil {

@@ -138,6 +138,7 @@ struct TrashPage: View {
                 PageTitle("Recently deleted", count: notes.isEmpty ? nil : notes.count.formatted())
                 Spacer(minLength: 0)
             }
+            .clearsWindowControls()
             .padding(.leading, NotesTable.inset)
             .padding(.trailing, visibility.split ? MacTokens.space6 : PaneCorner.room(for: .trash))
             .frame(height: MacTokens.pageBar)

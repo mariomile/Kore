@@ -73,6 +73,7 @@ struct VersionHistoryView: View {
             }
             if !onNow { VersionsPill(title: momentTitle).hidden() }
         }
+        .clearsWindowControls()
         .padding(.leading, MacTokens.space5)
         .padding(.trailing, cornerRoom)
         .frame(maxWidth: .infinity, alignment: .leading)

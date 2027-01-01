@@ -90,6 +90,7 @@ struct CanvasPage: View {
                     PageTitle(CanvasDocument.displayName(path), count: Vault.folderName(of: path), shortens: true)
                         .floatingWords(on: MacTokens.surfaceApp)
                         .frame(height: MacTokens.pageBar)
+                        .clearsWindowControls()
                         .padding(.leading, NotesTable.inset)
                         .padding(.trailing, PaneCorner.room(for: .canvas(path)))
                 }

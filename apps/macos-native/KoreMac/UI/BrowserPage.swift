@@ -232,6 +232,7 @@ struct BrowserPage: View {
                     if let page = URL(string: browser.url ?? MacBrowser.Engine.chosen.home) { NSWorkspace.shared.open(page) }
                 }
             }
+            .clearsWindowControls()
             .padding(.horizontal, NotesTable.inset - MacTokens.space2)
             .padding(.trailing, 20)
             .frame(height: MacTokens.pageBar)

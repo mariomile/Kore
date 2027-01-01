@@ -20,8 +20,6 @@ private struct Columns: View {
     @AppStorage(MacLook.key) private var look = MacLook.standard
 
     private var sideWidth: CGFloat { session.sideColumn }
-    /// Where the sidebar's leading edge is: the window's, or its whole width before it.
-    private var hiddenSide: CGFloat { session.showsSidebar ? 0 : -session.sidebarWidth }
 
     var body: some View {
         HStack(spacing: 0) {
@@ -63,36 +61,23 @@ private struct Columns: View {
                 .frame(minWidth: 360)
                 // Tabs in the sidebar leave the title bar's line to the
                 // sidebar alone (Tauri #926): the card rises to the gutter
-                // (Flat's page, which has none, to the window's top),
-                // the toggle and arrows stay over the sidebar by the lights.
+                // (Flat's page, which has none, to the window's top), and
+                // holds there with the sidebar closed: the toggle and arrows
+                // stay by the lights, on its corner (`clearsWindowControls`).
                 .padding(.top, session.tabsInSidebar ? look.gutter : MacTokens.titleBar)
                 .animation(MacTokens.reduceMotion ? nil : MacTokens.glide, value: session.tabsInSidebar)
         }
         .overlay {
             if look == .flat { FlatLines(side: sideWidth, open: session.showsSidebar) }
         }
-        // The sidebar and its collapsed strip both stay built: opening shows
-        // a column that is already there, and closing has something to move.
-        .overlay(alignment: .leading) {
-            ZStack(alignment: .leading) {
-                // In its place, never moving.
-                GlideLayer(lead: 0, open: session.showsSidebar, takesPointer: !session.showsSidebar, fade: .strip) { SidePart(open: false) { CollapsedRail() } }
-                    .frame(width: CollapsedRail.width)
-                // One piece, its whole width out of the window's edge.
-                GlideLayer(lead: hiddenSide, open: session.showsSidebar, takesPointer: session.showsSidebar) { SidePart(open: true) { Sidebar() } }
-                    .frame(width: session.sidebarWidth)
-                    .offset(x: hiddenSide)
-                SidebarResizeHandle(edge: sideWidth)
-            }
-            .padding(.top, MacTokens.titleBar)
-        }
+        .overlay(alignment: .leading) { SideColumn().padding(.top, MacTokens.titleBar) }
         .padding(.trailing, look.gutter)
         // The same band owns the controls in both tab placements.
         .overlay(alignment: .top) {
             HStack(spacing: MacTokens.space2) {
                 TabStrip()
             }
-            .padding(.leading, WindowChrome.shared.fullScreen ? SidebarAxis.titleBarLead : MacTokens.trafficLightClearance)
+            .padding(.leading, TabStrip.lead)
             .padding(.trailing, MacTokens.space4)
             .frame(height: MacTokens.titleBar)
             .restsWhileWriting()
@@ -124,6 +109,46 @@ private struct Columns: View {
     }
 }
 
+/// The sidebar and its collapsed strip. Both stay built: opening shows a
+/// column that is already there, and closing has something to move. Closed,
+/// the sidebar comes out over the page and goes back (`SidebarPeek`) with the
+/// page's layout untouched.
+private struct SideColumn: View {
+    @Environment(MacSession.self) private var session
+
+    var body: some View {
+        let isInSight = session.sidebarInSight
+        // Where the sidebar's leading edge is: the window's, or its whole width before it.
+        let lead = isInSight ? 0 : -session.sidebarWidth
+        ZStack(alignment: .leading) {
+            // In its place, never moving.
+            GlideLayer(lead: 0, open: isInSight, takesPointer: !isInSight, fade: .strip) { SidePart(open: false) { CollapsedRail() } }
+                .frame(width: CollapsedRail.width)
+            // One piece, its whole width out of the window's edge.
+            GlideLayer(lead: lead, open: isInSight, takesPointer: isInSight) { SidePart(open: true) { Sidebar().background { SidebarFloor() } } }
+                .frame(width: session.sidebarWidth)
+                .offset(x: lead)
+            SidebarResizeHandle(edge: isInSight ? session.sidebarWidth : session.sideColumn)
+        }
+        .onChange(of: Place(session)) { old, new in
+            // A tab closed from the sidebar leaves it there for the next one.
+            if new.tabs >= old.tabs { session.sidebarPeek.hide() }
+        }
+        .onChange(of: session.keysAreCovered) { if session.keysAreCovered { session.sidebarPeek.hide() } }
+    }
+
+    /// What the window shows.
+    private struct Place: Equatable {
+        let tab: MacTab.ID, route: MacRoute, tabs: Int
+
+        @MainActor init(_ session: MacSession) {
+            tab = session.tabs[session.active].id
+            route = session.route
+            tabs = session.tabs.count
+        }
+    }
+}
+
 /// The window goes by the page in front, in the Window menu and Mission
 /// Control. The pages behind it stay alive, so none of them names the window.
 private struct WindowTitle: ViewModifier {
@@ -145,7 +170,7 @@ private struct SidePart<Content: View>: View {
             // From the leading edge: anything too wide runs under the page,
             // and never pushes the column out of the window.
             .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .accessibilityHidden(session.showsSidebar != open)
+            .accessibilityHidden(session.sidebarInSight != open)
     }
 }
 

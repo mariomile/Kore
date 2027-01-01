@@ -280,17 +280,26 @@ final class MacSession {
         didSet {
             UserDefaults.standard.set(showsSidebar, forKey: "kore.mac.sidebar")
             if showsSidebar, !oldValue { sidebarWidth = Self.keptSidebarWidth }
+            sidebarPeek.hide()
             if showsSidebar != oldValue { ActionSignpost.begin(showsSidebar ? "sidebarOpen" : "sidebarClose") }
         }
     }
 
     /// Settings > Appearance > Tabs in sidebar (Tauri's `sidebarTabs`): the
-    /// open tabs move into the sidebar, leaving the current title in the strip.
+    /// open tabs live in the sidebar, open or closed, and the page has their line.
     static let sidebarTabsKey = "kore.mac.sidebarTabs"
     var sidebarTabs = UserDefaults.standard.bool(forKey: MacSession.sidebarTabsKey) {
         didSet { UserDefaults.standard.set(sidebarTabs, forKey: Self.sidebarTabsKey) }
     }
-    var tabsInSidebar: Bool { showsSidebar && sidebarTabs }
+    var tabsInSidebar: Bool { sidebarTabs }
+
+    /// The closed sidebar over the page, for as long as the pointer is on it.
+    @ObservationIgnored private(set) lazy var sidebarPeek: SidebarPeek = {
+        let peek = SidebarPeek()
+        peek.isBarred = { [weak self] in self.map { $0.showsSidebar || $0.keysAreCovered } ?? true }
+        peek.width = { [weak self] in self?.sidebarWidth ?? 0 }
+        return peek
+    }()
 
     /// The vault the next launch opens. A test build remembers its own.
     static let vaultKey = AppBuild.current.own("kore.mac.vaultPath")

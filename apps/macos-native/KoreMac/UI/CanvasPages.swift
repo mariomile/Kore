@@ -23,6 +23,7 @@ struct CanvasesPage: View {
                 StripButton(icon: "Plus", help: "New canvas", action: create)
                     .accessibilityIdentifier("canvas.new")
             }
+            .clearsWindowControls()
             .padding(.leading, NotesTable.inset)
             .padding(.trailing, visibility.split ? MacTokens.space6 : PaneCorner.room(for: .canvases))
             .frame(height: MacTokens.pageBar)

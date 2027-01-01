@@ -27,6 +27,7 @@ the app.
 - Type `/` and see everything a note can hold, in groups, with what each one makes drawn beside the list: a table, a callout, a type's view, your own templates. `⌥↑` and `⌥↓` go from group to group.
 - A click on a link opens the note in another tab, or brings its tab forward, and `⌘`-click opens it beside, so the note you were in stays. Settings > Writing turns the second one off.
 - The window steps back while you write: after a few letters the sidebar and the buttons fade, and nothing moves. They come back with the pointer or a shortcut. In Focus mode they wait until you reach for them. Settings > Writing turns it off.
+- Close the sidebar and it is still a move away: rest the pointer on the window's left edge and it comes out over the page, which does not move. It goes when you leave it, or as soon as you open something. With the tabs in the sidebar they stay there, so the page no longer drops when you close it.
 - Drag along the foot of a note's Version History and watch the note go back and forth, word by word, with who wrote each version over it. ← and → go one at a time, `⌘↩` restores it, and Undo brings today back.
 
 ### Fixed

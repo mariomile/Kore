@@ -249,6 +249,9 @@ A side column (the Mac's sidebar and context rail) opens and closes on
 `--spring-glide-*` (`koreGlide`): the column and the page beside it move as
 one piece, its whole width out of the window's edge, with no fade, scale,
 stagger or overshoot, and no control changes size or place on the way.
+Closed, the Mac's sidebar comes out over the page on the same spring while the
+pointer rests on the window's edge: a card with the overlay shadow, and the page
+under it holds still.
 
 `prefers-reduced-motion` collapses every transition and animation app-wide
 (`index.css`); do not gate individual animations by hand, and do not use

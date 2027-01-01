@@ -63,13 +63,27 @@ extension MacNoteTextView {
         restoreOnUndo(selectedRange())
     }
 
+    /// Letters typed after a pause of a second are a step of Undo of their own.
+    func endStepAfterPause(_ replaced: NSRange) {
+        let now = CACurrentMediaTime()
+        defer { lastTyped = now }
+        if now - lastTyped > 1, replaced.location == NSNotFound, !hasMarkedText() { breakUndoCoalescing() }
+    }
+
+    /// Before an edit of whole blocks and after it, in its own undo group:
+    /// Undo and Redo leave the same blocks selected.
+    func keepBlocksOnUndo() {
+        restoreOnUndo(selectedRange(), blocks: session?.blockMode == true)
+    }
+
     /// One on each side of the edit: the last to run, in Undo as in Redo, has
     /// the selection of the text it leaves.
-    private func restoreOnUndo(_ selection: NSRange) {
+    private func restoreOnUndo(_ selection: NSRange, blocks: Bool = false) {
         undoManager?.registerUndo(withTarget: self) { view in
             MainActor.assumeIsolated {
-                view.restoreOnUndo(selection)
+                view.restoreOnUndo(selection, blocks: blocks)
                 guard NSMaxRange(selection) <= (view.string as NSString).length else { return }
+                if blocks { view.session?.blockMode = true }
                 view.setSelectedRange(selection)
             }
         }

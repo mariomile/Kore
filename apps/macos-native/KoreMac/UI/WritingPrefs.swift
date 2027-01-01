@@ -68,6 +68,8 @@ extension MacAppearance {
     nonisolated static let lineSpacingKey = "kore.mac.lineSpacing"
     nonisolated static let defaultBulletKey = "kore.mac.defaultBullet"
     nonisolated static let bulletAfterHeadingKey = "kore.mac.bulletAfterHeading"
+    /// `--` and a space write a long dash.
+    nonisolated static let joinsDashesKey = "kore.mac.joinsDashes"
     /// Date & time live under Kore's own setting names, the ones the shared
     /// DatePrefs reads, so the day digest, task views and pickers agree.
     nonisolated static let dateStyleKey = DatePrefs.dateFormatKey
@@ -100,6 +102,7 @@ extension MacAppearance {
     nonisolated static var lineSpacing: LineSpacing { stored(lineSpacingKey, .normal) }
     nonisolated static var defaultBullet: Bool { flag(defaultBulletKey, true) }
     nonisolated static var bulletAfterHeading: Bool { flag(bulletAfterHeadingKey, true) }
+    nonisolated static var joinsDashes: Bool { flag(joinsDashesKey, false) }
     nonisolated static var dateStyle: DateStyle { stored(dateStyleKey, .mdy) }
     nonisolated static var timeStyle: TimeStyle { stored(timeStyleKey, .h12) }
     nonisolated static var weekStart: WeekStart { stored(weekStartKey, .monday) }

@@ -21,8 +21,9 @@ final class NoteKeysEditorTests: XCTestCase {
         try? FileManager.default.removeItem(at: root)
     }
 
+    /// Letters typed on a divider go under it here (`EditorEdgesTests`).
     func testEveryKeyLeavesWhatTheTableSays() throws {
-        try run(NoteKeyCase.all.map { (nil, $0) })
+        try run(NoteKeyCase.all.filter { $0.id != "SEL-41 a divider" }.map { (nil, $0) })
     }
 
     func testEveryKeyInAPageLeavesWhatTheTableSays() throws {
@@ -33,7 +34,7 @@ final class NoteKeysEditorTests: XCTestCase {
     /// a marker before its first letter too: the caret may go on there.
     func testAnOpenBlockGrowsWithWhatIsWrittenInIt() throws {
         let cases: [(page: String, start: String, keys: [NoteKeyCase.Key], shows: String)] = [
-            ("- Trip", "- Trip\n  - One\n  ``‸\n- Next", [.type("`swift"), .enter, .type("x")], "- Trip\n  - One\n  ```swift\n  x‸\n"),
+            ("- Trip", "- Trip\n  - One\n  ``‸\n- Next", [.type("`swift"), .enter, .type("x")], "- Trip\n  - One\n  ```swift\n  x‸\n  ```\n"),
             ("- Trip", "- Trip\n  - One\n  /code‸\n- Next", [.pick(.code), .type("x")], "- Trip\n  - One\n  ```\n  x‸\n  ```\n"),
             ("Plan", "Plan /heading 1‸\n\nNext", [.pick(.heading1), .type("x")], "# Plan x‸\n"),
         ]

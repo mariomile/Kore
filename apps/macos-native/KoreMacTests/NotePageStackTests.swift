@@ -420,6 +420,8 @@ import XCTest
         view.setSelectedRange(NSRange(location: 0, length: 0))
         wait()
         try expectStacked(page, "the caret at the top")
+        // The first ⌘A takes the title's words.
+        view.selectAll(nil)
         view.selectAll(nil)
         view.insertText("# Second name", replacementRange: NSRange(location: NSNotFound, length: 0))
         wait()
@@ -976,7 +978,8 @@ import XCTest
         for (text, from, key, gone) in [
             (head + row + "\nEnd", 30, right, [31, 32, 33, 34, 37, 38, 39, 40, 50].map { NSRange(location: $0, length: 0) }),
             (head + row + picture, 40, right, [NSRange(location: 49, length: 10)]),
-            (drawing + head, 26, left, [NSRange(location: 23, length: 0)]),
+            // The end of the drawing's words, not of the line that closes them.
+            (drawing + head, 26, left, [NSRange(location: 19, length: 0)]),
         ] {
             let view = try page(text).text
             view.setSelectedRange(NSRange(location: from, length: 0))

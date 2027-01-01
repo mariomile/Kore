@@ -10,22 +10,30 @@ extension MacNoteTextView {
         let last = substitution
         substitution = nil
         guard isEditable, !hasMarkedText(), let done = outcome(of: key, after: last) else { return false }
+        // Each line is a step of Undo: Return starts one, with the words after it.
+        if key == .enter { breakUndoCoalescing() }
         asOwnEdit { carryOut(done, isTyped: isTyped(key, done)) }
         substitution = done.substitution
         if case .type = key { return true }
         // Lines that stay selected leave the page where it is read.
-        if selectedRange().length == 0 { scrollRangeToVisible(selectedRange()) }
+        if selectedRange().length == 0 { keepRoom(around: selectedRange().location) }
         return true
     }
 
     private func outcome(of key: NoteKeys.Key, after last: NoteKeys.Substitution?) -> NoteKeys.Outcome? {
         let text = string as NSString, startsBullet = MacAppearance.bulletAfterHeading
         let shut = key == .tab || key == .backtab ? styler?.shut(in: text) ?? [] : []
-        let page = NoteKeys.Page(text: text, selection: selectedRange(), isBulletAfterHeading: startsBullet, substitution: last, shut: shut)
+        let page = NoteKeys.Page(text: text, selection: selectedRange(), isBulletAfterHeading: startsBullet, joinsDashes: MacAppearance.joinsDashes, substitution: last, shut: shut)
         let open = styler?.openPages ?? .init(), pages = styler?.pages ?? []
         if case .type(let typed) = key, let card = pages.first(where: { !$0.isOpen && $0.block == page.selection }), session?.isAlone(card) == true {
-            return write(typed, after: card, on: page, open: open)
+            return typed.isEmpty ? nil : write(typed, under: card.line, on: page, open: open)
         }
+        let typed: String? = switch key {
+        case .type(let letters): letters
+        case .enter, .lineBreak: ""
+        default: nil
+        }
+        if let typed, let line = lineToWriteUnder(page.selection, typing: typed) { return write(typed, under: line, on: page, open: open) }
         guard var done = NoteKeys.press(key, on: page, open: open) else { return nil }
         // The title of a page open where it is is drawn, with no place for a
         // caret: one that a delete leaves there goes to the first words under it.
@@ -37,15 +45,18 @@ extension MacNoteTextView {
         return done
     }
 
-    /// Letters typed at a page's card that has no line around it go on one
-    /// after it: it is selected only for want of a place for the caret.
-    private func write(_ typed: String, after card: PageBlocks.Page, on page: NoteKeys.Page, open: PageBlocks.Open) -> NoteKeys.Outcome? {
+    /// Letters typed on what has no place for them, a page's card or a solid
+    /// block, go on a line of their own under `line`.
+    private func write(_ typed: String, under line: NSRange, on page: NoteKeys.Page, open: PageBlocks.Open) -> NoteKeys.Outcome? {
         var titled = page
-        titled.selection = NSRange(location: NoteLine(card.line, in: page.text).wordsEnd, length: 0)
-        guard var done = NoteKeys.press(.enter, on: titled, open: open), !typed.isEmpty else { return nil }
-        let caret = done.selection.location + (typed as NSString).length
-        done.edits.append(.init(range: done.selection, text: typed, caret: caret))
-        done.selection = NSRange(location: caret, length: 0)
+        titled.selection = NSRange(location: NoteLine(line, in: page.text).wordsEnd, length: 0)
+        guard var done = NoteKeys.press(.enter, on: titled, open: open) else { return nil }
+        if typed.isEmpty { return done }
+        let after = done.edits.reduce(page.text) { $0.replacingCharacters(in: $1.range, with: $1.text) as NSString }
+        let letters = BlockGaps.change(done.selection, typing: typed, selection: done.selection, in: after)
+            ?? .init(range: done.selection, text: typed, caret: done.selection.location + (typed as NSString).length)
+        done.edits.append(letters)
+        done.selection = NSRange(location: letters.caret, length: 0)
         return done
     }
 

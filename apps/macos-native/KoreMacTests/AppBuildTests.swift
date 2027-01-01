@@ -76,6 +76,23 @@ final class AppBuildTests: XCTestCase {
         XCTAssertNotEqual(MacSession.vaultKey, "kore.mac.vaultPath")
     }
 
+    /// `kore mcp` serves the newest vault of the released Kore's list: a folder
+    /// a test opens there leaves the person's agents with an empty vault.
+    func testAVaultATestBuildOpensIsNotTheOneTheAgentsRead() throws {
+        let agents = RecentVaults.file(of: AppBuild(updateKey: "key"))
+        XCTAssertEqual(agents.lastPathComponent, "recent-graphs.json", "the name apps/cli/src/graph.rs reads")
+        guard !AppBuild.current.isReleased, RecentVaults.file != agents else { return XCTFail("the folder below would stand first in the person's list") }
+        let before = try? Data(contentsOf: agents)
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("agents-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        MacSession().open(folder, remember: false)
+
+        XCTAssertEqual(try RecentVaults.load(RecentVaults.file).first?.root, folder.standardizedFileURL.path)
+        XCTAssertEqual(try? Data(contentsOf: agents), before, "the agents' list stands")
+    }
+
     /// Setting one up uploads over the Worker of the installed Kore, with a new key.
     func testATestBuildInstallsNoWorker() async throws {
         guard !AppBuild.current.isReleased else { return XCTFail("a released build may") }

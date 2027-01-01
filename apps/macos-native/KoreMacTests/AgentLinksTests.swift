@@ -37,13 +37,13 @@ final class AgentLinksTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: dir) }
         let file = dir.appendingPathComponent("kore/recent-graphs.json")
         let defaults = try XCTUnwrap(UserDefaults(suiteName: "AgentLinksTests-\(UUID().uuidString)"))
-        defaults.set(["/Vaults/Old"], forKey: "kore.mac.recentVaults")
+        defaults.set(["/Vaults/Old"], forKey: RecentVaults.legacyKey)
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Data(#"[{"root":"/Vaults/Tauri","name":"Tauri","openedMs":5}]"#.utf8).write(to: file)
 
         RecentVaults.opened(URL(fileURLWithPath: "/Vaults/Brain", isDirectory: true), at: file, defaults: defaults)
         XCTAssertEqual(try RecentVaults.load(file).map(\.root), ["/Vaults/Brain", "/Vaults/Tauri", "/Vaults/Old"])
-        XCTAssertNil(defaults.stringArray(forKey: "kore.mac.recentVaults"))
+        XCTAssertNil(defaults.stringArray(forKey: RecentVaults.legacyKey))
 
         // A list it can't read is never written over.
         try Data("not json".utf8).write(to: file)

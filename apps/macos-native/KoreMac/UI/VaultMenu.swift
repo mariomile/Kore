@@ -56,12 +56,14 @@ enum VaultColor: String, CaseIterable, Identifiable {
 /// The vaults opened on this Mac, newest first, for the switch menu: the
 /// Kore app's own list, `~/Library/Application Support/kore/recent-graphs.json`
 /// (recents.rs), so both apps share one list and `kore mcp`, which serves the
-/// newest entry (apps/cli/src/graph.rs), follows the vault opened here. A
+/// newest entry (apps/cli/src/graph.rs), follows the vault opened here. A test
+/// build keeps a list of its own (`AppBuild`): the folders its tests open would
+/// stand first in the person's, and their agents would find an empty vault. A
 /// folder that is gone drops out when listed.
 enum RecentVaults {
     static let limit = 12
     /// Where this app kept the list before it shared the Kore app's.
-    private static let legacyKey = "kore.mac.recentVaults"
+    static let legacyKey = AppBuild.current.own("kore.mac.recentVaults")
 
     struct Entry: Codable, Equatable {
         let root: String
@@ -69,8 +71,10 @@ enum RecentVaults {
         let openedMs: UInt64
     }
 
-    static var file: URL {
-        URL.applicationSupportDirectory.appendingPathComponent("kore/recent-graphs.json")
+    static let file = file(of: .current)
+
+    static func file(of build: AppBuild) -> URL {
+        URL.applicationSupportDirectory.appendingPathComponent("kore/\(build.own("recent-graphs")).json")
     }
 
     static var all: [URL] {

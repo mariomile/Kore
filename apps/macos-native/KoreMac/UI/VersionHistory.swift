@@ -169,6 +169,8 @@ struct VersionHistoryView: View {
     private func restoreButton(_ title: String) -> some View {
         SettingsButton(title: title, kind: .primary, working: restoring,
                        disabled: picked.flatMap { texts[$0] } == nil) { restorePicked() }
+            // Its whole name for VoiceOver, where the bar has room for one word.
+            .accessibilityLabel("Restore this version")
     }
 
     @ViewBuilder private var preview: some View {

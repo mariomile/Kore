@@ -161,6 +161,24 @@ final class CaretTests: XCTestCase {
         return episode
     }
 
+    /// Throwaway: does the page hold different content, or does the drag move it less?
+    func testProbeDragOnALongNote() throws {
+        func page(_ tag: String) {
+            guard let dir = env["KORE_SHOTS"] else { return }
+            try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(dir)/probe-\(tag)-\(scheme).png"))
+        }
+        for round in 10..<24 {
+            try openEpisode(ending: (1...400).map { "\n\nParagraph \($0): lights off, windows closed, heating down to eighteen, and the report went to the usual folder." }.joined())
+            page("\(round)-a-open")
+            at(200, 700).press(forDuration: 0.05, thenDragTo: at(200, 150), withVelocity: .default, thenHoldForDuration: 0.5)
+            page("\(round)-b-dragged")
+            p(2)
+            page("\(round)-c-rest")
+            app.terminate()
+        }
+        XCTFail("PROBE done")
+    }
+
     /// A tap low on a long note brings its line just above the keyboard. The
     /// page went to the end of the note and back, and left the line under the
     /// bar at the top.

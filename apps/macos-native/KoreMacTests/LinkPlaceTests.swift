@@ -1,7 +1,7 @@
 import XCTest
 @testable import Kore_Native
 
-/// A link opens its page in another tab, and with ⌘ beside: the page it is in stays.
+/// A link opens its page where it is, and with ⌘ beside or in another tab.
 @MainActor
 final class LinkPlaceTests: XCTestCase {
     private let trip = MacRoute.note("Trip.md"), plan = MacRoute.note("Plan.md"), budget = MacRoute.note("Budget.md")
@@ -12,7 +12,14 @@ final class LinkPlaceTests: XCTestCase {
         return session
     }
 
-    func testAClickOpensAnotherTabAndThePageStaysInItsOwn() {
+    func testAClickOpensThePageInPlaceAndBackReturns() {
+        let session = session(on: trip)
+        session.follow(plan, in: .here)
+        XCTAssertEqual(session.tabs.all.map(\.route), [plan])
+        XCTAssertTrue(session.tabs.canGoBack)
+    }
+
+    func testAnotherTabLeavesThePageInItsOwn() {
         let session = session(on: trip)
         let first = session.tabs.front.id
         session.follow(plan, in: .tab)
@@ -104,9 +111,10 @@ final class LinkPlaceTests: XCTestCase {
 
     func testTheSettingTurnsBesideOff() throws {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: "kore-links-\(UUID().uuidString)"))
-        XCTAssertEqual(LinkPlace.clicked(command: false, defaults: defaults), .tab)
+        XCTAssertEqual(LinkPlace.clicked(command: false, defaults: defaults), .here)
         XCTAssertEqual(LinkPlace.clicked(command: true, defaults: defaults), .beside, "on until turned off")
         defaults.set(false, forKey: LinkPlace.besideKey)
         XCTAssertEqual(LinkPlace.clicked(command: true, defaults: defaults), .tab)
+        XCTAssertEqual(LinkPlace.clicked(command: false, defaults: defaults), .here)
     }
 }

@@ -728,8 +728,8 @@ final class MacSession {
         return (name, name.split(separator: "#", maxSplits: 1).first.map(String.init) ?? name)
     }
 
-    /// The page the link is in stays: what it names opens in another tab, or
-    /// beside it (`LinkPlace`). A link that opens later than its click says
+    /// What the link names opens where the page is, or with ⌘ beside it
+    /// (`LinkPlace`). A link that opens later than its click says
     /// where the click meant (`place`).
     func openLink(_ target: String, in clicked: LinkPlace? = nil) {
         guard let store else { return }

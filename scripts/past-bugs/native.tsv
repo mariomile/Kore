@@ -952,3 +952,4 @@ f72967dd9	apps/ios-native/KoreNativeTests/TaskPostponeTests.swift#testARowThatLe
 1c0a7540a	apps/macos-native/KoreMacTests/WrittenElsewhereTests.swift#testABlockOfAnotherNoteLandsInAnOpenPage	fix(macos): a block of another note lands in an open page too
 b6097e975	apps/macos-native/KoreMacTests/WrittenElsewhereTests.swift#testWordsAreSavedBetweenTwoComposedOnes	fix(macos): words composed one after the other are saved within two seconds
 cb8c687b2	apps/ios-native/KoreNativeTests/RecentCardTests.swift#testALongNotesFaceIsNoTallerThanItsCard	fix(ios-native): a long note's card in Notes shows its whole name
+7cc70e929	apps/macos-native/KoreMacTests/AppBuildTests.swift#testAVaultATestBuildOpensIsNotTheOneTheAgentsRead	fix(native-mac): a test build keeps its own list of vaults

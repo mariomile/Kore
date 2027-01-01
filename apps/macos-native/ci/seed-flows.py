@@ -531,9 +531,9 @@ for name, note in known:
     (shelf / name / f"{note}.md").write_text(f"# {note}\n\nOnly in {note}.\n")
 (root / "Shelfflow").mkdir(exist_ok=True)
 (root / "Shelfflow" / "Shelf note.md").write_text("# Shelf note\n\nOn the shelf.\n")
-# What stands for this Mac's own: its recent vaults, an agent's skill. Never written outside CI.
+# What stands for this Mac's own: its recent vaults (a test build's list, RecentVaults), an agent's skill. Never written outside CI.
 if os.environ.get("CI") == "true":
-    recent = pathlib.Path.home() / "Library/Application Support/kore/recent-graphs.json"
+    recent = pathlib.Path.home() / "Library/Application Support/kore/recent-graphs.test-build.json"
     recent.parent.mkdir(parents=True, exist_ok=True)
     before = json.loads(recent.read_text()) if recent.exists() else []
     opened = [{"root": str(shelf / name), "name": name, "openedMs": int(time.time() * 1000)} for name in ("Harbor vault", "Quay vault", "Sunk vault")]

@@ -167,6 +167,8 @@ final class EndToEndTests: XCTestCase {
         XCTAssertTrue(menu.waitForExistence(timeout: 15), "Safari's page menu")
         menu.tap()
         let share = safari.buttons["Share"].firstMatch
+        // Safari can open its menu scrolled to the end, with Share off its top.
+        if !share.waitForExistence(timeout: 8) { safari.buttons["Page Zoom"].firstMatch.swipeDown() }
         XCTAssertTrue(share.waitForExistence(timeout: 20), "Share")
         share.tap()
         let kore = safari.cells["Kore"].firstMatch

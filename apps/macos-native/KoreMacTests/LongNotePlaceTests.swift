@@ -741,7 +741,19 @@ import XCTest
             wait(0.6)
             XCTAssertTrue(page.clip.bounds.intersects(try XCTUnwrap(page.text.firstRectForLine(NSRange(location: from.location - 3, length: 0)))), "\(title): the last words left are in sight")
             XCTAssertEqual(page.clip.bounds.minY, page.clip.constrainBoundsRect(page.clip.bounds).minY, accuracy: 1, "\(title): no lower than the page goes")
+            XCTAssertEqual(heights(of: page, during: { wait(0.5) }), [], "\(title): the page rests, though the line can't come back")
         }
+    }
+
+    /// Each height the page takes during `body`.
+    private func heights(of page: Page, during body: () throws -> Void) rethrows -> [CGFloat] {
+        var heights: [CGFloat] = []
+        let watch = NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: page.text, queue: nil) { _ in
+            MainActor.assumeIsolated { heights.append(page.text.frame.height) }
+        }
+        defer { NotificationCenter.default.removeObserver(watch) }
+        try body()
+        return heights
     }
 
     /// A property changed in the app, then undone, while the note's end is
@@ -865,6 +877,73 @@ import XCTest
                 XCTAssertEqual(try place(task, on: page), start, accuracy: 2, "\(step): the line stays")
             }
         }
+    }
+
+    /// The line is there as the page comes back, and the page is never taller
+    /// than its text. TextKit can know less of the text's height than there is
+    /// until its last lines are on screen, and keep some of them in their old
+    /// places: a page cut short by either one stayed some lines lower.
+    func testThePageComesBackToItsLineAtOnce() throws {
+        for change in [.partLess, .everyPart] as [Change] {
+            for knowsHalf in [false, true] {
+                let page = try page(briefing, size: Self.narrow), content = try XCTUnwrap(page.window.contentView)
+                try goToTheEnd(page, by: "outline")
+                func task() throws -> CGFloat { try place((page.text.string as NSString).range(of: "Task 1 before"), on: page) }
+                let start = try task(), step = "\(change)\(knowsHalf ? ", half the height known" : "")"
+                page.window.contentView = NSView()
+                wait(0.3)
+                try writeElsewhere(changed(page.text.string, change), on: page)
+                wait(0.3)
+                let taken = try heights(of: page) {
+                    let comeBack = { page.window.contentView = content }
+                    if knowsHalf { try withHalfTheHeightKnown(comeBack) } else { comeBack() }
+                    XCTAssertEqual(try task(), start, accuracy: 2, "\(step): the line is back at once")
+                    wait(0.6)
+                }
+                XCTAssertEqual(try task(), start, accuracy: 2, "\(step): the line stays")
+                // Room to scroll to the line may go past the end by a margin.
+                XCTAssertLessThan(try XCTUnwrap(taken.max()), page.text.frame.height + 20, "\(step): no room under the text, of \(taken)")
+            }
+        }
+    }
+
+    /// The window's lower edge pulled down and up again near the note's end:
+    /// with more in sight the page ends before the line is at its place, and
+    /// rests there; with less, the line is back.
+    func testALineNearTheEndComesBackWithTheWindowsHeight() throws {
+        let page = try page(briefing, size: Self.narrow), content = try XCTUnwrap(page.window.contentView)
+        try goToTheEnd(page, by: "outline")
+        func task() throws -> CGFloat { try place((page.text.string as NSString).range(of: "Task 1 before"), on: page) }
+        let start = try task()
+        page.window.contentView = NSView()
+        wait(0.3)
+        page.window.contentView = content
+        wait(0.6)
+        page.window.perform(NSSelectorFromString("_startLiveResize"))
+        page.window.setContentSize(NSSize(width: Self.narrow.width, height: Self.narrow.height + 200))
+        wait(0.4)
+        XCTAssertGreaterThan(try task(), start + 100, "taller: the page ends first")
+        XCTAssertEqual(heights(of: page, during: { wait(0.5) }), [], "taller: the page rests")
+        page.window.setContentSize(Self.narrow)
+        wait(0.4)
+        page.window.perform(NSSelectorFromString("_endLiveResize"))
+        wait(0.4)
+        XCTAssertEqual(try task(), start, accuracy: 2, "as tall as before: the line is back")
+    }
+
+    /// `body` while TextKit knows half of any text's height.
+    private func withHalfTheHeightKnown(_ body: () -> Void) throws {
+        let getter = #selector(getter: NSTextLayoutManager.usageBoundsForTextContainer)
+        let method = try XCTUnwrap(class_getInstanceMethod(NSTextLayoutManager.self, getter))
+        let whole = unsafeBitCast(method_getImplementation(method), to: (@convention(c) (AnyObject, Selector) -> CGRect).self)
+        let half: @convention(block) (AnyObject) -> CGRect = { manager in
+            var bounds = whole(manager, getter)
+            bounds.size.height /= 2
+            return bounds
+        }
+        let textKits = method_setImplementation(method, imp_implementationWithBlock(half))
+        defer { imp_removeBlock(method_setImplementation(method, textKits)) }
+        body()
     }
 
     /// A link to a heading opens it in a page that is away, and had come back

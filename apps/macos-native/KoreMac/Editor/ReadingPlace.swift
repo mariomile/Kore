@@ -14,6 +14,9 @@ struct ReadingPlace {
     /// The note is laid out whole to keep it, which no key has time for, nor
     /// a very long note.
     fileprivate(set) var isWhole = true
+    /// How far the page could scroll when it ended before the line was back at
+    /// its place: until that changes, it has no further to go.
+    fileprivate var end: CGFloat?
 
     /// The same place, with the note laid out whole to keep it.
     var whole: ReadingPlace {
@@ -141,12 +144,11 @@ extension MacNoteTextView {
     /// holds it until the next scroll: TextKit corrects their heights once more
     /// in its next layout, and guesses those further up again.
     private func hold(_ place: ReadingPlace, layingOutFrom start: Int) {
-        guard let clip = enclosingScrollView?.contentView, let layout = textLayoutManager,
+        guard let layout = textLayoutManager,
               let first = layout.location(layout.documentRange.location, offsetBy: min(start, place.line)),
               let line = layout.location(layout.documentRange.location, offsetBy: place.line) else { return }
-        bring(place, back: NSTextRange(location: first, end: line))
         var held = place
-        held.scroll = clip.bounds.minY
+        bring(&held, back: NSTextRange(location: first, end: line))
         held.isWhole = false
         heldPlace = held
     }
@@ -231,25 +233,38 @@ extension MacNoteTextView {
     func keepPlace() {
         guard var place = heldPlace, !isLayingOut, let scroll = enclosingScrollView, let layout = textLayoutManager else { return }
         guard textStorage?.length == place.length else { heldPlace = nil; return }
-        bring(place, back: place.isWhole ? layout.documentRange : nil)
-        place.scroll = scroll.contentView.bounds.minY
+        bring(&place, back: place.isWhole ? layout.documentRange : nil)
         heldPlace = place
         scroll.reflectScrolledClipView(scroll.contentView)
     }
 
-    /// Scrolls the page so the line is at its place, once `lines` are laid out.
-    private func bring(_ place: ReadingPlace, back lines: NSTextRange?) {
+    /// Scrolls the page so the line is at its place, once `lines` are laid out,
+    /// or to the page's end when that comes first.
+    private func bring(_ place: inout ReadingPlace, back lines: NSTextRange?) {
         guard let clip = enclosingScrollView?.contentView, let layout = textLayoutManager else { return }
+        var furthest: CGFloat { frame.height - clip.bounds.height }
         layingOut {
             for _ in 0..<4 {
                 if let lines { layout.ensureLayout(for: lines) }
-                guard let away = distance(from: place), abs(away) > 0.5 else { break }
-                clip.setBoundsOrigin(NSPoint(x: clip.bounds.minX, y: max(0, clip.bounds.minY + away)))
-                // First as tall as the text, or the scroll is cut short.
-                sizeToFit()
+                guard let away = distance(from: place) else { break }
+                guard abs(away) > 0.5 else { place.end = nil; break }
+                let top = max(0, clip.bounds.minY + away)
+                if away > 0, let end = place.end {
+                    sizeToFit()
+                    if abs(end - furthest) < 0.5 { break }
+                }
+                makeRoom(downTo: top + clip.bounds.height)
+                clip.setBoundsOrigin(NSPoint(x: clip.bounds.minX, y: top))
                 layout.textViewportLayoutController.layoutViewport()
+                // As tall as the text, now that the lines there are on screen.
+                sizeToFit()
+                guard clip.bounds.minY < top - 0.5 else { continue }
+                layout.textViewportLayoutController.layoutViewport()
+                sizeToFit()
+                place.end = furthest
             }
         }
+        place.scroll = clip.bounds.minY
     }
 
     /// Runs `change`, a new height for the card at `frame`: when the card is

@@ -99,6 +99,14 @@ extension MarkdownStyler {
             // What is drawn at a character counts from the paragraph's start.
             let own = chips.filter { NSLocationInRange($0.index, range) }.map { $0.moved(by: -range.location) }
             if !own.isEmpty { shown.addAttribute(.koreChips, value: DateChips(own), range: whole) }
+            // On the page a line's end keeps it as tall as text. A cell has
+            // none: a day alone on its line does it with its first character.
+            // A blank that takes no room, so no ink laid over the words shows it.
+            for chip in own where chip.hidesText {
+                let first = NSRange(location: chip.index, length: 1), blank = "\u{A0}"
+                shown.replaceCharacters(in: first, with: blank)
+                shown.addAttributes([.font: body, .kern: -(blank as NSString).size(withAttributes: [.font: body]).width], range: first)
+            }
             if !inline.isEmpty { shown.addAttribute(.koreImages, value: EmbedImages([], inline: inline.map { $0.moved(by: -range.location) }, indent: 0), range: whole) }
         }
         for key in [NSAttributedString.Key.koreChips, .koreImages, .backgroundColor, .strikethroughStyle, .underlineStyle] { s.removeAttribute(key, range: line) }

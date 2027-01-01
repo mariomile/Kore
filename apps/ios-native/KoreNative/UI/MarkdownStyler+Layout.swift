@@ -287,7 +287,7 @@ final class MarkerFragment: NSTextLayoutFragment {
         if chips != nil {
             let traits = host?.traitCollection ?? UITraitCollection.current
             UIGraphicsPushContext(context)
-            for (chip, rect) in chipFrames where chip.tone == .tag || chip.tone == .mention {
+            for (chip, rect) in chipFrames where !chip.hidesText {
                 let pill = rect.offsetBy(dx: point.x, dy: point.y)
                 chip.fill.resolvedColor(with: traits).setFill()
                 UIBezierPath(roundedRect: pill, cornerRadius: chip.tone == .mention ? pill.height / 2 : DateChip.radius).fill()
@@ -359,7 +359,7 @@ final class MarkerFragment: NSTextLayoutFragment {
             // Tauri's date chip: 6pt corners, a neutral fill.
             let traits = host?.traitCollection ?? UITraitCollection.current
             UIGraphicsPushContext(context)
-            for (chip, rect) in chipFrames where chip.tone != .tag && chip.tone != .mention {
+            for (chip, rect) in chipFrames where chip.hidesText {
                 let frame = rect.offsetBy(dx: point.x, dy: point.y)
                 chip.fill.resolvedColor(with: traits).setFill()
                 UIBezierPath(roundedRect: frame, cornerRadius: DateChip.radius).fill()

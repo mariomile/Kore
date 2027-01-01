@@ -281,8 +281,9 @@ final class GesturesTests: XCTestCase {
         }
         if app.keyboards.firstMatch.exists { pt(200, 300).press(forDuration: 0.05, thenDragTo: pt(200, 500)) }
         p(0.6)
-        // Back up through the replies.
-        pt(200, 300).press(forDuration: 0.05, thenDragTo: pt(200, 600), withVelocity: .slow, thenHoldForDuration: 0)
+        // Back up through the replies. Each drag rests before it lets go: how
+        // far a flick runs on changes with the Mac, from 20 to 140 pt.
+        pt(200, 300).press(forDuration: 0.05, thenDragTo: pt(200, 600), withVelocity: .slow, thenHoldForDuration: 0.3)
         p(0.4)
         let previous = app.buttons["chat-previous-message"].firstMatch
         let latest = app.buttons["chat-scroll-to-end"].firstMatch
@@ -292,11 +293,10 @@ final class GesturesTests: XCTestCase {
         shot("g-chat-jumps")
         // The pill fades a moment after the scroll stops: a short drag brings
         // it back and leaves the start of that reply above the page.
-        pt(200, 300).press(forDuration: 0.05, thenDragTo: pt(200, 360), withVelocity: .slow, thenHoldForDuration: 0)
+        pt(200, 300).press(forDuration: 0.05, thenDragTo: pt(200, 330), withVelocity: .slow, thenHoldForDuration: 0.3)
         XCTAssertTrue(previous.waitForExistence(timeout: 2), "the pill again")
         // The reply on screen began above it: the page comes down to its start.
         let question = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'And then 2?'")).firstMatch
-        p(1) // the drag has run out
         XCTAssertTrue(question.exists, "the question under that reply")
         let before = question.frame.minY
         previous.tap()

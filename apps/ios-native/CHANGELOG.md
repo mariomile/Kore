@@ -23,6 +23,8 @@ words for the person using the app: what they can now do, what works better.
 - A note saved again right after sync took it away keeps its place in your lists.
 - Undo of what an agent renamed gives the note its old name back and leaves no copy in the Trash. Put back leaves none either.
 - A type whose name starts with a vowel is called right: "An expedition".
+- A date or a time alone in a table's cell shows whole.
+- Words before a line break in a table's cell are lit when you select them, and a tap on them puts the caret where you tapped.
 
 ## 0.3.58 (2026-12-30)
 

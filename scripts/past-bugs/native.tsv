@@ -895,6 +895,8 @@ e2a2069ef	apps/ios-native/KoreNativeTests/SharedTaskTests.swift#testOnlyTheStepT
 e2a2069ef	apps/ios-native/KoreNativeTests/WriteUndoTests.swift#testABatchTakenBackLeavesWhatCameInBetween	fix(native): Undo of a batch leaves another writer's line
 e2a2069ef	apps/macos-native/KoreMacTests/TaskListingTests.swift#testProjectsGatherTheirFoldersAndTheTasksThatLinkThem	fix(macos-native): the Projects view of Tasks shows projects
 fa45231c7	apps/ios-native/KoreNativeTests/EditorUIRowsBTests.swift#testSYN03_everyMarkFollowsTheSameRevealRule	fix(ios-native): == and ~~ inside inline code stay as written
+6194a3fb4	apps/ios-native/KoreNativeTests/PrivateRenameTests.swift#testMadePrivateHereAndDeletedThereLeavesNothing	fix(native): a note made private after another device deleted it leaves nothing in Kore Cloud
+6194a3fb4	apps/ios-native/KoreNativeTests/SpellingTwinTests.swift#testAPrivateNoteRenamedLeavesKoreCloudWithItsTwin	fix(native): a note renamed as it was made private leaves no second copy in Kore Cloud
 6c19067f2	apps/ios-native/KoreNativeTests/FirstReadTests.swift#testASearchBeforeTheFirstReadAnswersAtOnce	fix(ios-native): a search opened by a link answers during a vault's first read
 3fb767eb7	apps/ios-native/KoreNativeTests/ZoomMoveTests.swift#testUndoUnderAnOpenBlockLeavesItsLine	fix(ios-native): an open block keeps its lines when an Undo or a sync changes what is under it
 27906b066	apps/ios-native/KoreNativeTests/BlockSelectionTests.swift#testABlockHeldWhileTheNoteChangesMovesNothing	fix(ios-native): a block held while the note changes elsewhere goes back to its place

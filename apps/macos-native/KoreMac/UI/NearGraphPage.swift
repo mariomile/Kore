@@ -104,7 +104,7 @@ struct NearGraphPage: View {
     /// Beside the graph when a pane is there, so the graph stays.
     private func openNote(_ path: String) {
         let route = session.notePage(at: path)
-        if let pane, let beside = session.tabs[session.active].tree.neighbour(of: pane, toward: .left) {
+        if let pane, let beside = session.tabs.front.tree.neighbour(of: pane, toward: .left) {
             session.go(route, in: beside)
         } else {
             session.open(route)
@@ -244,8 +244,8 @@ private struct NearMapPane: View {
         let current = stops.firstIndex { model.lit == [$0.id] }
         switch key.key {
         case .delete:
-            guard session.canGoBack else { return .ignored }
-            session.goBack()
+            guard session.tabs.canGoBack else { return .ignored }
+            session.tabs.goBack()
         case .return:
             // A step taken with ⌘ opens to the right by itself.
             if let current {

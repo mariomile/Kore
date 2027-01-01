@@ -81,8 +81,9 @@ enum InlineFormat: String, CaseIterable {
     /// its own: off when all its words have them, else on. An empty selection
     /// takes the word under the caret, or between words opens an empty pair
     /// with the caret inside it. Nil where no words are selected, as in a code
-    /// block. `open`: the pages open in the note.
-    func toggle(in text: NSString, selection: NSRange, open: PageBlocks.Open = .init()) -> Edit? {
+    /// block. `kept`: what stays selected, when not the words marked. `open`:
+    /// the pages open in the note.
+    func toggle(in text: NSString, selection: NSRange, keeping kept: NSRange? = nil, open: PageBlocks.Open = .init()) -> Edit? {
         var selection = selection
         if selection.length == 0 {
             guard let word = Self.word(in: text, at: selection.location) else {
@@ -101,7 +102,7 @@ enum InlineFormat: String, CaseIterable {
             if isOn { unmark(whole, pairs, in: text, &changes) } else if !isMarked { mark(whole, pairs, &changes) }
             changed = changed.map { NSUnionRange($0, shown) } ?? shown
         }
-        return changed.flatMap { changes.edit(of: text, selecting: $0) }
+        return changed.flatMap { changes.edit(of: text, selecting: kept ?? $0) }
     }
 
     /// The marks around `words`, which take in those of the same kind they meet.
@@ -171,6 +172,11 @@ enum InlineFormat: String, CaseIterable {
         while isWord(start - 1) { start -= 1 }
         while isWord(end) { end += 1 }
         return end > start ? NSRange(location: start, length: end - start) : nil
+    }
+
+    /// The word with letters on both sides of the caret, if any.
+    static func word(in text: NSString, around caret: Int) -> NSRange? {
+        word(in: text, at: caret).flatMap { $0.location < caret && caret < NSMaxRange($0) ? $0 : nil }
     }
 }
 

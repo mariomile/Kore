@@ -29,7 +29,8 @@ extension EditorSession {
         if first == last || NSLocationInRange(NSMaxRange(new) - 1, first) {
             // Still the one block: text, unless it is the whole block Esc
             // picked, or a page's card, which has no text to pick from.
-            blockMode = (blockMode && new == first) || styler.pages.contains { $0.block == new }
+            // A divider or a link's card has none either.
+            blockMode = (blockMode && new == first) || styler.pages.contains { $0.block == new } || view.solidBlock(at: new.location) == new
             return new
         }
         return pick(NSUnionRange(first, last), from: new)
@@ -81,15 +82,28 @@ extension EditorSession {
         case #selector(NSResponder.cancelOperation(_:)) where view.deselectPost():
             return true
         case #selector(NSResponder.cancelOperation(_:)):
+            if view.deselectSolid() { return true }
             if blockMode {
-                blockMode = false
-                view.setSelectedRange(NSRange(location: sel.location, length: 0))
+                backIntoBlock()
                 return true
             }
-            // A zoom steps out first; a text selection collapses as usual.
-            guard sel.length == 0, styler.zoom == nil, let block = block(at: sel.location, in: text) else { return false }
+            // Words selected let go, the caret at the end that moved.
+            if sel.length > 0 {
+                guard view.selectedPicture == nil else { return false }
+                view.setSelectedRange(NSRange(location: view.movingEnd ?? NSMaxRange(sel), length: 0))
+                return true
+            }
+            // A zoom steps out first.
+            guard styler.zoom == nil, let block = block(at: sel.location, in: text) else { return false }
             blockMode = true
             view.setSelectedRange(block)
+            leftCaret = (block, sel.location)
+            return true
+        case #selector(NSResponder.insertNewline(_:)):
+            // Return on one block goes back to writing in it, as on a card of Notion's.
+            guard view.selectedSolid == nil, view.selectedPost == nil, view.selectedPicture == nil, !styler.pages.contains(where: { $0.block == sel }),
+                  selectedBlocks().count == 1 else { return false }
+            backIntoBlock()
             return true
         case #selector(NSResponder.moveUpAndModifySelection(_:)), #selector(NSResponder.moveDownAndModifySelection(_:)):
             guard blockMode else { return false }
@@ -101,8 +115,18 @@ extension EditorSession {
             nestSelectedBlocks(by: step)
             return true
         default:
-            return false
+            return view.stepOffSolid(command)
         }
+    }
+
+    /// From the selected blocks to the words: the caret where Esc found it, or
+    /// at the end of the first block's own line.
+    private func backIntoBlock() {
+        guard let view = textView else { return }
+        let selection = view.selectedRange(), text = view.string as NSString
+        let left = leftCaret.flatMap { $0.block == selection ? $0.caret : nil }
+        blockMode = false
+        view.setSelectedRange(NSRange(location: left ?? view.wordsEnd(of: BlockModel.line(at: selection.location, in: text)), length: 0))
     }
 
     /// Tab and ⇧Tab, ⌘] and ⌘[ on selected blocks: every item among them moves
@@ -118,8 +142,14 @@ extension EditorSession {
         view.undoManager?.beginUndoGrouping()
         defer { view.undoManager?.endUndoGrouping() }
         guard let kept = nest(blocks, by: step, keeping: view.selectedRange(), isWhole: true) else { NSSound.beep(); return }
+        reselect(kept)
+    }
+
+    /// Blocks just changed stay selected at `blocks`, after a Redo too.
+    private func reselect(_ blocks: NSRange) {
         blockMode = true
-        view.setSelectedRange(kept)
+        textView?.setSelectedRange(blocks)
+        textView?.keepBlocksOnUndo()
     }
 
     /// Where the selected blocks go past the block above or below; nil when they stay.
@@ -140,10 +170,10 @@ extension EditorSession {
               editStaysInZoom(move.edit.range) else { return false }
         view.undoManager?.beginUndoGrouping()
         defer { view.undoManager?.endUndoGrouping() }
+        view.keepBlocksOnUndo()
         guard replace(move.edit.range, with: move.edit.replacement) else { return false }
         let kept = recount(around: move.starts, after: .moved, keeping: move.landed)
-        blockMode = true
-        view.setSelectedRange(kept)
+        reselect(kept)
         return true
     }
 
@@ -160,6 +190,7 @@ extension EditorSession {
         guard isGone else { return false }
         keepInPage()
         placeCaret(view.selectedRange().location)
+        view.keepBlocksOnUndo()
         return true
     }
 
@@ -167,6 +198,7 @@ extension EditorSession {
     @discardableResult func remove(_ blocks: [NSRange], in text: NSString) -> Bool {
         let edits = PostBlock.removals(of: blocks, in: text)
         guard let view = textView, let first = edits.first, edits.allSatisfy({ editStaysInZoom($0.range) }) else { return false }
+        if blockMode { view.keepBlocksOnUndo() }
         for edit in edits.reversed() { replace(edit.range, with: edit.replacement) }
         let now = view.string as NSString
         let caret = first.replacement.isEmpty ? BlockGaps.caret(afterRemovalAt: first.range.location, in: now) : first.range.location
@@ -184,13 +216,13 @@ extension EditorSession {
         let copy = BlockOps.duplicate(sel, in: text)
         view.undoManager?.beginUndoGrouping()
         defer { view.undoManager?.endUndoGrouping() }
+        view.keepBlocksOnUndo()
         guard replace(NSRange(location: copy.at, length: 0), with: copy.text) else { return }
         let lead = copy.text.hasPrefix("\n") ? 1 : 0
         renumber(around: copy.at + lead)
-        blockMode = true
         // A copy's line ids may be shorter than the original's.
         let length = (copy.text as NSString).length - lead
-        view.setSelectedRange(NSRange(location: copy.at + lead, length: min(length, (view.string as NSString).length - copy.at - lead)))
+        reselect(NSRange(location: copy.at + lead, length: min(length, (view.string as NSString).length - copy.at - lead)))
     }
 
     /// The whole blocks a block-mode selection covers, top to bottom.

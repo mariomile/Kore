@@ -289,7 +289,7 @@
       "mac": {
         "status": "covered",
         "code": [
-          "apps/ios-native/KoreNative/Sync/CloudSyncState.swift#CloudSyncEngine",
+          "apps/ios-native/KoreNative/Sync/CloudSyncEngine.swift#CloudSyncEngine",
           "apps/macos-native/KoreMac/App/KoreAppCloud.swift#/devices/pair"
         ],
         "why": "no Mac flow test syncs against a Worker yet"
@@ -297,7 +297,7 @@
       "ios": {
         "status": "covered",
         "code": [
-          "apps/ios-native/KoreNative/Sync/CloudSyncState.swift#CloudSyncEngine",
+          "apps/ios-native/KoreNative/Sync/CloudSyncEngine.swift#CloudSyncEngine",
           "apps/ios-native/KoreNative/App/BackgroundSync.swift#BGTaskScheduler"
         ],
         "tests": [
@@ -1542,7 +1542,7 @@
       "note": "Mario 2026-12-18: Native Mac has no right sidebar, only splits",
       "mac": {
         "status": "covered",
-        "code": ["apps/macos-native/KoreMac/App/MacSession.swift#KeptTabs"],
+        "code": ["apps/macos-native/KoreMac/App/OpenTabs.swift#kept(for vault"],
         "tests": [
           "apps/macos-native/KoreMacUITests/KeptTabsFlowUITests.swift#testATabOpenedBeforeQuittingComesBack",
           "apps/macos-native/KoreMacUITests/TabCloseFlowUITests.swift#testClosingATabInTheSidebarShowsReopenAndKeepsThePage",

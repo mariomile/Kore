@@ -2,94 +2,6 @@ import AppKit
 import Observation
 import SwiftUI
 
-/// Where the window is: Tauri's routes (apps/desktop/src/routing/route.ts),
-/// the subset this build draws.
-enum MacRoute: Hashable, Codable {
-    case today
-    case day(Date)
-    case allNotes
-    case tasks
-    case graph
-    /// A part of the whole vault's map: a group, two of them, the notes with no links.
-    case graphPart(GraphPart)
-    /// One note's neighbourhood on the map (••• > Local graph).
-    case localGraph(String)
-    /// The notes closest in meaning to one note (••• > Similar notes, ⌥⌘S).
-    case similar(String)
-    case chat
-    case note(String)
-    case folder(String)
-    case type(String)
-    case tag(String)
-    case canvases
-    case livePages
-    case canvas(String)
-    case memory
-    case insights
-    /// What you and your agents changed, from the vault's Git history.
-    case activity
-    /// Notes deleted anywhere that Kore Cloud still keeps.
-    case trash
-    /// An Obsidian base (`.base`) and the view a link named.
-    case base(String, String?)
-    /// A PDF, web page or picture in the vault, read as a page.
-    case file(String)
-    /// A file opened from Finder that is not in the vault: its path on disk.
-    case outside(String)
-    /// A read-only file from a coding agent's folder: its root id, its path.
-    case library(String, String)
-    /// Kore's built-in browser, one session for the whole app.
-    case browser
-    /// What a new split pane shows until something is picked (Tauri's PaneLauncher).
-    case launcher
-
-    /// The signpost a visit to this page is measured under (ActionSignpost).
-    var signpost: String {
-        switch self {
-        case .today, .day: "open.daily"
-        case .allNotes: "open.allNotes"
-        case .tasks: "open.tasks"
-        case .graph, .graphPart: "open.graph"
-        case .localGraph: "open.localGraph"
-        case .similar: "open.similar"
-        case .chat: "open.chat"
-        case .note: "open.note"
-        case .folder: "open.folder"
-        case .type: "open.type"
-        case .tag: "open.tag"
-        case .canvases: "open.canvases"
-        case .livePages: "open.livePages"
-        case .canvas: "open.canvas"
-        case .memory: "open.memory"
-        case .insights: "open.insights"
-        case .activity: "open.activity"
-        case .trash: "open.trash"
-        case .base: "open.base"
-        case .file, .outside: "open.file"
-        case .library: "open.library"
-        case .browser: "open.browser"
-        case .launcher: "open.launcher"
-        }
-    }
-
-    /// Today is a day like any other once it is not today any more.
-    var isDaily: Bool {
-        switch self {
-        case .today, .day: true
-        default: false
-        }
-    }
-
-    /// A file that is not in the vault: its page has the pane's title line.
-    var isOutside: Bool {
-        if case .outside = self { return true }
-        return false
-    }
-
-    /// The daily page of `day`: today's own while it is today.
-    static func on(_ day: Date) -> MacRoute { Calendar.current.isDateInToday(day) ? .today : .day(day) }
-}
-
 /// The app's state above one vault: which vault is open, the route with its
 /// back and forward history, and the window's panels.
 @MainActor
@@ -101,11 +13,8 @@ final class MacSession {
     /// The Kore app (Tauri) is open: it syncs this Mac's vault itself, so
     /// this app holds its own sync off rather than run a second one.
     private(set) var koreAppRunning = false
-    /// The open tabs, each a page with its own back and forward (Tauri's
-    /// tab strip); `active` is the one in front.
-    private(set) var tabs: [MacTab] = [MacTab(route: .today)] { didSet { saveTabs() } }
-    private(set) var active = 0 { didSet { saveTabs() } }
-    var route: MacRoute { tabs[active].route }
+    let tabs = OpenTabs()
+    var route: MacRoute { tabs.front.route }
     /// The day the Daily notes page shows.
     let clock = DayClock()
 
@@ -183,7 +92,7 @@ final class MacSession {
     /// The live pages on screen, by the pane they are in.
     private(set) var livePages: [MacPane.ID: OpenLivePage] = [:]
     /// The live page in front, when it is one.
-    var livePage: OpenLivePage? { livePages[tabs[active].focus] }
+    var livePage: OpenLivePage? { livePages[tabs.front.focus] }
 
     /// `page` came to the front of its pane; nil: `seat`'s left it, and the
     /// one that took its place stays.
@@ -213,7 +122,7 @@ final class MacSession {
     func dayEnded(_ day: Date, now: Date = .now) {
         guard route == .today, let path = store?.daily.path(for: day),
               let typed = liveEditor(of: path)?.session?.typedAt, now.timeIntervalSince(typed) < 10 * 60 else { return }
-        tabs[active].replace(.day(day), in: tabs[active].focus)
+        tabs.front.replace(.day(day), in: tabs.front.focus)
     }
     /// The open editor of the note at `path`, when it is the live one: a
     /// change made through any other would land in another note.
@@ -315,49 +224,6 @@ final class MacSession {
     /// Quick Entry, App Intents) that arrive outside the SwiftUI tree.
     @MainActor static weak var current: MacSession?
 
-    // MARK: Tabs kept across launches
-
-    /// What the vault's tabs are saved under; nil while they are being set up.
-    @ObservationIgnored private var tabsKey: String?
-
-    private struct KeptTabs: Codable {
-        let tabs: [MacTab]
-        let active: Int
-    }
-
-    static func tabsKey(_ vault: String) -> String { "kore.mac.tabs." + vault }
-
-    /// A run that must start clean (UI tests pass -ApplePersistenceIgnoreState,
-    /// previews) neither reads nor writes the kept tabs.
-    private static var keepsTabs: Bool {
-        !isPreviewRun && !ProcessInfo.processInfo.arguments.contains("-ApplePersistenceIgnoreState")
-    }
-
-    private static func keptTabs(for vault: String) -> KeptTabs? {
-        guard keepsTabs, let data = UserDefaults.standard.data(forKey: tabsKey(vault)),
-              let kept = try? JSONDecoder().decode(KeptTabs.self, from: data) else { return nil }
-        let tabs = kept.tabs.filter(\.isWhole)
-        guard !tabs.isEmpty else { return nil }
-        return KeptTabs(tabs: tabs, active: min(max(0, kept.active), tabs.count - 1))
-    }
-
-    // A single navigation can change both the pane tree and active tab.
-    // Persist only the final state, once the new page has drawn.
-    @ObservationIgnored private var tabsDirty = false
-
-    private func saveTabs() {
-        guard !tabsDirty, tabsKey != nil, Self.keepsTabs else { return }
-        tabsDirty = true
-        ActionSignpost.afterCommit { [weak self] in self?.flushTabs() }
-    }
-
-    func flushTabs() {
-        guard tabsDirty, let key = tabsKey else { return }
-        tabsDirty = false
-        guard let data = try? JSONEncoder().encode(KeptTabs(tabs: tabs, active: active)) else { return }
-        UserDefaults.standard.set(data, forKey: key)
-    }
-
     var vaultName: String { store?.vault.root.lastPathComponent ?? "Kore" }
 
     // MARK: Vault
@@ -369,23 +235,13 @@ final class MacSession {
     @ObservationIgnored private var watcher: VaultWatcher?
 
     func open(_ root: URL, remember: Bool = true) {
-        flushTabs()
         let vaultID = root.standardizedFileURL.path
         let store = VaultStore(vault: Vault(root: root), id: vaultID)
         self.store = store
         lostVault = nil
         opensFromGitHub = false
-        // The vault's tabs and splits as the last launch left them (Tauri
-        // keeps them: "tabs stay forever"); a first open starts on Today.
-        tabsKey = nil
-        let kept = Self.keptTabs(for: vaultID)
-        tabs = kept?.tabs ?? [MacTab(route: .today)]
-        // Another vault's tabs never come back here.
-        closedTabs = []
+        tabs.load(for: vaultID)
         chatNote = nil
-        justClosed = nil
-        active = kept?.active ?? 0
-        tabsKey = Self.tabsKey(vaultID)
         openWaitingFiles()
         if remember { UserDefaults.standard.set(root.path, forKey: Self.vaultKey) }
         // A test's vault never becomes the one `kore mcp` serves.
@@ -556,42 +412,16 @@ final class MacSession {
 
     private func visit(_ next: MacRoute) {
         guard next != route else { return }
-        ActionSignpost.begin(next.signpost)
         // The day the caret was in belongs to the daily page being left.
         if next.isDaily { streamPath = nil }
-        shownViews[tabs[active].focus]?[next] = nil
-        tabs[active].visit(next)
+        tabs.visit(next)
         if case .note(let path) = next { store?.recordOpen(path) }
     }
 
     /// A type's page, on one of its views.
     func go(_ next: MacRoute, on view: String) {
         go(next)
-        showView(view, on: next, in: nil)
-    }
-
-    /// The view each pane shows of a type, until the type is opened again.
-    private var shownViews: [MacPane.ID: [MacRoute: String]] = [:]
-
-    func shownView(on page: MacRoute, in pane: MacPane.ID?) -> String? { shownViews[pane ?? tabs[active].focus]?[page] }
-
-    func showView(_ view: String, on page: MacRoute, in pane: MacPane.ID?) {
-        shownViews[pane ?? tabs[active].focus, default: [:]][page] = view
-    }
-
-    var canGoBack: Bool { !tabs[active].back.isEmpty }
-    var canGoForward: Bool { !tabs[active].forward.isEmpty }
-
-    func goBack(_ steps: Int = 1) {
-        guard steps > 0, let previous = tabs[active].back.dropLast(steps - 1).last else { return }
-        ActionSignpost.begin(previous.signpost)
-        tabs[active].goBack(steps)
-    }
-
-    func goForward(_ steps: Int = 1) {
-        guard steps > 0, let next = tabs[active].forward.dropLast(steps - 1).last else { return }
-        ActionSignpost.begin(next.signpost)
-        tabs[active].goForward(steps)
+        tabs.showView(view, on: next, in: nil)
     }
 
     /// Opens the focused note's (or day's) similar notes in the split beside it.
@@ -608,9 +438,8 @@ final class MacSession {
     /// The notes on screen beside the chat in the active split tab, in the
     /// order the tab tiles them. Empty when the chat is not in a split.
     var splitNotePaths: [String] {
-        guard tabs.indices.contains(active) else { return [] }
         var seen = Set<String>()
-        return tabs[active].besideChat.compactMap(notePath(of:)).filter { seen.insert($0).inserted }
+        return tabs.front.besideChat.compactMap(notePath(of:)).filter { seen.insert($0).inserted }
     }
 
     /// The note Chat was opened on, nil from a page that is no note. It stays
@@ -627,7 +456,7 @@ final class MacSession {
     /// The notes open around the chat on screen, which reads them as context:
     /// the one it was opened on, then those in its split.
     var chatNotePaths: [String] {
-        guard tabs.indices.contains(active), tabs[active].pane(showing: .chat) != nil else { return [] }
+        guard tabs.front.pane(showing: .chat) != nil else { return [] }
         let split = splitNotePaths
         guard let chatNote, !split.contains(chatNote) else { return split }
         return [chatNote] + split
@@ -652,16 +481,9 @@ final class MacSession {
 
     // MARK: Panes
 
-    /// A pane takes the focus (a click or a key in it): the sidebar, back
-    /// and forward and ⌘W follow it.
-    func focusPane(_ pane: MacPane.ID) { tabs[active].focus(pane) }
-
-    /// Whether the focused pane has one beside it on `side`.
-    func hasPane(toward side: PaneTree.Side) -> Bool { tabs[active].neighbour(toward: side) != nil }
-
     /// ⌥⌘ and an arrow: the pane on that side takes the focus and the keys.
     func focusPane(toward side: PaneTree.Side) {
-        guard let next = tabs[active].focusNeighbour(toward: side) else { return }
+        guard let next = tabs.front.focusNeighbour(toward: side) else { return }
         Self.find(PaneArea.self, in: NSApp.mainWindow?.contentView)?.giveKeys(to: next)
     }
 
@@ -694,19 +516,19 @@ final class MacSession {
     /// nothing when the person has moved on meanwhile.
     func go(_ next: MacRoute, in pane: MacPane.ID?, from page: MacRoute) {
         guard let pane else { return route == page ? go(next) : () }
-        guard tabs[active].panes.contains(where: { $0.id == pane && $0.route == page }) else { return }
+        guard tabs.front.panes.contains(where: { $0.id == pane && $0.route == page }) else { return }
         go(next, in: pane)
     }
 
     /// The page `pane` shows now; without one, the page in use.
     func route(in pane: MacPane.ID?) -> MacRoute {
         guard let pane else { return route }
-        return tabs.lazy.compactMap { $0.pane(pane) }.first?.route ?? route
+        return tabs.all.lazy.compactMap { $0.pane(pane) }.first?.route ?? route
     }
 
     func go(_ next: MacRoute, in pane: MacPane.ID?) {
         guard let pane else { return go(next) }
-        focusPane(pane)
+        tabs.front.focus(pane)
         if next == .chat, next != route { openChat(on: nil) }
         visit(next)
     }
@@ -714,21 +536,21 @@ final class MacSession {
     /// ⌥⌘\ and ⌥⌘⇧\, and the pane menu: a new pane beside the focused one,
     /// on the launcher unless a page is given.
     func split(_ side: PaneTree.Side, route: MacRoute = .launcher, from pane: MacPane.ID? = nil) {
-        let target = pane ?? tabs[active].focus
+        let target = pane ?? tabs.front.focus
         guard fits(side, beside: target) else {
             if route == .launcher { NSSound.beep() } else { newTab(route) }
             return
         }
         ActionSignpost.begin("paneSplit")
         if route == .chat { openChat(on: nil) }
-        tabs[active].split(target, side: side, route: route)
+        tabs.front.split(target, side: side, route: route)
         if case .note(let path) = route { store?.recordOpen(path) }
     }
 
     /// Whether the window is wide enough for one more pane there.
     func fits(_ side: PaneTree.Side, beside pane: MacPane.ID) -> Bool {
         guard let area = Self.find(PaneArea.self, in: NSApp.mainWindow?.contentView) else { return true }
-        return PaneArea.fits(tabs[active].tree, splitting: pane, side: side, in: area.bounds)
+        return PaneArea.fits(tabs.front.tree, splitting: pane, side: side, in: area.bounds)
     }
 
     /// A click on a row that opens a page: with ⌘ held it opens to the right.
@@ -740,9 +562,9 @@ final class MacSession {
     /// takes the focus; else the pane on the right shows it; else a new pane
     /// opens there (Tauri's openInPane).
     func openToTheRight(_ route: MacRoute) {
-        let tab = tabs[active]
+        let tab = tabs.front
         if let holder = tab.pane(showing: route) {
-            if tab.isSplit { focusPane(holder) } else { split(.right, route: route) }
+            if tab.isSplit { tabs.front.focus(holder) } else { split(.right, route: route) }
             return
         }
         if let beside = tab.tree.neighbour(of: tab.focus, toward: .right) {
@@ -752,94 +574,27 @@ final class MacSession {
         }
     }
 
-    func closePane(_ pane: MacPane.ID) { tabs[active].remove(pane) }
-
-    func toggleZoom(_ pane: MacPane.ID? = nil) { tabs[active].toggleZoom(pane ?? tabs[active].focus) }
-
-    func swapPane(_ pane: MacPane.ID) { tabs[active].swap(pane) }
-
-    func movePane(_ pane: MacPane.ID, to target: MacPane.ID, side: PaneTree.Side) {
-        tabs[active].move(pane, to: target, side: side)
-    }
-
     /// A tab dragged from the strip or the sidebar onto the tab in front
     /// (Tauri's dropPage): its middle shows the page in that pane; an edge
     /// opens it beside, and the tab joins the split. `target` is a pane, or
     /// the split's root for its whole edge. A split never goes inside a pane.
     func drop(tab: MacTab.ID, on target: UUID, zone: PaneZone) {
-        guard let from = tabs.firstIndex(where: { $0.id == tab }), !tabs[from].isSplit else { return }
-        let page = tabs[from].panes[0]
-        let front = tabs[active]
+        guard let dropped = tabs.all.first(where: { $0.id == tab }), !dropped.isSplit else { return }
+        let isFront = tab == tabs.front.id
         switch zone {
         case .middle:
-            guard from != active, front.pane(target) != nil else { return }
-            go(page.route, in: target)
+            guard !isFront, tabs.front.pane(target) != nil else { return }
+            go(dropped.route, in: target)
         case .side(let side):
-            if from == active {
-                // The page on screen gets an empty pane beside it.
-                split(side, from: target)
-            } else if let holder = front.pane(showing: page.route) {
-                // One page shows in one place: its pane takes the focus instead.
-                focusPane(holder)
-            } else {
-                ActionSignpost.begin("paneSplit")
-                tabs[active].adopt(page, at: target, side: side)
-                let shown = tabs[active].id
-                tabs.remove(at: from)
-                active = tabs.firstIndex { $0.id == shown } ?? 0
-            }
+            // The page on screen gets an empty pane beside it.
+            if isFront { split(side, from: target) } else { tabs.join(tab, at: target, side: side) }
         }
     }
 
-    /// A pane leaves its split for a tab of its own, right after the split.
-    func movePaneToTab(_ pane: MacPane.ID) {
-        guard let moved = tabs[active].pane(pane), tabs[active].remove(pane) else { return }
-        tabs.insert(MacTab(pane: moved), at: active + 1)
-        active += 1
-        gatherPinned()
-    }
-
-    func resizeSplit(_ split: UUID, to sizes: [CGFloat]) { tabs[active].resize(split, to: sizes) }
-    func equalizePanes() { tabs[active].equalize() }
-
-    // MARK: Tabs
-
     /// ⌥⌘T: a new tab on Today, after the one in front.
     func newTab(_ route: MacRoute = .today) {
-        ActionSignpost.begin("tabNew")
         if route == .chat, self.route != .chat { openChat(on: self.route) }
-        tabs.insert(MacTab(route: route), at: active + 1)
-        active += 1
-        gatherPinned()
-    }
-
-    /// Every tab on `old` is on `next`, going back and forward too.
-    func replace(_ old: MacRoute, with next: MacRoute) {
-        show(openTabs.turned { $0 == old ? next : $0 })
-    }
-
-    /// ⌃Tab / ⌃⇧Tab: the next or previous tab, wrapping round.
-    func stepTab(_ by: Int) {
-        guard !tabs.isEmpty else { return }
-        select(tabs[(active + by + tabs.count) % tabs.count].id)
-    }
-
-    func select(_ tab: MacTab.ID) {
-        if let i = tabs.firstIndex(where: { $0.id == tab }), i != active { ActionSignpost.begin("tabSwitch"); active = i }
-    }
-
-    /// ⌥⌘1–⌥⌘8: the tab in that place; ⌥⌘9: the last one, as in Safari.
-    func selectTab(number: Int) {
-        guard !tabs.isEmpty else { return }
-        let i = number == 9 ? tabs.count - 1 : number - 1
-        if tabs.indices.contains(i) { select(tabs[i].id) }
-    }
-
-    /// The number ⌥⌘ jumps to the tab at `index` with, nil past the eighth
-    /// unless it is the last (⌘9).
-    func tabNumber(at index: Int) -> Int? {
-        if index < 8 { return index + 1 }
-        return index == tabs.count - 1 ? 9 : nil
+        tabs.open(route)
     }
 
     // MARK: Pages of what moved or was deleted (PageDepartures)
@@ -849,18 +604,13 @@ final class MacSession {
     /// closes.
     private(set) var departures: [Departure] = []
 
-    var openTabs: OpenTabs { OpenTabs(tabs: tabs, active: active) }
-
     /// Every pane, Back, Forward and Reopen follow what moved and leave what
     /// was deleted: a page never stays on a path with nothing there.
     func apply(_ left: [Departure]) {
         guard !left.isEmpty else { return }
         EditorSession.apply(left) { store?.daily.date(of: $0) != nil }
         let next = { (route: MacRoute) in route.after(left) }
-        show(openTabs.turned(next))
-        let closed = { (closed: ClosedTab) in closed.tab.turned(next).map { ClosedTab(tab: $0, index: closed.index) } }
-        closedTabs = closedTabs.compactMap(closed)
-        justClosed = justClosed.flatMap(closed)
+        tabs.turn(next)
         historyPath = historyPath.flatMap { next(.note($0))?.path }
         chatNote = chatNote.flatMap { next(.note($0))?.path }
         if next(.note(livePath)) == nil {
@@ -870,40 +620,7 @@ final class MacSession {
         departures += left
     }
 
-    /// Undo: the tabs as they stood `before`, unless they changed since they
-    /// were left as `after`. False when they had.
-    func comeBack(to before: OpenTabs, from after: OpenTabs) -> Bool {
-        guard openTabs == after else { return false }
-        show(before)
-        return true
-    }
-
-    private func show(_ open: OpenTabs) {
-        guard open != openTabs else { return }
-        tabs = open.tabs
-        active = open.active
-    }
-
-    // MARK: Reopening closed tabs
-
-    /// A tab that was closed, where it stood: ⇧⌘T puts it back.
-    struct ClosedTab: Identifiable, Equatable {
-        let tab: MacTab
-        let index: Int
-        var id: MacTab.ID { tab.id }
-    }
-
-    /// The last tabs closed, newest last; ten are kept (Rex: a close can be undone).
-    private(set) var closedTabs: [ClosedTab] = []
-    /// The one just closed, named in the "Reopen" pill for a few seconds.
-    private(set) var justClosed: ClosedTab?
-
-    private func remember(_ tab: MacTab, at index: Int) {
-        let closed = ClosedTab(tab: tab, index: index)
-        closedTabs.append(closed)
-        if closedTabs.count > 10 { closedTabs.removeFirst(closedTabs.count - 10) }
-        justClosed = closed
-    }
+    // MARK: Notices
 
     /// A short notice at the foot of the page (Tauri's toast): "Chat
     /// copied", "Could not save…". A newer one replaces it; it leaves alone.
@@ -964,92 +681,7 @@ final class MacSession {
         offer?.run()
     }
 
-    /// The pill's time is up, or it was dismissed.
-    func forgetJustClosed(_ id: MacTab.ID) {
-        if justClosed?.id == id { justClosed = nil }
-    }
-
-    /// ⇧⌘T: the last tab closed comes back to its place, with its pages and
-    /// history; the note keeps where it was read, as every note does.
-    func reopenClosedTab() {
-        guard let closed = closedTabs.popLast() else { return }
-        ActionSignpost.begin("tabReopen")
-        justClosed = nil
-        // The lone Today tab a last close left behind gives way to it.
-        if tabs.count == 1, tabs[0].isUntouchedToday {
-            tabs[0] = closed.tab
-            active = 0
-            return
-        }
-        let at = min(closed.index, tabs.count)
-        tabs.insert(closed.tab, at: at)
-        active = at
-        gatherPinned()
-    }
-
-    /// ⌘W: the last tab never closes, it goes back to Today.
-    func close(_ tab: MacTab.ID) {
-        guard let i = tabs.firstIndex(where: { $0.id == tab }) else { return }
-        // Closing the lone, untouched Today changes nothing: nothing to reopen.
-        if tabs.count == 1, tabs[0].isUntouchedToday { return }
-        remember(tabs[i], at: i)
-        guard tabs.count > 1 else { tabs[0] = MacTab(route: .today); return }
-        tabs.remove(at: i)
-        if active >= tabs.count || i < active { active = max(0, active - 1) }
-    }
-
-    /// ⌘W: the focused pane of a split, else the tab.
-    func closeActiveTab() {
-        if tabs[active].isSplit { closePane(tabs[active].focus) } else { close(tabs[active].id) }
-    }
-
-    /// A tab dragged onto another in the sidebar's Tabs shelf takes its place;
-    /// the tab in front stays in front.
-    func moveTab(_ tab: MacTab.ID, to target: MacTab.ID) {
-        guard tab != target, let from = tabs.firstIndex(where: { $0.id == tab }),
-              let to = tabs.firstIndex(where: { $0.id == target }) else { return }
-        let front = tabs[active].id
-        tabs.move(fromOffsets: IndexSet(integer: from), toOffset: to > from ? to + 1 : to)
-        active = tabs.firstIndex(where: { $0.id == front }) ?? 0
-        gatherPinned()
-    }
-
-    /// Pins the tab, or lets it go; pinned tabs lead the strip.
-    func togglePin(_ tab: MacTab.ID) {
-        guard let i = tabs.firstIndex(where: { $0.id == tab }) else { return }
-        tabs[i].isPinned.toggle()
-        gatherPinned()
-    }
-
-    /// Pinned tabs first, each group in its own order; the tab in front stays in front.
-    private func gatherPinned() {
-        let ordered = tabs.filter(\.isPinned) + tabs.filter { !$0.isPinned }
-        guard ordered.map(\.id) != tabs.map(\.id) else { return }
-        let front = tabs[active].id
-        tabs = ordered
-        active = tabs.firstIndex { $0.id == front } ?? 0
-    }
-
-    /// The tabs "Close other tabs", "Close to the right" and "Close all" take: never a pinned one.
-    func closable(besides tab: MacTab.ID) -> [MacTab] { tabs.filter { $0.id != tab && !$0.isPinned } }
-    func closable(rightOf tab: MacTab.ID) -> [MacTab] {
-        guard let i = tabs.firstIndex(where: { $0.id == tab }) else { return [] }
-        return tabs[(i + 1)...].filter { !$0.isPinned }
-    }
-    var closable: [MacTab] { tabs.filter { !$0.isPinned } }
-
-    /// Closes several tabs at once. `next` comes to the front when the one in
-    /// front goes; with no tab left the window goes back to Today.
-    func close(_ closing: [MacTab], then next: MacTab.ID? = nil) {
-        let gone = Set(closing.map(\.id))
-        guard !gone.isEmpty else { return }
-        let front = gone.contains(tabs[active].id) ? next : tabs[active].id
-        // Each comes back with ⇧⌘T, in its old place, left to right.
-        for (i, closed) in tabs.enumerated().reversed() where gone.contains(closed.id) { remember(closed, at: i) }
-        let kept = tabs.filter { !gone.contains($0.id) }
-        tabs = kept.isEmpty ? [MacTab(route: .today)] : kept
-        active = tabs.firstIndex { $0.id == front } ?? 0
-    }
+    // MARK: Pages, links and files
 
     /// The label a tab shows: Tauri's titles (Daily notes, All notes, the
     /// note's title, the folder's name).
@@ -1144,15 +776,15 @@ final class MacSession {
     /// note passed over.
     func showNote(_ path: String, at offset: Int, beside page: MacPane.ID, in shown: MacPane.ID?, follow: Bool) -> MacPane.ID? {
         if follow {
-            guard let shown, case .note(let open)? = tabs[active].pane(shown)?.route else { return nil }
-            if open != path { tabs[active].replace(.note(path), in: shown) }
+            guard let shown, case .note(let open)? = tabs.front.pane(shown)?.route else { return nil }
+            if open != path { tabs.front.replace(.note(path), in: shown) }
         } else {
-            focusPane(page)
+            tabs.front.focus(page)
             openToTheRight(.note(path))
             store?.recordOpen(path)
         }
         land(on: .offset(offset), in: path)
-        let tab = tabs[active]
+        let tab = tabs.front
         return tab.pane(page) == nil ? nil : tab.pane(showing: .note(path))
     }
 

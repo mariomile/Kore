@@ -22,6 +22,7 @@ private struct EditorSettings: View {
     @AppStorage(MacAppearance.spellKey) private var spellCheck = true
     @AppStorage(MacAppearance.defaultBulletKey) private var defaultBullet = true
     @AppStorage(MacAppearance.bulletAfterHeadingKey) private var bulletAfterHeading = true
+    @AppStorage(MacAppearance.joinsDashesKey) private var joinsDashes = false
     @AppStorage(MacSmoothCaret.key) private var smoothCaret = true
     @AppStorage(LineAuthors.showAllKey) private var lineAuthors = false
 
@@ -31,6 +32,7 @@ private struct EditorSettings: View {
                            selected: $marks, label: \.label)
             SettingsSwitch("Start with a bullet", "New and empty notes open ready for a list.", isOn: $defaultBullet)
             SettingsSwitch("Bullet after a heading", isOn: $bulletAfterHeading)
+            SettingsSwitch("Two dashes make a long one", isOn: $joinsDashes)
             SettingsSwitch("Check spelling", isOn: $spellCheck)
             SettingsSwitch("Smooth cursor", isOn: $smoothCaret)
             SettingsSwitch("Show who wrote each line", "When off, an agent’s mark leaves after a day.", isOn: $lineAuthors)

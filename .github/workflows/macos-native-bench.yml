@@ -1,7 +1,7 @@
 # Speed of Kore Native for Mac against Tauri Kore, on the same macOS runner
 # and the same vault (Tauri's `?seed=obsidian`, ~5,150 notes): Tauri's own
 # performance gate with no CPU throttle, and Kore Native's twin of it
-# (`-KoreBench`, apps/macos-native/KoreMac/App/Bench.swift). Experiment
+# (`-KoreBench`, apps/macos-native/KoreMac/App/Bench). Experiment
 # branch only. Tauri's half runs on [bench] or with the `tauri` input.
 name: macOS native bench
 
@@ -90,12 +90,14 @@ jobs:
           # The agents' indexer is not measured, but a build without the file fails.
           mkdir -p apps/macos-native/CLI && touch apps/macos-native/CLI/kore-indexer.mjs
           apps/macos-native/ci/generate.sh
-      - name: Build (Release, as shipped)
+      # As shipped, plus the bench itself (KORE_BENCH), which the app people get leaves out.
+      - name: Build (Release, with the bench)
         working-directory: apps/macos-native
         run: |
           set -o pipefail
           xcodebuild build -project KoreMac.xcodeproj -scheme KoreMac -configuration Release \
             -destination 'platform=macOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO \
+            SWIFT_ACTIVE_COMPILATION_CONDITIONS='KORE_MAC KORE_BENCH' \
             | tee build.log | grep -E "error:|BUILD (SUCCEEDED|FAILED)" || true
           grep -q "BUILD SUCCEEDED" build.log
       # A live page costs nothing until it is open: the same actions in a

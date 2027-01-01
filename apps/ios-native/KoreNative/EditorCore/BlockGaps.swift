@@ -253,7 +253,7 @@ enum BlockGaps {
         let line = text.lineRange(for: NSRange(location: caret, length: 0))
         let typed = NSRange(location: line.location, length: caret - line.location)
         let marker = text.substring(with: typed) + " "
-        guard typed.length <= 10, BlockModel.isItem(TypingRules.afterSpace(marker)?.replacement ?? marker),
+        guard typed.length <= 10, BlockModel.isItem(TypingRules.afterSpace(marker, joinsDashes: false)?.replacement ?? marker),
               breakUnderItem(over: line, in: text) != nil else { return nil }
         return joining(typed, to: marker, in: text)
     }
@@ -455,6 +455,27 @@ enum BlockGaps {
         guard let marker = byline.range(of: #"^[ \t]*[-*+] "#, options: .regularExpression) else { return nil }
         // A folded card's `+` is its own: the new item starts open.
         return "\n" + byline[marker].replacingOccurrences(of: "+", with: "-")
+    }
+
+    /// The line under the one holding `line`, past the break between two
+    /// blocks; nil at the note's end.
+    static func nextLine(under line: NSRange, in text: NSString) -> NSRange? {
+        var next = NSMaxRange(text.lineRange(for: line))
+        guard next < text.length else { return nil }
+        let under = text.lineRange(for: NSRange(location: next, length: 0))
+        guard isBlank(text, under), isBreak(under, in: text) else { return under }
+        next = NSMaxRange(under)
+        return next < text.length ? text.lineRange(for: NSRange(location: next, length: 0)) : nil
+    }
+
+    /// The line over the one holding `line`, past the break between two
+    /// blocks; nil at the note's start.
+    static func previousLine(over line: NSRange, in text: NSString) -> NSRange? {
+        let start = text.lineRange(for: line).location
+        guard start > 0 else { return nil }
+        let above = text.lineRange(for: NSRange(location: start - 1, length: 0))
+        guard isBlank(text, above), isBreak(above, in: text) else { return above }
+        return above.location > 0 ? text.lineRange(for: NSRange(location: above.location - 1, length: 0)) : nil
     }
 
     /// Where Return acts with the caret at `caret`: a caret in a link's

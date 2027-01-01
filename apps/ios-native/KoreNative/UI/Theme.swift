@@ -278,6 +278,12 @@ enum EditorPrefs {
         set { UserDefaults.standard.set(newValue, forKey: "editor.bulletAfterHeading") }
     }
 
+    /// `--` and a space write a long dash (off by default).
+    static var joinsDashes: Bool {
+        get { UserDefaults.standard.bool(forKey: "editor.joinsDashes") }
+        set { UserDefaults.standard.set(newValue, forKey: "editor.joinsDashes") }
+    }
+
     /// The caret glides between positions instead of jumping
     /// (`editorSmoothCaretAnimation`, on by default). Display only.
     static var smoothCaret: Bool {

@@ -157,6 +157,14 @@ enum BlockModel {
         return fenceMarks.first { words.hasPrefix($0) }
     }
 
+    /// The parts of a line that opens or closes a code block, its mark as long
+    /// as it is written; nil for any other line.
+    static func fenceLine(_ line: String) -> (indent: String, mark: String, language: String)? {
+        guard let first = fenceMark(line)?.first else { return nil }
+        let indent = line.prefix { $0 != first }, mark = line.dropFirst(indent.count).prefix { $0 == first }
+        return (String(indent), String(mark), line.dropFirst(indent.count + mark.count).trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
     /// Whether `fence` ends with its closing line; one still open runs to the note's end.
     static func isClosed(_ fence: NSRange, in text: NSString) -> Bool {
         guard fence.length > 0 else { return false }
@@ -164,6 +172,21 @@ enum BlockModel {
         let last = text.lineRange(for: NSRange(location: NSMaxRange(fence) - 1, length: 0))
         guard last.location > first.location, NSMaxRange(last) == NSMaxRange(fence), let mark = fenceMark(text.substring(with: first)) else { return false }
         return fenceMark(text.substring(with: last)) == mark
+    }
+
+    /// Whether `line` opens a code block nobody closed: one that runs to the
+    /// note's end, or one just typed, which took the mark that opens the block
+    /// under it. A language on that mark tells, as no closing mark has one. So
+    /// does a mark left over at the note's end, with an empty line under `line`
+    /// or over the mark it took, where a block of code has its first and last lines.
+    static func opensUnclosed(_ line: NSRange, in text: NSString) -> Bool {
+        let fences = fences(in: text)
+        guard let fence = fences.first(where: { $0.location == line.location }), let last = fences.last else { return false }
+        guard isClosed(fence, in: text) else { return true }
+        let taken = text.lineRange(for: NSRange(location: NSMaxRange(fence) - 1, length: 0))
+        if fenceLine(text.substring(with: taken))?.language.isEmpty == false { return true }
+        guard !isClosed(last, in: text) else { return false }
+        return [NSMaxRange(line), taken.location - 1].contains { isBlank(text.substring(with: text.lineRange(for: NSRange(location: $0, length: 0)))) }
     }
 
     /// Whether `line` is one of `fence`'s, the empty last line of a note whose

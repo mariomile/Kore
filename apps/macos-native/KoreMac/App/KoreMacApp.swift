@@ -126,7 +126,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         EditorSession.saveAll()
         ChatDrafts.shared.flush()
         SpeedRecorder.shared.flush()
-        MacSession.current?.flushTabs()
+        MacSession.current?.tabs.flush()
         SentFile.clear()
     }
 
@@ -200,7 +200,9 @@ struct RootView: View {
         }
         .onChange(of: session.store?.loaded, initial: true) { _, loaded in if loaded == true { LaunchTimes.list() } }
         .task { await session.snapshotIfAsked() }
+        #if KORE_BENCH
         .task { await Bench.runIfAsked(session) }
+        #endif
         .onReceive(NotificationCenter.default.publisher(for: .koreAppearanceChanged)) { _ in ActionSignpost.begin("lookChange"); look += 1 }
     }
 }

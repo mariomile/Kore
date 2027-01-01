@@ -403,7 +403,7 @@ struct NoteEditor: UIViewRepresentable {
                 c.styler.hidesTagMembership = true
                 c.chrome.titleFoldChanged = { [weak c, weak view] in
                     guard let c, let view else { return }
-                    view.styledAway = true
+                    view.scroll.styledAway()
                     c.styler.setTitleFold(c.chrome.titleFold, in: view.textStorage)
                     view.setNeedsLayout()
                 }

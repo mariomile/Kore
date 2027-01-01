@@ -14,12 +14,12 @@ extension FileActions {
     /// The type's page follows by itself (TypePage); a tab on the definition's
     /// note closes, and comes back with it.
     private static func told(_ removed: RemovedType, store: VaultStore, session: MacSession) {
-        let before = session.openTabs
+        let before = session.tabs.snapshot
         session.leave([removed.type.path])
-        let after = session.openTabs
+        let after = session.tabs.snapshot
         offerBack("Removed the \(removed.type.name) type", named: "Remove Type", in: session) {
             if await store.putBack(removed) {
-                _ = session.comeBack(to: before, from: after)
+                _ = session.tabs.comeBack(to: before, from: after)
             } else {
                 session.notify(removed.stuck, failed: true)
             }

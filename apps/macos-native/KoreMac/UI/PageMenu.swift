@@ -177,15 +177,15 @@ private struct PageMenu: View {
     /// The pages about this one.
     @ViewBuilder private func around(_ path: String) -> some View {
         MenuRow(icon: "Notes", title: "Similar notes", hint: "⌥⌘S") {
-            run { session.focusPane(pane); session.openToTheRight(.similar(path)) }
+            run { session.tabs.front.focus(pane); session.openToTheRight(.similar(path)) }
         }
         if isNote {
             MenuRow(icon: "Graph", title: "Graph", hint: "opens right") {
-                run { session.focusPane(pane); session.openToTheRight(.localGraph(path)) }
+                run { session.tabs.front.focus(pane); session.openToTheRight(.localGraph(path)) }
             }
         }
         MenuRow(icon: "History", title: "Version history", hint: "⌥⌘H") {
-            run { session.focusPane(pane); session.historyPath = path }
+            run { session.tabs.front.focus(pane); session.historyPath = path }
         }
         // A note's is the tile above.
         if !isNote {
@@ -208,7 +208,7 @@ private struct PageMenu: View {
             }
         }
         MenuRow(icon: "Plus", title: "Add property") {
-            run { session.focusPane(pane); session.addingPropertyOn = path }
+            run { session.tabs.front.focus(pane); session.addingPropertyOn = path }
         }
         let folded = PropertyPanelPrefs.shared.isFolded(path)
         MenuRow(icon: folded ? "Eye" : "EyeClosed", title: folded ? "Show properties" : "Hide properties") {

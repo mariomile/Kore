@@ -464,6 +464,7 @@ private struct EditorControls: View {
     @State private var smoothCaret = EditorPrefs.smoothCaret
     @State private var startWithBullet = EditorPrefs.startWithBullet
     @State private var bulletAfterHeading = EditorPrefs.bulletAfterHeading
+    @State private var joinsDashes = EditorPrefs.joinsDashes
     @State private var autocorrect = EditorPrefs.autocorrect
     @State private var spellCheck = EditorPrefs.spellCheck
 
@@ -473,6 +474,8 @@ private struct EditorControls: View {
                 .onChange(of: startWithBullet) { _, on in EditorPrefs.startWithBullet = on }
             KoreToggleRow(title: "Bullet after a heading", isOn: $bulletAfterHeading)
                 .onChange(of: bulletAfterHeading) { _, on in EditorPrefs.bulletAfterHeading = on }
+            KoreToggleRow(title: "Two dashes make a long one", isOn: $joinsDashes)
+                .onChange(of: joinsDashes) { _, on in EditorPrefs.joinsDashes = on }
             KoreToggleRow(title: "Autocorrect", isOn: $autocorrect)
                 .onChange(of: autocorrect) { _, on in EditorPrefs.autocorrect = on }
             KoreToggleRow(title: "Check spelling", isOn: $spellCheck)

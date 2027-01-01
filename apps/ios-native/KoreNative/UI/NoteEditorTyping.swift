@@ -15,9 +15,9 @@ extension NoteEditor.Coordinator {
     /// `leavesKey`, for the Undo and for the page, which goes to the caret of what is typed.
     private func leaves(_ text: String, over range: NSRange, in view: UITextView, isKey: Bool = true) -> Bool {
         let page = view as? NoteTextView
-        page?.keyComes()
+        page?.scroll.keyComes()
         let isLeft = view.undoableKey(text, over: range) { leavesKey(range, text, in: view, isKey: isKey) }
-        if !isLeft { page?.keyDone() }
+        if !isLeft { page?.scroll.keyDone() }
         return isLeft
     }
 
@@ -91,7 +91,7 @@ extension NoteEditor.Coordinator {
     @discardableResult
     func press(_ key: NoteKeys.Key, after last: NoteKeys.Substitution? = nil, in view: UITextView) -> Bool {
         var page = NoteKeys.Page(text: view.textStorage.string as NSString, selection: view.selectedRange,
-                                 isBulletAfterHeading: EditorPrefs.bulletAfterHeading, substitution: last)
+                                 isBulletAfterHeading: EditorPrefs.bulletAfterHeading, joinsDashes: EditorPrefs.joinsDashes, substitution: last)
         if key == .tab || key == .backtab { page.shut = shut }
         guard let outcome = NoteKeys.press(key, on: page, open: styler.openPages) else { return false }
         func carryOut() {
@@ -127,7 +127,7 @@ extension NoteEditor.Coordinator {
 
     func textViewDidChange(_ textView: UITextView) {
         textView.editorUndo?.textChanged()
-        (textView as? NoteTextView)?.textWritten()
+        (textView as? NoteTextView)?.scroll.textWritten()
         if styler.composing, textView.markedTextRange == nil { styler.finishComposing(textView.textStorage) }
         if diskChangeWaiting, textView.markedTextRange == nil { DispatchQueue.main.async { [weak self] in self?.diskChanged() } }
         web?.textChanged()

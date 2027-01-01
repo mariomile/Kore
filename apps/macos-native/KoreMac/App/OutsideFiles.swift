@@ -30,9 +30,9 @@ extension MacSession {
     }
 
     private func bringForward(_ page: MacRoute) {
-        guard let tab = tabs.first(where: { $0.pane(showing: page) != nil }), let pane = tab.pane(showing: page) else { return newTab(page) }
-        select(tab.id)
-        focusPane(pane)
+        guard let tab = tabs.all.first(where: { $0.pane(showing: page) != nil }), let pane = tab.pane(showing: page) else { return newTab(page) }
+        tabs.select(tab.id)
+        tabs.front.focus(pane)
     }
 
     /// A link in a file outside the vault: the file beside it, else a note or
@@ -60,7 +60,7 @@ extension MacSession {
         do {
             let path = try await store.add(file, to: folder, holding: holding)
             guard let page = Self.page(for: store.vault.url(for: path), in: store.vault) else { return }
-            replace(.outside(file.url.path), with: page)
+            tabs.replace(.outside(file.url.path), with: page)
             notify("Added to \(folder.isEmpty ? "your vault" : FolderTree.name(of: folder)). This is the copy.", seconds: 4.2)
         } catch {
             notify("Couldn\u{2019}t add \u{201C}\(file.name)\u{201D} to your vault", failed: true)

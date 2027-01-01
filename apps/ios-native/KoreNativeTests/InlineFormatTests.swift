@@ -91,14 +91,14 @@ final class InlineFormatTests: XCTestCase {
             ("x", [.command, .shift], .format(.strike)), ("e", .command, .format(.code)),
             ("h", [.command, .shift], .format(.highlight)), ("k", .command, .link),
             // Tauri's keys (KB, Meowdown): Cmd-1..6 headings, Cmd-0 text,
-            // Shift-Cmd-7/8/9 lists, Option-Up/Down move, Tab indents.
+            // Shift-Cmd-7/8/9 lists, Option-Shift-Up/Down move, Tab indents.
             ("2", .command, .heading(2)), ("0", .command, .heading(0)),
             ("7", [.command, .shift], .numbers), ("8", [.command, .shift], .bullets),
             ("9", [.command, .shift], .checklist), ("\r", .command, .toggleDone),
             ("\r", [.command, .shift], .circleTask), ("k", [.command, .shift], .wikiLink),
             ("]", .command, .indent), ("[", .command, .outdent),
             ("\t", [], .key(.tab)), ("\t", .shift, .key(.backtab)), ("\r", .shift, .key(.lineBreak)),
-            (UIKeyCommand.inputUpArrow, .alternate, .moveUp), (UIKeyCommand.inputDownArrow, .alternate, .moveDown),
+            (UIKeyCommand.inputUpArrow, [.alternate, .shift], .moveUp), (UIKeyCommand.inputDownArrow, [.alternate, .shift], .moveDown),
         ]
         let commands = view.keyCommands ?? []
         for (input, flags, command) in expected {

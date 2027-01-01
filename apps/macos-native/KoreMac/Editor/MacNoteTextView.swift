@@ -174,7 +174,7 @@ final class MacMarkerFragment: NSTextLayoutFragment, MacImageWaiter {
 
     /// An open task's state the box alone can't say ("in progress",
     /// "deferred"), as a small muted pill after its last word.
-    private func drawPill(for kind: ListItem.Kind, at point: CGPoint, in context: CGContext) {
+    private func drawPill(for kind: NoteLine.Item.Mark, at point: CGPoint, in context: CGContext) {
         guard let words = kind.task?.pill, let line = ownLines.last, line.characterRange.length > 0 else { return }
         var fill = NSColor.gray, ink = NSColor.gray
         (host?.effectiveAppearance ?? NSAppearance.currentDrawing()).performAsCurrentDrawingAppearance {
@@ -371,8 +371,6 @@ final class MacMarkerFragment: NSTextLayoutFragment, MacImageWaiter {
                 // In progress, dropped, deferred: drawn the same on the iPhone.
                 TaskGlyph.draw(state, in: frame, accent: MacTokens.ns(.accent).cgColor, muted: MacTokens.ns(.textMuted).cgColor,
                                warning: NSColor(MacTokens.warning).cgColor, context: context)
-            case .ordered:
-                break
             }
         }
         context.restoreGState()
@@ -547,7 +545,12 @@ final class MacNoteTextView: NSTextView {
 
     override func scrollRangeToVisible(_ range: NSRange) {
         revealCell(at: range.location, isCaret: range.length == 0)
-        guard embedded else { return super.scrollRangeToVisible(range) }
+        guard embedded else {
+            // An arrow shows the end it moved, by as little as it takes.
+            let end = arrow == nil ? range : NSRange(location: movingEnd ?? range.location, length: 0)
+            if end.length > 0 || !show(end.location, room: 0) { super.scrollRangeToVisible(range) }
+            return
+        }
         guard let rect = glyphRect(for: range) ?? firstRectForLine(range),
               let outer = enclosingScrollView?.superview else { return }
         _ = outer.scrollToVisible(convert(rect.insetBy(dx: 0, dy: -MacTokens.space6), to: outer))
@@ -1023,7 +1026,10 @@ final class MacNoteTextView: NSTextView {
     var onColumnWidth: ((CGFloat) -> Void)?
 
     /// The least height the view takes: the page it sits in.
-    private var floorHeight: CGFloat { max(minSize.height, enclosingScrollView?.contentSize.height ?? 0) }
+    private var floorHeight: CGFloat {
+        guard let scroll = enclosingScrollView else { return minSize.height }
+        return max(minSize.height, (scroll as? PageScrollView)?.shownHeight ?? scroll.contentSize.height)
+    }
 
     /// In a scroll view and laid out there: its height is its column's.
     /// Before that, or on its own in a window, AppKit sizes it.
@@ -1863,6 +1869,7 @@ final class MacNoteTextView: NSTextView {
         let range = replacementRange.location == NSNotFound ? selectedRange() : replacementRange
         if let typed = (string as? String) ?? (string as? NSAttributedString)?.string {
             if changeAtPost(range, typed) || typeBesidePictures(typed, replacementRange: replacementRange) { return }
+            endStepAfterPause(replacementRange)
             if range == selectedRange(), press(.type(typed)) { return }
         }
         endTyping(before: replacementRange)
@@ -1889,6 +1896,8 @@ final class MacNoteTextView: NSTextView {
         if closesPosts, isEditable, let post = selectedPost { writeUnder(post) }
         // Over whole blocks a composed word goes where a typed one does.
         if replacementRange.location == NSNotFound, self.selectedRange().length > 0 { press(.type("")) }
+        else if !hasMarkedText(), let letters = (string as? String) ?? (string as? NSAttributedString)?.string,
+                lineToWriteUnder(self.selectedRange(), typing: letters) != nil { press(.enter) }
         super.setMarkedText(string, selectedRange: selectedRange, replacementRange: replacementRange)
         flushComposition()
     }
@@ -1904,6 +1913,12 @@ final class MacNoteTextView: NSTextView {
         styler.flushComposition(storage, caret: selectedRange().location)
     }
 
+    /// When the last letter was typed (`endStepAfterPause`).
+    var lastTyped: CFTimeInterval = 0
+
+    /// What the first ⌘A selected (`selectAll`).
+    var takenByAll: NSRange?
+
     /// The substitution just made, while the caret sits right after it.
     var substitution: NoteKeys.Substitution?
 
@@ -1912,7 +1927,7 @@ final class MacNoteTextView: NSTextView {
         let before = selectedRange()
         if ranges.count == 1, let extending { ranges = [NSValue(range: extending(ranges[0].rangeValue))] }
         if ranges.count == 1, isPressing { ranges = [NSValue(range: outOfBreak(ranges[0].rangeValue))] }
-        if ranges.count == 1, isPressing || arrow != nil { ranges = [NSValue(range: outOfFolds(outOfMarker(ranges[0].rangeValue)))] }
+        if ranges.count == 1, isPressing || arrow != nil { ranges = [NSValue(range: ontoSolid(outOfCloser(outOfFolds(outOfMarker(ranges[0].rangeValue)))))] }
         // A post is a closed block (PostBlock), before its own pictures: a
         // caret set on one of them passes over the post, not onto the picture.
         if ranges.count == 1, closesPosts { ranges = [outOfPosts(ranges[0])] }
@@ -1974,7 +1989,7 @@ final class MacNoteTextView: NSTextView {
     var onOpenPicture: ((String) -> Void)?
 
     override func insertNewline(_ sender: Any?) {
-        if changeAtPost(selectedRange(), "\n") || openSelectedPicture() || openSelectedPage() { return }
+        if changeAtPost(selectedRange(), "\n") || openSelectedPicture() || openSelectedPage() || openSelectedSolid() { return }
         leaveMarks()
         if !press(.enter) { super.insertNewline(sender) }
     }
@@ -2007,7 +2022,7 @@ final class MacNoteTextView: NSTextView {
         let extends = name.hasSuffix("AndModifySelection:")
         let start: Int? = switch selector {
         case #selector(moveUp(_:)): before.location
-        case #selector(moveDown(_:)): NSMaxRange(before)
+        case #selector(moveDown(_:)): selectedSolid == nil ? NSMaxRange(before) : before.location
         case #selector(moveUpAndModifySelection(_:)), #selector(moveDownAndModifySelection(_:)): movingEnd
         default: nil
         }
@@ -2018,6 +2033,7 @@ final class MacNoteTextView: NSTextView {
         if takeMarks(toDelete: name) { return }
         whileDeleting(name.hasPrefix("delete")) { super.doCommand(by: selector) }
         if name.hasPrefix("move") { passUnseenLines(from: before, column: column) }
+        if name.hasPrefix("move"), selectedRange() != before { keepRoom(around: extends ? movingEnd ?? selectedRange().location : selectedRange().location) }
         if let column { arrowColumn = (extends ? movingEnd ?? selectedRange().location : selectedRange().location, column) }
     }
 
@@ -2043,10 +2059,17 @@ final class MacNoteTextView: NSTextView {
             if press(.delete(NSRange(location: selection.location - 1, length: 1))) { return }
         } else if picturesAreBlocks, let atom = ImageAtoms.backspace(at: selection.location, in: string as NSString) {
             return setSelectedRange(atom)
-        } else if selectPageBeside(forward: false) || selectPostBeside(forward: false) {
+        } else if let end = codeEndOverCaret {
+            return setSelectedRange(NSRange(location: end, length: 0))
+        } else if selectPageBeside(forward: false) || selectPostBeside(forward: false) || selectSolidBeside(forward: false) {
             return
         }
-        whileDeleting(true) { super.deleteBackward(sender) }
+        deletePlainly()
+    }
+
+    /// Backspace as AppKit names its range, for `NoteKeys` to say what goes.
+    func deletePlainly() {
+        whileDeleting(true) { super.deleteBackward(nil) }
     }
 
     /// A selected post or blocks go whole; true when they did.
@@ -2054,10 +2077,11 @@ final class MacNoteTextView: NSTextView {
         changeAtPost(selection, "") || session?.removeSelectedBlocks() == true
     }
 
-    /// Delete before a page's card or a post selects it, as Backspace after one.
+    /// Delete before a picture, a page's card or a post selects it, as Backspace after one.
     override func deleteForward(_ sender: Any?) {
         let selection = selectedRange()
-        if selection.length > 0 ? deleteSelected(selection) : selectPageBeside(forward: true) || selectPostBeside(forward: true) { return }
+        if selection.length == 0, picturesAreBlocks, let atom = ImageAtoms.forwardDelete(at: selection.location, in: string as NSString) { return setSelectedRange(atom) }
+        if selection.length > 0 ? deleteSelected(selection) : selectPageBeside(forward: true) || selectPostBeside(forward: true) || selectSolidBeside(forward: true) { return }
         whileDeleting(true) { super.deleteForward(sender) }
     }
 
@@ -2069,14 +2093,17 @@ final class MacNoteTextView: NSTextView {
         if !nestPost(by: -1), !press(.backtab) { super.insertBacktab(sender) }
     }
 
-    /// The words selected take a mark, or lose it (⌘B, ⌘I, ⌘⇧X, ⌘E, ⌘⇧H). At
-    /// the caret the next words typed do.
+    /// The words selected take a mark, or lose it (⌘B, ⌘I, ⌘⇧X, ⌘E, ⌘⇧H), and
+    /// so does the word the caret is in. Beside words the next ones typed do.
     func mark(_ kind: InlineFormat) {
         let selection = selectedRange(), mark = kind.rawValue
         guard selection.length == 0 else {
             return apply(kind.toggle(in: string as NSString, selection: selection, open: styler?.openPages ?? .init()))
         }
         if stepOut(of: mark) { return }
+        if let word = InlineFormat.word(in: string as NSString, around: selection.location) {
+            return apply(kind.toggle(in: string as NSString, selection: word, keeping: selection, open: styler?.openPages ?? .init()))
+        }
         insertText(mark + mark, replacementRange: selection)
         selectBeforeCaret(0, skipping: mark.count)
     }
@@ -2159,7 +2186,7 @@ final class MacNoteTextView: NSTextView {
     var onUnfoldAll: (() -> Void)?
     /// Zooms into the caret's block (true) or out one level (false).
     var onZoom: ((Bool) -> Void)?
-    /// ⌥⇧↑ / ⌥⇧↓ (and meowdown's ⌥↑ / ⌥↓): swaps the caret's block with its sibling above (true) or below.
+    /// ⌥⇧↑ / ⌥⇧↓: swaps the caret's block with its sibling above (true) or below.
     var onMoveBlock: ((Bool) -> Bool)?
     /// ⌘⇧D: the caret's block again under itself.
     var onDuplicateBlock: (() -> Void)?
@@ -2203,11 +2230,10 @@ final class MacNoteTextView: NSTextView {
     var shownDrop: Int?
 
     override func keyDown(with event: NSEvent) {
-        // meowdown's Alt-ArrowUp / Alt-ArrowDown: "Move the block or list item".
         let flags = event.modifierFlags.intersection([.command, .option, .shift, .control])
         // Typing hides the grip until the pointer moves again.
         hideGrip()
-        if flags == .option || flags == [.option, .shift], event.keyCode == 126 || event.keyCode == 125, let move = onMoveBlock {
+        if flags == [.option, .shift], event.keyCode == 126 || event.keyCode == 125, let move = onMoveBlock {
             if !move(event.keyCode == 126) { NSSound.beep() }
             return
         }
@@ -2318,13 +2344,14 @@ final class MacNoteTextView: NSTextView {
         let text = storage.string as NSString
         let line = text.paragraphRange(for: NSRange(location: selectedRange().location, length: 0))
         let raw = text.substring(with: MacMarkdownStyler.trimmingNewline(line, text))
-        if let item = ListItem.parse(raw), item.kind.task != nil {
+        let item = NoteLine.onPage(raw).listItem
+        if item?.kind == .task {
             onToggleTask?(line.location)
             return
         }
         let lead = raw.prefix { $0 == " " || $0 == "\t" }
         let rest = raw.dropFirst(lead.count)
-        let body = ListItem.parse(raw).map { String(raw.dropFirst($0.markerLength)) } ?? String(rest)
+        let body = item.map { (raw as NSString).substring(from: NSMaxRange($0.marker)) } ?? String(rest)
         let replaced = "\(lead)- [ ] \(body)"
         let r = MacMarkdownStyler.trimmingNewline(line, text)
         insertText(replaced, replacementRange: r)

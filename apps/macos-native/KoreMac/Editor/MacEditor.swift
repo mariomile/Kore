@@ -362,6 +362,8 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     var find: NoteFind? { MainActor.assumeIsolated { MacSession.current?.noteFind.flatMap { $0.session === self ? $0 : nil } } }
     /// Whole blocks are selected (BlockSelect), not text.
     var blockMode = false
+    /// The block Esc selected, and where the caret was in it.
+    var leftCaret: (block: NSRange, caret: Int)?
     /// The end ⇧↑↓ reach out from while blocks are selected (BlockReach).
     var blockAnchor: BlockReach.Anchor?
     var header: NSView?
@@ -657,7 +659,8 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         guard let view = textView, let storage = view.textStorage else { return }
         // The zoomed block was deleted whole: the note shows again.
         if styler.zoom?.length == 0 { zoom(into: nil) }
-        let caret = view.window?.firstResponder === view ? view.selectedRange().location : nil
+        // A block selected as one thing stays drawn: the caret is not in it.
+        let caret = view.window?.firstResponder === view && view.selectedSolid == nil ? view.selectedRange().location : nil
         styler.moveCaret(to: caret, in: storage)
         view.typingAttributes = styler.baseAttributes
         view.placeEmbedsSoon()
@@ -819,7 +822,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         guard let storage = textView?.textStorage else { return }
         let text = storage.string as NSString
         let line = text.paragraphRange(for: NSRange(location: min(lineStart, text.length), length: 0))
-        guard let state = ListItem.parse(text.substring(with: MacMarkdownStyler.trimmingNewline(line, text)))?.kind.task else { return }
+        guard let state = NoteLine.onPage(line, in: text).item?.task else { return }
         setTask(lineStart: lineStart, to: state.toggled)
     }
 
@@ -832,8 +835,8 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         let text = storage.string as NSString
         let line = text.paragraphRange(for: NSRange(location: min(lineStart, text.length), length: 0))
         let raw = text.substring(with: line) as NSString
-        guard let item = ListItem.parse(raw as String), let current = item.kind.task, current != state else { return }
-        let r = raw.range(of: "[", options: [], range: NSRange(location: 0, length: item.markerLength))
+        guard let item = NoteLine.onPage(raw as String).item, let current = item.task, current != state else { return }
+        let r = raw.range(of: "[", options: [], range: NSRange(location: 0, length: item.marker.length))
         guard r.location != NSNotFound else { return }
         let box = line.location + r.location
         if state == .done, current == .waiting { return approve(at: box, in: view) }
@@ -1269,9 +1272,12 @@ class PageScrollView: NSScrollView {
         documentResized()
     }
 
+    /// What shows of the page: the window's bar may take some of it at the top.
+    var shownHeight: CGFloat { contentView.bounds.height - contentInsets.top - contentInsets.bottom }
+
     func documentResized() {
         horizontalScrollElasticity = .none
-        let fits = (documentView?.frame.height ?? 0) <= contentView.bounds.height + 0.5
+        let fits = (documentView?.frame.height ?? 0) <= shownHeight + 0.5
         verticalScrollElasticity = fits ? .none : .allowed
     }
 }

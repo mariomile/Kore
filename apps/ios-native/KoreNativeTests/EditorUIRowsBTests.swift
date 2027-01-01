@@ -227,7 +227,7 @@ final class EditorUIRowsBTests: XCTestCase {
         let h = EditorHarness("- dot\n- [ ] todo\n- [x] done\n1. one\nlast|")
         defer { h.tearDown() }
         h.caret((h.text as NSString).length)
-        let kinds: [(String, ListMarker.Kind, Int)] = [("- dot", .bullet, 2), ("- [ ] todo", .task(.todo), 6), ("- [x] done", .task(.done), 6)]
+        let kinds: [(String, NoteLine.Item.Mark, Int)] = [("- dot", .bullet, 2), ("- [ ] todo", .task(.todo), 6), ("- [x] done", .task(.done), 6)]
         var textX: [CGFloat] = []
         h.view.layoutIfNeeded()
         let page = Drawing(h.view)

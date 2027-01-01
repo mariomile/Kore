@@ -200,7 +200,8 @@ final class PageFlowUITests: KoreBlockFlowTestCase {
         holds(editor, #"- Guard page[^\n]* \^page-gu4rd1\n"#, "the title is still a page's")
         app.typeKey("z", modifierFlags: .command)
 
-        // ⌘A and Delete empty the page, which stays one.
+        // ⌘A, the whole page at the second one, and Delete empty the page, which stays one.
+        app.typeKey("a", modifierFlags: .command)
         app.typeKey("a", modifierFlags: .command)
         app.typeKey(.delete, modifierFlags: [])
         app.typeText("Emptied")

@@ -11,6 +11,19 @@ final class NoteKeysTests: XCTestCase {
         }
     }
 
+    /// Settings > Writing: two dashes stay as typed unless asked for.
+    func testTwoDashesMakeALongOneOnlyWhenAsked() {
+        for (isAsked, spaced, returned) in [(false, "a -- ", "a --\n"), (true, "a — ", "a —\n")] {
+            for (key, expect) in [(NoteKeys.Key.type(" "), spaced), (.enter, returned)] {
+                let start = "a --" as NSString
+                var page = NoteKeys.Page(text: start, selection: NSRange(location: start.length, length: 0))
+                page.joinsDashes = isAsked
+                let edits = NoteKeys.press(key, on: page)?.edits ?? [.init(range: page.selection, text: " ", caret: start.length + 1)]
+                XCTAssertEqual(edits.reduce(start) { $0.replacingCharacters(in: $1.range, with: $1.text) as NSString } as String, expect)
+            }
+        }
+    }
+
     func testNumbersWrittenInAPasteAreCounted() {
         for row in NoteKeyCase.pastes {
             let (before, selection) = NoteKeyCase.parse(row.start), (text, caret) = NoteKeyCase.parse(row.lands)
@@ -36,6 +49,41 @@ final class NoteKeysTests: XCTestCase {
                        "> [!note] ‸Tide", "> [!note]- ‸Tide", "> [!tip]‸", "> [!note] Tide\n> ‸Leo", "> Tide\n> ‸[!note] Leo"] {
             let (text, caret) = NoteKeyCase.parse(marked)
             XCTAssertEqual(NoteLine(at: caret.location, in: text as NSString).words, caret.location, marked.debugDescription)
+        }
+    }
+
+    /// One reader for both pages. Where the two apps drew a line each in its
+    /// own way, the page has what Markdown and Tauri make of it: `1)` is a
+    /// number, and a box makes a task of a bullet only. The keys go on acting
+    /// on the marks they write.
+    func testThePageReadsEveryMarkAndTheKeysTheirOwn() {
+        typealias Read = (kind: NoteLine.Item.Kind?, marker: Int)
+        let cases: [(line: String, page: Read, keys: Read)] = [
+            ("- a", (.bullet, 2), (.bullet, 2)), ("\t- [x] a", (.task, 7), (.task, 7)), ("  12. a", (.number, 6), (.number, 6)),
+            ("1) a", (.number, 3), (nil, 0)), ("1. [ ] a", (.number, 3), (.number, 3)), ("1) [x] a", (.number, 3), (nil, 0)),
+            ("-   a", (.bullet, 4), (.bullet, 2)), ("-\ta", (.bullet, 2), (nil, 0)), ("-  [ ]  a", (.task, 8), (.bullet, 2)),
+            ("- [!] a", (.bullet, 2), (.bullet, 2)), ("-", (.bullet, 1), (nil, 0)), ("1.", (nil, 0), (nil, 0)),
+            ("1234567890. a", (nil, 0), (.number, 12)), ("1.a", (nil, 0), (nil, 0)), ("* * *", (nil, 0), (nil, 0)),
+            ("> > - a", (.quote, 2), (.bullet, 6)), (">a", (.quote, 1), (.quote, 1)), ("words", (nil, 0), (nil, 0)),
+        ]
+        for (line, page, keys) in cases {
+            let text = line as NSString
+            for (read, expected, by) in [(NoteLine.onPage(line), page, "the page"), (NoteLine(at: 0, in: text), keys, "the keys")] {
+                XCTAssertEqual(read.item?.kind, expected.kind, "\(line.debugDescription) for \(by)")
+                XCTAssertEqual(read.item?.marker.length ?? 0, expected.marker, "\(line.debugDescription) for \(by)")
+            }
+        }
+        let quoted = NoteLine.onPage("> > - a").quoted?.quoted
+        XCTAssertEqual(quoted?.item?.mark, .bullet, "what is in a quote is read as a line of its own")
+        XCTAssertEqual(NoteLine.onPage("> ## a").quoted?.level, 2)
+        XCTAssertEqual(NoteLine.onPage("1) ## a").level, 2, "a title in an item's words")
+    }
+
+    /// A lone `-` is an item left empty, but right under words, which it underlines.
+    func testALoneDashIsAnItemButUnderWords() {
+        for (note, isItem) in [("- a\n-", true), ("\n-", true), ("a\n-", false), ("a\n\n-", true), ("# a\n-", true), ("1) a\n-", true), ("- a\n  b\n-", true)] {
+            let text = note as NSString
+            XCTAssertEqual(NoteLine.onPage(NSRange(location: text.length - 1, length: 1), in: text).item?.isBare == true, isItem, note.debugDescription)
         }
     }
 

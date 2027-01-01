@@ -179,14 +179,14 @@ extension EditorSession {
     private func places(of block: NSRange, at line: NSRange, in text: NSString) -> [NSMenuItem] {
         // Under an open page the depth counts from the page.
         let lead = styler.zoomedItem(in: text)?.lead(of: line, in: text) ?? 0
-        let item = ListItem.parse(text.substring(with: NSRange(location: line.location + lead, length: line.length - lead)))
+        let item = NoteLine.onPage(NSRange(location: line.location + lead, length: line.length - lead), in: text).listItem
         return Place.all.compactMap { place in
             switch place.move {
             case .past(let up):
                 guard BlockOps.canMove(at: line.location, up: up, in: text, fences: styler.fences) else { return nil }
                 return BlockMenuItem(place.name, icon: place.icon) { [weak self] in self?.onBlock(line) { _, _ in _ = self?.moveBlock(up: up) } }
             case .step(let step):
-                if step < 0 ? item.map({ $0.depth > 0 }) == true : BlockModel.canIndent(line, in: text) {
+                if step < 0 ? item.map({ ListColumns.depth($0.indent, in: text) > 0 }) == true : BlockModel.canIndent(line, in: text) {
                     return BlockMenuItem(place.name, icon: place.icon) { [weak self] in self?.indent(block, by: step) }
                 }
                 guard item == nil, BlockOps.canStep([line], by: step, in: text, fences: styler.fences) else { return nil }
@@ -303,7 +303,9 @@ extension EditorSession {
     /// is then; nil when nothing changed.
     private func write(_ edits: [BlockOps.Edit], around starts: [Int], after change: BlockOps.ListChange, keeping selection: NSRange) -> NSRange? {
         guard let view = textView, let whole = BlockOps.merged(edits, in: view.string as NSString),
-              whole.replacement != (view.string as NSString).substring(with: whole.range), replace(whole.range, with: whole.replacement) else { return nil }
+              whole.replacement != (view.string as NSString).substring(with: whole.range) else { return nil }
+        if blockMode { view.keepBlocksOnUndo() }
+        guard replace(whole.range, with: whole.replacement) else { return nil }
         return recount(around: BlockOps.moved(starts, by: edits), after: change, keeping: BlockOps.moved(selection, by: edits))
     }
 

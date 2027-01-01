@@ -63,6 +63,13 @@ enum AgentProfiles {
     static func soulPath(_ slug: String) -> String { "\(dir)/\(slug)/soul.md" }
     static func memoryPath(_ slug: String) -> String { "\(dir)/\(slug)/memory.md" }
 
+    /// Whether `path` is one of the files above, which agents find by name.
+    static func isOwnFile(_ path: String) -> Bool {
+        let parts = path.split(separator: "/")
+        guard parts.count == 3, parts[0] == dir else { return path == userMemoryPath }
+        return parts[1] == "memory" || parts[2] == "soul.md" || parts[2] == "memory.md"
+    }
+
     static var activeSlug: String? {
         get { UserDefaults.standard.string(forKey: activeKey).flatMap { $0.isEmpty ? nil : $0 } }
         set { UserDefaults.standard.set(newValue, forKey: activeKey) }
@@ -145,8 +152,8 @@ enum AgentProfiles {
 
     /// The wake-up lines for the active agent, in the desktop's order: soul,
     /// the user, shared facts, the journal's tail, its own memory, then
-    /// where to keep what it learns. A vault with a memory kit keeps its own
-    /// memory, so only the soul rides then.
+    /// where to keep what it learns. The vault's rules follow the soul. A
+    /// vault with a memory kit keeps its own memory, so nothing more rides then.
     static func promptLines(vault: Vault, profile: AgentProfile?, canEdit: Bool, memoryKit: Bool) -> [String] {
         var lines: [String] = []
         let memory = memoryPath(profile?.slug ?? defaultSlug)
@@ -154,6 +161,9 @@ enum AgentProfiles {
         if let profile, let soul = load(profile.soulPath, max: soulMax, in: vault) {
             lines += ["", "Your soul: who you are, set by the user in \(profile.soulPath). Embody it consistently; it wins over the style rules above:", soul]
             lines.append("Your name, as Kore shows it everywhere, is this file's H1 heading. To rename yourself, change only that H1 and keep the old name in the frontmatter `aliases:`; never move or rename the \(dir)/\(profile.slug)/ folder.")
+        }
+        if let rules = AgentRules.prompt(in: vault) {
+            lines += ["", "The user's rules for every agent in this vault. Follow them; what the user asks in this chat wins:", rules]
         }
         guard !memoryKit else { return lines }
         if let user = load(userMemoryPath, max: userMax, in: vault) {
@@ -186,7 +196,12 @@ enum AgentProfiles {
     /// headings with their first line, plus a pointer to the whole file.
     static func load(_ path: String, max: Int, tail: Bool = false, in vault: Vault) -> String? {
         guard let text = try? vault.read(path), !NoteText.isPrivate(text) else { return nil }
-        let body = NoteText.splitFrontmatter(text).1.trimmingCharacters(in: .whitespacesAndNewlines)
+        return fitted(String(NoteText.splitFrontmatter(text).1), of: path, max: max, tail: tail)
+    }
+
+    /// `text`, from the note at `path`, within `max` characters; nil when blank.
+    static func fitted(_ text: String, of path: String, max: Int, tail: Bool = false) -> String? {
+        let body = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !body.isEmpty else { return nil }
         guard body.count > max else { return body }
         if tail {

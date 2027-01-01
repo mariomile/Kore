@@ -1107,9 +1107,7 @@ final class MacSession {
         if let day = Self.dayFormatter.date(from: bare) { go(.day(day)); return }
         if openFile(bare) { return }
         if let match = linkedNote(bare) {
-            go(.note(match.path))
-            if let fragment = BlockIds.fragment(of: name) { land(on: .fragment(fragment), in: match.path) }
-            return
+            return go(to: match.path, heading: BlockIds.fragment(of: name))
         }
         if (bare as NSString).pathExtension.lowercased() == "pdf" {
             // A vault's file names are read in the background: until they are, a miss means nothing.
@@ -1121,6 +1119,12 @@ final class MacSession {
             return
         }
         if let made = store.createLinkedNote(bare) { go(.note(made.path)) }
+    }
+
+    /// Opens a note, at a heading or a block of it when one is given.
+    func go(to path: String, heading: String?) {
+        go(.note(path))
+        if let heading { land(on: .fragment(heading), in: path) }
     }
 
     /// Opens a note at a place of its text; ⌘-click opens it to the right.

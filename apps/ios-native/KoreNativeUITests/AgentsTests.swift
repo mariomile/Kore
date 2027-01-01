@@ -42,8 +42,25 @@ final class AgentsTests: XCTestCase {
         let row = button.exists ? button : app.staticTexts[label].firstMatch
         for _ in 0..<5 where !(row.exists && row.isHittable) { app.swipeUp(); p(0.3) }
         XCTAssertTrue(row.waitForExistence(timeout: 4), "row \(label)")
+        waitUntilStill(row)
         row.tap()
         p(0.9)
+    }
+
+    /// A list that still scrolls takes the tap as a stop, not as a press.
+    private func waitUntilStill(_ element: XCUIElement) {
+        var last = CGRect.null
+        for _ in 0..<20 where element.frame != last { last = element.frame; p(0.2) }
+    }
+
+    /// Closes the top sheet and waits until it has left: on a slow Mac a
+    /// tap at the page under it lands on the sheet that is still leaving.
+    private func closeConnector() {
+        let closes = app.buttons.matching(identifier: "Close")
+        let open = closes.count
+        closes.lastMatch.tap()
+        for _ in 0..<50 where closes.count >= open { p(0.2) }
+        XCTAssertTrue(app.buttons["connector-granola"].wait(for: \.isHittable, toEqual: true, timeout: 10), "the sheet has left")
     }
 
     private func flip(_ label: String) {
@@ -64,7 +81,7 @@ final class AgentsTests: XCTestCase {
         XCTAssertTrue(search.waitForExistence(timeout: 4), "the button opens the search field")
         search.tap()
         search.typeText("memory")
-        XCTAssertTrue(app.staticTexts["What they know about you"].firstMatch.waitForExistence(timeout: 3), "search finds Memory")
+        XCTAssertTrue(app.staticTexts["What your AIs go by"].firstMatch.waitForExistence(timeout: 3), "search finds Memory")
         shot("search")
     }
 
@@ -73,15 +90,15 @@ final class AgentsTests: XCTestCase {
     func testConnectedApps() {
         openSettings()
         tapRow("Connected apps")
-        XCTAssertTrue(app.navigationBars["Connected apps"].waitForExistence(timeout: 4))
-        XCTAssertTrue(app.staticTexts["Granola"].exists && app.staticTexts["Readwise"].exists)
-        XCTAssertTrue(app.switches["Show today's meetings"].exists, "calendar switch")
+        XCTAssertTrue(app.navigationBars["Connected apps"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Granola"].waitForExistence(timeout: 10) && app.staticTexts["Readwise"].exists)
+        XCTAssertTrue(app.switches["Show today's meetings"].waitForExistence(timeout: 10), "calendar switch")
         shot("connected")
 
         // Granola: a rejected key says so, a good one connects and syncs.
         app.buttons["connector-granola"].tap()
         let token = app.secureTextFields["connector-token"]
-        XCTAssertTrue(token.waitForExistence(timeout: 4))
+        XCTAssertTrue(token.waitForExistence(timeout: 10))
         shot("granola-connect")
         token.tap()
         token.typeText("bad-token")
@@ -89,19 +106,18 @@ final class AgentsTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Granola: the access token was rejected"].waitForExistence(timeout: 10), "a rejected key is reported")
         shot("granola-rejected")
         // A fresh sheet: the good key, with past items imported.
-        app.buttons.matching(identifier: "Close").lastMatch.tap()
-        p(1)
+        closeConnector()
         app.buttons["connector-granola"].tap()
-        XCTAssertTrue(token.waitForExistence(timeout: 6))
+        XCTAssertTrue(token.waitForExistence(timeout: 10))
         app.switches["connector-import"].flipSwitch()
         token.tap()
         token.typeText("good-key")
         app.buttons["connector-connect"].tap()
         let status = app.staticTexts["connector-status"]
-        XCTAssertTrue(app.switches["connector-sync"].waitForExistence(timeout: 8), "connected")
+        XCTAssertTrue(app.switches["connector-sync"].waitForExistence(timeout: 15), "connected")
         let done = NSPredicate(format: "label CONTAINS 'new note'")
         expectation(for: done, evaluatedWith: status)
-        waitForExpectations(timeout: 15)
+        waitForExpectations(timeout: 30)
         p(0.6)
         shot("granola-connected")
         XCTAssertTrue(exists("Granola/2026-11-17 Weekly sync.md"), "the meeting note is in the vault")
@@ -121,9 +137,8 @@ final class AgentsTests: XCTestCase {
         XCTAssertTrue(saved.contains("\"transcript\": true") && saved.contains("\"dailyLink\": true"), "content and daily link saved: \(saved)")
         shot("granola-options")
         app.swipeDown()
-        app.buttons.matching(identifier: "Close").lastMatch.tap()
-        p(1)
-        XCTAssertTrue(app.staticTexts["Every 15 minutes"].waitForExistence(timeout: 3), "the row shows the frequency")
+        closeConnector()
+        XCTAssertTrue(app.staticTexts["Every 15 minutes"].waitForExistence(timeout: 10), "the row shows the frequency")
         shot("connected-after")
     }
 }

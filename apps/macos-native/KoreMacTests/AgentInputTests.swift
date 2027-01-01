@@ -93,6 +93,21 @@ final class AgentInputTests: XCTestCase {
         XCTAssertTrue(ClaudeCodeEngine.settings(root: "/v", privatePaths: ["idea [draft].md"]).contains("idea ?draft?.md"))
     }
 
+    /// Each CLI loads the vault's rules by itself, past what it may read.
+    func testPrivateRulesNeverRideACodexRun() {
+        XCTAssertTrue(CodexEngine.arguments(root: "/v", privatePaths: ["agents.md"]).contains("project_doc_max_bytes=0"))
+        XCTAssertFalse(CodexEngine.arguments(root: "/v", privatePaths: ["Journal/Secret.md"]).contains("project_doc_max_bytes=0"))
+    }
+
+    func testPrivateRulesNeverRideAClaudeCodeRun() throws {
+        func excluded(_ privatePaths: [String]) throws -> [String] {
+            let settings = try JSONSerialization.jsonObject(with: Data(ClaudeCodeEngine.settings(root: "/v", privatePaths: privatePaths).utf8)) as? [String: Any]
+            return settings?["claudeMdExcludes"] as? [String] ?? []
+        }
+        XCTAssertEqual(try excluded(["AGENTS.md"]), ["/v/CLAUDE.md", "/v/AGENTS.md"])
+        XCTAssertEqual(try excluded(["Journal/Secret.md"]), [])
+    }
+
     /// A folder with only closed files in it is one entry, so a vault full of
     /// them still fits in the launch arguments.
     func testAClosedFolderStaysLockedWithAllInIt() {
@@ -120,8 +135,8 @@ final class AgentInputTests: XCTestCase {
             let arguments = ClaudeCodeEngine(system: "", model: "opus", effort: nil).arguments(root: "/v", privatePaths: ["Secret.md"], mcp: [], own: own)
             func value(_ flag: String) throws -> String { arguments[try XCTUnwrap(arguments.firstIndex(of: flag)) + 1] }
             XCTAssertEqual(try value("--permission-mode"), "default")
-            let settings = try JSONSerialization.jsonObject(with: Data(try value("--settings").utf8)) as? [String: [String: [String]]]
-            let rules = try XCTUnwrap(settings?["permissions"])
+            let settings = try JSONSerialization.jsonObject(with: Data(try value("--settings").utf8)) as? [String: Any]
+            let rules = try XCTUnwrap(settings?["permissions"] as? [String: [String]])
             XCTAssertEqual(rules["allow"], [], "Kore answers for each file")
             for rule in ["Read(//v/Secret.md)", "Edit(//v/Secret.md)", "Edit(//v/.kore/**)", "Edit(//v/**/.*/**)", "Bash"] {
                 XCTAssertEqual(rules["deny"]?.contains(rule), true, "denied: \(rule)")

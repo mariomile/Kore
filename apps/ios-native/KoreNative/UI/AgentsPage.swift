@@ -1,8 +1,7 @@
 import SwiftUI
 
 /// Settings, Connect Agents: the apps that can use your notes, the ones you
-/// can add, each with one button (AgentSheets.swift), and what they know
-/// about you.
+/// can add, each with one button (AgentSheets.swift), and what your AIs go by.
 struct AgentsPage: View {
     var body: some View {
         KorePage {
@@ -88,16 +87,21 @@ struct AgentsGroup: View {
     }
 }
 
-/// What the agents know about you: About you and Memory (the `memory` search section).
+/// What the agents go by: Rules, About you and Memory (the `memory` search section).
 struct MemoryGroup: View {
     @Environment(VaultStore.self) private var store
+    @Environment(KoreCloudSync.self) private var cloud
+    @Environment(GitHubSync.self) private var github
     @Environment(\.closeSettings) private var close
     @Environment(\.openNote) private var openNote
+    @State private var rulesSummary = AgentRules.purpose
 
     var body: some View {
         let memory = KoreRow(glyph: "Notebook", title: "Memory", subtitle: "Facts, open loops and sessions your AIs save on their own.", accessory: .chevron)
-        KoreSection(label: "What they know about you", footer: "Kept as notes in your vault. Your AIs read them and keep them current.") {
-            KoreButtonRow(row: KoreRow(glyph: "User", title: "About you", subtitle: "Who you are and how you work. Your AIs keep it current.", accessory: .chevron)) { openAboutYou() }
+        KoreSection(label: "What your AIs go by", footer: "Kept as notes in your vault. Your AIs read them, and you can edit them any time.") {
+            KoreButtonRow(row: KoreRow(glyph: "Checklist", title: "Rules", subtitle: rulesSummary, accessory: .chevron)) { open("the rules", AgentRules.open) }
+                .accessibilityIdentifier("agent-rules")
+            KoreButtonRow(row: KoreRow(glyph: "User", title: "About you", subtitle: "Who you are and how you work. Your AIs keep it current.", accessory: .chevron)) { open("About you", AgentRules.openProfile) }
                 .accessibilityIdentifier("about-you")
             if openNote.onTab {
                 KoreButtonRow(row: memory) { openNote.route(.memory) }
@@ -105,16 +109,23 @@ struct MemoryGroup: View {
                 KoreLinkRow(row: memory) { MemoryScreen() }
             }
         }
+        .onAppear { rulesSummary = AgentRules.summary(in: store.vault) }
     }
 
-    /// Opens the About you profile (`agents/user.md`), seeding it first.
-    private func openAboutYou() {
-        let path = "agents/user.md"
-        if !store.exists(path) {
-            try? store.vault.append("# About you\n\nWhat your agents know about you — name, role, preferences, how you like to work. Agents keep this current; edit it any time.", to: path)
+    /// Leaves Settings for the note `place` finds or makes.
+    private func open(_ name: String, _ place: @escaping (Vault, Bool) throws -> AgentRules.Place) {
+        Task {
+            let onCloud = await cloud.arriving, onGitHub = await github.arriving
+            do {
+                let place = try place(store.vault, onCloud || onGitHub)
+                place.written.forEach(store.wrote)
+                IntentInbox.shared.anchor = place.heading.map { NoteAnchor(path: place.path, spot: .fragment($0)) }
+                IntentInbox.shared.openPath = place.path
+                close?()
+            } catch {
+                Operations.shared.fail("Opening \(name)", error.localizedDescription)
+            }
         }
-        IntentInbox.shared.openPath = path
-        close?()
     }
 }
 

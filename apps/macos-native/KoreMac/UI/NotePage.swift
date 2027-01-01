@@ -592,7 +592,8 @@ struct NoteTitleField: View {
         switch NoteTitleField.source(text: text, path: path, naming: store.vault.naming) {
         case .frontmatter:
             write(name) { NoteText.settingProperty($0, key: "title", value: .string(name)) }
-        case .titleLine:
+        // A file agents look up by name keeps it: the title goes in the text.
+        case .fileName where AgentRules.keepsName(path, in: store.vault), .titleLine:
             write(name) { NoteTitleField.addingTitleLine(name, to: $0) }
         case .fileName:
             guard let note = store.note(at: path) else { draft = title; return }

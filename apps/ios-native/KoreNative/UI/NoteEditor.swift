@@ -94,10 +94,7 @@ struct NoteEditorScreen: View {
             // at the name it has by now.
             let vault = store.vault, note = path == note.path ? note : store.summary(at: path)
             guard !NoteTemplates.isTemplate(note.path, in: vault) else { return }
-            let stem = TitleRename.stem(for: title, currentStem: NoteNaming.stem(note.path), byFileName: vault.naming.byFileName, taken: { name in
-                      let folder = (note.path as NSString).deletingLastPathComponent
-                      return FileManager.default.fileExists(atPath: vault.url(for: (folder.isEmpty ? "" : folder + "/") + name + ".md").path)
-                  })
+            let stem = TitleRename.stem(for: title, at: note.path, in: vault)
             Task {
                 if let stem {
                     _ = try? await store.rename(note, to: stem, oldTitle: old)

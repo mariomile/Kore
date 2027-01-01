@@ -362,6 +362,16 @@ for tag, title in (("x", "Lantern post"), ("readwise", "Lantern book")):
     (logos / "tags" / f"{tag}.md").write_text("---\nkore: tag\n---\n")
     (logos / f"{title}.md").write_text(f"---\ntags: [{tag}]\n---\n# {title}\nA few words.\n")
 flow_env("KORE_UITEST_LOGO_VAULT", logos)
+# The rules for agents (AgentRulesFlowUITests): a vault with none, and one with the memory kit's.
+bare, ruled = root.parent / "rules-vault", root.parent / "kit-rules-vault"
+bare.mkdir(exist_ok=True)
+(bare / "Harbour.md").write_text("# Harbour\n\nThe boats leave at nine.\n")
+(ruled / "System/identity").mkdir(parents=True, exist_ok=True)
+(ruled / "System/identity/USER.md").write_text("# User\n\nAda keeps the boats.\n")
+(ruled / "AGENTS.md").write_text("---\ncyber_brain: \"0.7\"\npaths:\n  system: System\n---\n\n<!-- cyber-brain:begin v0.7 -->\n# AGENTS.md\n\n"
+    + "".join(f"{n}. Step {n} of the kit.\n" for n in range(1, 61)) + "<!-- cyber-brain:end -->\n")
+flow_env("KORE_UITEST_RULES_VAULT", bare)
+flow_env("KORE_UITEST_KIT_RULES_VAULT", ruled)
 # A page saved from Chrome (CaptureFlowUITests): the note that sets ci/flow-capture.py off.
 subprocess.run([sys.executable, pathlib.Path(__file__).parent / "flow-capture.py", "seed", root], check=True)
 # Kore in Cursor (CursorFlowUITests): the note, and the config ci/flow-cursor.py reads.

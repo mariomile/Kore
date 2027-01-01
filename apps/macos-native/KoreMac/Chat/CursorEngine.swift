@@ -29,6 +29,7 @@ struct CursorEngine: ChatEngine {
     )
 
     static let missing = "The Cursor CLI isn't installed on this Mac. Get it at cursor.com/cli, then sign in once in Terminal with `cursor-agent login`."
+    static let rulesHidden = "Your rules for agents are private, and Cursor reads them on its own. Pick another model, or make AGENTS.md and CLAUDE.md not private."
     /// Cursor's stream teardown, leaked as text after the answer (known upstream).
     static let dropped = "The Cursor CLI stream dropped. Send the message again."
 
@@ -37,8 +38,13 @@ struct CursorEngine: ChatEngine {
     func reply(to history: [ChatMessage], tools: VaultTools) -> AsyncThrowingStream<ChatEvent, Error> {
         let root = tools.vault.root.standardizedFileURL.path
         let input = AgentCLI.input(history, accepts: [])
+        let privatePaths = AgentCLI.privatePaths(in: tools.vault)
+        // Nothing turns Cursor's own reading of the rules off.
+        guard !AgentRules.areHidden(by: privatePaths) else {
+            return AsyncThrowingStream { $0.finish(throwing: AgentCLI.Failure(message: Self.rulesHidden)) }
+        }
         do {
-            try Self.writePermissions(root: root, privatePaths: AgentCLI.privatePaths(in: tools.vault))
+            try Self.writePermissions(root: root, privatePaths: privatePaths)
         } catch {
             return AsyncThrowingStream { $0.finish(throwing: AgentCLI.Failure(message: "Couldn’t prepare the Cursor CLI’s permissions in this vault.")) }
         }

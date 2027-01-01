@@ -234,7 +234,8 @@ extension MacNoteTextView {
     func lineLevel(with point: NSPoint) -> NSRange? {
         guard let storage = textStorage, storage.length > 0, point.y >= textTop else { return nil }
         let column = textContainerOrigin.x + (textContainer?.lineFragmentPadding ?? 0)
-        let index = characterIndexForInsertion(at: NSPoint(x: column + 1, y: point.y))
+        // AppKit takes a point in the room above the first line for the text's end.
+        let index = characterIndexForInsertion(at: NSPoint(x: column + 1, y: max(point.y, textContainerOrigin.y)))
         guard index != NSNotFound else { return nil }
         let text = storage.string as NSString
         var line = BlockModel.line(at: index, in: text)
@@ -407,8 +408,9 @@ extension EditorSession {
     }
 
     /// The line start a drop at `point` lands on: before the block level
-    /// with it when above its middle, else after it. Nil inside `moving`.
-    private func dropLocation(for point: NSPoint, moving: NSRange) -> Int? {
+    /// with it when above its middle, else after it. Nil inside `moving`, which
+    /// blocks of another note have none of.
+    func dropLocation(for point: NSPoint, moving: NSRange? = nil) -> Int? {
         guard let view = textView else { return nil }
         let text = view.string as NSString
         guard let line = view.lineLevel(with: point) ?? lastLine(in: text, below: point, view: view) else { return nil }
@@ -419,7 +421,7 @@ extension EditorSession {
         let rect = view.firstRectForLine(blockStart) ?? .zero
         let target = point.y < rect.midY ? block.location : NSMaxRange(block)
         if styler.gripBlock(at: blockStart, in: text) == nil, target == block.location { return nil }
-        guard target < moving.location || target > NSMaxRange(moving) else { return nil }
+        if let moving, target >= moving.location, target <= NSMaxRange(moving) { return nil }
         if let frontmatter = styler.frontmatter, target < NSMaxRange(frontmatter) { return nil }
         if let zoomed = styler.zoom, target < zoomed.location || target > NSMaxRange(zoomed) || target == title?.location { return nil }
         return target

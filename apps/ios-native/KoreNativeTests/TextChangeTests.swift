@@ -19,6 +19,20 @@ final class TextChangeTests: XCTestCase {
         XCTAssertEqual(caret("one|", now: ""), "|")
     }
 
+    /// Lines alike, empty ones above all, are told apart by those around them.
+    func testTheCaretStaysOnItsOwnEmptyLine() {
+        XCTAssertEqual(caret("One\n\nTwo\n|\nThree", now: "a: 1\n\nOne\n\nTwo\n\nThree\nend"), "a: 1\n\nOne\n\nTwo\n|\nThree\nend")
+        XCTAssertEqual(caret("One\n|\nTwo\n\nThree", now: "a: 1\nb: 2\n\nOne\n\nTwo\n\nThree\nend"), "a: 1\nb: 2\n\nOne\n|\nTwo\n\nThree\nend")
+        XCTAssertEqual(caret("- a\n- [ ] \n- b\n- [ ] |\nend", now: "new\n- a\n- [ ] \n- b\n- [ ] \nthe end"), "new\n- a\n- [ ] \n- b\n- [ ] |\nthe end")
+    }
+
+    func testASelectionKeepsItsWords() {
+        let old = "One\n\nTwo tides turn\n\nThree", new = "a: 1\n\nOne\n\nTwo tides turn\n\nThree\nend"
+        let kept = TextChange.selection((old as NSString).range(of: "tides turn"), from: old, to: new)
+        XCTAssertEqual((new as NSString).substring(with: kept), "tides turn")
+        XCTAssertEqual(TextChange.selection(NSRange(location: 4, length: 9), from: old, to: ""), NSRange(location: 0, length: 0))
+    }
+
     /// A block carried away while another writer changes its note.
     func testABlockIsFoundWhileItsOwnLinesStand() {
         func block(_ old: String, now next: String) -> String? {
@@ -34,6 +48,8 @@ final class TextChangeTests: XCTestCase {
         XCTAssertNil(block(old, now: "- one\n- Two\n- three\n"), "changed itself")
         XCTAssertNil(block(old, now: "- one\n- three\n"), "taken away")
         XCTAssertNil(block(old, now: ""))
+        let open = "- one\n- two\n\t- under", all = NSRange(location: 6, length: 14)
+        XCTAssertEqual(TextChange(from: open, to: open).moved(all), all, "nothing changed, and no newline at the end")
     }
 
     /// The same lines, each set in: a place's line is found by its count.

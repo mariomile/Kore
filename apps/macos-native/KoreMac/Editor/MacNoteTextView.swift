@@ -1902,6 +1902,7 @@ final class MacNoteTextView: NSTextView {
     private func flushComposition() {
         guard !hasMarkedText(), let storage = textStorage, let styler = storage.delegate as? MacMarkdownStyler else { return }
         styler.flushComposition(storage, caret: selectedRange().location)
+        session?.compositionEnded()
     }
 
     /// The substitution just made, while the caret sits right after it.

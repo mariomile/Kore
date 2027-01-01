@@ -919,5 +919,13 @@ c41bf99fd	apps/macos-native/KoreMacTests/LongNotePlaceTests.swift#testAWriteFrom
 1e40870c5	apps/macos-native/KoreMacTests/SpellingGuessesTests.swift#testTheCaretInAMisspelledWordOpensNoGuesses	fix(macos): macOS's guesses never go into a note by themselves, on macOS 27.0 too
 97fc95d0c	apps/macos-native/KoreMacTests/LongNotePlaceTests.swift#testAPropertyChangedLeavesTheLineBeingRead	fix(macos): a property changed in a long note keeps up, and leaves the line being read
 8f3a71ec2	apps/macos-native/KoreMacTests/LongNotePlaceTests.swift#testAnOpenBlockStaysTheOneOfTwoAlike	fix(macos): the open block stays open when another one starts with the same words
+c70834099	apps/ios-native/KoreNativeTests/NoteVersionsTests.swift#testAPrivateNoteStaysPrivate	fix(native): an older version of a note put back keeps it private
+b1f7e2247	apps/macos-native/KoreMacTests/WrittenElsewhereTests.swift#testABlockOfAnotherNoteLandsBetweenBlocks	fix(macos): a block dragged from another note lands between blocks, never inside one
+cc79b5291	apps/macos-native/KoreMacTests/CaretFollowsTextTests.swift#testTheCaretShowsInANoteDeletedWhole	fix(macos): the caret shows in a note deleted whole
+543a777ea	apps/macos-native/KoreMacTests/WrittenElsewhereTests.swift#testSelectedWordsStaySelected	fix(native): a note written elsewhere keeps the selection and the word being composed, and is private at once
+00cb01fc3	apps/macos-native/KoreMacTests/WrittenElsewhereTests.swift#testNoBlockLandsOverTheTitle	fix(macos): a block held just over the title no longer lands at the note's foot
+9d8d5e26b	apps/ios-native/KoreNativeTests/TextChangeTests.swift#testABlockIsFoundWhileItsOwnLinesStand	fix(native): a block moved to a day leaves a note that ends without a new line
+1c0a7540a	apps/macos-native/KoreMacTests/WrittenElsewhereTests.swift#testABlockOfAnotherNoteLandsInAnOpenPage	fix(macos): a block of another note lands in an open page too
+b6097e975	apps/macos-native/KoreMacTests/WrittenElsewhereTests.swift#testWordsAreSavedBetweenTwoComposedOnes	fix(macos): words composed one after the other are saved within two seconds
 cb8c687b2	apps/ios-native/KoreNativeTests/RecentCardTests.swift#testALongNotesFaceIsNoTallerThanItsCard	fix(ios-native): a long note's card in Notes shows its whole name
 7cc70e929	apps/macos-native/KoreMacTests/AppBuildTests.swift#testAVaultATestBuildOpensIsNotTheOneTheAgentsRead	fix(native-mac): a test build keeps its own list of vaults

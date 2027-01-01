@@ -39,6 +39,8 @@ the app.
 - A `|` typed in a cell stays in it, and what changes a table keeps its alignment, its indent and the spaces in its cells.
 - Tab in a table's last cell makes a row, and copied items paste at the depth of the line they land on.
 - When an answer stops, the chat says why and what to do next. What the model wrote is under the pointer.
+- A note left open in another tab comes back to the line you were reading, also after sync or an agent made it shorter.
+- VoiceOver reads the words of every line in Activity.
 
 ## 0.2.64 (2026-12-31)
 

@@ -526,6 +526,16 @@ final class MacNoteTextView: NSTextView {
         layoutColumn()
     }
 
+    /// Makes the page reach down to `bottom`, for a scroll to there: the scroll
+    /// view cuts one short at the page's end, and the text's height can read
+    /// short until the lines there are on screen. `sizeToFit` then takes back
+    /// what is too much.
+    func makeRoom(downTo bottom: CGFloat) {
+        guard isPage, frame.height < bottom else { return }
+        fittedHeight = bottom
+        layingOut { super.setFrameSize(NSSize(width: frame.width, height: bottom)) }
+    }
+
     override func sizeToFit() {
         guard isPage else { return super.sizeToFit() }
         setFrameSize(frame.size)
@@ -1062,18 +1072,26 @@ final class MacNoteTextView: NSTextView {
             return max(used, shown.maxY - textContainerOrigin.y)
         }
         manager.ensureLayout(for: lines)
-        let lineHeight = styler?.lineHeight ?? 0
-        var end: CGFloat?
-        manager.enumerateTextLayoutFragments(from: lines.location, options: [.ensuresLayout, .ensuresExtraLineFragment]) { fragment in
-            let frame = fragment.layoutFragmentFrame
-            let words = fragment.textLineFragments.last?.typographicBounds.maxY ?? 0
-            let bottom = fragment.emptyLastLine(height: lineHeight)?.maxY ?? max(fragment.drawnFrame.maxY - frame.minY, words)
-            end = max(end ?? 0, frame.minY + bottom)
-            return true
-        }
-        guard let height = end else { return used }
+        guard let height = textEnd(from: lines.location, in: manager) else { return used }
         lastEnd = (height, manager.usageBoundsForTextContainer.maxY)
         return height
+    }
+
+    /// Where the text that starts at `start` ends. Each line is taken to stand
+    /// under the one before it: after a write, TextKit can leave some in their
+    /// old places, far over or under that, though it has laid them out.
+    private func textEnd(from start: NSTextLocation, in manager: NSTextLayoutManager) -> CGFloat? {
+        let lineHeight = styler?.lineHeight ?? 0
+        var end: CGFloat?, nextTop: CGFloat?
+        manager.enumerateTextLayoutFragments(from: start, options: [.ensuresLayout, .ensuresExtraLineFragment]) { fragment in
+            let frame = fragment.layoutFragmentFrame, top = nextTop ?? frame.minY
+            let words = fragment.textLineFragments.last?.typographicBounds.maxY ?? 0
+            let bottom = fragment.emptyLastLine(height: lineHeight)?.maxY ?? max(fragment.drawnFrame.maxY - frame.minY, words)
+            end = max(end ?? 0, top + bottom)
+            nextTop = top + frame.height
+            return true
+        }
+        return end
     }
 
     /// The end last read off the lines, and TextKit's height then: it holds

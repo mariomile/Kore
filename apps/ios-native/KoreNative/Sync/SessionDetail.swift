@@ -18,6 +18,18 @@ struct SessionLine: Identifiable, Equatable, Sendable {
 
     /// Under a line in the owner's words: "Claude wrote it, you changed it".
     func whose(_ author: ActivityAuthor) -> String { "\(author.label) wrote it, you changed it" }
+
+    /// The line as VoiceOver reads it, mark and words as one. Spelled out: an
+    /// element combined from its parts leaves out text that can be selected on
+    /// some versions of macOS, and the line was only "added".
+    func spoken(_ author: ActivityAuthor) -> String {
+        switch kind {
+        case .added: "added, \(text)"
+        case .removed: "removed, \(text)"
+        case .yours: "\(text), \(whose(author))"
+        case .back: "back, \(text)"
+        }
+    }
 }
 
 /// What a session did to one note, ready to be shown.

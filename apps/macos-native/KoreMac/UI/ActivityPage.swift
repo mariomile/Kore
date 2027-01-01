@@ -416,19 +416,20 @@ private struct ActivityLineView: View {
         }
         .padding(.vertical, 2)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(line.spoken(author))
     }
 
     @ViewBuilder private var mark: some View {
         switch line.kind {
         case .added:
-            Text("+").font(MacTokens.font(MacTokens.textSm)).foregroundStyle(author == .owner ? MacTokens.textMuted : MacTokens.success).accessibilityLabel("added")
+            Text("+").font(MacTokens.font(MacTokens.textSm)).foregroundStyle(author == .owner ? MacTokens.textMuted : MacTokens.success)
         case .removed:
-            Text("−").font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.textMuted).accessibilityLabel("removed")
+            Text("−").font(MacTokens.font(MacTokens.textSm)).foregroundStyle(MacTokens.textMuted)
         case .yours:
-            KoreIcon(name: "User", size: 14).foregroundStyle(MacTokens.text).accessibilityHidden(true)
+            KoreIcon(name: "User", size: 14).foregroundStyle(MacTokens.text)
         case .back:
-            Color.clear.frame(height: 1).accessibilityLabel("back")
+            Color.clear.frame(height: 1)
         }
     }
 }

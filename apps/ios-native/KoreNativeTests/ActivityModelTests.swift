@@ -123,6 +123,8 @@ final class ActivityModelTests: XCTestCase {
         let detail = try await model.detail(model.sessions[0])
         XCTAssertEqual(detail[0].lines.map(\.kind), [.removed, .added, .yours])
         XCTAssertEqual(detail[0].lines.map(\.text), ["old", "new", "budget 12"])
+        XCTAssertEqual(detail[0].lines.map { $0.spoken(claude) },
+                       ["removed, old", "added, new", "budget 12, Claude wrote it, you changed it"], "VoiceOver reads the mark and the words")
         XCTAssertEqual(detail[0].words, "2 lines")
     }
 

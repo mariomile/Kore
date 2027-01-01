@@ -101,8 +101,8 @@ enum MotionProbe {
         // Off the main thread: another motion may be starting. One at a time: they share a file.
         writer.async { [log] in
             var log = log
-            // A turn this long is many things in a row: a few names say only the way in.
-            for (index, stacks) in held { log.stretches[index].ran = stacks.count > 100 ? MainThreadSampler.tree(stacks) : MainThreadSampler.summary(stacks) }
+            // Past a few looks the busiest names say only the way in.
+            for (index, stacks) in held { log.stretches[index].ran = stacks.count > 12 ? MainThreadSampler.tree(stacks) : MainThreadSampler.summary(stacks) }
             MotionLog.append(log, to: path)
         }
     }
@@ -160,6 +160,14 @@ extension MotionProbe {
     /// Every window's events pass here before they are sent. What a menu does
     /// has no event of its own, so its rows are heard where they act.
     private static func listen() {
+        // Trial, to be reverted: does AppKit still work out where a window can
+        // be dragged from, on each frame, once it cannot be?
+        if UserDefaults.standard.bool(forKey: "KoreFixedWindow") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+                for window in NSApp.windows { window.isMovable = false }
+                print("[motion] fixed windows: \(NSApp.windows.map(\.isMovable))")
+            }
+        }
         let watched: NSEvent.EventTypeMask = [.leftMouseDown, .leftMouseDragged, .leftMouseUp, .mouseMoved, .scrollWheel, .keyDown]
         _ = NSEvent.addLocalMonitorForEvents(matching: watched) { event in
             MainActor.assumeIsolated { saw(event) }

@@ -892,6 +892,8 @@ edab164fe	apps/macos-native/KoreMacTests/KeychainOwnerTests.swift#testABuildWith
 3fb767eb7	apps/ios-native/KoreNativeTests/ZoomMoveTests.swift#testUndoUnderAnOpenBlockLeavesItsLine	fix(ios-native): an open block keeps its lines when an Undo or a sync changes what is under it
 27906b066	apps/ios-native/KoreNativeTests/BlockSelectionTests.swift#testABlockHeldWhileTheNoteChangesMovesNothing	fix(ios-native): a block held while the note changes elsewhere goes back to its place
 39bb75eea	apps/ios-native/KoreNativeTests/BlockSelectionTests.swift#testABlockHeldWhileTheNoteChangesMovesNothing	fix(ios-native): a held block knows in a Release build too that the note changed
+61249ab2b	apps/ios-native/KoreNativeTests/TableCellsTests.swift#testADayAloneOnACellsLineShowsItsWholePill	fix(ios-native): a date or a time alone in a table's cell shows whole
+0aedeed0b	apps/ios-native/KoreNativeTests/TableCellsTests.swift#testTheWordsBeforeABreakHaveTheirPlace	fix(native): words before a line break in a table's cell have their place
 98324a79b	apps/ios-native/KoreNativeTests/KeyboardRoomTests.swift#testTheTabBarStaysAwayWhileAHardwareKeyboardWrites	fix(ios-native): the tab bar stays away while a hardware keyboard writes
 973c3a927	apps/macos-native/KoreMacTests/AppBuildTests.swift#testTheInstalledKoresVaultIsNotTheOneATestBuildOpens	fix(macos-native): a test build no longer opens the vault of the installed Kore
 9141ab5e0	apps/ios-native/KoreNativeTests/ZoomMoveTests.swift#testUndoUnderAnOpenBlockLeavesItsLine	fix(macos-native): an open block keeps its lines when an Undo or a sync changes what is under it
@@ -925,3 +927,5 @@ cc79b5291	apps/macos-native/KoreMacTests/CaretFollowsTextTests.swift#testTheCare
 9d8d5e26b	apps/ios-native/KoreNativeTests/TextChangeTests.swift#testABlockIsFoundWhileItsOwnLinesStand	fix(native): a block moved to a day leaves a note that ends without a new line
 1c0a7540a	apps/macos-native/KoreMacTests/WrittenElsewhereTests.swift#testABlockOfAnotherNoteLandsInAnOpenPage	fix(macos): a block of another note lands in an open page too
 b6097e975	apps/macos-native/KoreMacTests/WrittenElsewhereTests.swift#testWordsAreSavedBetweenTwoComposedOnes	fix(macos): words composed one after the other are saved within two seconds
+cb8c687b2	apps/ios-native/KoreNativeTests/RecentCardTests.swift#testALongNotesFaceIsNoTallerThanItsCard	fix(ios-native): a long note's card in Notes shows its whole name
+7cc70e929	apps/macos-native/KoreMacTests/AppBuildTests.swift#testAVaultATestBuildOpensIsNotTheOneTheAgentsRead	fix(native-mac): a test build keeps its own list of vaults

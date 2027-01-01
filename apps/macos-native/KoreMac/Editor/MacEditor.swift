@@ -859,14 +859,15 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     // MARK: Save
 
     /// Saves 0.35 s after the last edit, and 2 s after the first at the
-    /// latest: a crash never takes more, however long nobody pauses.
+    /// latest: a crash never takes more, however long nobody pauses. Only a
+    /// word still being composed puts it off.
     private func scheduleSave() {
         pending?.cancel()
         let first = unsavedSince ?? .now()
         unsavedSince = first
         let work = DispatchWorkItem { [weak self] in
             guard let self else { return }
-            // A word still being composed is not text yet: the save waits for it (`compositionEnded`).
+            // Not text yet: `compositionEnded` saves it.
             guard self.textView?.hasMarkedText() == true else { return self.flush() }
             self.pending = nil
         }

@@ -920,3 +920,4 @@ c41bf99fd	apps/macos-native/KoreMacTests/LongNotePlaceTests.swift#testAWriteFrom
 97fc95d0c	apps/macos-native/KoreMacTests/LongNotePlaceTests.swift#testAPropertyChangedLeavesTheLineBeingRead	fix(macos): a property changed in a long note keeps up, and leaves the line being read
 8f3a71ec2	apps/macos-native/KoreMacTests/LongNotePlaceTests.swift#testAnOpenBlockStaysTheOneOfTwoAlike	fix(macos): the open block stays open when another one starts with the same words
 cb8c687b2	apps/ios-native/KoreNativeTests/RecentCardTests.swift#testALongNotesFaceIsNoTallerThanItsCard	fix(ios-native): a long note's card in Notes shows its whole name
+7cc70e929	apps/macos-native/KoreMacTests/AppBuildTests.swift#testAVaultATestBuildOpensIsNotTheOneTheAgentsRead	fix(native-mac): a test build keeps its own list of vaults

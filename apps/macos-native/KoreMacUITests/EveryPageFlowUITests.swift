@@ -4,8 +4,9 @@ import XCTest
 /// one: no control past the window's side, no two in one place, no short words
 /// cut. Pages were fixed one at a time for years of these; this holds them all.
 final class EveryPageFlowUITests: KoreFlowTestCase {
-    /// Both fit the free part of the smallest screen CI has, 1280 by 695.
-    private static let sizes = [("small", CGSize(width: 760, height: 520)), ("usual", CGSize(width: 1240, height: 680))]
+    /// Both fit the free part of the smallest screen CI has: 695 high, and
+    /// 1024 wide on GitHub's Macs, where the usual one is as wide as that.
+    private static let sizes = [("small", CGSize(width: 760, height: 520)), ("usual", CGSize(width: min(1240, KoreFlowTestCase.knownSize.width), height: 680))]
     private static let pages = ["Pencil", "Note", "Checklist", "Chat", "Graph", "Layers"]
     private static let settings = ["sync", "ai", "agents", "integrations", "appearance", "writing", "vault", "about"]
 
@@ -123,7 +124,7 @@ final class EveryPageFlowUITests: KoreFlowTestCase {
         list.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Now, '")).firstMatch.click()
         XCTAssertTrue(list.waitForNonExistence(timeout: 5), "\(page): a click picks a version and closes the list")
         XCTAssertTrue(pill.label.hasSuffix("The note as it is now"), "\(page): it is the one picked: \(pill.label)")
-        XCTAssertFalse(named(app, "Restore").exists, "\(page): nothing to restore on Now")
+        XCTAssertFalse(named(app, "Restore this version").exists, "\(page): nothing to restore on Now")
         look(app, "\(page), now")
         pill.click()
         XCTAssertTrue(list.waitForExistence(timeout: 10), "\(page): the date opens the list again")
@@ -136,8 +137,10 @@ final class EveryPageFlowUITests: KoreFlowTestCase {
     /// The pages that stop at a width of their own, and that width: each stands
     /// in the middle of the pane, its title at the column's edge. Activity's
     /// column holds two panes and takes all of a window this wide.
+    /// Wider than GitHub's screen: only a wide pane tells the middle from its
+    /// edge, and the pages are read, never clicked.
     @MainActor func testAPageWithAColumnStandsInTheMiddle() {
-        let app = launch(Self.sizes[1].1, ["-kore.mac.sidebarWidth", "260"])
+        let app = launch(CGSize(width: 1240, height: 680), ["-kore.mac.sidebarWidth", "260"])
         for (page, width) in [("Insights", 720), ("Bases", 704), ("Tasks", 816)] as [(String, CGFloat)] {
             menu(app, page)
             sleep(2)

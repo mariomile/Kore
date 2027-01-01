@@ -1259,6 +1259,14 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
             // What is drawn at a character counts from the paragraph's start.
             let own = chips.filter { NSLocationInRange($0.index, range) }.map { $0.moved(by: -range.location) }
             if !own.isEmpty { shown.addAttribute(.koreChips, value: DateChips(own), range: whole) }
+            // On the page a line's end keeps it as tall as text. A cell has
+            // none: a day alone on its line does it with its first character.
+            // A blank that takes no room, so no ink laid over the words shows it.
+            for chip in own where chip.hidesText {
+                let first = NSRange(location: chip.index, length: 1), blank = "\u{A0}"
+                shown.replaceCharacters(in: first, with: blank)
+                shown.addAttributes([.font: body, .kern: -(blank as NSString).size(withAttributes: [.font: body]).width], range: first)
+            }
             if !inline.isEmpty { shown.addAttribute(.koreImages, value: EmbedImages([], inline: inline.map { $0.moved(by: -range.location) }, indent: 0), range: whole) }
         }
         for key in [NSAttributedString.Key.koreChips, .koreImages, .backgroundColor, .strikethroughStyle, .underlineStyle] { s.removeAttribute(key, range: line) }
@@ -2405,6 +2413,9 @@ struct DateChip {
             + (icon == nil ? 0 : Self.iconSize + Self.iconGap)
     }
 
+    /// Whether it is drawn in place of its characters, not behind them.
+    var hidesText: Bool { tone != .tag && tone != .mention }
+
     /// Tauri's date chip: the tag's shape in a neutral fill and the text's ink.
     var fill: UIColor {
         switch tone {
@@ -2813,7 +2824,7 @@ final class MarkerFragment: NSTextLayoutFragment {
         if chips != nil {
             let traits = host?.traitCollection ?? UITraitCollection.current
             UIGraphicsPushContext(context)
-            for (chip, rect) in chipFrames where chip.tone == .tag || chip.tone == .mention {
+            for (chip, rect) in chipFrames where !chip.hidesText {
                 let pill = rect.offsetBy(dx: point.x, dy: point.y)
                 chip.fill.resolvedColor(with: traits).setFill()
                 UIBezierPath(roundedRect: pill, cornerRadius: chip.tone == .mention ? pill.height / 2 : DateChip.radius).fill()
@@ -2885,7 +2896,7 @@ final class MarkerFragment: NSTextLayoutFragment {
             // Tauri's date chip: 6pt corners, a neutral fill.
             let traits = host?.traitCollection ?? UITraitCollection.current
             UIGraphicsPushContext(context)
-            for (chip, rect) in chipFrames where chip.tone != .tag && chip.tone != .mention {
+            for (chip, rect) in chipFrames where chip.hidesText {
                 let frame = rect.offsetBy(dx: point.x, dy: point.y)
                 chip.fill.resolvedColor(with: traits).setFill()
                 UIBezierPath(roundedRect: frame, cornerRadius: DateChip.radius).fill()

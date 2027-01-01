@@ -229,12 +229,7 @@ final class TableCells: NSObject {
         guard let row = rows.first(where: { point.y < $0.bounds.maxY }) ?? rows.last else { return cell.range.location }
         var nearest = (offset: row.characters.location, distance: CGFloat.infinity)
         // A wrapped row's end is the next one's start.
-        var end = row.characters.upperBound - (row.characters.upperBound < cell.text.length ? 1 : 0)
-        // And no place is inside the `<br>` that ended it.
-        let letters = cell.text.string as NSString
-        if end < letters.length, letters.character(at: end) == 0x2028 {
-            while end > row.characters.location, letters.character(at: end - 1) == 0x200B { end -= 1 }
-        }
+        let end = row.brokenAt ?? row.characters.upperBound - (row.characters.upperBound < cell.text.length ? 1 : 0)
         for offset in row.characters.location...max(row.characters.location, end) {
             let letter = cell.left + row.x(offset), distance = abs(letter - point.x)
             // Hidden syntax takes no room, so several places share a spot: the
@@ -315,7 +310,21 @@ final class TableCells: NSObject {
             return (bounds.minY + line.glyphOrigin.y - font.ascender, font.ascender - font.descender)
         }
 
-        func x(_ offset: Int) -> CGFloat { bounds.minX + line.locationForCharacter(at: offset).x }
+        /// Where the `<br>` that ends it starts: no place is inside one.
+        var brokenAt: Int? {
+            let letters = line.attributedString.string as NSString
+            var start = characters.upperBound - 1
+            guard start >= characters.location, letters.character(at: start) == 0x2028 else { return nil }
+            while start > characters.location, letters.character(at: start - 1) == 0x200B { start -= 1 }
+            return start
+        }
+
+        /// TextKit puts the letters of a `<br>` at the line's start: they are
+        /// where its words end.
+        func x(_ offset: Int) -> CGFloat {
+            if let brokenAt, offset >= brokenAt { return bounds.maxX }
+            return bounds.minX + line.locationForCharacter(at: offset).x
+        }
     }
 
     private static func rows(of cell: Cell) -> [Row] {

@@ -645,6 +645,8 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNativeTests/PersonalityTests.swift
         group: Shared
+      - path: ../ios-native/KoreNativeTests/WriteUndoTests.swift
+        group: Shared
     dependencies:
       - target: KoreMac
     settings:

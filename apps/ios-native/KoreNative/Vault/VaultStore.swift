@@ -321,23 +321,23 @@ final class VaultStore {
     /// Ticks the task in its file. False when the line moved or vanished
     /// under us (the list then reloads from disk).
     func toggle(_ task: TaskItem) async -> Bool {
-        await changeTasks([task]) { _ = try $0.toggleTask($1) }.failed == 0
+        await changeTasks([task]) { try $0.toggleTask($1) }.failed == 0
     }
 
     /// Runs a change to each task's line off the main thread. A line that
     /// moved under us counts as failed (the list then reloads from disk).
     /// Told to the open editor and every list as any write made here is.
-    func changeTasks(_ tasks: [TaskItem], _ edit: @escaping @Sendable (Vault, TaskItem) throws -> Void) async -> TaskBatch {
+    func changeTasks(_ tasks: [TaskItem], _ edit: @escaping @Sendable (Vault, TaskItem) throws -> NoteChange) async -> TaskBatch {
         let vault = self.vault
         let batch = await Task.detached(priority: .userInitiated) { vault.change(tasks) { try edit(vault, $0) } }.value
-        for rewrite in batch.rewrites { wrote(rewrite.path) }
+        wrote(batch.changes)
         if batch.failed > 0 { await loadTasks() }
         return batch
     }
 
     /// Approves, sends back, hands over or comments on a task.
     func take(_ step: TaskStep, on task: TaskItem) async -> TaskBatch {
-        await changeTasks([task]) { _ = try $0.take(step, on: $1) }
+        await changeTasks([task]) { try $0.take(step, on: $1) }
     }
 
     /// What an opened task shows: what is written under it, and the notes
@@ -354,10 +354,10 @@ final class VaultStore {
     }
 
     /// Takes a change back; false when one of its notes was edited since.
-    func undo(_ rewrites: [NoteRewrite]) async -> Bool {
+    func undo(_ changes: [NoteChange]) async -> Bool {
         let vault = self.vault
-        let ok = await Task.detached(priority: .userInitiated) { (try? vault.undo(rewrites)) != nil }.value
-        if ok { for rewrite in rewrites { wrote(rewrite.path) } }
+        let ok = await Task.detached(priority: .userInitiated) { (try? vault.undo(changes)) != nil }.value
+        if ok { wrote(changes) }
         return ok
     }
 
@@ -366,6 +366,11 @@ final class VaultStore {
     func wrote(_ path: String) {
         NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path)
         noteChanged(path)
+    }
+
+    /// The same for each note `changes` wrote, once.
+    private func wrote(_ changes: [NoteChange]) {
+        for path in Set(changes.map(\.path)) { wrote(path) }
     }
 
     /// Ticked tasks for the Done view; nil until first asked for.
@@ -387,12 +392,12 @@ final class VaultStore {
 
     /// New words, due date and time, or priority for a task. False when the line moved under us.
     func updateTask(_ task: TaskItem, text: String, due: Date?, time: String?, priority: Int) async -> Bool {
-        await changeTasks([task]) { _ = try $0.updateTask($1, text: text, due: due, time: time, priority: priority) }.failed == 0
+        await changeTasks([task]) { try $0.updateTask($1, text: text, due: due, time: time, priority: priority) }.failed == 0
     }
 
     /// The task's line made a plain bullet.
     func convertTaskToBullet(_ task: TaskItem) async -> Bool {
-        await changeTasks([task]) { _ = try $0.convertTaskToBullet($1) }.failed == 0
+        await changeTasks([task]) { try $0.convertTaskToBullet($1) }.failed == 0
     }
 
     /// The projects a task can move to (task-move-picker.tsx): the vault's
@@ -409,18 +414,18 @@ final class VaultStore {
         return await Task.detached(priority: .userInitiated) { (try? vault.read(path)).map(TaskMove.sections) ?? [] }.value
     }
 
-    /// Moves tasks (with their subtasks) to a project or section; the
-    /// rewrites come back for the undo, nil when a line moved under us.
-    func moveTasks(_ tasks: [TaskItem], to target: TaskMove.Target) async -> [NoteRewrite]? {
+    /// Moves tasks (with their subtasks) to a project or section; what
+    /// was written comes back for the undo, nil when a line moved under us.
+    func moveTasks(_ tasks: [TaskItem], to target: TaskMove.Target) async -> [NoteChange]? {
         let vault = self.vault
         let done = await Task.detached(priority: .userInitiated) { try? vault.moveTasks(tasks, to: target) }.value
         guard let done else { await loadTasks(); return nil }
-        for rewrite in done { wrote(rewrite.path) }
+        wrote(done)
         return done
     }
 
     func removeTask(_ task: TaskItem) async -> Bool {
-        await changeTasks([task]) { _ = try $0.removeTask($1) }.failed == 0
+        await changeTasks([task]) { try $0.removeTask($1) }.failed == 0
     }
 
     /// A new task at the end of `path`.

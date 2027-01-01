@@ -888,6 +888,13 @@ b58e75fe1	apps/macos-native/KoreMacTests/LinkPeekTests.swift#testALinksCardComes
 37d202f1f	apps/macos-native/KoreMacTests/FullScreenCoverTests.swift#testAWindowInFullScreenIsNeverAlone	fix(macos): scrolling stays smooth in full screen on a 120 Hz screen
 98322a772	apps/macos-native/KoreMacUITests/LinkPeekFlowUITests.swift#testTheKeysStayInTheNoteWhileACardIsUp	fix(macos-native): a link's preview leaves the keyboard with the note
 edab164fe	apps/macos-native/KoreMacTests/KeychainOwnerTests.swift#testABuildWithoutATeamNeverReadsTheInstalledAppsSecrets	fix(macos-native): a local build of Kore no longer asks for the login password
+055b62191	apps/ios-native/KoreNativeTests/GitHubSameMomentTests.swift#testAMergeWaitsForTheTextBothSidesStartedFrom	fix(native): a GitHub merge waits for the text both sides started from
+fa45231c7	apps/ios-native/KoreNativeTests/BlockSelectionTests.swift#testSelectedBlocksMoveAllTogetherOrNotAtAll	fix(ios-native): selected blocks move together, so the selection never points at another block
+e2a2069ef	apps/ios-native/KoreNativeTests/MemoryWriterTests.swift#testANoteThatCannotBeReadIsLeftAsItIs	fix(native): the memory never writes over a note it cannot read
+e2a2069ef	apps/ios-native/KoreNativeTests/SharedTaskTests.swift#testOnlyTheStepTheUserReadIsApproved	fix(native): only the step the user read is approved
+e2a2069ef	apps/ios-native/KoreNativeTests/WriteUndoTests.swift#testABatchTakenBackLeavesWhatCameInBetween	fix(native): Undo of a batch leaves another writer's line
+e2a2069ef	apps/macos-native/KoreMacTests/TaskListingTests.swift#testProjectsGatherTheirFoldersAndTheTasksThatLinkThem	fix(macos-native): the Projects view of Tasks shows projects
+fa45231c7	apps/ios-native/KoreNativeTests/EditorUIRowsBTests.swift#testSYN03_everyMarkFollowsTheSameRevealRule	fix(ios-native): == and ~~ inside inline code stay as written
 6c19067f2	apps/ios-native/KoreNativeTests/FirstReadTests.swift#testASearchBeforeTheFirstReadAnswersAtOnce	fix(ios-native): a search opened by a link answers during a vault's first read
 3fb767eb7	apps/ios-native/KoreNativeTests/ZoomMoveTests.swift#testUndoUnderAnOpenBlockLeavesItsLine	fix(ios-native): an open block keeps its lines when an Undo or a sync changes what is under it
 27906b066	apps/ios-native/KoreNativeTests/BlockSelectionTests.swift#testABlockHeldWhileTheNoteChangesMovesNothing	fix(ios-native): a block held while the note changes elsewhere goes back to its place

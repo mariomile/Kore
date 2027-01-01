@@ -168,21 +168,20 @@ extension VaultTools {
 
     // MARK: Writers
 
-    /// A type's definition note as it is now: refused when private or a regular
-    /// note (core readTagDefinition); a missing or blank note reads as a new
-    /// definition, which the write creates.
-    private func definitionNow(_ tag: String) throws -> (path: String, text: String?, definition: TypeDefinition) {
+    /// Writes a type's definition note from what it says now: refused when
+    /// private or a regular note (core readTagDefinition); a missing or blank
+    /// note reads as a new definition, which the write creates.
+    private func define(_ tag: String, _ next: (String?, TypeDefinition) throws -> String) throws -> NoteChange {
         let path = "tags/" + NoteType.fold(tag) + ".md"
-        guard FileManager.default.fileExists(atPath: vault.url(for: path).path) else {
-            return (path, nil, TypeDefinition(tag: tag, properties: [], isNew: true))
+        return try vault.write(path) { text in
+            guard let text else { return try next(nil, TypeDefinition(tag: tag, properties: [], isNew: true)) }
+            if !allowPrivate, NoteText.isPrivate(text) { throw VaultTools.ToolError.noMatch(TagToolText.privateDefinition) }
+            let definition = TypeDefinition.read(tag: tag, text: text)
+            if definition.needsConversion, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                throw VaultTools.ToolError.noMatch(TagToolText.unmarkedDefinition)
+            }
+            return try next(text, definition)
         }
-        guard let text = try? vault.read(path) else { throw VaultTools.ToolError.noMatch("Couldn\u{2019}t read the definition of #\(tag) right now.") }
-        if hidden(path) { throw VaultTools.ToolError.noMatch(TagToolText.privateDefinition) }
-        let definition = TypeDefinition.read(tag: tag, text: text)
-        if definition.needsConversion, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            throw VaultTools.ToolError.noMatch(TagToolText.unmarkedDefinition)
-        }
-        return (path, text, definition)
     }
 
     /// A definition with its `kore: tag` marker, for a note that has none yet.
@@ -199,15 +198,15 @@ extension VaultTools {
             guard let resolved = TagToolRules.resolveIcon(rawIcon) else { throw VaultTools.ToolError.noMatch(TagToolText.unknownIcon) }
             icon = resolved
         }
-        let (path, text, definition) = try definitionNow(tag)
-        let yaml = text.flatMap { NoteText.splitFrontmatter($0.replacingOccurrences(of: "\r\n", with: "\n")).0 }
-        let previous = (yaml.map(TypeYAML.parse)?["icon"] as? String).flatMap { $0.isEmpty ? nil : $0 }
-        guard previous != icon else { throw VaultTools.ToolError.noMatch(TagToolText.iconUnchanged) }
-        let base = text == nil || definition.needsConversion ? try marked(definition, over: text) : text ?? ""
-        let next = NoteText.settingProperty(base, key: "icon", value: icon.map { .string($0) })
-        _ = try vault.save(next, to: path, base: text ?? "")
+        let change = try define(tag) { text, definition in
+            let yaml = text.flatMap { NoteText.splitFrontmatter($0.replacingOccurrences(of: "\r\n", with: "\n")).0 }
+            let previous = (yaml.map(TypeYAML.parse)?["icon"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+            guard previous != icon else { throw VaultTools.ToolError.noMatch(TagToolText.iconUnchanged) }
+            let base = text == nil || definition.needsConversion ? try marked(definition, over: text) : text ?? ""
+            return NoteText.settingProperty(base, key: "icon", value: icon.map { .string($0) })
+        }
         let summary = icon.map { "Set the icon of #\(tag) to \($0)" } ?? "Removed the icon of #\(tag)"
-        return Output(text: summary + ".", activity: ToolActivity(tool: "set_tag_icon", summary: summary, paths: [path], changes: [change(path, before: text)]), wrote: [path])
+        return Output(text: summary + ".", activity: ToolActivity(tool: "set_tag_icon", summary: summary, paths: [change.path], changes: [change]), wrote: [change.path])
     }
 
     func setTagSchema(tag raw: String, properties input: [Any]) throws -> Output {
@@ -220,30 +219,31 @@ extension VaultTools {
             }
             return ProposedTypeProperty(name: name, key: map["key"] as? String, type: type, options: map["options"] as? [String], target: map["target"] as? String, replaces: map["replaces"] as? String)
         }
-        let (path, text, definition) = try definitionNow(tag)
-        // Option colours have no place in this app's copy of a schema: writing it would drop them.
-        if let text, NoteText.splitFrontmatter(text).0?.contains("colors:") == true {
-            throw VaultTools.ToolError.noMatch("This type gives its options colours, which this iPhone cannot keep yet. Change its properties on the type's page on the Mac.")
+        var properties: [TypeProperty] = [], renames: [(from: String, to: String)] = []
+        let definition = try define(tag) { text, definition in
+            // Option colours have no place in this app's copy of a schema: writing it would drop them.
+            if let text, NoteText.splitFrontmatter(text).0?.contains("colors:") == true {
+                throw VaultTools.ToolError.noMatch("This type gives its options colours, which this iPhone cannot keep yet. Change its properties on the type's page on the Mac.")
+            }
+            (properties, renames) = try TagToolRules.resolveSchema(proposed, current: definition.properties)
+            var next = definition
+            next.properties = properties
+            // What a save would write, as core compares it: a reorder, a new label or a changed option list is a change.
+            guard next.propertiesBlock() != definition.propertiesBlock() else { throw VaultTools.ToolError.noMatch(TagToolText.schemaUnchanged) }
+            return try marked(next, over: text)
         }
-        let resolved = try TagToolRules.resolveSchema(proposed, current: definition.properties)
-        var next = definition
-        next.properties = resolved.properties
-        // What a save would write, as core compares it: a reorder, a new label or a changed option list is a change.
-        guard next.propertiesBlock() != definition.propertiesBlock() else { throw VaultTools.ToolError.noMatch(TagToolText.schemaUnchanged) }
-        let written = try marked(next, over: text)
-        _ = try vault.save(written, to: path, base: text ?? "")
-        var changes = [change(path, before: text)]
-        var moved: [String] = []
+        let path = definition.path
+        var changes = [definition]
         // A renamed key takes each note's stored value along, one more change to undo per note.
-        if !resolved.renames.isEmpty {
+        if !renames.isEmpty {
             for note in vault.listNotes() where note.path != path && !hidden(note.path) {
-                guard let before = try? vault.read(note.path), let after = TagToolRules.moving(before, renames: resolved.renames), after != before else { continue }
-                _ = try vault.save(after, to: note.path, base: before)
-                changes.append(change(note.path, before: before))
-                moved.append(note.path)
+                guard let text = try? vault.read(note.path), TagToolRules.moving(text, renames: renames) != nil else { continue }
+                let change = try vault.edit(note.path) { TagToolRules.moving($0, renames: renames) ?? $0 }
+                if !change.isEmpty { changes.append(change) }
             }
         }
-        var summary = resolved.properties.isEmpty ? "Cleared the properties of #\(tag)" : "Set the properties of #\(tag): " + resolved.properties.map(\.key).joined(separator: ", ")
+        let moved = changes.dropFirst().map(\.path)
+        var summary = properties.isEmpty ? "Cleared the properties of #\(tag)" : "Set the properties of #\(tag): " + properties.map(\.key).joined(separator: ", ")
         if !moved.isEmpty { summary += " (moved the values in \(moved.count) \(moved.count == 1 ? "note" : "notes"))" }
         return Output(text: summary + ".", activity: ToolActivity(tool: "set_tag_schema", summary: summary, paths: [path] + moved, changes: changes), wrote: [path] + moved)
     }

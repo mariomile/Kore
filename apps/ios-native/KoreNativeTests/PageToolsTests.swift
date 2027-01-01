@@ -206,14 +206,14 @@ final class PageToolsTests: XCTestCase {
         let changed = try await desk.tools.run("change_page", input: ["path": path, "html": html + "<p>more</p>"])
         // "Previous version" in the page's menu did it already.
         try desk.files.write(path, html)
-        try ChatUndo.revert(changed.activity.changes ?? [], in: desk.vault)
+        try desk.vault.undo(changed.activity.changes ?? [])
         XCTAssertEqual(try desk.vault.read(path), html)
         try desk.files.write(path, html + "<p>by hand</p>")
-        XCTAssertThrowsError(try ChatUndo.revert(made.activity.changes ?? [], in: desk.vault))
+        XCTAssertThrowsError(try desk.vault.undo(made.activity.changes ?? []))
         XCTAssertEqual(try desk.vault.read(path), html + "<p>by hand</p>")
         try desk.files.write(path, html)
-        try ChatUndo.revert(made.activity.changes ?? [], in: desk.vault)
+        try desk.vault.undo(made.activity.changes ?? [])
         XCTAssertFalse(Vault.present(desk.vault.url(for: path)))
-        try ChatUndo.revert(made.activity.changes ?? [], in: desk.vault)
+        try desk.vault.undo(made.activity.changes ?? [])
     }
 }

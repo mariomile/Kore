@@ -211,7 +211,7 @@ struct TaskFilters: Equatable, RawRepresentable {
 
 extension TaskView {
     /// `pinned`: the paths of pinned notes, for the All view's note groups.
-    func groups(_ all: [TaskItem], layout: DailyLayout, now: Date = .now, filters: TaskFilters = TaskFilters(), person: TaskPerson = .everyone, pinned: Set<String> = [], projects: TaskProjects = .none) -> [TaskGroup] {
+    func groups(_ all: [TaskItem], layout: DailyLayout, now: Date = .now, filters: TaskFilters = TaskFilters(), person: TaskPerson = .everyone, pinned: Set<String> = [], projects: TaskProjects) -> [TaskGroup] {
         let tasks = all.filter { (filters.checkboxes || $0.isListed) && person.shows($0) }
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: now)
@@ -404,50 +404,47 @@ extension Vault {
     /// Rewrites one task line with new words, due date and time, and
     /// priority, found the way a tick finds it. An embed the words still hold
     /// keeps its stored snapshot.
-    func updateTask(_ task: TaskItem, text: String, due: Date?, time: String?, priority: Int) throws -> String {
-        let source = try read(task.notePath)
-        let offset = try offset(of: task, in: source)
-        let ns = source as NSString
-        let line = ns.lineRange(for: NSRange(location: offset, length: 0))
-        let lead = ns.substring(with: NSRange(location: line.location, length: offset - line.location))
-        let box = ns.substring(with: NSRange(location: offset, length: 3))
-        let original = ns.substring(with: line)
-        let typed = Self.taskLine(marker: box, words: text, due: due, time: time, priority: priority, stamps: TaskStamps(original),
-                                  mention: TaskStamps(task.editableWords).assignee)
-        var rebuilt = InlineEmbeds.restoringSnapshots(in: typed, from: task.raw)
-        // One on the list stays there when its date or priority goes.
-        if task.isListed, !isDaily(task.notePath) { rebuilt = TaskStamps.listing(rebuilt) }
-        let ending = original.hasSuffix("\r\n") ? "\r\n" : original.hasSuffix("\n") ? "\n" : ""
-        let next = ns.replacingCharacters(in: line, with: lead + rebuilt + ending)
-        _ = try save(next, to: task.notePath, base: source)
-        return next
+    func updateTask(_ task: TaskItem, text: String, due: Date?, time: String?, priority: Int) throws -> NoteChange {
+        try edit(task.notePath) { source in
+            let offset = try offset(of: task, in: source)
+            let ns = source as NSString
+            let line = ns.lineRange(for: NSRange(location: offset, length: 0))
+            let lead = ns.substring(with: NSRange(location: line.location, length: offset - line.location))
+            let box = ns.substring(with: NSRange(location: offset, length: 3))
+            let original = ns.substring(with: line)
+            let typed = Self.taskLine(marker: box, words: text, due: due, time: time, priority: priority, stamps: TaskStamps(original),
+                                      mention: TaskStamps(task.editableWords).assignee)
+            var rebuilt = InlineEmbeds.restoringSnapshots(in: typed, from: task.raw)
+            // One on the list stays there when its date or priority goes.
+            if task.isListed, !isDaily(task.notePath) { rebuilt = TaskStamps.listing(rebuilt) }
+            let ending = original.hasSuffix("\r\n") ? "\r\n" : original.hasSuffix("\n") ? "\n" : ""
+            return ns.replacingCharacters(in: line, with: lead + rebuilt + ending)
+        }
     }
 
     /// The task's line made a plain bullet: the marker goes, the words stay
     /// (task-edit.ts `taskLineToBullet`).
-    func convertTaskToBullet(_ task: TaskItem) throws -> String {
-        let source = try read(task.notePath)
-        let offset = try offset(of: task, in: source)
-        let ns = source as NSString
-        var end = offset + 3
-        while end < ns.length, [" ", "\t"].contains(ns.substring(with: NSRange(location: end, length: 1))) { end += 1 }
-        let next = ns.replacingCharacters(in: NSRange(location: offset, length: end - offset), with: "")
-        _ = try save(next, to: task.notePath, base: source)
-        return next
+    func convertTaskToBullet(_ task: TaskItem) throws -> NoteChange {
+        try edit(task.notePath) { source in
+            let offset = try offset(of: task, in: source)
+            let ns = source as NSString
+            var end = offset + 3
+            while end < ns.length, [" ", "\t"].contains(ns.substring(with: NSRange(location: end, length: 1))) { end += 1 }
+            return ns.replacingCharacters(in: NSRange(location: offset, length: end - offset), with: "")
+        }
     }
 
     /// The task removed. What is written under a shared one goes with it, as
     /// it says nothing without its line; its subtasks stay, and so does all
     /// that is under any other checkbox.
-    func removeTask(_ task: TaskItem) throws -> String {
-        let source = try read(task.notePath)
-        let offset = try offset(of: task, in: source)
-        let ns = source as NSString
-        let line = ns.lineRange(for: NSRange(location: offset, length: 0))
-        let end = task.isDiscussed || task.stamps.id != nil ? TaskThread(at: offset, in: ns).end : NSMaxRange(line)
-        let next = ns.replacingCharacters(in: NSRange(location: line.location, length: end - line.location), with: "")
-        _ = try save(next, to: task.notePath, base: source)
-        return next
+    func removeTask(_ task: TaskItem) throws -> NoteChange {
+        try edit(task.notePath) { source in
+            let offset = try offset(of: task, in: source)
+            let ns = source as NSString
+            let line = ns.lineRange(for: NSRange(location: offset, length: 0))
+            let end = task.isDiscussed || task.stamps.id != nil ? TaskThread(at: offset, in: ns).end : NSMaxRange(line)
+            return ns.replacingCharacters(in: NSRange(location: line.location, length: end - line.location), with: "")
+        }
     }
 
     /// Adds a new open task as the last line of `path`, creating the note

@@ -70,13 +70,6 @@ struct ToolActivity: Codable, Hashable, Identifiable, Sendable {
     }
 }
 
-/// One note a chat tool changed: enough to put it back while nobody else touched it.
-struct NoteChange: Codable, Hashable, Sendable {
-    let path: String
-    let before: String?
-    let after: String
-}
-
 struct ChatMessage: Codable, Hashable, Identifiable, Sendable {
     enum Role: String, Codable, Sendable { case user, assistant }
     var id = UUID()

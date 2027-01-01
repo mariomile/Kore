@@ -132,6 +132,106 @@ final class MemoryWriterTests: XCTestCase {
         XCTAssertTrue(text("Journal.md").contains("secret topic here"))
     }
 
+    /// Not UTF-8, or no permission (an iCloud file not downloaded yet reads
+    /// the same): it may be private, and its bytes are never a note to start.
+    func testANoteThatCannotBeReadIsLeftAsItIs() throws {
+        let old = "---\nprivate: true\n---\n# Diary\n\nCaf\u{e9} with Ann.\n"
+        try put("Diary.md", "")
+        try put("Locked.md", old)
+        let diary = root.appendingPathComponent("Diary.md"), locked = root.appendingPathComponent("Locked.md")
+        let bytes = try XCTUnwrap(old.data(using: .isoLatin1))
+        try bytes.write(to: diary)
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: locked.path)
+        let w = try writer()
+        for path in ["Diary.md", "Locked.md"] {
+            XCTAssertThrowsError(try w.remember(.fact, text: "Ann likes tea", source: "chat", target: path, replaces: nil, since: nil), path)
+            XCTAssertThrowsError(try w.forget(text: "with Ann", target: path, reason: nil, noExclude: true), path)
+        }
+        _ = try w.forget(text: "with Ann", target: nil, reason: nil, noExclude: true)
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: locked.path)
+        XCTAssertEqual(try Data(contentsOf: diary), bytes)
+        XCTAssertEqual(text("Locked.md"), old)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent("System/runs").path), "no record of a write that was not made")
+    }
+
+    func testNothingIsStoredWhileTheExclusionsCannotBeRead() throws {
+        try put("System/memory/exclusions.md", "")
+        try put("Trip.md", "# Trip\n\nCall Zed\n")
+        let file = root.appendingPathComponent("System/memory/exclusions.md")
+        let bytes = try XCTUnwrap("# Exclusions\n- Caf\u{e9} Orion [since: 2026-12-01]\n".data(using: .isoLatin1))
+        try bytes.write(to: file)
+        let w = try writer()
+        fails("exclusions.md can't be read") { try w.remember(.fact, text: "About Orion", source: "chat", target: "A.md", replaces: nil, since: nil) }
+        fails("exclusions.md can't be read") { try w.recordDecision(title: "T", description: "d", decision: "x", context: nil, options: nil, tradeoffs: nil) }
+        fails("exclusions.md can't be read") { try w.forget(text: "Zed", target: nil, reason: nil, noExclude: false) }
+        XCTAssertEqual(try Data(contentsOf: file), bytes)
+        XCTAssertEqual(text("Trip.md"), "# Trip\n\nCall Zed\n", "never forgotten by half")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent("A.md").path))
+    }
+
+    /// Stored with no record of it, a fact would be stored again by the retry.
+    func testNothingIsWrittenWhileTheRunLogCannotBeRead() throws {
+        try put("System/runs/2027-01.md", "")
+        try put("Trip.md", "# Trip\n\nCall Zed\n")
+        try put("System/memory/loops.md", "# Loops\n\n## loop-a\n- status: open\n")
+        let log = root.appendingPathComponent("System/runs/2027-01.md")
+        let bytes = try XCTUnwrap("# Runs Caf\u{e9}\n".data(using: .isoLatin1))
+        try bytes.write(to: log)
+        let files = { try FileManager.default.subpathsOfDirectory(atPath: self.root.path).sorted() }
+        let before = try files(), w = try writer()
+        let calls: [(String, () throws -> MemoryWriter.Written)] = [
+            ("fact", { try w.remember(.fact, text: "Ada likes tea", source: "chat", target: "Trip.md", replaces: nil, since: nil) }),
+            ("queued", { try w.remember(.fact, text: "Ada likes tea", source: "chat", target: nil, replaces: nil, since: nil) }),
+            ("block", { try w.remember(.block, text: "Shipping", source: "chat", target: "NOW", replaces: nil, since: nil) }),
+            ("lesson", { try w.remember(.lesson, text: "Ask first", source: nil, target: nil, replaces: nil, since: nil) }),
+            ("forget", { try w.forget(text: "Zed", target: nil, reason: nil, noExclude: true) }),
+            ("exclude", { try w.forget(text: "Nobody", target: nil, reason: nil, noExclude: false) }),
+            ("open", { try w.openLoop(title: "Call", owner: nil, due: nil, resurface: nil, state: nil, context: nil, status: nil) }),
+            ("update", { try w.updateLoop(id: "loop-a", state: "x", status: nil, resurface: nil, owner: nil) }),
+            ("close", { try w.closeLoop(id: "loop-a", outcome: "done") }),
+            ("decision", { try w.recordDecision(title: "T", description: "d", decision: "x", context: nil, options: nil, tradeoffs: nil) }),
+            ("episode", { try w.logEpisode(title: "T", summary: "s", facts: [], next: [], touched: []) }),
+        ]
+        for (name, call) in calls {
+            XCTAssertThrowsError(try call(), name) { XCTAssertTrue($0.localizedDescription.contains("2027-01.md can't be read"), "\(name): \($0.localizedDescription)") }
+        }
+        XCTAssertEqual(try files(), before)
+        XCTAssertEqual(text("Trip.md"), "# Trip\n\nCall Zed\n")
+        XCTAssertEqual(text("System/memory/loops.md"), "# Loops\n\n## loop-a\n- status: open\n")
+        XCTAssertEqual(try Data(contentsOf: log), bytes)
+    }
+
+    /// Another writer makes the note private, or adds a line, as the fact is on its way.
+    func testAFactMeetsTheNoteAsItIsWhenItLands() throws {
+        try put("People/Ada.md", "# Ada\n")
+        let vault = Vault(root: root), w = try writer(), started = expectation(description: "holds the note"), done = expectation(description: "answered")
+        DispatchQueue.global().async {
+            try? vault.change("People/Ada.md") { onDisk in
+                started.fulfill()
+                Thread.sleep(forTimeInterval: 0.2)
+                return "---\nprivate: true\n---\n" + (onDisk ?? "")
+            }
+        }
+        wait(for: [started], timeout: 5)
+        DispatchQueue.global().async {
+            self.fails("People/Ada.md is private") { try w.remember(.fact, text: "Ada likes tea", source: "chat", target: "People/Ada.md", replaces: nil, since: nil) }
+            done.fulfill()
+        }
+        wait(for: [done], timeout: 5)
+        XCTAssertEqual(text("People/Ada.md"), "---\nprivate: true\n---\n# Ada\n")
+    }
+
+    /// The whole note and its record, byte for byte, when a fact both starts a note and replaces one.
+    func testTheRecordSaysEachLineOfOneWrite() throws {
+        let w = try writer()
+        _ = try w.remember(.block, text: "Shipping", source: "chat", target: "NOW", replaces: nil, since: nil)
+        _ = try w.remember(.block, text: "Resting", source: "chat", target: "NOW", replaces: "shipping", since: nil)
+        XCTAssertEqual(text("System/identity/NOW.md"), "---\ndescription: NOW\n---\n# NOW\nResting\n")
+        let writes = text("System/runs/2027-01.md").components(separatedBy: "\n").filter { $0.hasPrefix("- write: ") }
+        XCTAssertEqual(writes, ["- write: System/identity/NOW.md | (new file) | # NOW", "- write: System/identity/NOW.md | (none) | Shipping",
+                                "- write: System/identity/NOW.md | Shipping | Resting"])
+    }
+
     func testForgetArchivesLinesAndRecordsTheExclusion() throws {
         try put("Notes/Trip.md", "---\ntitle: Trip\n---\n# Trip\n\nBook the hotel\nCall Zed about visas\n")
         let r = try writer().forget(text: "Zed", target: nil, reason: "asked to", noExclude: false)

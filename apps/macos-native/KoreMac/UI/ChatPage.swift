@@ -187,6 +187,7 @@ struct ChatComposer: View {
     @Environment(MacSession.self) private var session
     @State private var picking = false
     @State private var importing = false
+    @State private var attachesPrivate = false
     /// Times words came into the field without being typed there.
     @State private var arrivals = 0
     @FocusState private var focused: Bool
@@ -198,6 +199,13 @@ struct ChatComposer: View {
             }
             if !chat.context.isEmpty {
                 ChatContextPills(chat: chat)
+                    .task(id: chat.attached.map(\.path) + [chat.model.id]) { attachesPrivate = chat.attachesPrivate(in: store.vault) }
+                if attachesPrivate {
+                    Text(ContextSources.privateNote)
+                        .font(MacTokens.font(MacTokens.textXs)).foregroundStyle(MacTokens.textMuted)
+                        .padding(.horizontal, MacTokens.space1)
+                        .accessibilityIdentifier("chat.context.private")
+                }
             }
             if hasAttachments {
                 MacComposerAttachments(chat: chat)

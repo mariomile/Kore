@@ -190,10 +190,9 @@ extension VaultTools {
             default: throw ToolError.noMatch("Provide a value, or pass clear=true to remove the property.")
             }
         }
-        let text = try vault.read(path)
-        _ = try vault.save(NoteText.settingProperty(text, key: key, value: next), to: path, base: text)
+        let change = try vault.edit(path) { NoteText.settingProperty($0, key: key, value: next) }
         let summary = next.map { "Set \(key) to \($0.text) on \(title(path))" } ?? "Cleared \(key) on \(title(path))"
-        return Output(text: summary + ".", activity: ToolActivity(tool: "set_note_property", summary: summary, paths: [path], changes: [change(path, before: text)]), wrote: [path])
+        return Output(text: summary + ".", activity: ToolActivity(tool: "set_note_property", summary: summary, paths: [path], changes: [change]), wrote: [path])
     }
 
     /// A type on or off: the note's `tags:`, as the type picker writes it.
@@ -203,15 +202,16 @@ extension VaultTools {
             throw ToolError.badInput("A type is one word of letters, digits, - _ or /, without the #.")
         }
         let path = try writable(ref)
-        let text = try vault.read(path)
-        let next = remove ? NoteText.removingTag(text, tag: tag) : NoteText.joining(text, tag: tag, fields: vault.startingFields(for: tag))
-        guard let next, next != text else {
+        let fields = remove ? nil : vault.startingFields(for: tag)
+        let change = try vault.edit(path) { text in
+            (fields.map { NoteText.joining(text, tag: tag, fields: $0) } ?? NoteText.removingTag(text, tag: tag)) ?? text
+        }
+        guard !change.isEmpty else {
             let already = remove ? "\(title(path)) is not a #\(tag)." : "\(title(path)) is already a #\(tag)."
             return Output(text: already, activity: ToolActivity(tool: "set_note_type", summary: already, paths: [path], changes: []))
         }
-        _ = try vault.save(next, to: path, base: text)
         let summary = remove ? "Took #\(tag) off \(title(path))" : "Made \(title(path)) a #\(tag)"
-        return Output(text: summary + ".", activity: ToolActivity(tool: "set_note_type", summary: summary, paths: [path], changes: [change(path, before: text)]), wrote: [path])
+        return Output(text: summary + ".", activity: ToolActivity(tool: "set_note_type", summary: summary, paths: [path], changes: [change]), wrote: [path])
     }
 
     // MARK: Attachments

@@ -582,7 +582,10 @@ struct NoteEditor: UIViewRepresentable {
             view?.hidesPostRing = true
             return pressed || ringed
         }
-        c.blockDrag?.didLand = { [weak view] in view?.hidesPostRing = false }
+        c.blockDrag?.didLand = { [weak c, weak view] in
+            view?.hidesPostRing = false
+            if c?.diskChangeWaiting == true { c?.diskChanged() }
+        }
         view.onTouch = { [weak c, weak view] point in
             guard let c, let view else { return }
             guard let point else {

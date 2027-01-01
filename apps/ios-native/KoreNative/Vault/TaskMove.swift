@@ -96,34 +96,37 @@ extension Vault {
     /// order given, writing every note once. The target gains them before a
     /// source loses any, and a failed write takes the earlier ones back: at
     /// worst a task is in both notes, never in neither.
-    func moveTasks(_ tasks: [TaskItem], to target: TaskMove.Target) throws -> [NoteRewrite] {
-        var before: [String: String] = [:], after: [String: String] = [:]
-        var blocks: [TaskItem.ID: [String]] = [:]
-        for (path, items) in Dictionary(grouping: tasks, by: \.notePath) {
-            let source = try read(path)
-            let offsets = try items.map { try offset(of: $0, in: source) }
-            let cut = TaskMove.cut(source, at: offsets)
-            for (item, offset) in zip(items, offsets) { blocks[item.id] = cut.blocks[offset] }
-            before[path] = source
-            after[path] = cut.source
-        }
-        let lines = tasks.flatMap { blocks.removeValue(forKey: $0.id) ?? [] }
-        guard !lines.isEmpty else { throw TaskError.stale }
-        let base = try before[target.notePath] ?? read(target.notePath)
-        before[target.notePath] = base
-        after[target.notePath] = TaskMove.paste(lines, into: after[target.notePath] ?? base, section: target.section)
-        let paths = [target.notePath] + before.keys.filter { $0 != target.notePath }.sorted()
-        var done: [NoteRewrite] = []
-        do {
-            for path in paths {
-                let rewrite = NoteRewrite(path: path, before: before[path] ?? "", after: after[path] ?? "")
-                _ = try save(rewrite.after, to: path, base: rewrite.before)
-                done.append(rewrite)
+    func moveTasks(_ tasks: [TaskItem], to target: TaskMove.Target) throws -> [NoteChange] {
+        let sources = Dictionary(grouping: tasks, by: \.notePath)
+        return try WriteTurns.shared.hold(([target.notePath] + sources.keys).map(url(for:))) {
+            var before: [String: String] = [:], after: [String: String] = [:]
+            var blocks: [TaskItem.ID: [String]] = [:]
+            for (path, items) in sources {
+                let source = try read(path)
+                let offsets = try items.map { try offset(of: $0, in: source) }
+                let cut = TaskMove.cut(source, at: offsets)
+                for (item, offset) in zip(items, offsets) { blocks[item.id] = cut.blocks[offset] }
+                before[path] = source
+                after[path] = cut.source
             }
-        } catch {
-            try? undo(done)
-            throw error
+            let lines = tasks.flatMap { blocks.removeValue(forKey: $0.id) ?? [] }
+            guard !lines.isEmpty else { throw TaskError.stale }
+            let base = try before[target.notePath] ?? read(target.notePath)
+            before[target.notePath] = base
+            after[target.notePath] = TaskMove.paste(lines, into: after[target.notePath] ?? base, section: target.section)
+            var done: [NoteChange] = []
+            do {
+                for path in [target.notePath] + before.keys.filter({ $0 != target.notePath }).sorted() {
+                    done.append(try edit(path) { onDisk in
+                        guard onDisk == before[path], let text = after[path] else { throw TaskError.stale }
+                        return text
+                    })
+                }
+            } catch {
+                try? undo(done)
+                throw error
+            }
+            return done
         }
-        return done
     }
 }

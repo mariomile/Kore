@@ -218,6 +218,69 @@ final class BlockModelTests: XCTestCase {
         XCTAssertEqual(move?.caret, 3)
     }
 
+    /// `words` moved together: the note after it, and the first line of each then.
+    private func moved(_ text: String, _ words: [String], up: Bool) -> [String]? {
+        let note = text as NSString, fences = BlockModel.fences(in: note)
+        let blocks = words.map { BlockModel.block(at: note.lineRange(for: note.range(of: $0)), in: note, fences: fences) }
+        guard let move = BlockOps.move(blocks, up: up, in: note, fences: fences) else { return nil }
+        let after = note.replacingCharacters(in: move.edit.range, with: move.edit.replacement) as NSString
+        return [after as String] + move.starts.map { after.substring(with: after.lineRange(for: NSRange(location: $0, length: 0))).trimmingCharacters(in: .newlines) }
+    }
+
+    func testSelectedBlocksMoveTogether() {
+        XCTAssertEqual(moved("a\nb\nc\nd", ["b", "d"], up: true), ["b\na\nd\nc", "b", "d"], "a gap stays a gap")
+        XCTAssertEqual(moved("a\nb\nc\nd", ["a", "b"], up: false), ["c\na\nb\nd", "a", "b"])
+        XCTAssertEqual(moved("a\nb\nc\nd", ["b", "c"], up: false), ["a\nd\nb\nc", "b", "c"], "no newline at the end")
+        XCTAssertNil(moved("a\nb\nc\nd", ["b", "d"], up: false), "the last one has nowhere to go: neither has")
+        XCTAssertEqual(moved("top\n\n# Head\n\nwords\n\n- item\n", ["# Head", "words", "- item"], up: true),
+                       ["# Head\n\nwords\n\n- item\n\ntop\n", "# Head", "words", "- item"], "blocks of any kind over a blank line")
+        XCTAssertEqual(moved("top\n\n- one\n- two\n", ["- one", "- two"], up: true), ["- one\n- two\n\ntop\n", "- one", "- two"], "a whole list")
+        XCTAssertNil(moved("top\n\nwords\n\n- one\n- two\n", ["words", "- one"], up: true), "nothing lands inside a list")
+        XCTAssertNil(moved("- a\n- b\n\nwords\n", ["- b", "words"], up: true), "words don't go into a list")
+        XCTAssertEqual(moved("- a\n  - in a\n- b\n\n- c\n", ["- b", "- c"], up: true), ["- b\n\n- c\n- a\n  - in a\n", "- b", "- c"], "over all of the item above")
+        XCTAssertEqual(moved("9. a\n10. b\n11. c\n", ["10. b", "11. c"], up: true), ["9. b\n11. c\n9. a\n", "9. b", "11. c"], "the list keeps its first number")
+        XCTAssertEqual(moved("9. a\n10. b\n", ["9. a"], up: false), ["9. b\n9. a\n", "9. a"])
+    }
+
+    /// A number in the words is not the list's.
+    func testAMoveTouchesOnlyTheListsOwnNumber() {
+        XCTAssertEqual(moved("3. Buy milk\n- See chapter 7. Then rest\n", ["- See"], up: true), ["- See chapter 7. Then rest\n3. Buy milk\n", "- See chapter 7. Then rest"])
+        XCTAssertEqual(moved("3. Buy milk\n\nShipped in 2024. Next is Rome.\n", ["Shipped"], up: true), ["Shipped in 2024. Next is Rome.\n\n3. Buy milk\n", "Shipped in 2024. Next is Rome."])
+        XCTAssertEqual(moved("3. Buy milk\n\n## Plan 2025. Draft\n", ["3. Buy"], up: false), ["## Plan 2025. Draft\n\n3. Buy milk\n", "3. Buy milk"])
+        XCTAssertEqual(moved("3. Buy milk\n\n> [!note] Rule 12. Rest\n> 7. sleep\n", ["> [!note]"], up: true), ["> [!note] Rule 12. Rest\n> 7. sleep\n\n3. Buy milk\n", "> [!note] Rule 12. Rest"])
+        XCTAssertEqual(moved("3. Buy milk\n\n> 12. a quote\n", ["> 12"], up: true), ["> 12. a quote\n\n3. Buy milk\n", "> 12. a quote"])
+        XCTAssertEqual(moved("- in\n  9. a\n  10. b 7. c\n  11. d\n", ["10. b", "11. d"], up: true), ["- in\n  9. b 7. c\n  11. d\n  9. a\n", "  9. b 7. c", "  11. d"], "an item set in, its own number only")
+        XCTAssertEqual(moved("9. a\n10. b\n\n- c\n- d\n", ["10. b", "- d"], up: true), ["9. b\n9. a\n\n- d\n- c\n", "9. b", "- d"], "a shorter number moves the starts below it")
+    }
+
+    /// Whatever moves, the note keeps its lines: only list numbers and the order are new.
+    func testAMoveKeepsEveryWord() {
+        var random = SeededKeys(seed: 7)
+        let pieces = ["1. one 7. a", "9. nine", "10. ten", "- See chapter 7. Then", "* star 12. b", "Shipped in 2024. Next", "## Plan 2025. Draft", "> 4. quoted", "> [!note] Rule 12. x\n> 7. y",
+                      "  1. in", "  - in 3. c", "    2. deep", "| 1. a | b |\n|---|---|\n| 2. c | d |", "```\n1. code\n5. code\n```", "- [ ] task 6. d", "2024. A year", "", ""]
+        let bare = { (text: String) in text.components(separatedBy: "\n").map { $0.replacingOccurrences(of: #"^(\s*)\d+(?=\. )"#, with: "$1#", options: .regularExpression) } }
+        var moves = 0
+        for _ in 0..<4000 {
+            let text = (0..<Int.random(in: 2...8, using: &random)).map { _ in pieces.randomElement(using: &random)! }.joined(separator: "\n") + (Bool.random(using: &random) ? "\n" : "")
+            let note = text as NSString, fences = BlockModel.fences(in: note), up = Bool.random(using: &random)
+            let blocks = BlockModel.blocks(in: NSRange(location: 0, length: note.length), of: note) { line in
+                BlockModel.isBlank(note.substring(with: line)) ? nil : BlockModel.block(at: line, in: note, fences: fences)
+            }.filter { _ in Int.random(in: 0..<3, using: &random) == 0 }
+            guard !blocks.isEmpty, let move = BlockOps.move(blocks, up: up, in: note, fences: fences) else { continue }
+            moves += 1
+            let after = NSMutableString(string: note.replacingCharacters(in: move.edit.range, with: move.edit.replacement))
+            let sorted = { (text: String) in bare(text).filter { !$0.isEmpty }.sorted() }
+            XCTAssertEqual(sorted(after as String), sorted(text), "\(up ? "up" : "down") \(blocks) in \(text.debugDescription)")
+            for (block, start) in zip(blocks, move.starts) {
+                let words = bare(note.substring(with: block)).filter { !$0.isEmpty }
+                XCTAssertEqual(Array(bare(after.substring(from: start)).filter { !$0.isEmpty }.prefix(words.count)), words, "\(up ? "up" : "down") \(blocks) in \(text.debugDescription)")
+            }
+            for edit in BlockOps.renumbered(around: move.starts, in: after).reversed() { after.replaceCharacters(in: edit.range, with: edit.number) }
+            XCTAssertEqual(sorted(after as String), sorted(text), "renumbered, \(text.debugDescription)")
+        }
+        XCTAssertGreaterThan(moves, 500)
+    }
+
     func testLastLineWithoutNewline() {
         let text = "- a\n- b"
         XCTAssertEqual(apply(BlockOps.move(at: 0, up: false, in: text as NSString), to: text), "- b\n- a")

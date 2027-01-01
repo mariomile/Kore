@@ -273,8 +273,9 @@ struct Vault: Sendable {
 
     /// Adds `line` at the end of a note, creating the note (and its folder,
     /// for a daily) when it does not exist yet. One atomic write.
-    func append(_ line: String, to path: String) throws {
-        try change(path) { onDisk in
+    @discardableResult
+    func append(_ line: String, to path: String) throws -> NoteChange {
+        try write(path) { onDisk in
             var text = onDisk ?? ""
             if !text.isEmpty, !text.hasSuffix("\n") { text += "\n" }
             return text + line + "\n"
@@ -463,23 +464,23 @@ struct Vault: Sendable {
     /// The first free name for a note called `title` in `folder`: no file has
     /// it, nor any of `reserved`, the notes still without one.
     func freePath(for title: String, in folder: String, besides reserved: Set<String>) -> String {
-        let start = (folder.isEmpty ? "" : folder + "/") + Self.fileStem(for: title)
-        var path = start + ".md", count = 2
-        while reserved.contains(path) || Vault.present(url(for: path)) {
-            path = "\(start) \(count).md"
-            count += 1
-        }
-        return path
+        let name = Self.names(for: title, in: folder, ending: ".md")
+        var copy = 1
+        while reserved.contains(name(copy)) || Vault.present(url(for: name(copy))) { copy += 1 }
+        return name(copy)
     }
 
-    /// The file name a note called `title` starts with.
-    private static func fileStem(for title: String) -> String {
+    /// The paths a note called `title` can take in `folder`: its own name,
+    /// then with 2, 3…
+    private static func names(for title: String, in folder: String, ending: String) -> (_ copy: Int) -> String {
         let stem = title.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
             // No link could name a file with one.
             .replacingOccurrences(of: "#", with: "")
             .trimmingCharacters(in: .whitespacesAndNewlines)
         // A line turned into a note can be long.
-        return stem.isEmpty ? "Untitled" : String(stem.prefix(longestStem)).trimmingCharacters(in: .whitespaces)
+        let base = stem.isEmpty ? "Untitled" : String(stem.prefix(longestStem)).trimmingCharacters(in: .whitespaces)
+        let start = (folder.isEmpty ? "" : folder + "/") + base
+        return { copy in start + (copy > 1 ? " \(copy)" : "") + ending }
     }
 
     /// Writes a whole new note (or another text file, by its `ending`) once,
@@ -487,22 +488,23 @@ struct Vault: Sendable {
     /// there nor on one of `reserved`, the notes still without a file.
     /// Nothing is written when it fails.
     func writeNewNote(_ text: String, named title: String, in folder: String, ending: String = ".md", besides reserved: Set<String> = []) throws -> String {
-        let base = Self.fileStem(for: title)
-        let dir = folder.isEmpty ? "" : folder + "/"
-        var path = dir + base + ending
-        var n = 2
-        try FileManager.default.createDirectory(at: url(for: path).deletingLastPathComponent(), withIntermediateDirectories: true)
+        try writeNew(text, besides: reserved, at: Self.names(for: title, in: folder, ending: ending))
+    }
+
+    /// Writes `text` as a new note at the first free path of `path(1)`,
+    /// `path(2)`…, never over a file there nor on one of `reserved`. Returns
+    /// the path it took.
+    func writeNew(_ text: String, besides reserved: Set<String> = [], at path: (_ copy: Int) -> String) throws -> String {
+        var copy = 1
         while true {
+            let path = path(copy), target = url(for: path)
+            copy += 1
+            if reserved.contains(path) { continue }
             do {
-                // Never over a note there, evicted to iCloud or landed meanwhile.
-                if reserved.contains(path) || Vault.present(url(for: path)) { throw CocoaError(.fileWriteFileExists) }
-                try Data(text.utf8).write(to: url(for: path), options: .withoutOverwriting)
-                Vault.wrote(url(for: path))
+                try Self.put(text, at: target, over: nil)
+                Vault.wrote(target)
                 return path
-            } catch CocoaError.fileWriteFileExists {
-                path = "\(dir)\(base) \(n)\(ending)"
-                n += 1
-            }
+            } catch is WrittenMeanwhile {}
         }
     }
 

@@ -78,6 +78,48 @@ enum BlockOps {
         let line = BlockModel.head(of: BlockModel.line(at: caret, in: text), in: text, fences: fences)
         guard line.length > 0, let sibling = BlockModel.sibling(of: line, up: up, in: text, fences: fences) else { return nil }
         let mine = BlockModel.block(at: line, in: text, fences: fences)
+        guard let swap = swap(mine, with: sibling, up: up, in: text) else { return nil }
+        return Move(range: swap.edit.range, replacement: swap.edit.replacement, caret: swap.start + max(0, caret - mine.location), firstNumber: swap.firstNumber)
+    }
+
+    /// Selected blocks one place up or down, all of them or none: neighbours
+    /// at one depth go together past the block next to them. The edit, and
+    /// where each block starts once it is in.
+    static func move(_ blocks: [NSRange], up: Bool, in text: NSString, fences: [NSRange]) -> (edit: Edit, starts: [Int])? {
+        let width = { (block: NSRange) in BlockModel.width(of: text.substring(with: text.lineRange(for: NSRange(location: block.location, length: 0)))) }
+        let groups = outermost(blocks).reduce(into: [[NSRange]]()) { groups, block in
+            if let last = groups.last?.last, width(last) == width(block),
+               BlockModel.isBlank(text.substring(with: NSRange(location: NSMaxRange(last), length: block.location - NSMaxRange(last)))) {
+                groups[groups.count - 1].append(block)
+            } else { groups.append([block]) }
+        }
+        var edits: [Edit] = [], starts: [Int] = [], gained = 0
+        for group in groups {
+            let mine = NSUnionRange(group[0], group[group.count - 1])
+            guard let sibling = BlockModel.sibling(of: group, up: up, in: text, fences: fences),
+                  var swap = swap(mine, with: sibling, up: up, in: text),
+                  swap.edit.range.location >= edits.last.map({ NSMaxRange($0.range) }) ?? 0 else { return nil }
+            // The first place of a numbered list keeps its number: the others
+            // count on from it. Any other block that lands there stays as it was.
+            var longer = 0
+            if let number = swap.firstNumber, let marker = swap.edit.replacement.range(of: #"^\s*\d+(?=\. )"#, options: .regularExpression) {
+                let old = swap.edit.replacement[marker].drop { $0.isWhitespace }
+                longer = String(number).utf16.count - old.utf16.count
+                swap.edit.replacement.replaceSubrange(old.startIndex..<old.endIndex, with: String(number))
+            }
+            starts += group.map { block in
+                let isAfterNumber = !up || block.location > mine.location
+                return gained + swap.start + block.location - mine.location + (isAfterNumber ? longer : 0)
+            }
+            gained += gain(swap.edit)
+            edits.append(swap.edit)
+        }
+        return merged(edits, in: text).map { ($0, starts) }
+    }
+
+    /// `mine` and the `sibling` above or below it trade places; `start` is
+    /// where `mine` begins then.
+    private static func swap(_ mine: NSRange, with sibling: NSRange, up: Bool, in text: NSString) -> (edit: Edit, start: Int, firstNumber: Int?)? {
         let first = up ? sibling : mine, second = up ? mine : sibling
         // Fences that no longer match the text can make the two overlap: no move.
         guard NSMaxRange(first) <= second.location else { return nil }
@@ -94,7 +136,7 @@ enum BlockOps {
         if b.utf16.last != 10 { b += "\n"; a = a.utf16.last == 10 ? String(a.dropLast()) : a }
         let between = gap.length == 0 && BlockGaps.runsOn(a, under: b) ? "\n" : text.substring(with: gap)
         let newStart = up ? first.location : whole.location + (b as NSString).length + (between as NSString).length
-        return Move(range: whole, replacement: b + between + a, caret: newStart + max(0, caret - mine.location), firstNumber: number)
+        return ((whole, b + between + a), newStart, number)
     }
 
     /// `blocks` in text order; an item picked with one that holds it goes

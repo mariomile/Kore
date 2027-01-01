@@ -215,7 +215,7 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
         if let box = lineText.range(of: #"^\s*[-*+] \#(TaskMarks.box) "#, options: .regularExpression) {
             let prefix = String(lineText[box])
             let mark = NSRange(location: line.location + (prefix as NSString).length - 3, length: 1)
-            let done = editor.setDone(mark, in: view)
+            guard let done = editor.setDone(mark, in: view) else { return }
             view.animateTurn(at: line.location)
             if done { Haptics.impact(.light) } else { Haptics.notify(.success) }
             editor.blocksEdited()
@@ -413,12 +413,13 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
             item.map { BlockOps.canStep(blockAt: $0, by: step, in: text, fences: editor.fences) }
                 ?? BlockOps.canStep(self.covered, by: step, in: text, fences: editor.fences)
         }
+        let canMove = { up in BlockOps.move(self.covered, up: up, in: text, fences: editor.fences) != nil }
         return .init(count: starts.count,
                      kind: kind,
                      canIndent: canStep(1),
                      canOutdent: canStep(-1),
-                     canMoveUp: starts.first.map { editor.canMoveBlock(at: $0, up: true) } ?? false,
-                     canMoveDown: starts.last.map { editor.canMoveBlock(at: $0, up: false) } ?? false,
+                     canMoveUp: canMove(true),
+                     canMoveDown: canMove(false),
                      isPage: starts.count == 1 && lines.first.map { EmbedSyntax.pageId($0.trimmingCharacters(in: .newlines)) != nil } == true,
                      hasPage: lines.contains { EmbedSyntax.pageId($0.trimmingCharacters(in: .newlines)) != nil },
                      isPost: post != nil,
@@ -802,16 +803,12 @@ final class BlockSelector: NSObject, UIGestureRecognizerDelegate {
     }
 
     func move(up: Bool) {
-        guard let editor else { return }
-        var moved = starts
-        let order = up ? Array(moved.indices) : Array(moved.indices.reversed())
-        for i in order {
-            guard editor.canMoveBlock(at: moved[i], up: up) else { return }
-            let old = moved[i]
-            let new = editor.runOnBlock(up ? .moveUp : .moveDown, at: old)
-            moved[i] = new
-        }
-        starts = moved.sorted()
+        guard let view, let editor, let move = BlockOps.move(covered, up: up, in: view.textStorage.string as NSString, fences: editor.fences) else { return }
+        view.edit(move.edit.range, move.edit.replacement)
+        starts = move.starts
+        renumber(in: view, after: .moved)
+        editor.blocksEdited()
+        if let near = up ? starts.first : starts.last { view.scrollRangeToVisible(NSRange(location: near, length: 0)) }
         refresh()
     }
 

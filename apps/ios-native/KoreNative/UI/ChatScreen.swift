@@ -22,6 +22,7 @@ struct ChatScreen: View {
     @State private var chatsMounted = false
     @State private var choosingModel = false
     @State private var pickingNote = false
+    @State private var attachesPrivate = false
     @State private var add = AddMenuState()
     @State private var composerHeight: CGFloat = 0
     @State private var greetingEdges = GreetingEdges()
@@ -426,6 +427,13 @@ struct ChatScreen: View {
                 .buttonStyle(PressScaleStyle())
                 .accessibilityLabel(scope.spoken)
                 .accessibilityIdentifier("chat-scope")
+                .task(id: chat.attached.map(\.path) + [chat.model.id]) { attachesPrivate = chat.attachesPrivate(in: store.vault) }
+                if attachesPrivate {
+                    Text(ContextSources.privateNote).font(.kore(.meta)).foregroundStyle(Color(token: Tokens.textMuted))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, Tokens.space1)
+                        .accessibilityIdentifier("chat-private-note")
+                }
             }
             if steering {
                 Text("Steering, sent to the current reply").font(.kore(.meta)).foregroundStyle(Color(token: Tokens.textMuted))

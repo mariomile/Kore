@@ -1807,14 +1807,18 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
         let links = lineText.contains("](") ? EditorSyntax.link.matches(in: lineText, range: local).filter(shown) : []
         let urls = lineText.contains("://") ? EditorSyntax.bareURL.matches(in: lineText, range: local).filter(shown) : []
         let plains = lineText.contains("<http") ? LinkLooks.plain.matches(in: lineText, range: local).filter(shown) : []
-        if lineText.contains("*") || lineText.contains("_") {
+        let hasStars = lineText.contains("*") || lineText.contains("_"), hasStrikes = lineText.contains("~~"), hasPens = lineText.contains("==")
+        var words = lineText
+        if hasStars || hasStrikes || hasPens {
             // Code, comments and addresses are one blank to them: a star inside is never a mark.
             var blanks = (codes + urls + plains).map(\.range) + comments
             blanks += links.map { $0.range(at: 2) }
             blanks += wikis.map { $0.range(at: 1) }
-            let words = blanks.reduce(lineText) { text, blank in
+            words = blanks.reduce(lineText) { text, blank in
                 (text as NSString).replacingCharacters(in: blank, with: String(repeating: "\u{FFFC}", count: blank.length))
             }
+        }
+        if hasStars {
             // Run by run: what an inner mark hid stays hidden, code keeps its
             // face, and words keep their line's size.
             let paint = { (range: NSRange, face: (UIFont) -> UIFont) in
@@ -1833,13 +1837,13 @@ final class MarkdownStyler: NSObject, NSTextStorageDelegate {
                 ends(m.range, 1).forEach { marker(s, at($0), active: active) }
             }
         }
-        for m in lineText.contains("~~") ? EditorSyntax.strike.matches(in: lineText, range: local) : [] {
+        for m in hasStrikes ? EditorSyntax.strike.matches(in: words, range: local) : [] {
             s.addAttribute(.strikethroughStyle, value: NSUnderlineStyle.single.rawValue, range: at(m.range))
             ends(m.range, 2).forEach { marker(s, at($0), active: active) }
         }
         // `==words==`: a highlighter pen in the accent's tone (Meowdown's highlight mark).
-        if lineText.contains("==") {
-            for m in EditorSyntax.highlight.matches(in: lineText, range: local) {
+        if hasPens {
+            for m in EditorSyntax.highlight.matches(in: words, range: local) {
                 s.addAttribute(.backgroundColor, value: Tokens.accentSoft, range: at(m.range))
                 ends(m.range, 2).forEach { marker(s, at($0), active: active) }
             }

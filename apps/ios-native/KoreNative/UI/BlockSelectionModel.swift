@@ -13,14 +13,13 @@ import UIKit
     var shut: [NSRange] { get }
     /// The table, code block, post card or callout `location` is anywhere in.
     func wholeBlock(at location: Int) -> NSRange?
-    func canMoveBlock(at location: Int, up: Bool) -> Bool
     /// Runs a keyboard-toolbar action on the block at `location`; the block's start after it.
     func runOnBlock(_ action: FormatBar.Action, at location: Int) -> Int
     /// Moves the text at `ranges` (branches, in text order) to the end of `note`, in that order.
     func moveBranches(_ ranges: [NSRange], to note: NoteSummary)
     /// The text changed under the editor: restyle, save, refresh.
     func blocksEdited()
-    func setDone(_ box: NSRange, in view: UITextView) -> Bool
+    func setDone(_ box: NSRange, in view: UITextView) -> Bool?
     func notes(matching query: String) -> [NoteSummary]
     /// Zooms the page into the block at `location` (a page opens).
     func zoomBlock(at location: Int)

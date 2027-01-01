@@ -96,7 +96,8 @@ final class BlockZoomFlowTests: XCTestCase {
         pt(220, 300).tap()
         p(1.5)
         let y = try XCTUnwrap(page("more-before").dot(x: dots[1], from: 180, to: 420), "a nested bullet above the keyboard")
-        pt(300, y).press(forDuration: 0.02, thenDragTo: pt(150, y), withVelocity: .slow, thenHoldForDuration: 0.1)
+        // From the page's edge: a drag that starts by the caret moves the caret.
+        pt(370, y).press(forDuration: 0.02, thenDragTo: pt(220, y), withVelocity: .slow, thenHoldForDuration: 0.1)
         let more = app.buttons["block-more"].firstMatch
         XCTAssertTrue(more.waitForExistence(timeout: 4), "the swipe selects the block")
         more.tap()

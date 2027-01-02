@@ -745,6 +745,27 @@ import XCTest
         }
     }
 
+    /// Lines under the window are taken out: on the way down to the end every
+    /// line stands under the one before, in a note held whole and a longer one.
+    func testLinesUnderTheWindowAreTakenOutElsewhere() throws {
+        var long = briefing
+        for _ in 0..<3 { long = briefing.dropLast(8) + long }
+        for (name, lines) in [("held whole", briefing), ("very long", long)] {
+            let page = try page(lines, size: Self.narrow), old = page.text.string as NSString, title = old.range(of: "## 1.")
+            try goToTheEnd(page, by: "keys")
+            page.text.scrollRangeToVisible(title)
+            wait(0.4)
+            scroll(page, to: try XCTUnwrap(page.text.firstRectForLine(title)).minY - 8)
+            wait(0.4)
+            let start = try place(title, on: page), new = changed(old as String, .partLess)
+            try writeElsewhere(new, on: page)
+            wait(0.4)
+            XCTAssertEqual(page.text.string, new)
+            XCTAssertEqual(try place(title, on: page), start, accuracy: 2, "\(name): the line stays")
+            try expectWholeDown(page, name)
+        }
+    }
+
     /// Each height the page takes during `body`.
     private func heights(of page: Page, during body: () throws -> Void) rethrows -> [CGFloat] {
         var heights: [CGFloat] = []

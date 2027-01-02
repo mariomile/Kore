@@ -15,6 +15,8 @@ final class TableHandles {
         let rows: [NSRect?]
         /// The columns' edges, as the table is scrolled.
         let edges: [CGFloat]
+        /// The side each column's words hang from.
+        let sides: [EditorSyntax.ColumnSide]
         /// What the page shows of it.
         let frame: NSRect
         /// Its right end is in sight, and its foot.
@@ -112,7 +114,8 @@ final class TableHandles {
         let laid = rows.compactMap { $0 }
         guard let first = laid.first else { return nil }
         let frame = laid.reduce(first, NSUnionRect), offset = header.scroll?.offset ?? 0
-        return Shape(place: found.block.location, rows: rows, edges: header.columns.map { frame.minX + $0 - offset }, frame: frame,
+        let sides = EditorSyntax.sides(Array(text.substring(with: found.rows[1]).utf16))
+        return Shape(place: found.block.location, rows: rows, edges: header.columns.map { frame.minX + $0 - offset }, sides: sides, frame: frame,
                      hasEnd: header.scroll.map { $0.offset >= $0.farthest - 1 } ?? true, hasFoot: rows.last.flatMap { $0 } != nil, text: text.substring(with: found.block))
     }
 
@@ -130,8 +133,10 @@ final class TableHandles {
         row.label = "Row \(hovered - TableText.firstBodyRow + 1)"
         row.onClick = { [weak self] in self?.openMenu(ofRow: hovered) }
         row.onPull = { [weak self] in self?.move(row: hovered, from: $0) }
+        // At the end the header's words leave free.
         let mark = TableHandle.mark, isWide = box.width > 2 * mark + 2 * MacTokens.space1
-        set(sort, header.flatMap { shape.body.count > 1 && isWide ? NSRect(x: (box.maxX - mark - MacTokens.space1).rounded(), y: ($0.midY - mark / 2).rounded(), width: mark, height: mark) : nil })
+        let end = shape.sides.indices.contains(at) && shape.sides[at] == .trailing ? box.minX + MacTokens.space1 : box.maxX - mark - MacTokens.space1
+        set(sort, header.flatMap { shape.body.count > 1 && isWide ? NSRect(x: end.rounded(), y: ($0.midY - mark / 2).rounded(), width: mark, height: mark) : nil })
         sort.isAscending = order.flatMap { $0.column == at && $0.text == shape.text ? $0.isAscending : nil }
         sort.label = sort.isAscending == true ? "Sort descending" : "Sort ascending"
         sort.onClick = { [weak self] in self?.sort(by: at) }

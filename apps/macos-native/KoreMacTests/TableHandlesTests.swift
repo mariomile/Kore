@@ -130,6 +130,16 @@ final class TableHandlesTests: XCTestCase {
         XCTAssertEqual(view.string, Self.text)
     }
 
+    /// Numbers hang from the right: their header's last letters stay in sight.
+    func testTheSortMarkLeavesTheHeadersWordsInSight() throws {
+        let view = try opened("| Month | Baskets |\n|---|--:|\n| May | 10 |\n| June | 9 |\n\nUnder it")
+        for name in ["Month", "Baskets"] {
+            let mark = try handle(.sort, over: name, in: view)
+            let words = try XCTUnwrap(view.glyphRect(for: (view.string as NSString).range(of: name)))
+            XCTAssertFalse(mark.frame.intersects(words), "\(name): \(mark.frame) over \(words)")
+        }
+    }
+
     func testTheBarsAddWhereToWrite() throws {
         let view = try opened()
         try handle(.addRow, over: "hoe", in: view).onClick?()

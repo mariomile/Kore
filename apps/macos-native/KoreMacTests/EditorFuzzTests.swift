@@ -7,10 +7,45 @@ import XCTest
 /// Mac's editor. Every unit run plays the first 200 sequences; a release plays
 /// them all: `TEST_RUNNER_KORE_FUZZ_SEQUENCES=2000 xcodebuild test …`.
 @MainActor final class EditorFuzzTests: XCTestCase {
-    func testRandomEditSequences() throws {
+    /// Throwaway: the seed that went red, many times with each cure.
+    func testASeedWithEachCure() throws {
+        for round in 0..<30 { for cure in 0...3 { try play([1_520_465], cure: cure, name: "seed round \(round)") } }
+        tell("seed")
+    }
+    func testBAllAsItShips() throws { try all(cure: 0) }
+    func testCAllFromTheScreenOn() throws { try all(cure: 2) }
+    func testDAllTheWholeNote() throws { try all(cure: 3) }
+    func testEAllAsItShipsAgain() throws { try all(cure: 0) }
+    func testFAllFromTheScreenOnAgain() throws { try all(cure: 2) }
+
+    private var faults: [Int: Int] = [:], plays: [Int: Int] = [:], cures: [Int: Int] = [:]
+
+    private func all(cure: Int) throws {
+        try play((0..<200).map { UInt64($0) &* 7919 &+ 17 }, cure: cure, name: "all")
+        tell("all")
+    }
+
+    private func tell(_ name: String) {
+        for cure in plays.keys.sorted() {
+            print("Executed probe \(name) cure \(cure): \(faults[cure] ?? 0) red of \(plays[cure] ?? 0), cured \(cures[cure] ?? 0) times, crooked at once \(MacFuzzEditor.crookedAtOnce)")
+        }
+    }
+
+    private func play(_ seeds: [UInt64], cure: Int, name: String) throws {
         let page = MacFuzzPage()
-        addTeardownBlock { @MainActor in page.close() }
-        try EditorFuzz { try MacFuzzEditor($0, on: page) }.run(0..<(EditorFuzz.setting("KORE_FUZZ_SEQUENCES") ?? 200))
+        defer { page.close(); MacNoteTextView.probeCure = 0 }
+        MacNoteTextView.probeCure = cure
+        let fuzz = EditorFuzz { try MacFuzzEditor($0, on: page) }
+        for seed in seeds {
+            MacNoteTextView.probeCures = 0
+            let fault = try autoreleasepool { try fuzz.play(seed) }
+            plays[cure, default: 0] += 1
+            cures[cure, default: 0] += MacNoteTextView.probeCures
+            if MacNoteTextView.probeCures > 0 { print("Executed probe \(name) cure \(cure) seed \(seed): cured \(MacNoteTextView.probeCures)") }
+            guard let fault else { continue }
+            faults[cure, default: 0] += 1
+            print("Executed probe \(name) cure \(cure) seed \(seed) RED: \(fault.replacingOccurrences(of: "\n", with: " "))")
+        }
     }
 
     /// Hidden marks move the caret a key or a click moves, never the one typing
@@ -167,7 +202,33 @@ import XCTest
     /// AppKit places its caret, and the page its footer, a turn or more after
     /// the key: what looks wrong at once is looked at again before it counts.
     func caretFault() -> String? { settled(misplacedCaret) }
-    func footerFault() -> String? { settled(misplacedFooter) }
+    func footerFault() -> String? {
+        if crooked() != nil { Self.crookedAtOnce += 1 }
+        if let fault = settled(crooked) { picture(); return fault }
+        return settled(misplacedFooter)
+    }
+
+    static var crookedAtOnce = 0, pictures = 0
+
+    /// Lines that do not stand right under the one before them.
+    private func crooked() -> String? {
+        guard !view.linesFollow, let layout = view.textLayoutManager else { return nil }
+        var lines: [String] = []
+        layout.enumerateTextLayoutFragments(from: layout.documentRange.location, options: []) { fragment in
+            let frame = fragment.layoutFragmentFrame
+            lines.append(String(format: "%.2f+%.2f", frame.minY, frame.height))
+            return true
+        }
+        return "CROOKED \(lines.joined(separator: " ")) in \(text.debugDescription)"
+    }
+
+    private func picture() {
+        guard Self.pictures < 4, let picture = view.bitmapImageRepForCachingDisplay(in: NSRect(x: 0, y: 0, width: 760, height: 760)) else { return }
+        Self.pictures += 1
+        view.cacheDisplay(in: NSRect(x: 0, y: 0, width: 760, height: 760), to: picture)
+        guard let data = picture.representation(using: .jpeg, properties: [.compressionFactor: 0.5]) else { return }
+        print("Executed probe PICTURE \(Self.pictures) \(data.base64EncodedString())")
+    }
 
     private func settled(_ fault: () -> String?) -> String? {
         guard fault() != nil else { return nil }

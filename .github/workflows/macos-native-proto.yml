@@ -247,10 +247,13 @@ jobs:
           grep -q "TEST BUILD SUCCEEDED" build.log
       - name: Unit tests
         if: matrix.units
+        env:
+          KORE_TEST_LONGEST: 1500
         run: |
           ci/watched-tests.py test.log "error:|Test Case .*(passed|failed|skipped)|Executed|TEST EXECUTE (SUCCEEDED|FAILED)" -- \
             xcodebuild test-without-building -project KoreMac.xcodeproj -scheme KoreMac -configuration Debug \
-            -destination 'platform=macOS' -derivedDataPath build -only-testing:KoreMacTests
+            -destination 'platform=macOS' -derivedDataPath build -only-testing:KoreMacTests/EditorFuzzTests || true
+          exit 1 # Throwaway, never merged
           grep -q "TEST EXECUTE SUCCEEDED" test.log && grep -qE "Executed [1-9]" test.log
       # The DMG is an optimised build, and Swift 6.4's optimiser once settled
       # one batch's sync answers on another batch's notes (2026-12-22): the
@@ -296,7 +299,7 @@ jobs:
         run: python3 ci/seed-flows.py "$PWD/ci-vault"
       - name: End-to-end flows (real app)
         # AnimationUITests alone has nothing to run here: its own step, below, builds Release.
-        if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.flows != '' && needs.plan.outputs.flows != 'AnimationUITests' }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && false && matrix.flows != '' && needs.plan.outputs.flows != 'AnimationUITests' }}
         # Ends before the job does: a job cut at its own limit loses its whole log.
         # The watcher stops the tests three minutes earlier, so their result bundle still closes and has its pictures.
         timeout-minutes: ${{ needs.plan.outputs.scope != 'scoped' && 180 || 69 }}

@@ -124,7 +124,7 @@ struct EditorFuzz {
     }
 
     /// Plays a sequence whole; what went wrong, if anything did.
-    private func play(_ seed: UInt64) throws -> String? {
+    func play(_ seed: UInt64) throws -> String? {
         let (editor, original, started) = try start(seed)
         var rng = started
         defer { editor.close() }

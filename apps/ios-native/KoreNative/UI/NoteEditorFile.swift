@@ -301,7 +301,7 @@ extension NoteEditor.Coordinator {
                         return
                     }
                     self.tookIn(theirs)
-                    if let view = self.textView { self.reloadKeepingPlace(caret: view.selectedRange) }
+                    if let view = self.textView { self.reloadKeepingPlace(selected: view.selectedRange) }
                     self.onSaved(path, theirs)
                 }
             }
@@ -310,14 +310,22 @@ extension NoteEditor.Coordinator {
             let both = NoteMerge.merge(base: fromDisk(clash.base), ours: mine, theirs: fromDisk(clash.theirs), newer: .ours)
                 ?? NoteMerge.keepBoth(base: fromDisk(clash.base), ours: mine, theirs: fromDisk(clash.theirs), newer: .ours)
             guard both != mine else { return }
-            let caret = TextChange.caret(view.selectedRange.location, from: view.textStorage.string, to: both)
+            let selection = TextChange.selection(view.selectedRange, from: view.textStorage.string, to: both)
             styler.needsFullRestyle = true
             let change = TextChange(from: view.textStorage.string, to: both)
             view.textStorage.replaceCharacters(in: change.range, with: change.string)
             view.undoManager?.removeAllActions()
-            view.selectedRange = NSRange(location: caret, length: 0)
+            view.selectedRange = selection
             textViewDidChange(view)
         }
+    }
+
+    /// Whether the text may change under the reader now; when not, the change
+    /// waits (`diskChangeWaiting`). Never under marked text (Japanese,
+    /// Chinese, dictation): reloading or merging there broke the composition.
+    private func canTakeIn(_ view: UITextView) -> Bool {
+        diskChangeWaiting = view.markedTextRange != nil
+        return !diskChangeWaiting
     }
 
     func diskChanged() {
@@ -327,10 +335,7 @@ extension NoteEditor.Coordinator {
             if Vault.present(vault.url(for: path)) { _ = chrome.store?.renameDraft(path) }
             return
         }
-        // Never under marked text (Japanese, Chinese, dictation):
-        // reloading or merging there broke the composition.
-        if view.markedTextRange != nil { diskChangeWaiting = true; return }
-        diskChangeWaiting = false
+        guard canTakeIn(view) else { return }
         // Sync and the lists say a note changed when its file was only
         // touched, or rewritten with what this page already shows (a
         // pull of our own push, a retried run). Reloading then threw
@@ -350,23 +355,23 @@ extension NoteEditor.Coordinator {
         }
         // Words of a post open for editing go into the note first, to be merged.
         closePostWords()
-        let caret = view.selectedRange
+        let selected = view.selectedRange
         if toDisk(saved(view.textStorage.string)) == self.base {
-            self.reloadKeepingPlace(caret: caret)
+            self.reloadKeepingPlace(selected: selected)
         } else {
-            self.mergeFromDisk(caret: caret.location)
+            self.mergeFromDisk(selected: selected)
         }
     }
 
     /// The file really changed and nothing typed here waits: show the
     /// new text where the reader was, not back at the top.
-    private func reloadKeepingPlace(caret: NSRange) {
+    private func reloadKeepingPlace(selected: NSRange) {
         guard let view = textView as? NoteTextView else { return }
         chrome.outsideChanges += 1
         let place = view.contentOffset.y > -view.adjustedContentInset.top ? view.place() : nil
         let shown = view.textStorage.string, length = view.textStorage.length
         guard let change = load() else { return }
-        let selection = NSRange(location: TextChange.caret(caret.location, from: shown, to: view.textStorage.string), length: 0)
+        let selection = TextChange.selection(selected, from: shown, to: view.textStorage.string)
         if view.selectedRange != selection { view.selectedRange = selection }
         if length > 0, change.range.location == length { return }
         view.chromeChanged()
@@ -380,7 +385,7 @@ extension NoteEditor.Coordinator {
     /// The file changed under typing not saved yet (a task added from
     /// New, a Shortcut): both land, merged line by line as sync merges,
     /// instead of the next save sending this page to a conflict copy.
-    private func mergeFromDisk(caret: Int) {
+    private func mergeFromDisk(selected: NSRange) {
         guard let view = textView, let disk = try? vault.read(path), disk != base else { return }
         chrome.outsideChanges += 1
         let mine = view.textStorage.string
@@ -400,7 +405,7 @@ extension NoteEditor.Coordinator {
         view.textStorage.replaceCharacters(in: change.range, with: change.string)
         // Another writer's lines are not this page's typing: Undo starts over.
         view.undoManager?.removeAllActions()
-        view.selectedRange = NSRange(location: TextChange.caret(caret, from: mine, to: merged), length: 0)
+        view.selectedRange = TextChange.selection(selected, from: mine, to: merged)
         textViewDidChange(view)
         blockSelector?.textChanged(change)
     }
@@ -584,7 +589,7 @@ extension NoteEditor.Coordinator {
                     // in, merged with anything typed since this save.
                     onSaved(path, merged)
                     guard let self, let view = self.textView else { return }
-                    self.mergeFromDisk(caret: view.selectedRange.location)
+                    if self.canTakeIn(view) { self.mergeFromDisk(selected: view.selectedRange) }
                 case .clash(let theirs):
                     onSaved(path, text)
                     guard let self else { return }

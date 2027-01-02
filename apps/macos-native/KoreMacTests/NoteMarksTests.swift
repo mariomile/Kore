@@ -22,10 +22,10 @@ import XCTest
     func testEachBoxMarkIsItsState() {
         let cases: [(String, NoteMarks.TaskState)] = [("- [ ] a", .todo), ("- [x] a", .done), ("- [X] a", .done), ("- [/] a", .progress), ("- [-] a", .cancelled), ("- [>] a", .deferred), ("- [?] a", .waiting)]
         for (raw, state) in cases {
-            XCTAssertEqual(ListItem.parse(raw)?.kind, .task(state), raw)
-            XCTAssertEqual(ListItem.parse(raw)?.markerLength, 6, raw)
+            XCTAssertEqual(NoteLine.onPage(raw).item?.mark, .task(state), raw)
+            XCTAssertEqual(NoteLine.onPage(raw).item?.marker.length, 6, raw)
         }
-        XCTAssertEqual(ListItem.parse("- [!] a")?.kind, .bullet, "an unknown mark is a bullet's words")
+        XCTAssertEqual(NoteLine.onPage("- [!] a").item?.mark, .bullet, "an unknown mark is a bullet's words")
     }
 
     func testAClickOnABoxClosesAnOpenTaskAndOpensAClosedOne() {
@@ -43,6 +43,17 @@ import XCTest
         let marker = storage.attribute(.macMarker, at: at(storage, "- [>]"), effectiveRange: nil) as? MacListMarker
         XCTAssertEqual(marker?.kind, .task(.deferred))
         XCTAssertNotNil(storage.attribute(.macTask, at: at(storage, "- [>]"), effectiveRange: nil), "the deferred box takes a click")
+    }
+
+    // MARK: Emphasis
+
+    /// A mark inside an address is one of its letters, whatever else the line holds.
+    func testAnAddressBesideCodeKeepsItsUnderscores() {
+        let (_, storage) = styled("# A\n\nRun `x` from https://example.com/_docs_/a and **stop**.\n\nEnd.\n")
+        for mark in ["_docs", "_/a"] {
+            XCTAssertNotEqual(storage.attribute(.foregroundColor, at: at(storage, mark), effectiveRange: nil) as? NSColor, .clear, mark)
+        }
+        XCTAssertEqual(storage.attribute(.foregroundColor, at: at(storage, "**stop"), effectiveRange: nil) as? NSColor, .clear)
     }
 
     // MARK: Comments
@@ -101,7 +112,7 @@ import XCTest
             for word in words { XCTAssertEqual(storage.attribute(.font, at: at(storage, word), effectiveRange: nil) as? NSFont, font, word) }
         }
         XCTAssertNotEqual(storage.attribute(.foregroundColor, at: at(storage, "_my_dir_"), effectiveRange: nil) as? NSColor, .clear, "an address keeps its underscores")
-        XCTAssertNil(ListItem.parse("* * *"), "a divider is no list item")
+        XCTAssertNil(NoteLine.onPage("* * *").item, "a divider is no list item")
     }
 
     func testCodeInsideAStrikeKeepsItsFace() throws {

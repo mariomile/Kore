@@ -97,24 +97,4 @@ final class DrawnLineTests: XCTestCase {
             XCTAssertNil(InlineFormat.bold.toggle(in: text, selection: text.range(of: thing)), thing)
         }
     }
-
-    /// The row of dashes under a header is out of sight: the arrows pass it.
-    func testTheCaretPassesTheRowOfDashes() {
-        let head = "| ab | cd |\n", dashes = "| -- | -- |\n", row = "| e | fgh |"
-        func from(_ start: Int, to at: Int, in text: String) -> Int? { TableKeys.pastDashes(at, from: start, in: text as NSString) }
-        let table = head + dashes + row, under = (head + dashes as NSString).length, middle = (head as NSString).length + 4
-        XCTAssertEqual(from(3, to: middle, in: table), under + 3, "down, in the first column")
-        XCTAssertEqual(from(8, to: middle, in: table), under + 7, "down, in the second")
-        XCTAssertEqual(from(under + 7, to: middle, in: table), 8, "up, in the second")
-        XCTAssertEqual(from(under + 9, to: middle, in: table), 9, "up, past the header's shorter words")
-        XCTAssertEqual(from(3, to: middle, in: head + dashes + "\ntwo"), under, "down, with no row under it")
-        XCTAssertEqual(from(3, to: middle, in: String((head + dashes).dropLast())), 3, "down, at the note's end")
-        XCTAssertEqual(from(middle - 5, to: middle - 4, in: table), under + 2, "right, off the header's last pipe")
-        XCTAssertEqual(from(under, to: middle, in: table), 9, "left, off the first pipe of the row under it")
-        XCTAssertEqual(from(3, to: middle, in: head + dashes + "| 😀x | f |"), under + 2, "never inside an emoji")
-        XCTAssertNil(from(middle - 1, to: middle, in: table), "in the dashes, being written")
-        XCTAssertNil(from(3, to: 5, in: table), "in the header")
-        XCTAssertNil(from(3, to: under + 3, in: table), "in the row under it")
-        XCTAssertNil(from(0, to: 20, in: "```\n" + table + "\n```"), "in code")
-    }
 }

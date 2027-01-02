@@ -165,7 +165,9 @@ final class CaretTests: XCTestCase {
     /// page went to the end of the note and back, and left the line under the
     /// bar at the top.
     func testATapInALongNoteKeepsItsPlace() throws {
-        try openEpisode(ending: (1...400).map { "\n\nParagraph \($0): lights off, windows closed, heating down to eighteen, and the report went to the usual folder." }.joined())
+        // Every line of a paragraph reaches past the finger: on a short one the
+        // caret rightly goes to its end, and the drag decides which line that is.
+        try openEpisode(ending: (1...400).map { "\n\nParagraph \($0): lights off, windows closed, heating down to eighteen, and the report went to the usual folder before ten in the evening." }.joined())
         // The finger rests before it lifts: a fling can reach the note's end,
         // where a tap lands past the last line and nothing is left to bring up.
         at(200, 700).press(forDuration: 0.05, thenDragTo: at(200, 150), withVelocity: .default, thenHoldForDuration: 0.5)

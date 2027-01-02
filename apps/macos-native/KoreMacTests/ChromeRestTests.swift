@@ -56,12 +56,14 @@ import XCTest
         XCTAssertFalse(rest.resting)
     }
 
-    func testTheSettingTurnsItOffAndFocusModeStillHides() {
+    func testOnlyFocusModeHidesUntilTheSettingIsOn() {
         let shared = ChromeRest()
-        UserDefaults.standard.set(false, forKey: ChromeRest.key)
         XCTAssertFalse(shared.allowed())
-        UserDefaults.standard.set(true, forKey: MacAppearance.focusModeKey)
-        XCTAssertEqual(shared.allowed(), !NSWorkspace.shared.isVoiceOverEnabled)
+        for key in [ChromeRest.key, MacAppearance.focusModeKey] {
+            UserDefaults.standard.set(true, forKey: key)
+            XCTAssertEqual(shared.allowed(), !NSWorkspace.shared.isVoiceOverEnabled, key)
+            UserDefaults.standard.removeObject(forKey: key)
+        }
     }
 
     /// The sidebar's piece fades where it stands, and still takes the pointer that comes for it.

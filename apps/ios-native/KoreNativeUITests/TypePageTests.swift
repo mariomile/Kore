@@ -123,7 +123,10 @@ final class ShowPillTests: XCTestCase {
         view.tap()
         Thread.sleep(forTimeInterval: 0.8)
         shot("v29-view-sheet")
-        app.buttons.matching(NSPredicate(format: "label MATCHES %@", "Type\\W.*")).firstMatch.tap()
+        // Named with its value: a type's own button behind the sheet reads "Type Person".
+        let typeRow = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Type' AND label ENDSWITH 'Any'")).firstMatch
+        XCTAssertTrue(typeRow.waitForExistence(timeout: 3), "the View sheet has the Type filter")
+        typeRow.tap()
         Thread.sleep(forTimeInterval: 0.8)
         shot("v29-show-menu")
         XCTAssertTrue(item("No type").waitForExistence(timeout: 3))

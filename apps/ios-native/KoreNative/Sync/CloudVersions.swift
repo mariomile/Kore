@@ -144,6 +144,15 @@ struct NoteVersionEntry: Identifiable, Sendable {
 }
 
 enum NoteVersions {
+    /// An older `version` as it goes back over the note as it is `now`. The
+    /// link is the one the note has: the version's own may be deleted since, and
+    /// the live one must stay in reach. A private note stays private.
+    static func restored(_ version: String, over now: String) -> String {
+        let linked = NoteGist.setting(NoteGist.record(in: now), in: version)
+        guard NoteText.isPrivate(now), !NoteText.isPrivate(linked) else { return linked }
+        return NoteText.settingProperty(linked, key: "private", value: .bool(true))
+    }
+
     /// A writer's reason as its row says it.
     static func words(why: String) -> String { why.hasPrefix("Restored ") ? "Restored a version" : "“\(why)”" }
 

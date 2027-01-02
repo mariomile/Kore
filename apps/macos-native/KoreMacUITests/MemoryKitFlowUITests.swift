@@ -45,7 +45,10 @@ final class MemoryKitFlowUITests: KoreFlowTestCase {
         element(app, "memoryKit.disallow").click()
         XCTAssertTrue(element(app, "memoryKit.allow").waitForExistence(timeout: 15), "the permission can be taken back")
         XCTAssertFalse(allowed.exists)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: vault.appending(path: ".kore/kit-trust.json").path), "nothing on this Mac still allows it")
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(element(app, "memoryKit.allow").waitForNonExistence(timeout: 5), "Settings closes")
+        check()
+        XCTAssertTrue(holding(app, "is new on this Mac").waitForExistence(timeout: 30), "and the script waits for a yes again")
     }
 }
 

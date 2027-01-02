@@ -279,191 +279,25 @@ final class VaultStore {
         return notes.filter { $0.matches(q) }
     }
 
-    // MARK: Tasks
+    // MARK: Tasks (VaultStoreTasks.swift)
 
     /// Open tasks across the vault; nil until the first load.
-    private(set) var tasks: [TaskItem]? { didSet { tasksVersion &+= 1 } }
+    var tasks: [TaskItem]? { didSet { tasksVersion &+= 1 } }
     /// The last task scan threw: Tasks says so and offers Try again.
-    private(set) var tasksFailed = false
+    var tasksFailed = false
 
     /// Counts the task scans begun: only the newest may land, so a slow
     /// older one never puts back a list (or reminders) as they were.
-    @ObservationIgnored private var taskScans = 0
-    @ObservationIgnored private var doneScans = 0
-
-    /// `scan` is the vault's own; tests hold one back to land it late.
-    func loadTasks(scan: @escaping @Sendable (Vault) throws -> [TaskItem] = { try $0.scanTasks() }) async {
-        Perf.shared.begin("tasks_load")
-        taskScans &+= 1
-        let scanNumber = taskScans
-        let vault = self.vault, listed = tasks
-        // A scan that found what is already listed changes nothing: Tasks
-        // reloads each time it comes on screen, and a new array would regroup
-        // every view on the main thread for the same tasks. The comparison
-        // runs off the main thread too.
-        enum Scan: Sendable { case failed, same, found([TaskItem]) }
-        let scan = await Task.detached(priority: .userInitiated) { () -> Scan in
-            guard let found = try? scan(vault) else { return .failed }
-            return found == listed ? .same : .found(found)
-        }.value
-        Perf.shared.end("tasks_load")
-        guard scanNumber == taskScans else { return }
-        // The list on screen stays when a later scan fails; the error shows
-        // only where there is no list yet.
-        // Set only on a change: an observed write redraws Tasks even when equal.
-        let failed: Bool = if case .failed = scan { true } else { false }
-        if tasksFailed != failed { tasksFailed = failed }
-        guard case .found(let loaded) = scan else { return }
-        tasks = loaded
-        await TaskReminders.reschedule(loaded)
-    }
-
-    /// Ticks the task in its file. False when the line moved or vanished
-    /// under us (the list then reloads from disk).
-    func toggle(_ task: TaskItem) async -> Bool {
-        await changeTasks([task]) { _ = try $0.toggleTask($1) }.failed == 0
-    }
-
-    /// Runs a change to each task's line off the main thread. A line that
-    /// moved under us counts as failed (the list then reloads from disk).
-    /// Told to the open editor and every list as any write made here is.
-    func changeTasks(_ tasks: [TaskItem], _ edit: @escaping @Sendable (Vault, TaskItem) throws -> Void) async -> TaskBatch {
-        let vault = self.vault
-        let batch = await Task.detached(priority: .userInitiated) { vault.change(tasks) { try edit(vault, $0) } }.value
-        for rewrite in batch.rewrites { wrote(rewrite.path) }
-        if batch.failed > 0 { await loadTasks() }
-        return batch
-    }
-
-    /// Approves, sends back, hands over or comments on a task.
-    func take(_ step: TaskStep, on task: TaskItem) async -> TaskBatch {
-        await changeTasks([task]) { _ = try $0.take(step, on: $1) }
-    }
-
-    /// What an opened task shows: what is written under it, and the notes
-    /// linked there. Nil when the task is no longer where it was.
-    func thread(of task: TaskItem) async -> OpenedThread? {
-        let vault = self.vault
-        let found: (thread: TaskThread, paths: [(text: String, path: String)])? = await Task.detached(priority: .userInitiated) {
-            guard let thread = try? vault.thread(of: task) else { return nil }
-            return (thread, thread.links.compactMap { text in vault.resolve(link: text).map { (text, $0) } })
-        }.value
-        return found.map { found in
-            OpenedThread(found.thread, links: found.paths.compactMap { link in note(at: link.path).map { (link.text, $0) } })
-        }
-    }
-
-    /// Takes a change back; false when one of its notes was edited since.
-    func undo(_ rewrites: [NoteRewrite]) async -> Bool {
-        let vault = self.vault
-        let ok = await Task.detached(priority: .userInitiated) { (try? vault.undo(rewrites)) != nil }.value
-        if ok { for rewrite in rewrites { wrote(rewrite.path) } }
-        return ok
-    }
+    @ObservationIgnored var taskScans = 0
+    @ObservationIgnored var doneScans = 0
+    /// Ticked tasks for the Done view; nil until first asked for.
+    var completedTasks: [TaskItem]? { didSet { tasksVersion &+= 1 } }
 
     /// A write made here to `path`: the open editor and the lists pick it up
     /// the way they pick up a Shortcut's write.
     func wrote(_ path: String) {
         NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path)
         noteChanged(path)
-    }
-
-    /// Ticked tasks for the Done view; nil until first asked for.
-    private(set) var completedTasks: [TaskItem]? { didSet { tasksVersion &+= 1 } }
-
-    func loadCompletedTasks(scan: @escaping @Sendable (Vault) -> [TaskItem] = { $0.completedTasks() }) async {
-        doneScans &+= 1
-        let scanNumber = doneScans
-        let vault = self.vault
-        let listed = completedTasks
-        // Compared off the main thread; an equal list is not written again.
-        let done = await Task.detached(priority: .userInitiated) { () -> [TaskItem]? in
-            let found = scan(vault)
-            return found == listed ? nil : found
-        }.value
-        guard scanNumber == doneScans else { return }
-        if let done { completedTasks = done }
-    }
-
-    /// New words, due date and time, or priority for a task. False when the line moved under us.
-    func updateTask(_ task: TaskItem, text: String, due: Date?, time: String?, priority: Int) async -> Bool {
-        await changeTasks([task]) { _ = try $0.updateTask($1, text: text, due: due, time: time, priority: priority) }.failed == 0
-    }
-
-    /// The task's line made a plain bullet.
-    func convertTaskToBullet(_ task: TaskItem) async -> Bool {
-        await changeTasks([task]) { _ = try $0.convertTaskToBullet($1) }.failed == 0
-    }
-
-    /// The projects a task can move to (task-move-picker.tsx): the vault's
-    /// folder notes, named by their folder.
-    func taskMoveProjects() -> [TaskProject] {
-        notes.map(\.path).filter(TaskProjects.isFolderNote)
-            .map { TaskProject(path: $0, title: ($0 as NSString).deletingLastPathComponent.components(separatedBy: "/").last ?? $0) }
-            .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
-    }
-
-    /// A project's headings a task can land under, read when it is picked.
-    func taskSections(of path: String) async -> [String] {
-        let vault = self.vault
-        return await Task.detached(priority: .userInitiated) { (try? vault.read(path)).map(TaskMove.sections) ?? [] }.value
-    }
-
-    /// Moves tasks (with their subtasks) to a project or section; the
-    /// rewrites come back for the undo, nil when a line moved under us.
-    func moveTasks(_ tasks: [TaskItem], to target: TaskMove.Target) async -> [NoteRewrite]? {
-        let vault = self.vault
-        let done = await Task.detached(priority: .userInitiated) { try? vault.moveTasks(tasks, to: target) }.value
-        guard let done else { await loadTasks(); return nil }
-        for rewrite in done { wrote(rewrite.path) }
-        return done
-    }
-
-    func removeTask(_ task: TaskItem) async -> Bool {
-        await changeTasks([task]) { _ = try $0.removeTask($1) }.failed == 0
-    }
-
-    /// A new task at the end of `path`.
-    func addTask(words: String, due: Date?, time: String?, priority: Int, to path: String) async -> Bool {
-        let vault = self.vault
-        let ok = await Task.detached(priority: .userInitiated) { (try? vault.addTask(words: words, due: due, time: time, priority: priority, to: path)) != nil }.value
-        if ok { wrote(path) }
-        return ok
-    }
-
-    /// A block of lines moved to `day`'s daily note (born from its template
-    /// when there is none). Returns where it landed, nil when the write failed.
-    func moveBlock(_ block: String, toDay day: Date) async -> MovedBlock? {
-        let path = daily.path(for: day)
-        let vault = self.vault
-        let seed = exists(path) ? nil : NoteTemplates.seed(forPath: path, dailyDate: day, vault: vault)
-        guard let landing = await Task.detached(priority: .userInitiated, operation: { try? vault.appendBlock(block, to: path, seed: seed) }).value else { return nil }
-        NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: path)
-        noteChangedOnDisk(path)
-        return MovedBlock(path: path, landing: landing)
-    }
-
-    /// An undone move: the block leaves its new note again. False when its
-    /// lines can't be told from others there any more, or the write failed.
-    func takeBack(_ moved: MovedBlock) async -> Bool {
-        let vault = self.vault
-        let ok = await Task.detached(priority: .userInitiated) { (try? vault.removeBlock(moved.landing, from: moved.path)) == true }.value
-        guard ok else { return false }
-        NotificationCenter.default.post(name: .koreNoteChangedOnDisk, object: moved.path)
-        noteChangedOnDisk(moved.path)
-        return true
-    }
-
-    /// A block moved to another note, and where its lines landed there.
-    struct MovedBlock: Sendable, Equatable {
-        let path: String
-        let landing: Vault.BlockLanding
-    }
-
-    /// The row for a task's note, also for daily notes the list leaves out.
-    func note(for task: TaskItem) -> NoteSummary {
-        note(at: task.notePath)
-            ?? NoteSummary(path: task.notePath, title: task.noteTitle, preview: "", modified: task.noteModified, folder: (task.notePath as NSString).deletingLastPathComponent)
     }
 
     // MARK: Graph
@@ -924,44 +758,6 @@ final class VaultStore {
         return summary(at: path)
     }
 
-    /// What sync wrote, in one step: the rows are read off the main thread and
-    /// the list changes once, however many notes came down. `row` is the
-    /// index's own; tests hold one back to change the list meanwhile. A
-    /// `removed` note with a file again by then has its row, as in `tookIn`.
-    func notesChangedOnDisk(_ changed: [String], removed: [String], row: @escaping @Sendable (Vault, String) -> (note: NoteSummary, tags: [String])? = { $0.indexed($1) }) async {
-        let vault = self.vault
-        let gone = Set(removed).union(changed), taken = Set(removed).subtracting(changed)
-        await Task.detached(priority: .userInitiated) { vault.index?.wrote(changed + removed) }.value
-        var asked: Int, saves: Int, read: [(note: NoteSummary, tags: [String])], next: [NoteSummary], nextDays: [NoteSummary]
-        // Merged off the main thread too, and again when the list changed or
-        // one of these was saved meanwhile: the answer is older than that.
-        repeat {
-            (asked, saves) = (notesVersion, writes)
-            let listed = notes, listedDays = days
-            (read, next, nextDays) = await Task.detached(priority: .userInitiated) {
-                let read = (changed + vault.listed(among: taken)).compactMap { row(vault, $0) }
-                return (read, listed.replacing(gone, with: read.map(\.note)),
-                        listedDays.replacing(gone, with: vault.days().filter { gone.contains($0.path) }))
-            }.value
-        } while asked != notesVersion || gone.contains(where: { (written[$0] ?? 0) > saves })
-        let rows = read
-        forget(where: gone.contains)
-        var tags = noteTags
-        for path in gone { tags[path] = nil }
-        for (note, found) in rows where !found.isEmpty { tags[note.path] = found }
-        notes = next
-        if nextDays != days { days = nextDays }
-        noteTags = tags
-        revision += 1
-        if gone.contains(where: { $0.hasPrefix("tags/") }) { await reloadTypes() }
-        await loadConflicts()
-        Task.detached(priority: .background) {
-            for path in removed { await NoteSearchIndex.remove(path) }
-            for (note, _) in rows { await NoteSearchIndex.update(note) }
-        }
-        TodayWidgetSync.refresh(vault)
-    }
-
     /// `koreNoteChangedOnDisk` arrived: the note's row follows, unless the list
     /// already holds the change (sync puts its batch there itself).
     func heardChangeOnDisk(_ note: Notification) {
@@ -975,31 +771,49 @@ final class VaultStore {
         didSave(path: path, text: text)
     }
 
-    /// Notes another device or app wrote or removed, already so on disk: the
-    /// files are read off the main thread, without waiting for the index, and
-    /// the list changes once for all of them. A `removed` note may have been
-    /// saved again since, even before this call: only its file tells.
-    func tookIn(_ changed: [String], removed: [String]) async {
+    /// Notes written or removed outside the editors (sync, another app, links
+    /// that followed a rename), already so on disk: the files are read off the
+    /// main thread, without waiting for the index, and the list changes once
+    /// for all of them, however many. A `removed` note may have been saved
+    /// again since, even before this call: only its file tells. `read` is the
+    /// vault's own; tests hold one back to change the list meanwhile.
+    func notesChangedOnDisk(_ changed: [String], removed: [String], read: @escaping @Sendable (Vault, String) throws -> String = { try $0.read($1) }) async {
         let vault = self.vault, layout = self.layout
         let taken = Set(removed).subtracting(changed), paths = changed + taken
+        let isListChanged = !removed.isEmpty || changed.contains { note(at: $0) == nil }
         vault.index?.wrote(paths)
         stamp(paths)
-        var read: [String: IndexedNote] = [:], left = paths
+        var fresh: [String: ReadNote] = [:], left = paths
         // Again the ones written meanwhile, whose text here may be older.
         repeat {
             let asked = writes, now = left
             let found = await Task.detached(priority: .userInitiated) {
                 let absent = taken.subtracting(vault.listed(among: taken))
-                return now.map { path -> IndexedNote? in
-                    absent.contains(path) ? nil : (try? vault.read(path)).map { IndexedNote(path: path, source: $0, layout: layout) }
+                return now.map { path -> ReadNote? in
+                    guard !absent.contains(path), let text = try? read(vault, path) else { return nil }
+                    return ReadNote(IndexedNote(path: path, source: text, layout: layout), modified: vault.modified(path))
                 }
             }.value
-            for (path, note) in zip(now, found) { read[path] = note }
+            for (path, note) in zip(now, found) { fresh[path] = note }
             left = paths.filter { max(written[$0] ?? 0, lastGone) > asked }
         } while !left.isEmpty
         for path in paths { readings.removeValue(forKey: path)?.cancel() }
-        show(paths.compactMap { read[$0] }, gone: Set(removed.filter { read[$0] == nil }))
+        show(paths.compactMap { fresh[$0] }, gone: Set(removed.filter { fresh[$0] == nil }))
         if paths.contains(where: { $0.hasPrefix("tags/") }) { await reloadTypes() }
+        // Which files claim one `id` is the index's to say, once it has read them.
+        if isListChanged { Task { await loadConflicts() } }
+    }
+
+    /// A note read for the lists.
+    private struct ReadNote: Sendable {
+        let note: IndexedNote
+        let shape: Int
+        /// Nil for one just saved here, which goes first in its list.
+        let modified: Date?
+
+        init(_ note: IndexedNote, modified: Date? = nil) {
+            (self.note, shape, self.modified) = (note, note.shape, modified)
+        }
     }
 
     private func stamp(_ paths: [String]) {
@@ -1036,7 +850,7 @@ final class VaultStore {
         readings.removeValue(forKey: path)?.cancel()
         let layout = self.layout
         guard text.utf8.count > NoteText.headLength else {
-            return show([IndexedNote(path: path, source: text, layout: layout)])
+            return show([ReadNote(IndexedNote(path: path, source: text, layout: layout))])
         }
         // A long note's row moves up now, and takes its new words once read.
         if let known = notes.firstIndex(where: { $0.path == path }), known > 0 {
@@ -1046,19 +860,19 @@ final class VaultStore {
             notes.insert(note, at: 0)
         }
         readings[path] = Task {
-            let read = await Task.detached(priority: .userInitiated) { IndexedNote(path: path, source: text, layout: layout) }.value
+            let read = await Task.detached(priority: .userInitiated) { ReadNote(IndexedNote(path: path, source: text, layout: layout)) }.value
             if !Task.isCancelled { show([read]) }
         }
     }
 
-    /// The rows of written notes as they read now, on top of the notes or of
-    /// the days (none for a template or a type's definition), and no row for
-    /// the notes `gone` from their path: one change of the list, however many.
-    private func show(_ read: [IndexedNote], gone: Set<String> = []) {
+    /// The rows of written notes as they read now, among the notes or the days
+    /// (none for a template or a type's definition), and no row for the notes
+    /// `gone` from their path: one change of the list, however many.
+    private func show(_ read: [ReadNote], gone: Set<String> = []) {
         let today = layout.daily.path(for: Date())
         // The Today widget shows more of the day than a row does.
-        if !gone.isEmpty || read.contains(where: { $0.path == today }) { TodayWidgetSync.refresh(vault) }
-        let news = read.map { (note: $0, shape: $0.shape) }.filter { isNews($0.note, shape: $0.shape) }
+        if !gone.isEmpty || read.contains(where: { $0.note.path == today }) { TodayWidgetSync.refresh(vault) }
+        let news = read.filter { isNews($0.note, shape: $0.shape) }
         guard !news.isEmpty || !gone.isEmpty else { return }
         if !gone.isEmpty {
             forget(where: gone.contains)
@@ -1070,28 +884,36 @@ final class VaultStore {
 
         var rows: [NoteSummary] = [], dayRows: [NoteSummary] = []
         var clashes = conflicts.filter { !gone.contains($0.path) }
-        for path in gone where noteTags[path] != nil { noteTags[path] = nil }
-        for (note, shape) in news {
-            let path = note.path
-            shapes[path] = shape
-            var row = NoteSummary(path: path, title: note.title, preview: note.preview, modified: Date(), folder: Vault.folder(of: path), pinned: note.frontmatter.pin.isPinned, pinOrder: note.frontmatter.pin.order)
+        // Changed once, at the end: every page that groups by type reads it.
+        var retagged = noteTags, isRetagged = false
+        func retag(_ path: String, _ tags: [String]?) {
+            guard retagged[path] != tags else { return }
+            retagged[path] = tags
+            isRetagged = true
+        }
+        for path in gone { retag(path, nil) }
+        for read in news {
+            let note = read.note, path = note.path
+            shapes[path] = read.shape
+            var row = NoteSummary(path: path, title: note.title, preview: note.preview, modified: read.modified ?? Date(), folder: Vault.folder(of: path), pinned: note.frontmatter.pin.isPinned, pinOrder: note.frontmatter.pin.order)
             row.aliases = note.aliases
             var tags: [String]?
             if note.kind == .note {
                 rows.append(row)
                 let members = note.tags.filter(\.isMember).map(\.key)
                 tags = members.isEmpty ? nil : members
-                Task.detached(priority: .background) { [row] in await NoteSearchIndex.update(row) }
             } else if note.kind == .daily {
                 dayRows.append(row)
             }
             clashes.removeAll { $0.path == path }
             if note.hasConflict { clashes.append(ConflictedNote(path: path, title: note.title)) }
-            if noteTags[path] != tags { noteTags[path] = tags }
+            retag(path, tags)
         }
-        let replaced = gone.union(news.map(\.note.path))
-        putOnTop(rows, inPlaceOf: replaced, in: \.notes)
-        putOnTop(dayRows, inPlaceOf: replaced, in: \.days)
+        if isRetagged { noteTags = retagged }
+        if !rows.isEmpty { Task.detached(priority: .background) { [rows] in for row in rows { await NoteSearchIndex.update(row) } } }
+        let replaced = gone.union(news.map(\.note.path)), isSave = news.allSatisfy { $0.modified == nil }
+        place(rows, inPlaceOf: replaced, in: \.notes, onTop: isSave)
+        place(dayRows, inPlaceOf: replaced, in: \.days, onTop: isSave)
         clashes.sort { $0.path < $1.path }
         if clashes != conflicts { conflicts = clashes }
     }
@@ -1106,32 +928,11 @@ final class VaultStore {
         return top.modified.timeIntervalSinceNow <= -60
     }
 
-    /// `rows` first in the list, without the ones `paths` had there. With no
-    /// row, a list that never held them stays untouched.
-    private func putOnTop(_ rows: [NoteSummary], inPlaceOf paths: Set<String>, in list: ReferenceWritableKeyPath<VaultStore, [NoteSummary]>) {
+    /// `rows` in the list, `onTop` or by date, without the ones `paths` had
+    /// there. With no row, a list that never held them stays untouched.
+    private func place(_ rows: [NoteSummary], inPlaceOf paths: Set<String>, in list: ReferenceWritableKeyPath<VaultStore, [NoteSummary]>, onTop: Bool) {
         let listed = self[keyPath: list]
         guard !rows.isEmpty || listed.contains(where: { paths.contains($0.path) }) else { return }
-        self[keyPath: list] = rows + listed.filter { !paths.contains($0.path) }
-    }
-}
-
-/// An opened task's thread as both apps show it: a detail that is only a
-/// link is the note itself, one tap away.
-struct OpenedThread {
-    let thread: TaskThread
-    let details: [String]
-    let notes: [NoteSummary]
-
-    init(_ thread: TaskThread, links: [(text: String, note: NoteSummary)]) {
-        self.thread = thread
-        let linked = Set(links.map { "[[\($0.text)]]" })
-        details = thread.notes.filter { !linked.contains($0) }
-        var seen: Set<String> = []
-        notes = links.map(\.note).filter { seen.insert($0.path).inserted }
-    }
-
-    /// What approving leaves the agent to do.
-    func lastStep(of task: TaskItem) -> String? {
-        thread.lastStep.map { "Then \(TaskPerson.name(of: task.assignee)): \(TaskText.plain($0))" }
+        self[keyPath: list] = onTop ? rows + listed.filter { !paths.contains($0.path) } : listed.replacing(paths, with: rows)
     }
 }

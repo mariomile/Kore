@@ -73,19 +73,15 @@ struct HiddenNoteFields: Equatable {
     /// other key of the file. Lists are stored sorted, as core writes them.
     @discardableResult
     private static func update(root: URL, _ change: (inout HiddenNoteFields) -> Void) throws -> HiddenNoteFields {
-        var file = try ConnectorSettingsStore.readVaultFile(root: root)
-        var fields = HiddenNoteFields(file: file)
-        change(&fields)
-        fields.inType = fields.inType.filter { !$0.value.isEmpty }
-        var entry = file[fileKey] as? [String: Any] ?? [:]
-        if !fields.everywhere.isEmpty || entry["hiddenInNote"] != nil { entry["hiddenInNote"] = fields.everywhere.sorted() }
-        entry["hiddenInType"] = fields.inType.isEmpty ? nil : fields.inType.mapValues { $0.sorted() }
-        file[fileKey] = entry
-        let text = JSONText.stringify(file) + "\n"
-        let url = root.appendingPathComponent(ConnectorSettingsStore.vaultFile)
-        if (try? String(contentsOf: url, encoding: .utf8)) != text {
-            try text.write(to: url, atomically: true, encoding: .utf8)
-            Vault.wrote(url)
+        var fields = HiddenNoteFields()
+        try ConnectorSettingsStore.updateVaultFile(root: root) { file in
+            fields = HiddenNoteFields(file: file)
+            change(&fields)
+            fields.inType = fields.inType.filter { !$0.value.isEmpty }
+            var entry = file[fileKey] as? [String: Any] ?? [:]
+            if !fields.everywhere.isEmpty || entry["hiddenInNote"] != nil { entry["hiddenInNote"] = fields.everywhere.sorted() }
+            entry["hiddenInType"] = fields.inType.isEmpty ? nil : fields.inType.mapValues { $0.sorted() }
+            file[fileKey] = entry
         }
         return fields
     }

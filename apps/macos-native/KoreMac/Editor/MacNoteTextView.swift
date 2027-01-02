@@ -183,7 +183,7 @@ final class MacMarkerFragment: NSTextLayoutFragment, MacImageWaiter {
 
     /// An open task's state the box alone can't say ("in progress",
     /// "deferred"), as a small muted pill after its last word.
-    private func drawPill(for kind: ListItem.Kind, at point: CGPoint, in context: CGContext) {
+    private func drawPill(for kind: NoteLine.Item.Mark, at point: CGPoint, in context: CGContext) {
         guard let words = kind.task?.pill, let line = ownLines.last, line.characterRange.length > 0 else { return }
         var fill = NSColor.gray, ink = NSColor.gray
         (host?.effectiveAppearance ?? NSAppearance.currentDrawing()).performAsCurrentDrawingAppearance {
@@ -379,8 +379,6 @@ final class MacMarkerFragment: NSTextLayoutFragment, MacImageWaiter {
                 // In progress, dropped, deferred: drawn the same on the iPhone.
                 TaskGlyph.draw(state, in: box, accent: MacTokens.ns(.accent).cgColor, muted: MacTokens.ns(.textMuted).cgColor,
                                warning: NSColor(MacTokens.warning).cgColor, context: context)
-            case .ordered:
-                break
             }
         }
         context.restoreGState()
@@ -532,6 +530,16 @@ final class MacNoteTextView: NSTextView {
         fittedHeight = size.height
         layingOut { super.setFrameSize(size) }
         layoutColumn()
+    }
+
+    /// Makes the page reach down to `bottom`, for a scroll to there: the scroll
+    /// view cuts one short at the page's end, and the text's height can read
+    /// short until the lines there are on screen. `sizeToFit` then takes back
+    /// what is too much.
+    func makeRoom(downTo bottom: CGFloat) {
+        guard isPage, frame.height < bottom else { return }
+        fittedHeight = bottom
+        layingOut { super.setFrameSize(NSSize(width: frame.width, height: bottom)) }
     }
 
     override func sizeToFit() {
@@ -1086,18 +1094,26 @@ final class MacNoteTextView: NSTextView {
             return max(used, shown.maxY - textContainerOrigin.y)
         }
         manager.ensureLayout(for: lines)
-        let lineHeight = styler?.lineHeight ?? 0
-        var end: CGFloat?
-        manager.enumerateTextLayoutFragments(from: lines.location, options: [.ensuresLayout, .ensuresExtraLineFragment]) { fragment in
-            let frame = fragment.layoutFragmentFrame
-            let words = fragment.textLineFragments.last?.typographicBounds.maxY ?? 0
-            let bottom = fragment.emptyLastLine(height: lineHeight)?.maxY ?? max(fragment.drawnFrame.maxY - frame.minY, words)
-            end = max(end ?? 0, frame.minY + bottom)
-            return true
-        }
-        guard let height = end else { return used }
+        guard let height = textEnd(from: lines.location, in: manager) else { return used }
         lastEnd = (height, manager.usageBoundsForTextContainer.maxY)
         return height
+    }
+
+    /// Where the text that starts at `start` ends. Each line is taken to stand
+    /// under the one before it: after a write, TextKit can leave some in their
+    /// old places, far over or under that, though it has laid them out.
+    private func textEnd(from start: NSTextLocation, in manager: NSTextLayoutManager) -> CGFloat? {
+        let lineHeight = styler?.lineHeight ?? 0
+        var end: CGFloat?, nextTop: CGFloat?
+        manager.enumerateTextLayoutFragments(from: start, options: [.ensuresLayout, .ensuresExtraLineFragment]) { fragment in
+            let frame = fragment.layoutFragmentFrame, top = nextTop ?? frame.minY
+            let words = fragment.textLineFragments.last?.typographicBounds.maxY ?? 0
+            let bottom = fragment.emptyLastLine(height: lineHeight)?.maxY ?? max(fragment.drawnFrame.maxY - frame.minY, words)
+            end = max(end ?? 0, top + bottom)
+            nextTop = top + frame.height
+            return true
+        }
+        return end
     }
 
     /// The end last read off the lines, and TextKit's height then: it holds
@@ -1170,18 +1186,34 @@ final class MacNoteTextView: NSTextView {
 
     private var fillQueued = false
 
-    /// Lays out the page again when the lines on screen do not cover it. After
-    /// a change to the text TextKit picks them on guessed heights, and once it
-    /// has the real ones the page is empty over or under them until a scroll.
+    /// Lays out the page again when the lines on screen do not cover it, or do
+    /// not stand one under the other. After a change to the text TextKit picks
+    /// them on guessed heights, and once it has the real ones the page is empty
+    /// over or under them until a scroll. It can also leave the lines under the
+    /// change at their old places, one written over another.
     func fillPageSoon() {
-        guard !fillQueued, !embedded, !coversPage else { return }
+        guard !fillQueued, !embedded, !coversPage || !linesFollow else { return }
         fillQueued = true
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             // Each pass corrects the guesses of the one before.
-            for _ in 0..<4 where !self.coversPage { self.textLayoutManager?.textViewportLayoutController.layoutViewport() }
+            for _ in 0..<4 where !self.coversPage || !self.linesFollow { self.textLayoutManager?.textViewportLayoutController.layoutViewport() }
             self.fillQueued = false
         }
+    }
+
+    /// Whether each line TextKit last put on screen stands right under the one before it.
+    private var linesFollow: Bool {
+        guard let layout = textLayoutManager, let shown = layout.textViewportLayoutController.viewportRange else { return true }
+        var end: CGFloat?, follow = true
+        layout.enumerateTextLayoutFragments(from: shown.location, options: []) { line in
+            guard line.rangeInElement.location.compare(shown.endLocation) == .orderedAscending else { return false }
+            let frame = line.layoutFragmentFrame
+            follow = end.map { abs(frame.minY - $0) <= 0.5 } ?? true
+            end = frame.maxY
+            return follow
+        }
+        return follow
     }
 
     /// Whether the lines TextKit last put on screen reach the edges of what is
@@ -1693,10 +1725,10 @@ final class MacNoteTextView: NSTextView {
         var selection = selectedRange()
         guard selection.length > 0, isEditable else { return }
         let removal = markRemoval(of: selection)
-        if let removal, removal.kept.isEmpty { selection = removal.range }
+        if let removal, removal.text.isEmpty { selection = removal.range }
         // What is cut keeps its ids: links to it find it where it is pasted.
         RichText.copy((string as NSString).substring(with: selection), to: clipboard)
-        if let removal, !removal.kept.isEmpty { return type(removal.kept, in: removal.range, caret: removal.caret) }
+        if let removal, !removal.text.isEmpty { return type(removal.text, in: removal.range, caret: removal.caret) }
         if !deleteSelected(selection), !press(.delete(selection)) {
             type("", in: selection, caret: selection.location)
         }
@@ -1935,6 +1967,7 @@ final class MacNoteTextView: NSTextView {
     private func flushComposition() {
         guard !hasMarkedText(), let storage = textStorage, let styler = storage.delegate as? MacMarkdownStyler else { return }
         styler.flushComposition(storage, caret: selectedRange().location)
+        session?.compositionEnded()
     }
 
     /// When the last letter was typed (`endStepAfterPause`).
@@ -2391,13 +2424,14 @@ final class MacNoteTextView: NSTextView {
         let text = storage.string as NSString
         let line = text.paragraphRange(for: NSRange(location: selectedRange().location, length: 0))
         let raw = text.substring(with: MacMarkdownStyler.trimmingNewline(line, text))
-        if let item = ListItem.parse(raw), item.kind.task != nil {
+        let item = NoteLine.onPage(raw).listItem
+        if item?.kind == .task {
             onToggleTask?(line.location)
             return
         }
         let lead = raw.prefix { $0 == " " || $0 == "\t" }
         let rest = raw.dropFirst(lead.count)
-        let body = ListItem.parse(raw).map { String(raw.dropFirst($0.markerLength)) } ?? String(rest)
+        let body = item.map { (raw as NSString).substring(from: NSMaxRange($0.marker)) } ?? String(rest)
         let replaced = "\(lead)- [ ] \(body)"
         let r = MacMarkdownStyler.trimmingNewline(line, text)
         insertText(replaced, replacementRange: r)

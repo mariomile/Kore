@@ -165,6 +165,30 @@ final class TaskDeskTests: XCTestCase {
         XCTAssertEqual(note, "- [ ] one [[2026-12-25]]\n- [ ] two [[2026-11-10]] @15:00\n", "it replaces the day before, at the same time")
     }
 
+    /// The menu's days are the iPhone's: tonight brings its time, any other
+    /// day keeps each task's own, and one still to pick opens the month.
+    func testADayFromTheMenuIsGivenToTheWholeSelection() async throws {
+        let desk = try await desk("- [ ] one [[2026-12-28]] @09:00\n- [ ] two\n")
+        let morning = try XCTUnwrap(Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 30, hour: 9)))
+        let stops = TaskPostpone.stops(due: nil, time: nil, now: morning)
+        XCTAssertEqual(stops.map(\.title), ["Tonight", "Tomorrow", "Monday", "Pick a day"])
+        func give(_ stop: Int) async throws {
+            // The page shows the rows as they are after each change.
+            desk.show((store?.tasks ?? []).sorted { $0.offset < $1.offset })
+            desk.selectAll()
+            desk.postpone(try XCTUnwrap(desk.selected.first), to: stops[stop])
+            await desk.settled()
+        }
+        try await give(1)
+        XCTAssertEqual(note, "- [ ] one [[2026-12-31]] @09:00\n- [ ] two [[2026-12-31]]\n")
+        try await give(0)
+        XCTAssertEqual(note, "- [ ] one [[2026-12-30]] @19:00\n- [ ] two [[2026-12-30]] @19:00\n")
+        XCTAssertNil(desk.panel)
+        try await give(3)
+        XCTAssertEqual(desk.panel?.kind, .schedule)
+        XCTAssertEqual(desk.panel?.tasks.count, 2)
+    }
+
     func testANewTaskWithNoDayPickedKeepsTheOneItLinks() throws {
         let vault = Vault(root: root)
         try "".write(to: root.appendingPathComponent("List.md"), atomically: true, encoding: .utf8)
@@ -193,11 +217,47 @@ final class TaskDeskTests: XCTestCase {
         desk.completeSelection()
         await desk.settled()
         XCTAssertNotNil(desk.opened, "opened to read first")
-        XCTAssertTrue(note.contains("- [?] Reply"))
+        desk.completeSelection()
+        await desk.settled()
+        XCTAssertTrue(note.contains("- [?] Reply"), "not before its panel shows what it asks")
+        _ = await desk.read(try XCTUnwrap(desk.selected.first))
         desk.completeSelection()
         await desk.settled()
         XCTAssertTrue(note.contains("- [/] Reply @ada ^t7k2m1"), "back to the agent for its last step: \(note)")
         XCTAssertNil(desk.opened)
+    }
+
+    /// The step changed after the panel showed it: ⌘↩ approves what is on
+    /// screen or nothing, and the panel opens again on what it asks now.
+    func testAStepThatChangedUnderTheUserIsNotApproved() async throws {
+        let desk = try await desk("- [?] Clean up @ada ^t7k2m1\n  - Then: archive the old list\n")
+        let task = try XCTUnwrap(store?.tasks?.first)
+        desk.open(task.id)
+        _ = await desk.read(task)
+        let now = "- [?] Clean up @ada ^t7k2m1\n  - Then: delete the old list\n"
+        try now.write(to: root.appendingPathComponent("List.md"), atomically: true, encoding: .utf8)
+        desk.completeSelection()
+        await desk.settled()
+        XCTAssertEqual(note, now)
+        XCTAssertEqual(desk.opened, task.id)
+        let shown = await desk.read(task)
+        XCTAssertEqual(shown?.thread.lastStep, "delete the old list")
+        desk.completeSelection()
+        await desk.settled()
+        XCTAssertTrue(note.contains("- [/] Clean up"), note)
+    }
+
+    func testOnlyATaskThatChangedIsSaidToHaveChanged() async throws {
+        let desk = try await desk("- [?] Clean up @ada ^t7k2m1\n")
+        let task = try XCTUnwrap(store?.tasks?.first), read = await desk.read(task), seen = try XCTUnwrap(read?.thread)
+        let approve = TaskDesk.Change.step(.approve(seen: seen), on: task), vault = Vault(root: root)
+        let run = { (change: TaskDesk.Change) in change.failure(vault.change([task]) { try change.edit(vault, $0) }) }
+        let file = root.appendingPathComponent("List.md")
+        try "- [?] Clean up @ada ^t7k2m1\n  - Then: delete the list\n".write(to: file, atomically: true, encoding: .utf8)
+        XCTAssertEqual(run(approve), TaskDesk.changed)
+        try XCTUnwrap("- [?] Caf\u{e9}\n".data(using: .isoLatin1)).write(to: file)
+        XCTAssertEqual(run(approve), "Couldn’t change a task. Try again.")
+        XCTAssertEqual(run(.step(.comment("Fine"), on: task)), "Couldn’t change a task. Try again.")
     }
 
     func testWordsThatCouldNotBeSentAreStillThere() async throws {

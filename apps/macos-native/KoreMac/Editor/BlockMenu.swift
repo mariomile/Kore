@@ -11,7 +11,7 @@ extension EditorSession {
         let picked = selectedBlocks()
         if picked.count > 1, picked.contains(where: { NSLocationInRange(location, $0) }) { return picked }
         let text = view.string as NSString
-        return styler.gripBlock(at: BlockModel.line(at: location, in: text), in: text).map { [$0] } ?? []
+        return BlockModel.reader(of: text, fences: styler.fences)(BlockModel.line(at: location, in: text)).map { [$0] } ?? []
     }
 
     /// The menu under `grip`.
@@ -94,7 +94,7 @@ extension EditorSession {
         menu.addItem(.separator())
         menu.addItem(BlockMenuItem("Delete", icon: "Trash", destructive: true) { [weak self] in
             guard let self else { return }
-            self.fromMenu { self.delete(self.blocks(at: line.location)) }
+            self.fromMenu { self.takeOut(self.blocks(at: line.location), keepingWords: true) }
         })
         return (menu, blocks)
     }

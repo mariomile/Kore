@@ -44,6 +44,30 @@ final class EditorImagesTests: XCTestCase {
         XCTAssertEqual(laidOut, 0)
     }
 
+    /// The note changes under the fingers (a sync, an agent): the pinch lets
+    /// go, and no picture takes the width.
+    func testAPictureHeldWhileTheNoteChangesIsLetGo() throws {
+        let note = "Words\n\n![[assets/0.png]]\n\n![[assets/1.png]]\n"
+        for (changed, lifts) in [("![[assets/1.png]]\n", true), ("x", true), ("x", false), ("![[assets/2.png]]\n\n" + note, true)] {
+            let h = EditorHarness("x|")
+            defer { h.tearDown() }
+            try FileManager.default.createDirectory(at: h.root.appendingPathComponent("assets"), withIntermediateDirectories: true)
+            for n in 0..<3 { try FileManager.default.copyItem(at: root.appendingPathComponent("assets/\(n).png"), to: h.root.appendingPathComponent("assets/\(n).png")) }
+            try h.open(note)
+            EditorHarness.spin(0.3)
+            let pinch = try XCTUnwrap(h.coordinator.picturePinch), place = (note as NSString).range(of: "![[assets/0.png]]").location
+            let line = try XCTUnwrap(h.view.position(from: h.view.beginningOfDocument, offset: place).map(h.view.caretRect(for:)))
+            // The picture stands over its line's letters, where the caret is.
+            XCTAssertTrue(pinch.begin(at: CGPoint(x: h.view.bounds.midX, y: line.minY - 60)), "the fingers are on a picture")
+            pinch.resize(by: 0.6)
+            XCTAssertNotNil(h.coordinator.styler.stretched)
+            h.coordinator.transformText { _ in changed }
+            if lifts { pinch.finish(keeping: true) } else { pinch.resize(by: 0.4) }
+            XCTAssertEqual(h.text, changed)
+            XCTAssertNil(h.coordinator.styler.stretched)
+        }
+    }
+
     func testANoteShownAgainHasItsPicturesAtOnce() {
         let first = EditorImages(vault: Vault(root: root), folder: "")
         var drawn = 0

@@ -80,6 +80,18 @@ enum ContextSources {
         return out
     }
 
+    /// `question` for a model that may not have all of its notes: the `hidden`
+    /// ones are in that line by title only.
+    static func hiding(_ hidden: (_ path: String) -> Bool, in question: String) -> String {
+        guard let line = ChatMessage.attachedNotes(in: question) else { return question }
+        return question[..<line.startIndex] + paths(in: question).filter(hidden).reduce(String(line)) { line, path in
+            line.replacingOccurrences(of: " (path: \(path))", with: "")
+        }
+    }
+
+    /// Said where a private note is attached, with a cloud model to answer.
+    static let privateNote = "Private note: its content is never sent. Only the title goes out."
+
     /// Every note the conversation's answers used, once each, first seen first:
     /// the "Notes in this chat" tally is the cards under its answers.
     static func conversation(_ messages: [ChatMessage]) -> [String] {

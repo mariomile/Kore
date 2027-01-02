@@ -23,7 +23,7 @@ final class ChatSplitContextTests: XCTestCase {
         XCTAssertEqual(session.chatNotePaths, [], "no chat on screen")
         session.go(.chat)
         XCTAssertEqual(session.chatNotePaths, [roadmap])
-        session.goBack()
+        session.tabs.goBack()
         XCTAssertEqual(session.chatNotePaths, [])
         session.chat.leftOut = [roadmap]
         session.go(.chat)
@@ -42,17 +42,17 @@ final class ChatSplitContextTests: XCTestCase {
     func testAChatInASplitIsAboutThePagesThere() {
         let session = MacSession()
         session.go(.note(roadmap))
-        let left = session.tabs[session.active].focus
+        let left = session.tabs.front.focus
         session.split(.right, route: .note(plan))
         session.go(.chat)
         XCTAssertEqual(session.chatNotePaths, [plan, roadmap], "clicked on the plan, the roadmap beside it")
         // Asked from the roadmap, Chat takes the plan's pane: it leaves with it.
         session.go(.note(plan))
-        session.focusPane(left)
+        session.tabs.front.focus(left)
         session.openToTheRight(.chat)
         XCTAssertEqual(session.chatNotePaths, [roadmap])
         // A second chat, clicked on the note beside the first.
-        session.focusPane(left)
+        session.tabs.front.focus(left)
         session.go(.chat)
         XCTAssertEqual(session.chatNotePaths, [roadmap])
     }

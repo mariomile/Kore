@@ -403,7 +403,7 @@ struct NoteEditor: UIViewRepresentable {
                 c.styler.hidesTagMembership = true
                 c.chrome.titleFoldChanged = { [weak c, weak view] in
                     guard let c, let view else { return }
-                    view.styledAway = true
+                    view.scroll.styledAway()
                     c.styler.setTitleFold(c.chrome.titleFold, in: view.textStorage)
                     view.setNeedsLayout()
                 }
@@ -593,7 +593,10 @@ struct NoteEditor: UIViewRepresentable {
             view?.hidesPostRing = true
             return pressed || ringed
         }
-        c.blockDrag?.didLand = { [weak view] in view?.hidesPostRing = false }
+        c.blockDrag?.didLand = { [weak c, weak view] in
+            view?.hidesPostRing = false
+            if c?.diskChangeWaiting == true { c?.diskChanged() }
+        }
         view.onTouch = { [weak c, weak view] point in
             guard let c, let view else { return }
             guard let point else {

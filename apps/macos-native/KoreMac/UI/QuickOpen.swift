@@ -571,7 +571,7 @@ enum PaletteCommand: String, CaseIterable, Hashable, NamedPage {
     /// Whether it does something on the page in front: a pane command needs a
     /// pane over there, a note one a note (a day's counts for the summary and the pin).
     @MainActor func applies(in session: MacSession) -> Bool {
-        if let paneSide { return session.hasPane(toward: paneSide) }
+        if let paneSide { return session.tabs.front.neighbour(toward: paneSide) != nil }
         if self == .summarizeNote || self == .pinNote { return session.notePath(of: session.route) != nil }
         guard needsNote else { return true }
         if case .note = session.route { return true }
@@ -718,9 +718,9 @@ enum PaletteCommand: String, CaseIterable, Hashable, NamedPage {
         case .newType: session.editingType = .new
         case .randomNote: FileActions.openRandom(store: store, session: session)
         case .newTab: session.newTab()
-        case .closeTab: session.closeActiveTab()
-        case .back: session.goBack()
-        case .forward: session.goForward()
+        case .closeTab: session.tabs.closeFront()
+        case .back: session.tabs.goBack()
+        case .forward: session.tabs.goForward()
         case .nextDay: session.stepDay(1)
         case .previousDay: session.stepDay(-1)
         case .toggleSidebar: session.showsSidebar.toggle()

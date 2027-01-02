@@ -82,7 +82,7 @@ extension MacSession {
                 if let window { Self.capture(window, to: dir.appendingPathComponent("\(mode)-split.png")) }
                 // The note picked up by its grip, over the lower half of Tasks.
                 if let window, let area = Self.find(PaneArea.self, in: window.contentView),
-                   let carried = tabs[active].tree.leaves.first, let under = tabs[active].tree.leaves.last,
+                   let carried = tabs.front.tree.leaves.first, let under = tabs.front.tree.leaves.last,
                    let box = area.subviews.compactMap({ $0 as? PaneBox }).first(where: { $0.pane == under }) {
                     area.carry(carried, to: box.convert(NSPoint(x: box.bounds.midX, y: box.bounds.height * 0.15), to: nil))
                     try? await Task.sleep(for: .milliseconds(500))
@@ -102,8 +102,8 @@ extension MacSession {
                 split(.bottom)
                 try? await Task.sleep(for: .milliseconds(1200))
                 if let window { Self.capture(window, to: dir.appendingPathComponent("\(mode)-split-launcher.png")) }
-                print("[kore-mac] split panes \(tabs[active].panes.count) sidebar \(tabsInSidebar)")
-                closeActiveTab(); closeActiveTab(); closeActiveTab()
+                print("[kore-mac] split panes \(tabs.front.panes.count) sidebar \(tabsInSidebar)")
+                tabs.closeFront(); tabs.closeFront(); tabs.closeFront()
                 try? await Task.sleep(for: .milliseconds(400))
                 if let window { await checkPaneCorners(note: note, window: window, dir: dir, mode: mode) }
             }
@@ -119,21 +119,21 @@ extension MacSession {
                 try? await Task.sleep(for: .seconds(5))
                 if let window { Self.capture(window, to: dir.appendingPathComponent("\(mode)-ask.png")) }
                 chat.newChat()
-                closeActiveTab()
+                tabs.closeFront()
                 newTab(.note(note))
                 try? await Task.sleep(for: .milliseconds(600))
                 // The local graph beside the note, as the ••• menu opens it.
                 openToTheRight(.localGraph(note))
                 try? await Task.sleep(for: .milliseconds(1500))
                 if let window { Self.capture(window, to: dir.appendingPathComponent("\(mode)-local-graph.png")) }
-                closeActiveTab()
+                tabs.closeFront()
                 // Similar notes beside the note, as ••• > Similar notes opens them.
                 newTab(.note(note))
                 try? await Task.sleep(for: .milliseconds(600))
                 openToTheRight(.similar(note))
                 try? await Task.sleep(for: .milliseconds(2500))
                 if let window { Self.capture(window, to: dir.appendingPathComponent("\(mode)-similar.png")) }
-                closeActiveTab()
+                tabs.closeFront()
             }
             if VersionsDemo.on, let note, let store {
                 // Version history (Kore Cloud and git) over the note; then Recently deleted.
@@ -195,17 +195,17 @@ extension MacSession {
                 try? await Task.sleep(for: .milliseconds(600))
                 if let window { Self.capture(window, to: dir.appendingPathComponent("\(mode)-tabs-keys.png")) }
                 CommandKeyWatch.shared.hold(false)
-                closeActiveTab()
+                tabs.closeFront()
                 try? await Task.sleep(for: .milliseconds(900))
                 if let window { Self.capture(window, to: dir.appendingPathComponent("\(mode)-tab-closed.png")) }
-                closeActiveTab()
+                tabs.closeFront()
                 try? await Task.sleep(for: .milliseconds(400))
                 // ⇧⌘T brings the last one back; the shots after it see no pill.
-                reopenClosedTab()
+                tabs.reopen()
                 try? await Task.sleep(for: .milliseconds(700))
                 if let window { Self.capture(window, to: dir.appendingPathComponent("\(mode)-tab-reopened.png")) }
-                closeActiveTab()
-                if let closed = justClosed { forgetJustClosed(closed.id) }
+                tabs.closeFront()
+                if let closed = tabs.justClosed { tabs.forgetJustClosed(closed.id) }
                 try? await Task.sleep(for: .milliseconds(400))
             }
             // The update card as a new version's first launch shows it, then
@@ -338,7 +338,7 @@ extension MacSession {
                 Self.capture(window, to: dir.appendingPathComponent("\(mode)-collapsed.png"))
                 showsSidebar = true
                 sidebarTabs = false
-                close(closable(besides: tabs[active].id))
+                tabs.close(tabs.closable(besides: tabs.front.id))
                 go(.today)
                 try? await Task.sleep(for: .milliseconds(500))
             }
@@ -638,7 +638,7 @@ extension MacSession {
             if route == .allNotes || route == .chat {
                 Self.capture(window, to: dir.appendingPathComponent("\(mode)-corner-\(route.signpost).png"))
             }
-            closeActiveTab(); closeActiveTab()
+            self.tabs.closeFront(); self.tabs.closeFront()
         }
     }
 

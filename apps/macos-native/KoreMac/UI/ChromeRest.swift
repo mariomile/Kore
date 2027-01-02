@@ -1,7 +1,8 @@
 import AppKit
 import SwiftUI
 
-/// The window steps back while a note is written: the sidebar, the strip over
+/// The window steps back while a note is written, in Focus mode or where
+/// Settings asks for it: the sidebar, the strip over
 /// the page, the page's buttons and the traffic lights fade away after a few letters, and come
 /// back with the pointer, a shortcut or the keys leaving the note. Opacity
 /// alone changes, so nothing is laid out again and the page never moves.
@@ -12,7 +13,7 @@ import SwiftUI
 final class ChromeRest {
     static let shared = ChromeRest()
 
-    /// Whether a few letters fade the window (Settings > Writing), on unless turned off.
+    /// Whether a few letters fade the window outside Focus mode too (Settings > Writing), off unless turned on.
     nonisolated static let key = "kore.mac.hidesWindowWhileWriting"
     /// Nearly gone: at nothing at all VoiceOver and the pointer lose the buttons.
     static let faded = 0.001
@@ -33,7 +34,7 @@ final class ChromeRest {
 
     /// What may fade right now, read at the letter that would do it.
     @ObservationIgnored var allowed: () -> Bool = {
-        !NSWorkspace.shared.isVoiceOverEnabled && (MacAppearance.focusMode || UserDefaults.standard.object(forKey: key) as? Bool ?? true)
+        !NSWorkspace.shared.isVoiceOverEnabled && (MacAppearance.focusMode || UserDefaults.standard.bool(forKey: key))
     }
 
     /// Whether a pane's buttons fade: only on the window's top row, where the

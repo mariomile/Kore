@@ -1,7 +1,7 @@
 import Foundation
 
-/// The marks, links and code of one line's words, or of one cell's: what a
-/// new mark joins, and what it must never cut in two.
+/// The marks, links and code of one line's words, or of one cell's: what both
+/// editors draw, what a new mark joins, and what it must never cut in two.
 struct InlinePairs {
     struct Pair {
         /// Its marks included.
@@ -9,14 +9,27 @@ struct InlinePairs {
         /// The words between its marks.
         let words: NSRange
 
+        /// What a link opens, between its words and its last mark.
+        var address: NSRange { NSRange(location: NSMaxRange(words) + 2, length: NSMaxRange(whole) - NSMaxRange(words) - 3) }
+
         func isCut(by range: NSRange) -> Bool {
             NSIntersectionRange(whole, range).length > 0 && !range.holds(whole) && !words.holds(range)
         }
     }
 
     private(set) var marks: [InlineFormat: [Pair]] = [:]
-    /// The links written out, which show words of their own.
+    /// The links written out, `[words](address)`, which show words of their own.
     let links: [Pair]
+    /// `[[Note]]` around the name, `[[Note|words]]` around the words.
+    let names: [Pair]
+    /// `[^1]`, around its id.
+    let footnotes: [Pair]
+    /// `<https://…>`, around the address, and those written bare.
+    let angled: [Pair]
+    let urls: [NSRange]
+    /// `![[photo.png]]` and `![](a.png)`, a note's embed too.
+    let embeds: [NSRange]
+    let comments: [NSRange]
     /// Links by name, addresses, pictures, footnotes and comments: one piece each.
     let solid: [NSRange]
     /// Those of them that show no words: pictures, footnotes and comments.
@@ -28,10 +41,16 @@ struct InlinePairs {
     /// What `place`, a line's words or a cell's, holds. A piece once read is
     /// blanked for what is read after it, as the page draws them: comments and
     /// pictures, code, links, addresses, then the marks. Those right around
-    /// `selected` count too where the page reads none (`around`).
-    init(in place: NSRange, of text: NSString, selecting selected: NSRange? = nil) {
+    /// `selected` count too where the page reads none (`around`). A page that
+    /// shows its comments `readsComments` as words.
+    init(in place: NSRange, of text: NSString, selecting selected: NSRange? = nil, readsComments: Bool = false) {
         // One blank for each piece: a star inside is never a mark.
         let line = NSMutableString(string: text.substring(with: place))
+        // Most lines are plain words: one look tells them.
+        guard line.rangeOfCharacter(from: Self.signs).location != NSNotFound else {
+            (links, names, footnotes, angled, urls, embeds, comments, solid, silent, escapes) = ([], [], [], [], [], [], [], [], [], [])
+            return
+        }
         func blank(_ range: NSRange) {
             line.replaceCharacters(in: range, with: String(repeating: "\u{FFFC}", count: range.length))
         }
@@ -49,24 +68,31 @@ struct InlinePairs {
             let mark = kind.rawValue.count, words = NSRange(location: own.location + mark, length: own.length - mark * 2)
             return read.filter { NSIntersectionRange($0, own).length == 0 || words.holds($0) } + [own]
         }
-        let comments = Self.outOfWords(in: place, of: text)
-        comments.forEach { blank(NSRange(location: $0.location - place.location, length: $0.length)) }
+        embeds = Self.embeds(in: place, of: text)
+        comments = readsComments ? [] : NoteMarks.comments(in: text, place)
+        (embeds + comments).forEach { blank(NSRange(location: $0.location - place.location, length: $0.length)) }
         // A cell's `\|` is one even in code.
         let pipes = matches(Self.pipe, "\\").map(\.range)
         var found: [InlineFormat: [NSRange]] = [.code: pairs(.code, [(EditorSyntax.code, "`")])]
         found[.code]?.forEach(blank)
-        let links = matches(EditorSyntax.link, "[")
-        links.forEach { blank(NSRange(location: NSMaxRange($0.range(at: 1)), length: NSMaxRange($0.range) - NSMaxRange($0.range(at: 1)))) }
-        func pieces(_ pattern: NSRegularExpression, _ sign: String) -> [NSRange] {
-            let found = matches(pattern, sign).map(\.range)
-            found.forEach(blank)
-            return found.map(placed)
+        let written = matches(EditorSyntax.link, "](")
+        written.forEach { blank(NSRange(location: NSMaxRange($0.range(at: 1)), length: NSMaxRange($0.range) - NSMaxRange($0.range(at: 1)))) }
+        func pieces(_ pattern: NSRegularExpression, _ sign: String) -> [NSTextCheckingResult] {
+            let found = matches(pattern, sign)
+            found.forEach { blank($0.range) }
+            return found
         }
-        let names = pieces(EditorSyntax.wiki, "[["), footnotes = pieces(NoteMarks.footnote, "[^")
-        let addresses = pieces(LinkLooks.plain, "<") + pieces(EditorSyntax.bareURL, "://")
-        self.links = links.map { Pair(whole: placed($0.range), words: placed($0.range(at: 1))) }
-        silent = comments + footnotes
-        solid = silent + names + addresses
+        names = pieces(EditorSyntax.wiki, "[[").map { name in
+            // Its second group is the `|` and the words.
+            let label = name.range(at: 2)
+            return Pair(whole: placed(name.range), words: placed(label.location == NSNotFound ? name.range(at: 1) : NSRange(location: label.location + 1, length: label.length - 1)))
+        }
+        footnotes = pieces(NoteMarks.footnote, "[^").map { Pair(whole: placed($0.range), words: placed($0.range(at: 1))) }
+        angled = pieces(LinkLooks.plain, "<").map { Pair(whole: placed($0.range), words: placed($0.range(at: 1))) }
+        urls = pieces(EditorSyntax.bareURL, "://").map { placed($0.range) }
+        links = written.map { Pair(whole: placed($0.range), words: placed($0.range(at: 1))) }
+        silent = embeds + comments + footnotes.map(\.whole)
+        solid = silent + (names + angled).map(\.whole) + urls
         escapes = (pipes + matches(Self.escape, "\\").map(\.range)).map(placed)
         for (kind, patterns) in Self.patterns { found[kind] = pairs(kind, patterns) }
         for (kind, wholes) in found {
@@ -80,6 +106,7 @@ struct InlinePairs {
         (.italic, [(EditorSyntax.italic, "*"), (EditorSyntax.underscored, "_")]),
         (.strike, [(EditorSyntax.strike, "~~")]), (.highlight, [(EditorSyntax.highlight, "==")]),
     ]
+    private static let signs = CharacterSet(charactersIn: "`[<*_~=%/\\")
     private static let pipe = try! NSRegularExpression(pattern: #"\\\|"#)
     private static let escape = try! NSRegularExpression(pattern: #"\\\S"#)
 
@@ -107,11 +134,22 @@ struct InlinePairs {
         return NSRange(location: words.location - mark.length, length: words.length + mark.length * 2)
     }
 
+    /// The note that `name`, one of `names`, opens. In a table's cell the pipe
+    /// before its words is escaped: `[[Note\|words]]`.
+    static func note(of name: Pair, in text: NSString) -> String {
+        let start = name.whole.location + 2, hasWords = name.words.location > start
+        let note = text.substring(with: NSRange(location: start, length: (hasWords ? name.words.location - 1 : NSMaxRange(name.words)) - start))
+        return hasWords && note.hasSuffix("\\") ? String(note.dropLast()) : note
+    }
+
     /// The pictures and the comments in `place`: they show, or hide, no words.
     static func outOfWords(in place: NSRange, of text: NSString) -> [NSRange] {
-        let pictures = text.range(of: "![", options: .literal, range: place).location == NSNotFound ? []
-            : ImageAtoms.embedPattern.matches(in: text as String, range: place).map(\.range)
-        return pictures + NoteMarks.comments(in: text, place)
+        embeds(in: place, of: text) + NoteMarks.comments(in: text, place)
+    }
+
+    private static func embeds(in place: NSRange, of text: NSString) -> [NSRange] {
+        guard text.range(of: "![", options: .literal, range: place).location != NSNotFound else { return [] }
+        return ImageAtoms.embedPattern.matches(in: text as String, range: place).map(\.range)
     }
 
     /// The words of `range`, without a mark at its edge whose other half is

@@ -48,14 +48,15 @@ extension EditorSession {
 
     /// Whether `blocks` have a place to go up or down.
     func canMove(_ blocks: [NSRange], up: Bool, in text: NSString) -> Bool {
-        BlockMove.hasPlace(for: blocks, up: up, within: styler.zoom, in: text, fences: styler.fences) { styler.gripBlock(at: $0, in: text) }
+        BlockMove.hasPlace(for: blocks, up: up, within: styler.zoom, in: text, fences: styler.fences,
+                           block: BlockModel.reader(of: text, fences: styler.fences))
     }
 
     /// `blocks` one place up or down; false when they stay.
     @discardableResult
     func move(_ blocks: [NSRange], up: Bool) -> Bool {
         guard let text = textView?.string as NSString?,
-              let move = BlockMove(blocks, up: up, within: styler.zoom, in: text, fences: styler.fences, block: { styler.gripBlock(at: $0, in: text) }) else { return false }
+              let move = BlockMove(blocks, up: up, within: styler.zoom, in: text, fences: styler.fences, block: BlockModel.reader(of: text, fences: styler.fences)) else { return false }
         return carryOut(move)
     }
 
@@ -125,22 +126,19 @@ extension EditorSession {
         }
     }
 
-    // MARK: Delete
+    // MARK: Take out
 
-    /// Takes `blocks` out, all or none, with no empty line left. A caret that
-    /// was in them goes to what took their place.
+    /// Takes `blocks` out, all or none (`BlockRemoval`). A caret that was in
+    /// them goes to what took their place.
     @discardableResult
-    func delete(_ blocks: [NSRange]) -> Bool {
-        guard let view = textView else { return false }
-        let gone = PostBlock.removals(of: blocks, in: view.string as NSString), selection = view.selectedRange()
-        guard let first = gone.first, gone.allSatisfy({ editStaysInZoom($0.range) }) else { return false }
-        let isIn = gone.contains { selection.location <= NSMaxRange($0.range) && $0.range.location <= NSMaxRange(selection) }
+    func takeOut(_ blocks: [NSRange], keepingWords: Bool = false) -> Bool {
+        guard let view = textView, let removal = BlockRemoval(blocks, keepingWords: keepingWords, in: view.string as NSString),
+              removal.edits.allSatisfy({ editStaysInZoom($0.range) }) else { return false }
+        let selection = removal.place(view.selectedRange())
         return changingBlocks {
-            for edit in gone.reversed() { replace(edit.range, with: edit.replacement) }
-            let now = view.string as NSString
-            let place = first.replacement.isEmpty ? BlockGaps.caret(afterRemovalAt: first.range.location, in: now) : first.range.location
-            let left = isIn ? NSRange(location: place, length: 0) : BlockOps.moved(selection, by: gone)
-            return now.length == 0 ? left : recount(around: [min(place, now.length - 1)], after: .moved, keeping: left)
+            for edit in removal.edits.reversed() { replace(edit.range, with: edit.replacement) }
+            if let counted = BlockOps.merged(removal.numbers, in: view.string as NSString) { replace(counted.range, with: counted.replacement) }
+            return selection
         }
     }
 

@@ -20,6 +20,9 @@ final class SearchTests: XCTestCase {
         let source = env["KORE_VAULT"] ?? "/nonexistent", target = source + "-" + suffix
         try? FileManager.default.removeItem(atPath: target)
         try? FileManager.default.copyItem(atPath: source, toPath: target)
+        // Search starts from the notes changed last. All were written at once and the tests before
+        // may have edited some, so the one looked for there could stand under the keyboard.
+        try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: target + "/Pinned thing.md")
         copy = target
     }
 

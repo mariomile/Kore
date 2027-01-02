@@ -13,7 +13,7 @@ extension MacNoteTextView {
         let text = string as NSString, line = BlockModel.line(at: offset, in: text)
         guard line.length > 0, line.location < textStorage.length,
               isRule(line) || textStorage.attribute(.macCard, at: line.location, effectiveRange: nil) != nil || isEmbed(line),
-              let block = styler.gripBlock(at: line, in: text), block.location == line.location else { return nil }
+              let block = BlockModel.reader(of: text, fences: styler.fences)(line), block.location == line.location else { return nil }
         return block
     }
 
@@ -38,7 +38,7 @@ extension MacNoteTextView {
     /// the card, and an item's words are the item's.
     private func isEmbed(_ line: NSRange) -> Bool {
         guard let textStorage, textStorage.attribute(.macEmbed, at: line.location, effectiveRange: nil) != nil else { return false }
-        return textStorage.attribute(.foregroundColor, at: line.location, effectiveRange: nil) as? NSColor == .clear && ListItem.parse((string as NSString).substring(with: line)) == nil
+        return textStorage.attribute(.foregroundColor, at: line.location, effectiveRange: nil) as? NSColor == .clear && NoteLine.onPage(line, in: string as NSString).listItem == nil
     }
 
     /// Keys that go to the start or the end of a line or a paragraph have
@@ -57,7 +57,7 @@ extension MacNoteTextView {
             var at = solid
             while let stop = map.stop(beyond: at, forward: forward) {
                 if !stop.isThing {
-                    setSelectedRange(NSRange(location: { firstWord(after: $0) ?? $0 }(place(on: stop, forward: forward)), length: 0))
+                    setSelectedRange(NSRange(location: words(on: stop, forward: forward), length: 0))
                     return true
                 }
                 at = stop.range
@@ -101,11 +101,8 @@ extension MacNoteTextView {
         if selection.length > 0 {
             return selectedSolid == selection ? BlockModel.line(at: NSMaxRange(selection) - 1, in: text) : nil
         }
-        // More of the same marks go on with the line they are on, and so does a table's rule.
-        guard let first = typed.first, !"-*_`~|: ".contains(first) else { return nil }
-        let line = BlockModel.line(at: selection.location, in: text)
-        guard selection.location == NSMaxRange(MacMarkdownStyler.trimmingNewline(line, text)) else { return nil }
-        return isRule(line) || caretMap?.closingLine(at: selection.location) != nil ? line : nil
+        // With the Markdown in sight a divider is text, and goes on.
+        return styler?.marks != .show && DrawnLine.writesUnder(selection.location, typing: typed, in: text) ? BlockModel.line(at: selection.location, in: text) : nil
     }
 
     /// Return on a selected link's card opens it, as on a picture; on a

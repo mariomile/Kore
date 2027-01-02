@@ -39,14 +39,14 @@ final class TrashedPagesTests: XCTestCase {
 
     func testATabOnTheNoteClosesAndTheOneInItsPlaceComesToTheFront() {
         let tabs = [MacRoute.today, note, .tasks].map(MacTab.init(route:))
-        let left = OpenTabs(tabs: tabs, active: 1).turned(next)
-        XCTAssertEqual(left, OpenTabs(tabs: [tabs[0], tabs[2]], active: 1))
-        XCTAssertEqual(OpenTabs(tabs: tabs, active: 2).turned(next).active, 1, "the tab in front stays in front")
-        XCTAssertEqual(OpenTabs(tabs: Array(tabs.prefix(2)), active: 1).turned(next).active, 0)
+        let left = OpenTabs.Snapshot(tabs: tabs, active: 1).turned(next)
+        XCTAssertEqual(left, OpenTabs.Snapshot(tabs: [tabs[0], tabs[2]], active: 1))
+        XCTAssertEqual(OpenTabs.Snapshot(tabs: tabs, active: 2).turned(next).active, 1, "the tab in front stays in front")
+        XCTAssertEqual(OpenTabs.Snapshot(tabs: Array(tabs.prefix(2)), active: 1).turned(next).active, 0)
     }
 
     func testTheLastTabGivesWayToToday() {
-        let left = OpenTabs(tabs: [MacTab(route: note)], active: 0).turned(next)
+        let left = OpenTabs.Snapshot(tabs: [MacTab(route: note)], active: 0).turned(next)
         XCTAssertEqual(left.tabs.map(\.route), [.today])
         XCTAssertEqual(left.active, 0)
     }
@@ -63,18 +63,18 @@ final class TrashedPagesTests: XCTestCase {
         let session = MacSession()
         session.go(.allNotes)
         session.go(note)
-        let before = session.openTabs
+        let before = session.tabs.snapshot
         session.leave(["Notes/Gone.md"])
-        let after = session.openTabs
+        let after = session.tabs.snapshot
         XCTAssertEqual(session.route, .allNotes)
         XCTAssertEqual(session.departures, [Departure(path: "Notes/Gone.md")])
 
-        XCTAssertTrue(session.comeBack(to: before, from: after))
-        XCTAssertEqual(session.openTabs, before)
+        XCTAssertTrue(session.tabs.comeBack(to: before, from: after))
+        XCTAssertEqual(session.tabs.snapshot, before)
 
         session.leave(["Notes/Gone.md"])
         session.go(.tasks)
-        XCTAssertFalse(session.comeBack(to: before, from: after))
+        XCTAssertFalse(session.tabs.comeBack(to: before, from: after))
         XCTAssertEqual(session.route, .tasks, "where you went since stays")
     }
 

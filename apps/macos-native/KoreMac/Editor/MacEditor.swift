@@ -388,7 +388,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     /// The note is a file, or was one when last looked at.
     private(set) var hasFile = false
     /// The disk was heard of while a save was under way, and not read yet.
-    private var heardWhileSaving = false
+    private var heardMeanwhile = false
 
     private var revealWatch: NSObjectProtocol?
     private var previewWatch: NSObjectProtocol?
@@ -589,7 +589,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
 
     private func set(_ text: String) {
         guard let view = textView, let storage = view.textStorage else { return }
-        let caret = TextChange.caret(view.selectedRange().location, from: storage.string, to: text)
+        let selection = TextChange.selection(view.selectedRange(), from: storage.string, to: text)
         // What agents wrote keeps its place until the text is read again.
         let change = TextChange(from: storage.string, to: text)
         MainActor.assumeIsolated { agentMarks.edited(change.range, change.string) }
@@ -599,7 +599,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
                 // every line it is given again, and the styler styles each one.
                 storage.replaceCharacters(in: change.range, with: change.string)
             }
-            view.setSelectedRange(NSRange(location: caret, length: 0))
+            view.setSelectedRange(selection)
         }
         history.clear()
         view.placeEmbedsSoon()
@@ -775,7 +775,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         guard let storage = textView?.textStorage else { return }
         let text = storage.string as NSString
         let line = text.paragraphRange(for: NSRange(location: min(lineStart, text.length), length: 0))
-        guard let state = ListItem.parse(text.substring(with: MacMarkdownStyler.trimmingNewline(line, text)))?.kind.task else { return }
+        guard let state = NoteLine.onPage(line, in: text).item?.task else { return }
         setTask(lineStart: lineStart, to: state.toggled)
     }
 
@@ -788,40 +788,55 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         let text = storage.string as NSString
         let line = text.paragraphRange(for: NSRange(location: min(lineStart, text.length), length: 0))
         let raw = text.substring(with: line) as NSString
-        guard let item = ListItem.parse(raw as String), let current = item.kind.task, current != state else { return }
-        let r = raw.range(of: "[", options: [], range: NSRange(location: 0, length: item.markerLength))
+        guard let item = NoteLine.onPage(raw as String).item, let current = item.task, current != state else { return }
+        let r = raw.range(of: "[", options: [], range: NSRange(location: 0, length: item.marker.length))
         guard r.location != NSNotFound else { return }
-        let approval = state == .done && current == .waiting ? Vault.approval(at: line.location + r.location, in: storage.string) : nil
-        let edit = approval ?? (range: NSRange(location: line.location + r.location + 1, length: 1), text: state.mark)
+        let box = line.location + r.location
+        if state == .done, current == .waiting { return approve(at: box, in: view) }
         let task = "[ ]" + raw.substring(from: r.location + 3).trimmingCharacters(in: .newlines)
-        let spawned = state == .done && approval == nil && !current.isClosed ? TaskRepeats.spawnLine(afterCompleting: task) : nil
+        let spawned = state == .done && !current.isClosed ? TaskRepeats.spawnLine(afterCompleting: task) : nil
         if state == .done { MainActor.assumeIsolated { MacAppearance.knock() } }
         defer { MainActor.assumeIsolated { view.turnBox(at: line.location) } }
         view.undoManager?.beginUndoGrouping()
         defer { view.undoManager?.endUndoGrouping() }
         view.keepingCaret {
-            if view.shouldChangeText(in: edit.range, replacementString: edit.text) {
-                storage.replaceCharacters(in: edit.range, with: edit.text)
-                view.didChangeText()
-            }
+            view.write(state.mark, over: NSRange(location: box + 1, length: 1))
             guard let spawned else { return }
             let end = NSRange(location: storage.length, length: 0)
-            let block = (storage.string.hasSuffix("\n") ? "" : "\n") + spawned + "\n"
-            guard view.shouldChangeText(in: end, replacementString: block) else { return }
-            storage.replaceCharacters(in: end, with: block)
-            view.didChangeText()
+            view.write((storage.string.hasSuffix("\n") ? "" : "\n") + spawned + "\n", over: end)
         }
+    }
+
+    /// Approves the waiting task whose box is at `box`, one undo step. When
+    /// the file asks for something else by now, the page shows that instead.
+    private func approve(at box: Int, in view: MacNoteTextView) {
+        guard let edit = vault.approval(at: box, in: view.string, of: path, base: base) else {
+            if dirty { flush() } else { checkDisk() }
+            return MainActor.assumeIsolated { _ = MacSession.current?.notify(TaskDesk.changed, failed: true) }
+        }
+        MainActor.assumeIsolated { MacAppearance.knock() }
+        view.undoManager?.beginUndoGrouping()
+        defer { view.undoManager?.endUndoGrouping() }
+        view.keepingCaret { view.write(edit.text, over: edit.range) }
+        // At once: a last step that arrives next must find it approved.
+        flush()
     }
 
     // MARK: Save
 
     /// Saves 0.35 s after the last edit, and 2 s after the first at the
-    /// latest: a crash never takes more, however long nobody pauses.
+    /// latest: a crash never takes more, however long nobody pauses. Only a
+    /// word still being composed puts it off.
     private func scheduleSave() {
         pending?.cancel()
         let first = unsavedSince ?? .now()
         unsavedSince = first
-        let work = DispatchWorkItem { [weak self] in self?.flush() }
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            // Not text yet: `compositionEnded` saves it.
+            guard self.textView?.hasMarkedText() == true else { return self.flush() }
+            self.pending = nil
+        }
         pending = work
         DispatchQueue.main.asyncAfter(deadline: min(.now() + 0.35, first + 2), execute: work)
     }
@@ -982,7 +997,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         let edit = TextChange(from: old, to: new)
         // Before the first change the caret stays (a contact's details land at
         // the end); after it, it moves with the text (icon, cover, property).
-        let caret = NSRange(location: TextChange.caret(view.selectedRange().location, from: old, to: new), length: 0)
+        let selection = TextChange.selection(view.selectedRange(), from: old, to: new)
         view.keepingPlace(writing: new) {
             view.breakUndoCoalescing()
             view.undoManager?.beginUndoGrouping()
@@ -993,7 +1008,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
             if storage.string != old { view.undoManager?.registerUndo(withTarget: self) { session in session.rewrite { _ in old } } }
             // Once zoomed again: the whole note shows the caret's page as a card.
             guard storage.string == new else { return }
-            view.setSelectedRange(caret)
+            view.setSelectedRange(selection)
         }
         guard storage.string == new else { return }
         flush()
@@ -1114,7 +1129,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     /// first, and their save merges.
     func checkDisk() {
         guard movedTo == nil, !dirty, pending == nil else { return }
-        guard saving == 0 else { heardWhileSaving = true; return }
+        guard saving == 0, textView?.hasMarkedText() != true else { heardMeanwhile = true; return }
         guard let disk = try? vault.read(path) else { return }
         hasFile = true
         guard disk != base else { return }
@@ -1129,10 +1144,16 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         if disk != textView?.string { set(disk) }
     }
 
-    /// Once the last save under way has ended.
+    /// The word being composed is text now, or gone: what waited for it goes on.
+    func compositionEnded() {
+        if dirty, pending == nil { scheduleSave() }
+        readWhatWasHeard()
+    }
+
+    /// Once the last save under way has ended, or the word being composed.
     private func readWhatWasHeard() {
-        guard heardWhileSaving, saving == 0 else { return }
-        heardWhileSaving = false
+        guard heardMeanwhile, saving == 0 else { return }
+        heardMeanwhile = false
         checkDisk()
     }
 }

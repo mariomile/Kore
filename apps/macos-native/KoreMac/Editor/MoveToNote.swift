@@ -11,7 +11,7 @@ extension EditorSession {
         guard let view = textView, view.isEditable else { return }
         let text = view.string as NSString
         let line = PageBlocks.ownLine(at: view.selectedRange().location, in: text)
-        guard styler.gripBlock(at: line, in: text) != nil, styler.zoom?.location != line.location,
+        guard BlockModel.reader(of: text, fences: styler.fences)(line) != nil, styler.zoom?.location != line.location,
               let row = view.firstLineFrame(line) else { NSSound.beep(); return }
         pickNoteToMove(line, at: row)
     }
@@ -91,9 +91,8 @@ extension EditorSession {
         changedOnDisk(target)
         view.undoManager?.beginUndoGrouping()
         if !copying {
-            let place = takeOut(block)
+            takeOut([block])
             retargetOwnLinks(links)
-            placeCaret(place)
         }
         registerMoveUndo(landing, in: target)
         view.undoManager?.endUndoGrouping()

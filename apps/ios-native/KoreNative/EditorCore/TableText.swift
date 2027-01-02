@@ -134,9 +134,11 @@ struct TableText {
         columns.insert(nil, at: at)
     }
 
-    /// Takes a row of the body out.
+    /// Takes a row of the body out. The only one of a table with an id is
+    /// emptied: with the id after its dashes it would be no table.
     mutating func removeRow(_ index: Int) {
         guard bodyRows.contains(index) else { return }
+        if bodyRows.count == 1, !id.isEmpty { return empty(rows: index...index, columns: 0...width) }
         rows.remove(at: index)
     }
 

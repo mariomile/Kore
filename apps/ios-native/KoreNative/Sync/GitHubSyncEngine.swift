@@ -89,7 +89,8 @@ final class GitHubSyncState {
 /// - **Only one side changed:** the change goes to the other.
 /// - **Both changed a note:** merged line by line with `NoteMerge`; same-line
 ///   clashes keep both versions. A file that is not text keeps the GitHub
-///   copy, and this iPhone's copy stays beside it (never lose writing).
+///   copy, and this iPhone's copy stays beside it (never lose writing). A
+///   note whose agreed text can't be downloaded now waits for the next sync.
 /// - **Deleted on one side, edited on the other:** the edit wins.
 /// - **No mass deletions:** a cycle that would delete many files, here or in
 ///   GitHub, waits for the user's yes (`isMassDeletion`, the Mac's rule).
@@ -109,6 +110,8 @@ actor GitHubSyncEngine {
         var paused: Paused?
         /// Files over the size cap, which stay on this iPhone.
         var tooLarge: [String] = []
+        /// Why a merge was left for the next sync, the other files done.
+        var waiting: GitHubError?
     }
 
     /// A file this iPhone does not upload: the phone holds a file in memory
@@ -184,10 +187,10 @@ actor GitHubSyncEngine {
                 return Outcome(paused: .outgoing(deleted: plan.deletes.count, tracked: max(state.count, remote.files.count)), tooLarge: tooLarge)
             }
             guard !plan.uploads.isEmpty || !plan.deletes.isEmpty else {
-                state.arrived(head: head, tree: tree)
-                return Outcome(tooLarge: tooLarge)
+                if plan.waiting == nil { state.arrived(head: head, tree: tree) }
+                return Outcome(tooLarge: tooLarge, waiting: plan.waiting)
             }
-            if try await push(plan, remote: remote, head: head, tree: tree) { return Outcome(tooLarge: tooLarge) }
+            if try await push(plan, remote: remote, head: head, tree: tree) { return Outcome(tooLarge: tooLarge, waiting: plan.waiting) }
             // Another device pushed first: take its changes in and go again.
         }
         throw GitHubError.rejected("The repository kept changing while syncing. Kore will try again.")
@@ -296,6 +299,9 @@ actor GitHubSyncEngine {
         var deletes: [String] = []
         /// Files whose state entry only needs to follow the disk.
         var agreed: [(path: String, blob: String, local: Local, mode: String)] = []
+        /// A merge was left for the next sync: this one did not arrive at
+        /// GitHub's commit, so that one reads its files again. The first error.
+        var waiting: GitHubError?
 
         var incomingDeletes: Int { removals.count }
     }
@@ -367,7 +373,12 @@ actor GitHubSyncEngine {
             if finished % Self.saveEvery == 0 { state.save() }
         }
         for merge in plan.merges {
-            if let upload = try await merged(merge.path, base: merge.base, theirs: merge.theirs) { plan.uploads.append(upload) }
+            let base: String?
+            do { base = try await agreedText(merge.path, merge.base) } catch let error as GitHubError {
+                plan.waiting = plan.waiting ?? error
+                continue
+            }
+            if let upload = try await merged(merge.path, base: base, theirs: merge.theirs) { plan.uploads.append(upload) }
         }
         state.save()
     }
@@ -375,23 +386,26 @@ actor GitHubSyncEngine {
     /// What the file at `path` holds now, nil for no file.
     private func bytes(at path: String) -> Data? { try? Data(contentsOf: vault.url(for: path)) }
 
+    /// The text both sides of a note started from; nil when there is none.
+    private func agreedText(_ path: String, _ blob: String?) async throws -> String? {
+        guard let blob, Self.isText(path) else { return nil }
+        do { return String(data: try await api.blob(link, sha: blob), encoding: .utf8) } catch GitHubError.missing { return nil }
+    }
+
     /// Both sides changed a file. Returns the upload when the result differs from GitHub's copy.
     private func merged(_ path: String, base: String?, theirs: GitHubSyncState.Entry) async throws -> (path: String, mode: String)? {
         let theirData = try await api.blob(link, sha: theirs.blob)
-        var ancestor = ""
-        if let base, Self.isText(path), let data = try? await api.blob(link, sha: base) { ancestor = String(data: data, encoding: .utf8) ?? "" }
         // Everything is here: the file is read only now, and written over what it held then.
-        return try vault.deciding(path) { try mergeAlone(path, ancestor: ancestor, theirData: theirData, theirs: theirs) }
+        return try vault.deciding(path) { try mergeAlone(path, base: base, theirData: theirData, theirs: theirs) }
     }
 
-    private func mergeAlone(_ path: String, ancestor: String, theirData: Data, theirs: GitHubSyncState.Entry) throws -> (path: String, mode: String)? {
+    private func mergeAlone(_ path: String, base: String?, theirData: Data, theirs: GitHubSyncState.Entry) throws -> (path: String, mode: String)? {
         let url = vault.url(for: path)
         let mine = try Data(contentsOf: url)
         if Self.isText(path), let ours = String(data: mine, encoding: .utf8), let incoming = String(data: theirData, encoding: .utf8) {
             // Nil when a side already carries conflict markers: both versions
             // stay in the note, one after the other. Never a copy file for a note.
-            let result = NoteMerge.merge(base: ancestor, ours: ours, theirs: incoming, newer: .theirs)
-                ?? NoteMerge.keepBoth(base: "", ours: ours, theirs: incoming, newer: .theirs)
+            let result = if let base { NoteMerge.keepBoth(base: base, ours: ours, theirs: incoming, newer: .theirs) } else { NoteMerge.union(ours: ours, theirs: incoming, newer: .theirs) }
             if NoteMerge.same(result, incoming) {
                 try write(theirData, to: path, over: mine, blob: theirs.blob, mode: theirs.mode)
                 return nil
@@ -461,7 +475,7 @@ actor GitHubSyncEngine {
         guard try await api.moveBranch(link, to: commit) == .moved else { return false }
         for (path, entry) in sent { state.set(path, entry) }
         for path in deletes { state.forget(path) }
-        state.arrived(head: commit, tree: base)
+        if plan.waiting == nil { state.arrived(head: commit, tree: base) }
         return true
     }
 

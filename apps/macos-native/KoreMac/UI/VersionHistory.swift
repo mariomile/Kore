@@ -303,8 +303,9 @@ extension MacSession {
     /// brings today's back, unless the note was written in since.
     func restore(_ item: HistoryItem, in handle: EditorHandle) {
         guard let before = handle.text else { return }
-        handle.rewrite { _ in item.text }
-        notify("Restored the version of \(item.moment)", undo: { handle.rewrite { $0 == item.text ? before : $0 } })
+        let text = NoteVersions.restored(item.text, over: before)
+        handle.rewrite { _ in text }
+        notify("Restored the version of \(item.moment)", undo: { handle.rewrite { $0 == text ? before : $0 } })
     }
 }
 

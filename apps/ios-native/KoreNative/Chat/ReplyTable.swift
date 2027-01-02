@@ -1,6 +1,6 @@
 import Foundation
 
-/// A Markdown table in a reply, read for both apps: the header, the rows cut
+/// A Markdown table in a reply, read as a note's for both apps: the header, the rows cut
 /// or filled to its columns, and the side each column hangs from.
 struct ReplyTable: Equatable {
     typealias Side = EditorSyntax.ColumnSide
@@ -12,67 +12,23 @@ struct ReplyTable: Equatable {
     /// The table that starts at `lines[index]`, moving `index` past it; nil
     /// leaves the line to be read as text.
     static func read(_ lines: [String], at index: inout Int) -> ReplyTable? {
-        let head = lines[index].trimmingCharacters(in: .whitespaces)
-        guard head.contains("|") else { return nil }
-        let next = index + 1 < lines.count ? lines[index + 1].trimmingCharacters(in: .whitespaces) : ""
-        let header = cells(head)
-        guard let sides = sides(next), sides.count == header.count else { return nil }
-        index += 2
-        var rows: [[String]] = []
-        while index < lines.count {
-            let line = lines[index].trimmingCharacters(in: .whitespaces)
-            // A row looks like its header; a list item naming `[[Note|label]]` is no row.
-            guard head.hasPrefix("|") ? line.hasPrefix("|") : isBareRow(line) else { break }
-            let row = cells(line)
-            rows.append(header.indices.map { $0 < row.count ? row[$0] : "" })
-            index += 1
+        guard let table = EditorSyntax.table(in: lines, at: index) else { return nil }
+        let header = cells(table.rows[0])
+        guard table.sides.count == header.count else { return nil }
+        index += table.rows.count
+        let rows = table.rows.dropFirst(2).map { row in
+            let row = cells(row)
+            return header.indices.map { $0 < row.count ? row[$0] : "" }
         }
-        return ReplyTable(header: header, rows: rows, sides: sides)
+        return ReplyTable(header: header, rows: rows, sides: table.sides)
     }
 
-    /// The columns of `|---|:--:|---:|`, nil for any other line.
-    private static func sides(_ line: String) -> [Side]? {
-        guard line.contains("|"), line.contains("-") else { return nil }
-        var sides: [Side] = []
-        for cell in cells(line) {
-            guard cell.wholeMatch(of: /:?-+:?/) != nil else { return nil }
-            sides.append(!cell.hasSuffix(":") ? .leading : cell.hasPrefix(":") ? .center : .trailing)
-        }
-        return sides
-    }
-
-    /// A row of a table written without outer pipes.
-    private static func isBareRow(_ line: String) -> Bool {
-        line.contains("|") && line.prefixMatch(of: /#{1,6}\s|[-*+>]\s|\d+[.)]\s|```/) == nil
-    }
-
-    /// The cells between the pipes. `\|` is a pipe in the text, and the one in
-    /// `[[Note|label]]` belongs to the link.
-    private static func cells(_ line: String) -> [String] {
-        var cells: [String] = [], cell = "", inLink = false
-        for index in line.indices {
-            let character = line[index]
-            guard character == "|" else {
-                cell.append(character)
-                if character == "[", cell.hasSuffix("[[") { inLink = line[index...].contains("]]") }
-                if character == "]", cell.hasSuffix("]]") { inLink = false }
-                continue
-            }
-            if cell.last == "\\" {
-                cell.removeLast()
-                cell.append("|")
-            } else if inLink {
-                cell.append("|")
-            } else if index > line.startIndex {
-                cells.append(cell)
-                cell = ""
-            }
-        }
-        // The closing pipe ends the row; it opens no column.
-        if !cell.trimmingCharacters(in: .whitespaces).isEmpty || cells.isEmpty { cells.append(cell) }
-        return cells.map { text in
-            let text = text.trimmingCharacters(in: .whitespaces)
-            return text.contains("<") ? text.replacing(/<br\s*\/?>/.ignoresCase(), with: "\n") : text
+    /// The Markdown of each cell, a `\|` as the pipe it is and a `<br>` as its new line.
+    private static func cells(_ row: String) -> [String] {
+        EditorSyntax.tableCells(row).cells.map { cell in
+            var letters = Array(row.utf16)[Range(cell)!]
+            for found in EditorSyntax.breaks(in: letters).reversed() { letters.replaceSubrange(found, with: [10]) }
+            return String(decoding: letters, as: UTF16.self).replacingOccurrences(of: "\\|", with: "|").trimmingCharacters(in: .whitespaces)
         }
     }
 

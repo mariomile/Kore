@@ -17,6 +17,35 @@ final class TaskPostponeTests: XCTestCase {
         TaskPostpone.stops(due: due.map { date($0) }, time: time, now: now, calendar: calendar)
     }
 
+    // MARK: The row it leaves
+
+    private func task(_ offset: Int, _ raw: String) -> TaskItem {
+        TaskItem(notePath: "List.md", offset: offset, raw: raw, text: raw, noteTitle: "List", noteModified: .distantPast)
+    }
+
+    /// Ticked rows stay where they were, each under the one it was under.
+    func testATickedRowStaysInItsPlace() {
+        let rows = (0..<4).map { task($0, "[ ] \($0)") }
+        let states = [rows[1].id: RowState(tick: .init(task: rows[1], above: rows[0].id)), rows[2].id: RowState(tick: .init(task: rows[2], above: rows[1].id))]
+        XCTAssertEqual(RowState.rows([rows[0], rows[3]], states), rows)
+    }
+
+    /// What is done to one row says nothing of another: with a tick's list and
+    /// a move's apart, taking one back showed all the others again.
+    func testARowThatLeftHidesUntilItsNoteIsRead() {
+        let one = task(0, "[ ] one"), two = task(9, "[ ] two"), dated = task(0, "[ ] one [[2026-12-31]]")
+        var states = [one.id: RowState(left: one, isFlying: true), two.id: RowState(left: two)]
+        XCTAssertEqual(RowState.rows([one, two], states), [])
+        states[two.id]?.left = nil
+        XCTAssertEqual(RowState.rows([one, two], states), [two], "only the one taken back")
+        XCTAssertEqual(RowState.rows([dated], states), [], "still on its way")
+        states[one.id]?.isFlying = false
+        XCTAssertEqual(RowState.rows([one, two], states), [two], "listed as it was")
+        XCTAssertEqual(RowState.rows([dated], states), [dated], "its note was read")
+        XCTAssertEqual(RowState.settled(states, in: [one, two]), [one.id: RowState(left: one)])
+        XCTAssertEqual(RowState.settled(states, in: [dated, two]), [:])
+    }
+
     // 30 December 2026 is a Wednesday.
     func testTheNearestDaysComeFirst() {
         let found = stops(now: date(30, 10))
@@ -57,10 +86,10 @@ final class TaskPostponeTests: XCTestCase {
             guard let day = stop.day else { continue }
             let task = TaskItem(notePath: "Plan.md", offset: 0, raw: "[ ] Call Ada [[\(TaskDates.iso.string(from: day))]]", text: "Call Ada", noteTitle: "Plan", noteModified: .now)
             for view in [TaskView.today, .upcoming, .all] {
-                let groups = view.groups([task], layout: .standard, now: now).map(\.id)
+                let groups = view.groups([task], layout: .standard, now: now, projects: .none).map(\.id)
                 switch TaskPostpone.home(of: day, in: view, now: now) {
                 case .group(let id): XCTAssertEqual(groups, [id], "\(stop.title) in \(view)")
-                case .view(let other): XCTAssertEqual([groups.count, other.groups([task], layout: .standard, now: now).count], [0, 1], "\(stop.title) in \(view)")
+                case .view(let other): XCTAssertEqual([groups.count, other.groups([task], layout: .standard, now: now, projects: .none).count], [0, 1], "\(stop.title) in \(view)")
                 case .here: XCTFail("\(view) goes by days")
                 }
             }
@@ -72,7 +101,7 @@ final class TaskPostponeTests: XCTestCase {
         let now = Calendar.current.date(bySettingHour: 10, minute: 0, second: 0, of: .now)!
         let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: now)!
         let task = TaskItem(notePath: "Plan.md", offset: 0, raw: "[/] Call Ada @claude [[\(TaskDates.iso.string(from: tomorrow))]]", text: "Call Ada @claude", noteTitle: "Plan", noteModified: .now)
-        XCTAssertEqual(TaskView.today.groups([task], layout: .standard, now: now).map(\.id), ["today"])
+        XCTAssertEqual(TaskView.today.groups([task], layout: .standard, now: now, projects: .none).map(\.id), ["today"])
         XCTAssertEqual(TaskPostpone.home(of: tomorrow, working: task.assignee != nil && task.isInProgress, in: .today, now: now), .group("today"))
     }
 

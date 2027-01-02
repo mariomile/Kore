@@ -44,8 +44,8 @@ struct SidebarTabs: View {
         Shelf(title: "Tabs") {
             // Tauri's list sits 8 pt under its title (mt-2).
             Color.clear.frame(height: 7)
-            ForEach(Array(session.tabs.enumerated()), id: \.element.id) { index, tab in
-                SidebarTabRow(tab: tab, index: index, active: tab.id == session.tabs[session.active].id)
+            ForEach(Array(session.tabs.all.enumerated()), id: \.element.id) { index, tab in
+                SidebarTabRow(tab: tab, index: index, active: tab.id == session.tabs.front.id)
                     .transition(.opacity)
             }
             SidebarRow(icon: "Plus", label: "New tab", active: newTabOpen) { newTabOpen = true }
@@ -54,7 +54,7 @@ struct SidebarTabs: View {
                 .accessibilityIdentifier("tabs.new")
                 .popover(isPresented: $newTabOpen, arrowEdge: .trailing) { NewTabPicker { newTabOpen = false } }
         }
-        .animation(MacTokens.snappy, value: session.tabs.map(\.id))
+        .animation(MacTokens.snappy, value: session.tabs.all.map(\.id))
     }
 }
 
@@ -94,7 +94,7 @@ private struct SidebarTabRow: View {
             Spacer(minLength: 0)
             // A pinned tab has no ×.
             if !tab.isPinned {
-                Button { session.close(tab.id) } label: {
+                Button { session.tabs.close(tab.id) } label: {
                     KoreIcon(name: "Close", size: 12)
                         .foregroundStyle(MacTokens.textMuted)
                         .frame(width: 20, height: 20)
@@ -115,7 +115,7 @@ private struct SidebarTabRow: View {
             .fill(active ? MacTokens.surfaceActive : hovering || targeted ? MacTokens.surfaceHover : .clear)
             .toneFade(hovering).animation(MacTokens.snappy, value: active))
         .contentShape(RoundedRectangle(cornerRadius: MacTokens.radiusLg, style: .continuous))
-        .onTapGesture { session.select(tab.id) }
+        .onTapGesture { session.tabs.select(tab.id) }
         .modifier(TabClicks(tab: tab.id))
         .onHover { hovering = $0 }
         .help(session.title(of: tab.route))
@@ -128,7 +128,7 @@ private struct SidebarTabRow: View {
         }
         .dropDestination(for: TabDrag.self) { drags, _ in
             guard let id = drags.first?.tab else { return false }
-            withAnimation(MacTokens.snappy) { session.moveTab(id, to: tab.id) }
+            withAnimation(MacTokens.snappy) { session.tabs.move(id, to: tab.id) }
             return true
         } isTargeted: { targeted = $0 }
         .contextMenu { MenuItems(items: MenuAction.tab(tab, in: session)) }

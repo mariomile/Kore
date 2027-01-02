@@ -73,17 +73,27 @@ extension Vault {
         try WriteTurns.shared.hold(paths.map(url(for:)), body)
     }
 
-    /// Changes a note that is there, from the text it holds now. Returns
-    /// what it holds after; the same text writes nothing.
+    /// Changes a note that is there, from the text it holds now. The same
+    /// text writes nothing.
     @discardableResult
-    func edit(_ path: String, _ next: (String) throws -> String) throws -> String {
-        var text = ""
-        try change(path) { onDisk in
+    func edit(_ path: String, _ next: (String) throws -> String) throws -> NoteChange {
+        try write(path) { onDisk in
             guard let onDisk else { throw CocoaError(.fileReadNoSuchFile) }
-            text = try next(onDisk)
-            return text == onDisk ? nil : text
+            return try next(onDisk)
         }
-        return text
+    }
+
+    /// The same for a note that may not be there yet (nil), which it makes.
+    /// Returns what this very write found and left, never what another writer
+    /// added after it.
+    @discardableResult
+    func write(_ path: String, _ next: (String?) throws -> String) throws -> NoteChange {
+        var done = NoteChange(path: path, before: nil, after: "")
+        try change(path) { onDisk in
+            done = NoteChange(path: path, before: onDisk, after: try next(onDisk))
+            return done.isEmpty ? nil : done.after
+        }
+        return done
     }
 
     // MARK: Writers outside Kore

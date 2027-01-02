@@ -80,6 +80,7 @@ for scheme in light dark; do
     -only-testing:KoreNativeUITests/SelectionTests/testASwipeOnALongDaySelectsWhileTyping \
     -only-testing:KoreNativeUITests/CaretTests/testATapPlacesTheCaretOnce \
     -only-testing:KoreNativeUITests/CaretTests/testATapInALongNoteKeepsItsPlace \
+    -only-testing:KoreNativeUITests/TabBarFlowTests/testTheNotesHomeShowsNotesAsCards \
     -only-testing:KoreNativeUITests/PropertiesFoldTests/testWideValuesStayOnThePage
   end_stage "screens $scheme"
 done

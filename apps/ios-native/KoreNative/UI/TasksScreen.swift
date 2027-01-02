@@ -11,21 +11,8 @@ struct TasksScreen: View, Equatable {
 
     @Environment(VaultStore.self) private var store
     @Environment(\.openNote) private var openNote
-    /// Ticked and still on screen: kept here because the reload that follows
-    /// the save no longer lists them.
-    @State private var ticked: [String: TaskItem] = [:]
-    /// Where each ticked task sat: the id of the row just above it (nil for
-    /// the first row). The reload after the save drops it from the list, and
-    /// it goes back in at that place, so it never jumps while it plays out.
-    @State private var above: [String: String?] = [:]
-    /// Archived: left the list but still in the last load (`Self.key`): dropped once a
-    /// load no longer lists them, so a task opened again elsewhere shows.
-    @State private var hidden: Set<String> = []
-    /// Given another day here, by id, as they were: such a row leaves at once,
-    /// and shows again where it belongs once the list has read its note.
-    @State private var moved: [String: TaskItem] = [:]
-    /// On their way there: shown nowhere until they land.
-    @State private var flying: Set<String> = []
+    /// What was done here to a row, by task, until the list has read it.
+    @State private var states: [TaskItem.ID: RowState] = [:]
     @State private var drag = PostponeDrag()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var done = 0
@@ -48,8 +35,7 @@ struct TasksScreen: View, Equatable {
     /// What the groups on screen are worked out from.
     private struct ShownKey: Equatable {
         let board: TaskBoard.Source, pinned: Set<String>, typed: String, view: TaskView, filters: TaskFilters, person: TaskPerson
-        let ticked: [String: TaskItem], above: [String: String?], hidden: Set<String>, order: [String: Int]
-        let moved: [String: TaskItem], flying: Set<String>
+        let states: [TaskItem.ID: RowState], order: [String: Int]
     }
     @State private var shownOnce = Once<ShownKey, [TaskGroup]>()
     @State private var showFilters = false
@@ -66,7 +52,7 @@ struct TasksScreen: View, Equatable {
         let typed = query.trimmingCharacters(in: .whitespaces)
         let key = ShownKey(
             board: board.source, pinned: shownPins, typed: typed, view: view, filters: filters, person: person,
-            ticked: ticked, above: above, hidden: hidden, order: order, moved: moved, flying: flying)
+            states: states, order: order)
         let shown = shownOnce(key) {
             groups(of: rows.filter { typed.isEmpty || $0.text.localizedStandardContains(typed) || $0.noteTitle.localizedStandardContains(typed) })
         }
@@ -98,8 +84,9 @@ struct TasksScreen: View, Equatable {
                 HStack(spacing: Tokens.space2) {
                     SearchPill(placeholder: "Search tasks…", text: $query, focused: $searchFocused)
                     // This session's completed tasks, hidden at a tap.
-                    if !ticked.isEmpty {
-                        KoreIconButton(icon: "Archive", label: "Archive \(ticked.count) completed", action: archive)
+                    let ticked = states.values.count { $0.tick != nil }
+                    if ticked > 0 {
+                        KoreIconButton(icon: "Archive", label: "Archive \(ticked) completed", action: archive)
                             .transition(.scale.combined(with: .opacity))
                     }
                     KoreIconButton(icon: "Sliders", label: "Task filters", lit: filters != TaskFilters() || person != .everyone) { showFilters = true }
@@ -153,7 +140,7 @@ struct TasksScreen: View, Equatable {
         .sheet(item: $opened, onDismiss: { focusEdit = false }) { opened in
             let task = opened.task
             if opened.editing {
-                TaskEditSheet(task: task, noteTitle: task.noteTitle, completed: (ticked[task.id] != nil) != task.checked, autoFocus: focusEdit, picksDay: opened.picksDay) { text, due, time, priority in
+                TaskEditSheet(task: task, noteTitle: task.noteTitle, completed: isTicked(task) != task.checked, autoFocus: focusEdit, picksDay: opened.picksDay) { text, due, time, priority in
                     Task {
                         // The first time a time is set, ask to notify at it.
                         if time != nil, time != task.dueTime { await TaskReminders.requestIfNeeded() }
@@ -174,8 +161,8 @@ struct TasksScreen: View, Equatable {
                     self.opened = OpenedTask(task: task, editing: false)
                 }
             } else {
-                TaskThreadSheet(task: task, agents: TaskPerson.agents(in: board.open ?? [])) { step, thread in
-                    await take(step, on: task, in: thread)
+                TaskThreadSheet(task: task, agents: TaskPerson.agents(in: board.open ?? [])) { step in
+                    await take(step, on: task)
                 } edit: {
                     self.opened = OpenedTask(task: task, editing: true)
                 } openNote: { note in
@@ -222,8 +209,7 @@ struct TasksScreen: View, Equatable {
         }
         .onChange(of: board.source) {
             if order.isEmpty { rerank() }
-            if !hidden.isEmpty { hidden.formIntersection(((board.open ?? []) + (board.done ?? [])).map(Self.key)) }
-            if !moved.isEmpty { moved = moved.filter { id, task in board.open?.contains { $0.id == id && $0.raw == task.raw } == true } }
+            if !states.isEmpty { states = RowState.settled(states, in: (board.open ?? []) + (board.done ?? [])) }
         }
     }
 
@@ -231,7 +217,7 @@ struct TasksScreen: View, Equatable {
 
     /// Apart from the list, which the compiler cannot type-check in one piece.
     private func row(_ task: TaskItem, in group: TaskGroup) -> some View {
-        TaskRow(task: task, ticked: (ticked[task.id] != nil) != task.checked,
+        TaskRow(task: task, ticked: isTicked(task) != task.checked,
                 context: TaskRow.Context(showsPerson: !board.people.isEmpty || task.assignee != nil, showsDay: group.id != "today")) {
             tick(task)
         } open: {
@@ -295,7 +281,7 @@ struct TasksScreen: View, Equatable {
                             .lineLimit(1)
                             .foregroundStyle(Color(token: style.labelColor))
                         // One just ticked is still on screen, and no longer counted.
-                        let count = group.count - (group.tasks + group.folded).count { ticked[$0.id] != nil }
+                        let count = group.count - (group.tasks + group.folded).count { isTicked($0) }
                         Text("\(count)")
                             .font(.kore(.secondary))
                             .monospacedDigit()
@@ -332,45 +318,25 @@ struct TasksScreen: View, Equatable {
     /// the place they were ticked in, minus those that already left.
     private var rows: [TaskItem] {
         let listed = view == .done ? board.done ?? [] : (board.open ?? []) + (filters.archived ? board.done ?? [] : [])
-        var rows = listed.filter { ticked[$0.id] == nil }
-        var waiting = ticked.values.sorted { $0.id < $1.id }
-        // A ticked row can sit under another ticked row: place in passes.
-        while !waiting.isEmpty {
-            let before = waiting.count
-            waiting.removeAll { task in
-                guard let anchor = above[task.id] ?? nil else {
-                    rows.insert(task, at: 0)
-                    return true
-                }
-                guard let index = rows.firstIndex(where: { $0.id == anchor }) else { return false }
-                rows.insert(task, at: index + 1)
-                return true
-            }
-            if waiting.count == before { rows += waiting; break }
-        }
-        return rows.filter { !hidden.contains(Self.key($0)) && !flying.contains($0.id) && moved[$0.id]?.raw != $0.raw }
+        return RowState.rows(listed, states)
     }
 
-    private static func key(_ task: TaskItem) -> String { "\(task.id)|\(task.checked ? "done" : "open")" }
+    private func isTicked(_ task: TaskItem) -> Bool { states[task.id]?.tick != nil }
 
     /// Ticks an open task (or, in Done, opens a ticked one): the row stays
     /// in place, struck through, a beat, then leaves, and Undo offers it back.
     private func tick(_ task: TaskItem) {
-        let undo = ticked[task.id] != nil
-        if !undo {
-            let shown = rows
-            above[task.id] = shown.firstIndex(where: { $0.id == task.id }).flatMap { $0 > 0 ? shown[$0 - 1].id : nil }
-        }
-        withAnimation(.koreSnappy) { ticked[task.id] = undo ? nil : task }
+        let undo = isTicked(task), shown = rows
+        let above = shown.firstIndex { $0.id == task.id }.flatMap { $0 > 0 ? shown[$0 - 1].id : nil }
+        withAnimation(.koreSnappy) { states[task.id, default: RowState()].tick = undo ? nil : RowState.Tick(task: task, above: above) }
         if !undo { done += 1 }
         Task {
             guard await store.toggle(task) else {
-                ticked[task.id] = nil
-                above[task.id] = nil
+                states[task.id]?.tick = nil
                 refused(task.checked ? "Reopening task" : "Completing task")
                 return
             }
-            guard !undo else { above[task.id] = nil; return }
+            guard !undo else { return }
             // The row stays, struck through, until Archive; Undo waits a while.
             withAnimation(.koreSnappy) { undoable = task }
             try? await Task.sleep(for: .seconds(4))
@@ -381,9 +347,10 @@ struct TasksScreen: View, Equatable {
     /// Hides this session's completed tasks, as Kore's Archive does.
     private func archive() {
         withAnimation(.koreSmooth) {
-            for task in ticked.values where board.lists(task) { hidden.insert(Self.key(task)) }
-            ticked = [:]
-            above = [:]
+            for (id, state) in states {
+                guard let task = state.tick?.task else { continue }
+                states[id] = board.lists(task) ? RowState(left: task) : nil
+            }
             undoable = nil
         }
     }
@@ -431,24 +398,27 @@ struct TasksScreen: View, Equatable {
 
     /// A write the note's file refused (the line moved under us): the haptic,
     /// and the pill that says what did not happen (Tauri's operations pill).
-    private func refused(_ label: String) {
+    private func refused(_ label: String, _ why: String? = nil) {
         stale += 1
-        Operations.shared.fail(label, "The note has changed. Try again in a moment.")
+        Operations.shared.fail(label, why ?? "The note has changed. Try again in a moment.")
     }
 
     /// The user's step on an agent's task: written in its note, then said
-    /// with an Undo. False when the note refused it.
-    private func take(_ step: TaskStep, on task: TaskItem, in thread: TaskThread) async -> Bool {
+    /// with an Undo.
+    private func take(_ step: TaskStep, on task: TaskItem) async -> TaskBatch {
         let batch = await store.take(step, on: task)
-        guard batch.failed == 0 else { refused("Changing task"); return false }
+        guard batch.failed == 0 else {
+            refused("Changing task", batch.isStale ? nil : batch.refusal?.localizedDescription)
+            return batch
+        }
         acted += 1
-        if let text = step.outcome(for: task, in: thread) { say(text, icon: step.icon, undoing: batch.rewrites) }
-        return true
+        if let text = step.outcome(for: task) { say(text, icon: step.icon, undoing: batch.changes) }
+        return batch
     }
 
     /// Says what was done, with an Undo, for a while.
-    private func say(_ text: String, icon: String, undoing rewrites: [NoteRewrite]) {
-        let made = TaskNotice(text: text, icon: icon, rewrites: rewrites)
+    private func say(_ text: String, icon: String, undoing changes: [NoteChange], moved: TaskItem.ID? = nil) {
+        let made = TaskNotice(text: text, icon: icon, changes: changes, moved: moved)
         withAnimation(.koreSnappy) { notice = made }
         Task {
             try? await Task.sleep(for: .seconds(5))
@@ -458,7 +428,7 @@ struct TasksScreen: View, Equatable {
 
     /// One that waits for an ok is approved first, one just ticked is done.
     private func canPostpone(_ task: TaskItem) -> Bool {
-        !task.checked && ticked[task.id] == nil && !task.waitsForApproval
+        !task.checked && !isTicked(task) && !task.waitsForApproval
     }
 
     /// Gives a task the day its row was let go on. The row flies to where that
@@ -475,45 +445,47 @@ struct TasksScreen: View, Equatable {
         let leaves = home != .here && home != .group(group)
         if leaves {
             withAnimation(.koreSnappy) {
-                moved[task.id] = task
-                flying.insert(task.id)
+                states[task.id] = RowState(left: task, isFlying: true)
             }
             Task {
                 await drag.fly(to: home, from: view, still: reduceMotion)
-                withAnimation(.koreSnappy) { _ = flying.remove(task.id) }
+                withAnimation(.koreSnappy) { states[task.id]?.isFlying = false }
             }
         } else {
             drag.settle()
         }
         Task {
             let batch = await store.changeTasks([task]) {
-                _ = try $0.updateTask($1, text: $1.editableWords, due: day, time: time, priority: $1.priority)
+                try $0.updateTask($1, text: $1.editableWords, due: day, time: time, priority: $1.priority)
             }
             guard batch.failed == 0 else {
-                withAnimation(.koreSnappy) { moved[task.id] = nil }
+                withAnimation(.koreSnappy) { states[task.id]?.left = nil }
                 refused("Moving task")
                 return
             }
             acted += 1
-            say(stop.outcome, icon: "CalendarDays", undoing: batch.rewrites)
+            say(stop.outcome, icon: "CalendarDays", undoing: batch.changes, moved: task.id)
             if time != nil, time != task.dueTime { await TaskReminders.requestIfNeeded() }
         }
     }
 
     private func takeBack(_ made: TaskNotice) {
-        // A moved task's old line is back: its row has no reason to stay hidden.
-        withAnimation(.koreSnappy) { notice = nil; moved = [:] }
-        Task { if !(await store.undo(made.rewrites)) { refused("Undoing") } }
+        withAnimation(.koreSnappy) {
+            notice = nil
+            // Its old line is back: its row has no reason to stay hidden.
+            if let moved = made.moved { states[moved]?.left = nil }
+        }
+        Task { if !(await store.undo(made.changes)) { refused("Undoing") } }
     }
 
     /// Puts a task that already left back: unticks it in its file.
     private func undo(_ task: TaskItem) {
         withAnimation(.koreSnappy) { undoable = nil }
         // Still struck on screen: ticking again opens it.
-        if ticked[task.id] != nil { tick(task); return }
+        if isTicked(task) { tick(task); return }
         Task {
             guard await store.toggle(task) else { refused(task.checked ? "Completing task" : "Reopening task"); return }
-            withAnimation(.koreSnappy) { _ = hidden.remove(Self.key(task)) }
+            withAnimation(.koreSnappy) { states[task.id]?.left = nil }
         }
     }
 
@@ -957,7 +929,9 @@ struct TaskNotice: Identifiable {
     let id = UUID()
     let text: String
     let icon: String
-    let rewrites: [NoteRewrite]
+    let changes: [NoteChange]
+    /// The task it gave another day, whose row left.
+    var moved: TaskItem.ID?
 }
 
 /// Where a new task goes: a note, or a day's daily.

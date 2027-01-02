@@ -68,32 +68,6 @@ final class EditorUIRowsBTests: XCTestCase {
         h.view.textStorage.attribute(key, at: i, effectiveRange: nil)
     }
 
-    /// The page as it is drawn, read pixel by pixel.
-    private struct Drawing {
-        private let image: UIImage
-
-        init(_ view: UIView) {
-            image = UIGraphicsImageRenderer(bounds: view.bounds).image { view.layer.render(in: $0.cgContext) }
-        }
-
-        func pixel(_ x: CGFloat, _ y: CGFloat) -> [UInt8] {
-            let drawn = image.cgImage!, scale = image.scale
-            let context = CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(),
-                                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
-            context.draw(drawn, in: CGRect(x: -x * scale, y: -(CGFloat(drawn.height) - y * scale - 1), width: CGFloat(drawn.width), height: CGFloat(drawn.height)))
-            let read = context.data!.assumingMemoryBound(to: UInt8.self)
-            return [read[0], read[1], read[2]]
-        }
-
-        /// Whether anything in `area` is drawn in another colour than its corner.
-        func hasInk(in area: CGRect) -> Bool {
-            let paper = pixel(area.minX, area.minY)
-            return stride(from: area.minX, to: area.maxX, by: 1).contains { x in
-                stride(from: area.minY, to: area.maxY, by: 1).contains { pixel(x, $0) != paper }
-            }
-        }
-    }
-
     private func isMono(_ f: UIFont?) -> Bool { f?.fontName == Tokens.mono(Tokens.bodySize - 2).fontName }
 
     /// Where the character at `offset` is, in the text view.
@@ -202,6 +176,20 @@ final class EditorUIRowsBTests: XCTestCase {
         XCTAssertTrue(font(h, it)?.fontDescriptor.symbolicTraits.contains(.traitItalic) ?? false, "SYN-03: italic words are italic")
         XCTAssertNotNil(attribute(h, .strikethroughStyle, at(h, "st")), "SYN-03: strike draws a line through")
         XCTAssertNotNil(attribute(h, .backgroundColor, at(h, "hl")), "SYN-03: highlight has a pen background")
+        let code = opened("Say `a == b` and `c == d`, `~~x~~` too, ==pen `==`==\n\nlast")
+        defer { code.tearDown() }
+        for mark in ["== b", "== d", "~~x", "~~`"] {
+            XCTAssertGreaterThan((attribute(code, .font, at(code, mark)) as? UIFont)?.pointSize ?? 0, 5, "code keeps its \(mark)")
+        }
+        let linked = opened("Write `[[Note]]` or `[words](https://example.com/a)`\n\nlast")
+        defer { linked.tearDown() }
+        for mark in ["[[", "]]", "[words", "](https"] {
+            XCTAssertGreaterThan((attribute(linked, .font, at(linked, mark)) as? UIFont)?.pointSize ?? 0, 5, "code keeps its \(mark)")
+        }
+        XCTAssertNil(attribute(linked, .koreLink, at(linked, "Note")), "a link in code opens nothing")
+        XCTAssertNil(attribute(code, .backgroundColor, at(code, "and")), "no pen between two codes")
+        XCTAssertNil(attribute(code, .strikethroughStyle, at(code, "x~~")), "nor a strike in one")
+        XCTAssertNotNil(attribute(code, .backgroundColor, at(code, "pen")), "a pen over words with code still shows")
         XCTAssertTrue(isMono(font(h, at(h, "co"))), "SYN-03: code keeps its monospace face")
         // On the caret's line: muted, visible.
         for (src, n, _) in marks {
@@ -245,7 +233,7 @@ final class EditorUIRowsBTests: XCTestCase {
         let h = EditorHarness("- dot\n- [ ] todo\n- [x] done\n1. one\nlast|")
         defer { h.tearDown() }
         h.caret((h.text as NSString).length)
-        let kinds: [(String, ListMarker.Kind, Int)] = [("- dot", .bullet, 2), ("- [ ] todo", .task(.todo), 6), ("- [x] done", .task(.done), 6)]
+        let kinds: [(String, NoteLine.Item.Mark, Int)] = [("- dot", .bullet, 2), ("- [ ] todo", .task(.todo), 6), ("- [x] done", .task(.done), 6)]
         var textX: [CGFloat] = []
         h.view.layoutIfNeeded()
         let page = Drawing(h.view)
@@ -685,6 +673,39 @@ final class EditorUIRowsBTests: XCTestCase {
         XCTAssertFalse(h.view.undoManager?.canUndo ?? false, "BLK-11: nothing to undo")
     }
 
+    /// A save on its way when the block lifted met another writer's lines:
+    /// they come in, and the block goes back.
+    func testAMergedSaveSendsTheHeldBlockBack() throws {
+        let h = EditorHarness("a\nb\nc|")
+        defer { h.tearDown() }
+        h.save()
+        h.type("d")
+        try "new\na\nb\nc".write(to: h.root.appendingPathComponent(h.path), atomically: true, encoding: .utf8)
+        let blocks = try XCTUnwrap(h.coordinator.blockDrag), start = CGPoint(x: 8, y: point(h, at(h, "b")).y)
+        let end = CGPoint(x: 8, y: point(h, at(h, "c")).y + 14)
+        XCTAssertTrue(blocks.begin(at: start))
+        blocks.track(.changed, at: end)
+        h.save()
+        blocks.track(.ended, at: end)
+        EditorHarness.spin(0.9)
+        XCTAssertEqual(h.text, "new\na\nb\ncd")
+    }
+
+    /// The app itself changed the text under the block (a tag's fields, a
+    /// restore): the block goes back, and no place past the end is read.
+    func testABlockHeldOverATextThatChangedGoesBack() {
+        let h = EditorHarness("a\nb\nc\nd|")
+        defer { h.tearDown() }
+        guard let blocks = h.coordinator.blockDrag else { return XCTFail("no block drag") }
+        let start = CGPoint(x: 8, y: point(h, at(h, "d")).y)
+        XCTAssertTrue(blocks.begin(at: start))
+        blocks.track(.changed, at: CGPoint(x: 8, y: start.y - 40))
+        h.coordinator.transformText { _ in "x" }
+        blocks.track(.ended, at: CGPoint(x: 8, y: start.y - 40))
+        EditorHarness.spin(0.9)
+        XCTAssertEqual(h.text, "x")
+    }
+
     func testBLK15_aHoldOnALinkTagCodeOrFrontmatterIsNotLinkable() {
         let h = opened("---\ntags: [a]\n---\nplain [[Atlas]] #tag `code` [t](https://a.io) word")
         defer { h.tearDown() }
@@ -752,6 +773,46 @@ final class EditorUIRowsBTests: XCTestCase {
         drop.moved?.undo()
         EditorHarness.spin(0.2)
         XCTAssertEqual(h.text, "a\nb\nc", "BLK-18: Undo brings the block back")
+    }
+
+    /// A block that goes to a day leaves as a deleted one does: no empty line
+    /// in its place, and its list counts on. Undo puts it where it was, also
+    /// when the note has a new line by then.
+    func testABlockTakenToADayLeavesNoEmptyLineAndItsListCountsOn() throws {
+        let drop = DayDrop.shared, saved = (drop.enabled, drop.source, drop.move, drop.days, drop.cells, drop.takeBack)
+        defer { (drop.enabled, drop.source, drop.move, drop.days, drop.cells, drop.takeBack) = saved; drop.moved = nil; drop.end() }
+        let today = Calendar.current.startOfDay(for: .now)
+        drop.enabled = true
+        drop.source = today
+        drop.days = [today, try XCTUnwrap(Calendar.current.date(byAdding: .day, value: 1, to: today))]
+        drop.move = { block, _ in VaultStore.MovedBlock(path: "daily/x.md", landing: .init(piece: block, text: block, at: 0)) }
+        drop.takeBack = { _ in true }
+        let cases = [("One\n\nTwo\n\nThree", "One\n\nThree"), ("One\n\nTwo", "One"), ("1. One\n2. Two\n3. Three", "1. One\n2. Three")]
+        for (text, left, new) in cases.flatMap({ [($0.0, $0.1, ""), ($0.0, $0.1, "Zero\n\n")] }) {
+            let h = EditorHarness(text + "|")
+            defer { h.tearDown() }
+            let blocks = try XCTUnwrap(h.coordinator.blockDrag)
+            let top = h.view.convert(CGPoint(x: 0, y: -60), to: h.window).y
+            drop.cells = [1: CGRect(x: 200, y: top - 20, width: 100, height: 40)]
+            XCTAssertTrue(blocks.begin(at: CGPoint(x: 8, y: point(h, at(h, "Two")).y)))
+            blocks.track(.changed, at: CGPoint(x: 250, y: -60))
+            EditorHarness.spin(0.1)
+            blocks.track(.ended, at: CGPoint(x: 250, y: -60))
+            EditorHarness.spin(0.9)
+            XCTAssertEqual(h.text, left)
+            if !new.isEmpty { h.view.edit(NSRange(location: 0, length: 0), new) }
+            drop.moved?.undo()
+            EditorHarness.spin(0.2)
+            XCTAssertEqual(h.text, new + text, "Undo")
+        }
+    }
+
+    /// The note's title stays on top: a block let go over it lands under it, and makes room nowhere else.
+    func testABlockDraggedOverTheTitleLandsUnderIt() {
+        let h = EditorHarness("# T\na\nb|")
+        defer { h.tearDown() }
+        XCTAssertTrue(drag(h, from: "b", to: "# T"))
+        XCTAssertEqual(h.text, "# T\nb\na")
     }
 
     func testBLK19_movingASectionToAnotherNoteRemovesItHereAndAppendsThere() {

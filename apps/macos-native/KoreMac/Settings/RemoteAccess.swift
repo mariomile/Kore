@@ -213,9 +213,7 @@ final class RemoteAccess {
         var args = ["--graph", root.path, "mcp", "--http", "127.0.0.1:\(Self.port)"]
         if Self.readOnly { args.append("--read-only") }
         if let origin { args += ["--public-url", origin] }
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: cli)
-        process.arguments = args
+        let process = Self.endingWithKore(cli, args)
         var env = ProcessInfo.processInfo.environment
         env["KORE_MCP_TOKEN"] = Self.token()
         env["KORE_MCP_AGENTS"] = String(decoding: (try? JSONEncoder().encode(agents)) ?? Data("[]".utf8), as: UTF8.self)
@@ -226,7 +224,6 @@ final class RemoteAccess {
         errPipe.fileHandleForReading.readabilityHandler = { lastLine.add($0.availableData) }
         process.standardError = errPipe
         process.standardOutput = FileHandle.nullDevice
-        process.standardInput = FileHandle.nullDevice
         do { try process.run() } catch { return .error(error.localizedDescription) }
         child = process
         try? await Task.sleep(for: .milliseconds(800))
@@ -242,6 +239,23 @@ final class RemoteAccess {
             let funnel = await Self.tailscale(["funnel", "--bg", String(Self.port)], timeout: 8)
             return .on(publicURL: "https://\(dns)/mcp", tunnel: Self.parseFunnel(funnel))
         }
+    }
+
+    /// `command` as a child that ends when Kore does, also by a crash or a
+    /// force quit: left behind, it would keep answering agents, and the next
+    /// Kore would find its port taken. The shell becomes the command, so its
+    /// pid and exit are the command's own. Beside it a `cat` reads a pipe that
+    /// only Kore holds open, and stops the command when the pipe closes.
+    static func endingWithKore(_ command: String, _ args: [String]) -> Process {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/sh")
+        let script = #"exec 3<&0 </dev/null; (cat <&3 >/dev/null; kill $$) 2>/dev/null & exec 3<&-; exec "$@""#
+        process.arguments = ["-c", script, "sh", command] + args
+        let held = Pipe()
+        process.standardInput = held
+        // A command that ended by itself takes its `cat` along.
+        process.terminationHandler = { _ in try? held.fileHandleForWriting.close() }
+        return process
     }
 
     fileprivate func terminateChild() {

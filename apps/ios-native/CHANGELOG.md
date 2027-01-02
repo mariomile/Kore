@@ -27,7 +27,6 @@ words for the person using the app: what they can now do, what works better.
 - Type `/` and see everything a note can hold, in groups: text, lists, media, your types, templates and callouts.
 - Pinch a note and it becomes the list of its headings, each with how many words it holds. Tap one, or spread your fingers over it, and the note opens there.
 - Open an earlier version of a note and slide along the ribbon under it: the note goes back and forth, word by word, with who wrote each version.
-- While an agent such as Claude writes in your notes, the Dynamic Island and the Lock Screen show who it is, the note it is in and the last words it wrote, also with Kore closed. A tap opens the note. It needs Kore Cloud with push turned on.
 
 ### Fixed
 - A `|` typed in a cell stays in it, and adding rows or columns keeps a table's alignment, its indent and the spaces in its cells.
@@ -43,6 +42,7 @@ words for the person using the app: what they can now do, what works better.
 - The arrows go from a table's header straight to its first row.
 - With a keyboard, up and down go row by row and keep their place across, never on an empty line out of sight. A divider, a picture or a card is selected whole, and the next arrow goes past it.
 - Return picks the first command of the `/` menu.
+- VoiceOver reads the words of every line in Activity.
 
 ## 0.3.59 (2026-12-31)
 
@@ -57,6 +57,8 @@ words for the person using the app: what they can now do, what works better.
 - A note saved again right after sync took it away keeps its place in your lists.
 - Undo of what an agent renamed gives the note its old name back and leaves no copy in the Trash. Put back leaves none either.
 - A type whose name starts with a vowel is called right: "An expedition".
+- A date or a time alone in a table's cell shows whole.
+- Words before a line break in a table's cell are lit when you select them, and a tap on them puts the caret where you tapped.
 
 ## 0.3.58 (2026-12-30)
 

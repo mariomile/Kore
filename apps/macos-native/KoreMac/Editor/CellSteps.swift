@@ -14,44 +14,18 @@ extension MacNoteTextView {
         // A caret between a cell's words and its pipe is drawn at the words.
         let words = cells[cell].words, caret = min(max(offset, words.location), NSMaxRange(words))
         if forward, afterMarks(caret) >= NSMaxRange(words) {
-            return cells.indices.contains(cell + 1) ? cells[cell + 1].words.location : placeUnder(line) ?? caret
+            return cells.indices.contains(cell + 1) ? cells[cell + 1].words.location : placePast(line, forward: true) ?? caret
         }
         if !forward, beforeMarks(caret) <= words.location {
-            return cell > 0 ? NSMaxRange(cells[cell - 1].words) : placeAbove(line) ?? caret
+            return cell > 0 ? NSMaxRange(cells[cell - 1].words) : placePast(line, forward: false) ?? caret
         }
         return place(forward: forward, from: caret, by: .letter)
     }
 
-    /// The first words under a row, past a line out of sight.
-    private func placeUnder(_ row: NSRange) -> Int? {
-        let text = string as NSString, last = styler?.zoom.map(NSMaxRange) ?? text.length
-        var line = row
-        repeat {
-            let next = NSMaxRange(line)
-            guard next < last || next == text.length && next > line.location && text.character(at: next - 1) == 10 else { return nil }
-            line = BlockModel.line(at: next, in: text)
-        } while isUnseen(line)
-        return cellWords(in: line)?.first?.words.location ?? firstWord(after: line.location) ?? line.location
-    }
-
-    /// The end of the words above a row, past a line out of sight.
-    private func placeAbove(_ row: NSRange) -> Int? {
-        let text = string as NSString, first = styler?.zoom?.location ?? styler?.frontmatter.map(NSMaxRange) ?? 0
-        var line = row
-        repeat {
-            guard line.location > first else { return nil }
-            line = BlockModel.line(at: line.location - 1, in: text)
-        } while isUnseen(line)
-        return cellWords(in: line).flatMap(\.last).map { NSMaxRange($0.words) } ?? NSMaxRange(MacMarkdownStyler.trimmingNewline(line, text))
-    }
-
-    /// The dashes under a header, or the blank line between two blocks: a
-    /// block whose own lines are out of sight, as a drawing, is not passed over.
-    private func isUnseen(_ line: NSRange) -> Bool {
-        guard let textStorage, line.location < textStorage.length,
-              textStorage.attribute(.macUnseen, at: line.location, effectiveRange: nil) != nil else { return false }
-        return textStorage.attribute(.macTable, at: line.location, effectiveRange: nil) != nil
-            || (string as NSString).substring(with: line).allSatisfy(\.isWhitespace)
+    /// Where the caret goes on to past a row, over the lines out of sight; on a
+    /// thing, to be selected (`goneOn`).
+    private func placePast(_ row: NSRange, forward: Bool) -> Int? {
+        caretMap?.stop(beyond: row, forward: forward).map { $0.isThing ? $0.range.location : words(on: $0, forward: forward) }
     }
 
     /// `offset`, off the pipes and the spaces around a row's words when it is

@@ -232,6 +232,22 @@ enum BlockOps {
         return BlockModel.trimmed(NSUnionRange(NSUnionRange(first, last), block), in: text)
     }
 
+    /// `piece`, a block of another note, set down at the line starting at
+    /// `target`: the whole text, and where the block starts in it. It goes there
+    /// from the note's end, as a block of the note would (`BlockMove`).
+    static func setDown(_ piece: String, at target: Int, in text: NSString) -> (text: String, start: Int) {
+        let words = piece.trimmingCharacters(in: .newlines) + "\n"
+        guard !BlockModel.isBlank(text as String) else { return (words, 0) }
+        let over = text.hasSuffix("\n") ? text as String : (text as String) + "\n"
+        let whole = over + "\n" + words as NSString, end = (over as NSString).length
+        let from = NSRange(location: end + 1, length: (words as NSString).length)
+        guard let move = BlockMove([from], to: target == text.length ? end : target, in: whole) else { return (whole as String, from.location) }
+        let landed = whole.replacingCharacters(in: move.edit.range, with: move.edit.replacement) as NSString
+        // Set down over the last line, it leaves that one ending as it did.
+        let isOpen = target < text.length && !text.hasSuffix("\n")
+        return (isOpen ? landed.substring(to: landed.length - 1) : landed as String, move.landed.location)
+    }
+
     /// A list item takes the depth of where it lands, as Tauri's block move
     /// (block-move.test.ts, "nests an item dropped among another item's
     /// children"): set before a list item it becomes that item's sibling;
@@ -463,11 +479,6 @@ enum BlockOps {
         if !copy.hasSuffix("\n") { copy = "\n" + copy }
         if runsOn || isApart { copy = "\n" + copy }
         return (NSMaxRange(block), copy)
-    }
-
-    /// The span deleting `block` removes (`removals`).
-    static func removal(of block: NSRange, in text: NSString) -> NSRange {
-        removals(of: [block], in: text).first ?? block
     }
 
     /// The spans deleting `blocks` together removes, in order, so that no

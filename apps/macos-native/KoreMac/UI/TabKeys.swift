@@ -61,7 +61,7 @@ struct TabMark: View {
 
     var body: some View {
         ZStack {
-            if keys.showsKeys, let number = session.tabNumber(at: index) {
+            if keys.showsKeys, let number = session.tabs.number(at: index) {
                 // The digit alone in a keycap: ⌥⌘ are the keys already held.
                 Text("\(number)")
                     .font(MacTokens.font(MacTokens.text2xs, .medium))
@@ -87,7 +87,7 @@ struct TabMark: View {
 /// close). The first key typed sends it away, so it never sits over the
 /// words being written. ⇧⌘T keeps working after it goes, on the last ten closed.
 struct ReopenPill: View {
-    let closed: MacSession.ClosedTab
+    let closed: OpenTabs.ClosedTab
     @Environment(MacSession.self) private var session
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -101,7 +101,7 @@ struct ReopenPill: View {
                 .foregroundStyle(MacTokens.textSecondary)
                 .lineLimit(1)
                 .truncationMode(.middle)
-            PillButton(title: "Reopen", key: "⇧⌘T") { withAnimation(MacTokens.snappy) { session.reopenClosedTab() } }
+            PillButton(title: "Reopen", key: "⇧⌘T") { withAnimation(MacTokens.snappy) { session.tabs.reopen() } }
             .accessibilityLabel("Reopen tab")
             .accessibilityIdentifier("tabs.reopen")
         }
@@ -132,7 +132,7 @@ struct ReopenPill: View {
     }
 
     private func dismiss() {
-        withAnimation(MacTokens.snappy) { session.forgetJustClosed(closed.id) }
+        withAnimation(MacTokens.snappy) { session.tabs.forgetJustClosed(closed.id) }
     }
 
     static func isReopen(_ event: NSEvent) -> Bool {

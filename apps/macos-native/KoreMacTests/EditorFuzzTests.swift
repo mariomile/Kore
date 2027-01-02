@@ -13,6 +13,15 @@ import XCTest
         try EditorFuzz { try MacFuzzEditor($0, on: page) }.run(0..<(EditorFuzz.setting("KORE_FUZZ_SEQUENCES") ?? 200))
     }
 
+    /// Making a line above a list a numbered one left the list's lines at their
+    /// old places, "task" written over "deeper", in two runs of five.
+    func testNoLineIsWrittenOverAnother() throws {
+        let page = MacFuzzPage()
+        addTeardownBlock { @MainActor in page.close() }
+        let fuzz = EditorFuzz { try MacFuzzEditor($0, on: page) }
+        for _ in 0..<10 { XCTAssertNil(try autoreleasepool { try fuzz.play(1_520_465) }) }
+    }
+
     /// Hidden marks move the caret a key or a click moves, never the one typing
     /// leaves: a word goes on inside its marks until their key is pressed again.
     func testTypingKeepsItsPlaceBetweenMarks() throws {
@@ -167,12 +176,25 @@ import XCTest
     /// AppKit places its caret, and the page its footer, a turn or more after
     /// the key: what looks wrong at once is looked at again before it counts.
     func caretFault() -> String? { settled(misplacedCaret) }
-    func footerFault() -> String? { settled(misplacedFooter) }
+    func footerFault() -> String? { settled(misplacedLine) ?? settled(misplacedFooter) }
 
     private func settled(_ fault: () -> String?) -> String? {
         guard fault() != nil else { return nil }
         Self.wait(until: { fault() == nil }, for: 0.5)
         return fault()
+    }
+
+    /// The window is taller than the note: all its lines are on screen.
+    private func misplacedLine() -> String? {
+        guard let layout = view.textLayoutManager else { return "no TextKit 2" }
+        var end: CGFloat?, fault: String?
+        layout.enumerateTextLayoutFragments(from: layout.documentRange.location, options: []) { line in
+            let frame = line.layoutFragmentFrame
+            if let end, abs(frame.minY - end) > 0.5 { fault = "a line at \(frame.minY), the one before it ends at \(end), in \(text.debugDescription)" }
+            end = frame.maxY
+            return fault == nil
+        }
+        return fault
     }
 
     private func misplacedFooter() -> String? {

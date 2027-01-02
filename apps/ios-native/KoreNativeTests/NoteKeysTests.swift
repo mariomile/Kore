@@ -74,6 +74,41 @@ final class NoteKeysTests: XCTestCase {
         }
     }
 
+    /// One reader for both pages. Where the two apps drew a line each in its
+    /// own way, the page has what Markdown and Tauri make of it: `1)` is a
+    /// number, and a box makes a task of a bullet only. The keys go on acting
+    /// on the marks they write.
+    func testThePageReadsEveryMarkAndTheKeysTheirOwn() {
+        typealias Read = (kind: NoteLine.Item.Kind?, marker: Int)
+        let cases: [(line: String, page: Read, keys: Read)] = [
+            ("- a", (.bullet, 2), (.bullet, 2)), ("\t- [x] a", (.task, 7), (.task, 7)), ("  12. a", (.number, 6), (.number, 6)),
+            ("1) a", (.number, 3), (nil, 0)), ("1. [ ] a", (.number, 3), (.number, 3)), ("1) [x] a", (.number, 3), (nil, 0)),
+            ("-   a", (.bullet, 4), (.bullet, 2)), ("-\ta", (.bullet, 2), (nil, 0)), ("-  [ ]  a", (.task, 8), (.bullet, 2)),
+            ("- [!] a", (.bullet, 2), (.bullet, 2)), ("-", (.bullet, 1), (nil, 0)), ("1.", (nil, 0), (nil, 0)),
+            ("1234567890. a", (nil, 0), (.number, 12)), ("1.a", (nil, 0), (nil, 0)), ("* * *", (nil, 0), (nil, 0)),
+            ("> > - a", (.quote, 2), (.bullet, 6)), (">a", (.quote, 1), (.quote, 1)), ("words", (nil, 0), (nil, 0)),
+        ]
+        for (line, page, keys) in cases {
+            let text = line as NSString
+            for (read, expected, by) in [(NoteLine.onPage(line), page, "the page"), (NoteLine(at: 0, in: text), keys, "the keys")] {
+                XCTAssertEqual(read.item?.kind, expected.kind, "\(line.debugDescription) for \(by)")
+                XCTAssertEqual(read.item?.marker.length ?? 0, expected.marker, "\(line.debugDescription) for \(by)")
+            }
+        }
+        let quoted = NoteLine.onPage("> > - a").quoted?.quoted
+        XCTAssertEqual(quoted?.item?.mark, .bullet, "what is in a quote is read as a line of its own")
+        XCTAssertEqual(NoteLine.onPage("> ## a").quoted?.level, 2)
+        XCTAssertEqual(NoteLine.onPage("1) ## a").level, 2, "a title in an item's words")
+    }
+
+    /// A lone `-` is an item left empty, but right under words, which it underlines.
+    func testALoneDashIsAnItemButUnderWords() {
+        for (note, isItem) in [("- a\n-", true), ("\n-", true), ("a\n-", false), ("a\n\n-", true), ("# a\n-", true), ("1) a\n-", true), ("- a\n  b\n-", true)] {
+            let text = note as NSString
+            XCTAssertEqual(NoteLine.onPage(NSRange(location: text.length - 1, length: 1), in: text).item?.isBare == true, isItem, note.debugDescription)
+        }
+    }
+
     /// Indent and Outdent on the bar are lit exactly when `shifts` has something to move.
     func testCanShiftSaysWhatShiftsWouldDo() {
         let texts = ["Text\n\n# Title\n", "Text\n- a\n", "- a\n  - b\n", "Text\n  words set in\n", "```\n- code\n```\nText\n",

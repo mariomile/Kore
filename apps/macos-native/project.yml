@@ -32,9 +32,11 @@ settings:
     SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) KORE_MAC
   # The base line above replaces XcodeGen's Debug preset, so DEBUG goes
   # back here: the shared code's test hooks (-KoreAgentInkSeed) need it.
+  # KORE_BENCH compiles App/Bench: the app people get leaves it out, and the
+  # speed workflows pass it to their Release build.
   configs:
     Debug:
-      SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEBUG KORE_MAC
+      SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEBUG KORE_MAC KORE_BENCH
 targets:
   KoreMac:
     type: application
@@ -117,7 +119,7 @@ targets:
         group: Shared
       # What a key does to a note, and to an open page: one set of rules.
       - path: ../ios-native/KoreNative/EditorCore/TableKeys.swift
-      - path: ../ios-native/KoreNative/EditorCore/CellPairs.swift
+      - path: ../ios-native/KoreNative/EditorCore/InlineMark.swift
         group: Shared
       # The words a mark or a link goes around, line by line and cell by cell.
       - path: ../ios-native/KoreNative/EditorCore/SelectedWords.swift
@@ -157,6 +159,8 @@ targets:
       - path: ../ios-native/KoreNative/EditorCore/BlockReach.swift
         group: Shared
       - path: ../ios-native/KoreNative/EditorCore/BlockMove.swift
+        group: Shared
+      - path: ../ios-native/KoreNative/EditorCore/BlockRemoval.swift
         group: Shared
       - path: ../ios-native/KoreNative/EditorCore/BlockWords.swift
         group: Shared
@@ -320,7 +324,7 @@ targets:
       properties:
         LSHasLocalizedDisplayName: true
         ITSAppUsesNonExemptEncryption: false
-        # A tab dragged onto a pane (UI/SplitPanes.swift TabDrag): a type of
+        # A tab dragged onto a pane (UI/PaneDrop.swift TabDrag): a type of
         # its own, so no text view or list takes it as plain text.
         UTExportedTypeDeclarations:
           - UTTypeIdentifier: app.kore.native.tab
@@ -450,6 +454,10 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNativeTests/VersionScrubTests.swift
         group: Shared
+      - path: ../ios-native/KoreNativeTests/PathSyncTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/PrivateRenameTests.swift
+        group: Shared
       - path: ../ios-native/KoreNativeTests/SyncSafetyTests.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/MemoryWordsTests.swift
@@ -478,6 +486,8 @@ targets:
         group: Shared
       - path: ../ios-native/KoreNativeTests/TextChangeTests.swift
         group: Shared
+      - path: ../ios-native/KoreNativeTests/NoteVersionsTests.swift
+        group: Shared
       - path: ../ios-native/KoreNativeTests/NoteKeyCases.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/NoteKeysTests.swift
@@ -493,6 +503,8 @@ targets:
       - path: ../ios-native/KoreNativeTests/BlockReachTests.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/BlockMoveTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/BlockRemovalTests.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/BlockKindTests.swift
         group: Shared
@@ -679,6 +691,8 @@ targets:
       - path: ../ios-native/KoreNativeTests/NoteDraftTests.swift
         group: Shared
       - path: ../ios-native/KoreNativeTests/PersonalityTests.swift
+        group: Shared
+      - path: ../ios-native/KoreNativeTests/WriteUndoTests.swift
         group: Shared
     dependencies:
       - target: KoreMac

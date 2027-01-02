@@ -195,6 +195,21 @@ import XCTest
         }
     }
 
+    /// The picture is no longer selected when the pointer lets go (the note
+    /// changed, a click elsewhere): it is back as its embed says.
+    func testAPictureLetGoWhileNotSelectedIsAsItWas() throws {
+        let note = "Title\n\n![[a.png]]\nwords"
+        try laidOut(note, selected: "![[a.png]]") { view, styler in
+            view.pullPicture(to: view.textContainerOrigin.x + 200)
+            XCTAssertLessThan(try width("a.png", in: view), 400)
+            view.setSelectedRange(NSRange(location: 0, length: 0))
+            view.pullPicture(to: nil)
+            XCTAssertNil(styler.stretched)
+            XCTAssertEqual(try width("a.png", in: view), 400)
+            XCTAssertEqual(view.string, note)
+        }
+    }
+
     func testAPictureBackAtItsOwnWidthNamesNone() throws {
         try laidOut("Title\n\n![[Pasted image 2.png|200]]\nwords", selected: "![[Pasted image 2.png|200]]") { view, _ in
             view.pullPicture(to: view.textContainerOrigin.x + 900)

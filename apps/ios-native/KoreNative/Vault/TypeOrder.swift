@@ -10,7 +10,7 @@ enum TypeOrder {
         keys(in: (try? ConnectorSettingsStore.readVaultFile(root: root)) ?? [:])
     }
 
-    private static func keys(in file: [String: Any]) -> [String] {
+    static func keys(in file: [String: Any]) -> [String] {
         var seen = Set<String>()
         return ((file[fileKey] as? [Any]) ?? []).compactMap { $0 as? String }.map(NoteType.fold).filter { !$0.isEmpty && seen.insert($0).inserted }
     }

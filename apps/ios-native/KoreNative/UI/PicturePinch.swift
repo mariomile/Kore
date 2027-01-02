@@ -5,6 +5,8 @@ import UIKit
 /// takes the width when they lift (ImageWidthEdit), one step of Undo.
 final class PicturePinch: NSObject, UIGestureRecognizerDelegate {
     private struct Held {
+        /// The note as the fingers found it, which `embed` is a place in.
+        let note: String
         let embed: NSRange
         let size: CGSize
         let column: CGFloat
@@ -51,7 +53,7 @@ final class PicturePinch: NSObject, UIGestureRecognizerDelegate {
         let at = content.offset(from: content.documentRange.location, to: element.location) + own.index
         guard let atom = ImageAtoms.pictureLine(at: at, in: view.textStorage.string as NSString)?.atoms.first(where: { $0.range.location == at }),
               let pixels = (view as? NoteTextView)?.images?.size(atom.source) else { return nil }
-        return Held(embed: atom.range, size: own.frame.size, column: own.column,
+        return Held(note: view.textStorage.string, embed: atom.range, size: own.frame.size, column: own.column,
                     widest: EmbedImage.fitted(pixels, width: own.column).width,
                     own: EmbedImage.fitted(pixels, width: min(own.column, pixels.width)).width, width: own.frame.width)
     }
@@ -60,7 +62,7 @@ final class PicturePinch: NSObject, UIGestureRecognizerDelegate {
         guard let view else { return }
         switch pinch.state {
         case .began:
-            held = picture(at: pinch.location(in: view))
+            begin(at: pinch.location(in: view))
             // The scroll that had begun ends here.
             view.panGestureRecognizer.isEnabled = false
             view.panGestureRecognizer.isEnabled = true
@@ -71,8 +73,16 @@ final class PicturePinch: NSObject, UIGestureRecognizerDelegate {
         }
     }
 
-    private func resize(by scale: CGFloat) {
+    /// Two fingers came down around `point`; false when no picture is there.
+    @discardableResult
+    func begin(at point: CGPoint) -> Bool {
+        held = picture(at: point)
+        return held != nil
+    }
+
+    func resize(by scale: CGFloat) {
         guard var held else { return }
+        guard isAsHeld(held) else { return finish(keeping: false) }
         let settled = ImageWidthEdit.settled(held.size.width * scale, column: held.column, widest: held.widest)
         guard settled.width != held.width else { return }
         if settled.isStop { Haptics.selection() }
@@ -81,17 +91,25 @@ final class PicturePinch: NSObject, UIGestureRecognizerDelegate {
         draw(held, stretched: (held.embed.location, held.width, held.size))
     }
 
+    /// Whether the note is the one the fingers found: a sync or an agent may
+    /// have written it since, and the picture is somewhere else, or gone.
+    private func isAsHeld(_ held: Held) -> Bool { view.map { (held.note as NSString).isEqual(to: $0.textStorage.string) } ?? false }
+
     private func draw(_ held: Held, stretched: (Int, CGFloat, CGSize)?) {
         guard let view, let note else { return }
         note.styler.stretched = stretched
         note.styler.restyleLines(view.textStorage, at: [held.embed.location])
     }
 
-    private func finish(keeping: Bool) {
+    func finish(keeping: Bool) {
         guard let view, let note, let held else { return }
         self.held = nil
         // The headings under it moved.
         defer { (view as? NoteTextView)?.chromeChanged() }
+        guard isAsHeld(held) else {
+            note.styler.stretched = nil
+            return note.styler.restyleLines(view.textStorage, at: [TextChange.line(held.embed.location, from: held.note, to: view.textStorage.string)])
+        }
         let old = (view.textStorage.string as NSString).substring(with: held.embed)
         let new = ImageWidthEdit.written(old, width: held.width == held.own ? nil : Int(held.width))
         guard keeping, note.styler.stretched != nil, new != old else { return draw(held, stretched: nil) }

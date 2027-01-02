@@ -16,11 +16,7 @@ struct CloudFileChange: Decodable, Sendable {
     var movedTo: String? = nil
 }
 
-struct CloudFileChangePage: Decodable, Sendable {
-    let changes: [CloudFileChange]
-    let cursor: Int
-    let more: Bool
-}
+typealias CloudFileChangePage = CloudPage<CloudFileChange>
 
 /// Point `path` at a stored blob, or delete it (`hash == nil`).
 struct CloudFileWrite: Encodable, Sendable {
@@ -60,10 +56,7 @@ enum CloudFileWriteResult: Decodable, Sendable {
     }
 }
 
-struct CloudFilePushResult: Decodable, Sendable {
-    let results: [CloudFileWriteResult]
-    let paused: CloudPushResult.Paused?
-}
+typealias CloudFilePushResult = CloudAnswer<CloudFileWriteResult>
 
 /// The file rules Kore Cloud shares with the Mac (file-rules.ts, graph/paths.ts).
 enum CloudFileRules {

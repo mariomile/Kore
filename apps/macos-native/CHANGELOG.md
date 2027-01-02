@@ -25,8 +25,8 @@ the app.
 - Point at a table to change it by hand: click the mark in a header to sort by that column, drag a row or a column to its place, press + to add one, pull the corner to make the table bigger or smaller. Words are never pulled away, and each is one Undo.
 - Tables have a menu too: right-click in a cell, or Format > Table. `⌥⇧↑` and `⌥⇧↓` move the row, `⌥⇧⌘←` and `⌥⇧⌘→` the column.
 - Type `/` and see everything a note can hold, in groups, with what each one makes drawn beside the list: a table, a callout, a type's view, your own templates. `⌥↑` and `⌥↓` go from group to group.
-- A click on a link opens the note in another tab, or brings its tab forward, and `⌘`-click opens it beside, so the note you were in stays. Settings > Writing turns the second one off.
-- The window steps back while you write: after a few letters the sidebar and the buttons fade, and nothing moves. They come back with the pointer or a shortcut. In Focus mode they wait until you reach for them. Settings > Writing turns it off.
+- `⌘`-click on a link opens the note beside the one you are in. Settings > Writing makes it another tab instead.
+- In Focus mode the window steps back while you write: after a few letters the sidebar and the buttons fade, and nothing moves. They come back with a shortcut, or when you reach for them. Settings > Writing turns this on outside Focus mode too.
 - Drag along the foot of a note's Version History and watch the note go back and forth, word by word, with who wrote each version over it. ← and → go one at a time, `⌘↩` restores it, and Undo brings today back.
 
 ### Fixed
@@ -39,6 +39,10 @@ the app.
 - A `|` typed in a cell stays in it, and what changes a table keeps its alignment, its indent and the spaces in its cells.
 - Tab in a table's last cell makes a row, and copied items paste at the depth of the line they land on.
 - When an answer stops, the chat says why and what to do next. What the model wrote is under the pointer.
+- A note left open in another tab comes back to the line you were reading, also after sync or an agent made it shorter.
+- Turning a line into another kind of block no longer leaves two lines under it written one over the other.
+- Remote access ends with Kore, also after a crash or a force quit, and starts again with it.
+- VoiceOver reads the words of every line in Activity.
 
 ## 0.2.64 (2026-12-31)
 

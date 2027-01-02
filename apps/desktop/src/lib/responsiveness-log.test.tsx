@@ -30,11 +30,14 @@ function loggedLines(): string[] {
     .map(([, args]) => (args as { message: string }).message)
 }
 
-/** The lines about a note's opening written after the first `skip` lines. */
-function openingLines(skip: number): string[] {
+/**
+ * The lines on how long `what` took, written after the first `skip` lines. A
+ * busy machine can add a line of its own on a frozen screen between them.
+ */
+function linesAbout(what: 'a key' | 'a note', skip: number): string[] {
   return loggedLines()
     .slice(skip)
-    .filter((line) => line.startsWith('lag: a note took'))
+    .filter((line) => line.startsWith(`lag: ${what} took`))
 }
 
 function nextFrame(): Promise<void> {
@@ -89,12 +92,13 @@ it('logs a key that reached the screen late, with the size of the note', async (
   editor.contentEditable = 'true'
   editor.textContent = 'x'.repeat(1234)
   document.body.append(editor)
+  const before = loggedLines().length
 
   editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true }))
   blockFor(150)
 
   await vi.waitFor(() => {
-    expect(loggedLines()).toEqual([
+    expect(linesAbout('a key', before)).toEqual([
       expect.stringMatching(
         /^lag: a key took \d+ ms to reach the screen in a note \(1,234 chars\)$/,
       ),
@@ -107,7 +111,7 @@ it('stays quiet for a key that reached the screen in time', async () => {
   const before = loggedLines().length
   document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'b', bubbles: true }))
   await new Promise((resolve) => setTimeout(resolve, 200))
-  expect(loggedLines()).toHaveLength(before)
+  expect(linesAbout('a key', before)).toEqual([])
 })
 
 it('logs a freeze that outlasts the watch on the frames', async () => {
@@ -133,7 +137,7 @@ it('logs a note that was slow to open, from the click that asked for it', async 
   noteArrived(pane)
 
   await vi.waitFor(() => {
-    expect(openingLines(before)).toEqual([
+    expect(linesAbout('a note', before)).toEqual([
       expect.stringMatching(/^lag: a note took \d{3} ms to open \(2,000 chars\)$/),
     ])
   })
@@ -153,17 +157,17 @@ it('times one note per click: the first that is seen', async () => {
   noteArrived(opened)
   noteArrived(other)
   await vi.waitFor(() => {
-    expect(openingLines(before)).toHaveLength(1)
+    expect(linesAbout('a note', before)).toHaveLength(1)
   })
   await settle()
-  expect(openingLines(before)).toEqual([expect.stringMatching(/\(20 chars\)$/)])
+  expect(linesAbout('a note', before)).toEqual([expect.stringMatching(/\(20 chars\)$/)])
 
   // A note arriving again in its pane has only made its editor anew.
   click()
   blockFor(120)
   noteArrived(opened)
   await settle()
-  expect(openingLines(before)).toHaveLength(1)
+  expect(linesAbout('a note', before)).toHaveLength(1)
 
   for (const pane of [behind, opened, other]) {
     pane.remove()
@@ -178,7 +182,7 @@ it('does not time a note that no recent click or key asked for', async () => {
   noteArrived(pane)
   await settle()
 
-  expect(openingLines(before)).toEqual([])
+  expect(linesAbout('a note', before)).toEqual([])
   pane.remove()
 })
 

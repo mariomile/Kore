@@ -120,9 +120,11 @@ struct TaskMenu: View {
             Button("Edit…", action: edit)
         }
         Menu("Due") {
-            Button("Today") { desk.schedule(tasks, on: Self.day(0)) }
-            Button("Tomorrow") { desk.schedule(tasks, on: Self.day(1)) }
-            Button("Next week") { desk.schedule(tasks, on: Self.day(7)) }
+            // Several share the days: none of them is the one they all have.
+            let alone = tasks.count == 1 ? task : nil
+            ForEach(TaskPostpone.stops(due: alone?.due, time: alone?.dueTime)) { stop in
+                Button(stop.title) { desk.postpone(task, to: stop) }
+            }
             if tasks.contains(where: { $0.due != nil }) {
                 Divider()
                 Button("No date") { desk.schedule(tasks, on: nil) }
@@ -139,10 +141,6 @@ struct TaskMenu: View {
         Button("Convert to bullet") { desk.run(.bullet, on: tasks) }
         Divider()
         Button(tasks.count == 1 ? "Delete task" : "Delete \(tasks.count) tasks", role: .destructive) { desk.run(.delete, on: tasks) }
-    }
-
-    private static func day(_ ahead: Int) -> Date? {
-        Calendar.current.date(byAdding: .day, value: ahead, to: Calendar.current.startOfDay(for: Date()))
     }
 }
 

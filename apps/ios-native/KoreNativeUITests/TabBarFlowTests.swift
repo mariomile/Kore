@@ -76,6 +76,10 @@ final class TabBarFlowTests: KoreFlowTestCase {
 
     func testTheNotesHomeShowsNotesAsCards() throws {
         try seed()
+        // The last one written is the first card: longer than a card, as most real notes are.
+        Thread.sleep(forTimeInterval: 1.1)
+        let ferry = "The ferry leaves the north pier at seven, and every other boat waits for the tide before it follows it out."
+        try write("# Porto by the river and its ferries\n\n" + Array(repeating: ferry, count: 6).joined(separator: "\n\n") + "\n", to: "Trips/Porto.md")
         launch(theme: scheme)
         app.buttons["Notes"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Recently edited"].firstMatch.waitForExistence(timeout: 8), "nothing opened yet: what changed last")

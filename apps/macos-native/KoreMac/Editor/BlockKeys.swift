@@ -53,7 +53,7 @@ extension EditorSession {
         guard !lines.isEmpty else { return false }
         if case .nest(let step) = key {
             // Words go into the item above and come out, as with Tab.
-            guard lines.contains(where: { ListItem.parse(text.substring(with: $0)) != nil })
+            guard lines.contains(where: { NoteLine.onPage($0, in: text).listItem != nil })
                 || BlockOps.canStep(lines, by: step, in: text, fences: styler.fences) else { return false }
             guard !blockMode else { nestSelectedBlocks(by: step); return true }
             // It is Tab: what is under each item moves with it.

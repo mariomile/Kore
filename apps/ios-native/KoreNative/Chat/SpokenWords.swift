@@ -46,8 +46,6 @@ struct SpokenWords: Equatable {
     func paragraph(after note: String?) -> String? {
         let said = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !said.isEmpty else { return nil }
-        let before = note ?? ""
-        let isApart = before.allSatisfy(\.isWhitespace) || before.hasSuffix("\n\n")
-        return (isApart ? "" : "\n") + said + "\n"
+        return BlockOps.landing(said, after: note ?? "")
     }
 }

@@ -484,7 +484,10 @@ final class VaultIndexTests: XCTestCase {
         XCTAssertEqual(store.conflicts.map(\.path), ["b.md", "work/plan.md"])
         try await store.moveFolder("work", to: "home")
         XCTAssertEqual(store.conflicts.map(\.path), ["b.md", "home/plan.md"])
-        store.didSave(path: "home/plan.md", text: "# Plan\n\nMonday\n")
+        // As the editor saves, the file first: the list still being read asks the index again.
+        let resolved = ConflictMarkers.resolve(Self.clash, keep: .ours)
+        _ = try vault.save(resolved, to: "home/plan.md", base: Self.clash)
+        store.didSave(path: "home/plan.md", text: resolved)
         XCTAssertEqual(store.conflicts.map(\.path), ["b.md"])
         let b = try XCTUnwrap(store.note(at: "b.md"))
         let moved = try await store.move(b, toFolder: "home")

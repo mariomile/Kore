@@ -82,7 +82,7 @@ extension EditorSyntax {
     enum ColumnSide { case leading, center, trailing }
 
     /// The sides `:--`, `:-:` and `--:` ask for.
-    private static func sides(_ dashes: [unichar]) -> [ColumnSide] {
+    static func sides(_ dashes: [unichar]) -> [ColumnSide] {
         cells(dashes).cells.map { cell in
             let marks = dashes[cell.location..<NSMaxRange(cell)].filter { !isBlank($0) }
             return marks.last != 58 ? .leading : marks.first == 58 ? .center : .trailing
@@ -599,15 +599,23 @@ extension EditorSyntax {
         }
     }
 
-    /// The table that starts at `lines[index]`: its cells, without the dashes,
-    /// and how many lines it takes. For the previews of a note.
-    static func tableTexts(_ lines: [String], at index: Int) -> (rows: [[String]], count: Int)? {
+    /// The table that starts at `lines[index]`: its rows as written, the
+    /// second one its dashes, and the side of each of its columns.
+    static func table(in lines: [String], at index: Int) -> (rows: [String], sides: [ColumnSide])? {
         guard index + 1 < lines.count, lines[index].contains("|"), lines[index + 1].contains("-") else { return nil }
         let end = lines[index...].firstIndex { !$0.contains("|") } ?? lines.endIndex
         let text = lines[index..<max(end, index + 2)].joined(separator: "\n") as NSString
         guard let table = table(text, text.lineRange(for: NSRange(location: 0, length: 0))), table.row == 0 else { return nil }
-        let rows = table.rows.enumerated().filter { $0.offset != 1 }.map { cellTexts(text.substring(with: $0.element).trimmingCharacters(in: .newlines)) }
-        return (rows, table.rows.count)
+        let rows = table.rows.map { text.substring(with: $0).trimmingCharacters(in: .newlines) }
+        return (rows, sides(Array(rows[1].utf16)))
+    }
+
+    /// The same table's words, without the dashes, and how many lines it
+    /// takes. For the previews of a note.
+    static func tableTexts(_ lines: [String], at index: Int) -> (rows: [[String]], count: Int)? {
+        table(in: lines, at: index).map { table in
+            (table.rows.enumerated().filter { $0.offset != 1 }.map { cellTexts($0.element) }, table.rows.count)
+        }
     }
 
     /// `lines` with each table row as its words, the dashes gone; code stays as it is.

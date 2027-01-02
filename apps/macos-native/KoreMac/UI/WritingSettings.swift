@@ -25,7 +25,7 @@ private struct EditorSettings: View {
     @AppStorage(MacAppearance.bulletAfterHeadingKey) private var bulletAfterHeading = true
     @AppStorage(MacAppearance.joinsDashesKey) private var joinsDashes = false
     @AppStorage(MacSmoothCaret.key) private var smoothCaret = true
-    @AppStorage(ChromeRest.key) private var hidesWindow = true
+    @AppStorage(ChromeRest.key) private var hidesWindow = false
     @AppStorage(LineAuthors.showAllKey) private var lineAuthors = false
 
     var body: some View {
@@ -37,7 +37,7 @@ private struct EditorSettings: View {
             SettingsSwitch("Two dashes make a long one", isOn: $joinsDashes)
             SettingsSwitch("Check spelling", isOn: $spellCheck)
             SettingsSwitch("Smooth cursor", isOn: $smoothCaret)
-            SettingsSwitch("Hide the window while writing", "The sidebar and the buttons come back when you move the pointer.", isOn: $hidesWindow)
+            SettingsSwitch("Hide the window while writing", "Focus mode always does. The sidebar and the buttons come back when you move the pointer.", isOn: $hidesWindow)
             SettingsSwitch("Show who wrote each line", "When off, an agent’s mark leaves after a day.", isOn: $lineAuthors)
         }
         .onChange(of: marks) { MacAppearance.changed() }
@@ -179,7 +179,7 @@ private struct NoteLinksSettings: View {
 
     var body: some View {
         SettingsSection("Links between notes") {
-            SettingsSwitch("Command-click opens beside", "A click opens another tab. When off, Command-click does too.", isOn: $beside)
+            SettingsSwitch("Command-click opens beside", "When off, Command-click opens another tab.", isOn: $beside)
         }
     }
 }

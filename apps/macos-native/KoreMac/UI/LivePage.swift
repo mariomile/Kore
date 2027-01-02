@@ -95,9 +95,9 @@ private struct LivePage: View {
         .onReceive(NotificationCenter.default.publisher(for: .koreLivePageAnswered)) { note in
             if note.object as? String == file.path { seat?.answered() }
         }
-        .onChange(of: session.tabs) {
+        .onChange(of: session.tabs.all) {
             // The note it opened gave way to something else, or its pane closed.
-            guard let beside, let tab = session.tabs.first(where: { $0.pane(pane ?? beside) != nil }) else { return }
+            guard let beside, let tab = session.tabs.all.first(where: { $0.pane(pane ?? beside) != nil }) else { return }
             if case .note? = tab.pane(beside)?.route { return }
             self.beside = nil
             seat?.host?.noteClosed()

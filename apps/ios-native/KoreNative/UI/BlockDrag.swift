@@ -137,7 +137,11 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
         guard let view else { return }
         let y = point.y
         switch state {
-        case .began: Self.holding = true; liftX = point.x; lift(at: y, in: view)
+        case .began:
+            guard isAsLifted(view) else { units = []; return }
+            Self.holding = true
+            liftX = point.x
+            lift(at: y, in: view)
         case .changed:
             if strip(point, in: view) {
                 // Headed for a day: a carry, never the block's menu.
@@ -178,7 +182,7 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
     /// Gathers the visible movable lines and the block under `point`; false
     /// when there is nothing there to move.
     private func collect(at point: CGPoint, in view: UITextView) -> Bool {
-        guard let layout = view.textLayoutManager, let content = layout.textContentManager else { return false }
+        guard lifted == nil, let layout = view.textLayoutManager, let content = layout.textContentManager else { return false }
         let text = view.textStorage.string as NSString
         guard text.length > 0 else { return false }
         let protected = BlockModel.protectedRanges(text)
@@ -310,7 +314,7 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
     }
 
     private func follow(_ y: CGFloat) {
-        guard let card = lifted else { return }
+        guard let view, let card = lifted else { return }
         let area = cover?.frame ?? card.frame
         card.center.y = min(max(y - grab, area.minY), area.maxY)
         travel = max(travel, abs(y - liftY))
@@ -329,6 +333,9 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
             top += units[i].rect.height
             if abs(cardTop - top) < distance { distance = abs(cardTop - top); nearest = k + 1 }
         }
+        // The note's title stays on top.
+        let first = BlockModel.firstBlock(in: view.textStorage.string as NSString)
+        nearest = max(nearest, others.prefix { units[$0].range.location < first }.count)
         guard nearest != slot else { return }
         slot = nearest
         Haptics.selection()
@@ -586,14 +593,9 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
         }
         overStrip = false
         let range = section ?? units[held].range
-        let text = view.textStorage.string as NSString
-        var cut = range
-        // The last line has no newline of its own: take the one before it.
-        if NSMaxRange(cut) == text.length, !text.substring(with: cut).hasSuffix("\n"), cut.location > 0 { cut = NSRange(location: cut.location - 1, length: cut.length + 1) }
-        let block = DayMove.block(text.substring(with: range), for: day)
-        let removed = text.substring(with: cut)
+        let words = (view.textStorage.string as NSString).substring(with: range)
+        let block = DayMove.block(words, for: day)
         let reduce = ReduceMotion.isOn
-        let location = cut.location
         let saved = onMoved
         // The lines leave this page only once they are in the day's note.
         let moving = Task { await move(block, day) }
@@ -608,37 +610,42 @@ final class BlockDrag: NSObject, UIGestureRecognizerDelegate {
                 let landed = await moving.value
                 defer { DispatchQueue.main.async { self.tearDown(in: view) } }
                 let now = view.textStorage.string as NSString
-                guard let landed, NSMaxRange(cut) <= now.length, now.substring(with: cut) == removed else {
+                guard let landed, NSMaxRange(range) <= now.length, now.substring(with: range) == words, let removal = BlockRemoval([range], in: now) else {
                     Haptics.notify(.error)
                     return
                 }
                 Haptics.notify(.success)
-                view.edit(cut, "")
+                let note = view.takeOut(removal)
                 saved()
                 drop.moved = DayDrop.Moved(text: "Moved to \(DayMove.name(of: day)): \(DayMove.words(of: block))") { [weak view] in
                     guard let view else { return Haptics.notify(.error) }
-                    Self.putBack(removed, at: location, in: view, from: landed, saved: saved)
+                    Self.putBack(note.before, over: note.after, in: view, from: landed, saved: saved)
                 }
             }
         }
         drop.end()
     }
 
-    /// Undo of a move to a day: the lines return here, then leave the day's
-    /// note. When they can't leave it, they stay there and not here as well.
-    private static func putBack(_ removed: String, at location: Int, in view: UITextView, from landed: VaultStore.MovedBlock, saved: @escaping () -> Void) {
-        let at = min(location, (view.textStorage.string as NSString).length)
-        view.edit(NSRange(location: at, length: 0), removed)
+    /// Undo of a move to a day: the lines that left `before` return to
+    /// `after`, then leave the day's note. When they can't leave it, they stay
+    /// there and not here as well.
+    private static func putBack(_ before: String, over after: String, in view: UITextView, from landed: VaultStore.MovedBlock, saved: @escaping () -> Void) {
+        guard rewrite(after, as: before, in: view) else { return Haptics.notify(.error) }
         saved()
         Task { @MainActor in
             guard let takeBack = DayDrop.shared.takeBack, await !takeBack(landed) else { return }
             Haptics.notify(.error)
-            let back = NSRange(location: at, length: (removed as NSString).length)
-            let now = view.textStorage.string as NSString
-            guard NSMaxRange(back) <= now.length, now.substring(with: back) == removed else { return }
-            view.edit(back, "")
-            saved()
+            if rewrite(before, as: after, in: view) { saved() }
         }
+    }
+
+    /// Writes the lines `new` has other than `old`, wherever they are in the
+    /// note by now; false when they changed since.
+    private static func rewrite(_ old: String, as new: String, in view: UITextView) -> Bool {
+        let change = TextChange(from: old, to: new)
+        guard let lines = TextChange(from: old, to: view.textStorage.string).moved(change.range) else { return false }
+        view.edit(lines, change.string)
+        return true
     }
 
     private func tearDown(in view: UITextView) {

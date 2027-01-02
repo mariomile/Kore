@@ -33,12 +33,12 @@ extension NoteEditor.Coordinator: BlockEditing {
     func canMove(_ blocks: [NSRange], up: Bool) -> Bool {
         guard let text = textView.map({ $0.textStorage.string as NSString }) else { return false }
         let fences = self.fences, runs = BlockMove.runs(of: blocks, in: text)
-        guard let leading = up ? runs.first : runs.last else { return false }
-        return BlockMove.hasPlace(for: leading, up: up, within: styler.zoom, in: text, fences: fences, block: BlockModel.reader(of: text, fences: fences, picked: blocks))
+        let block = BlockModel.reader(of: text, fences: fences, picked: blocks)
+        return !runs.isEmpty && runs.allSatisfy { BlockMove.hasPlace(for: $0, up: up, within: styler.zoom, in: text, fences: fences, block: block) }
     }
 
     func move(_ blocks: [NSRange], up: Bool) -> [Int]? {
-        guard let view = textView else { return nil }
+        guard let view = textView, canMove(blocks, up: up) else { return nil }
         // Blocks with others between them go one place each, the leading ones first.
         var runs = BlockMove.runs(of: blocks, in: view.textStorage.string as NSString).map { $0.map(\.location) }, hasMoved = false
         for index in up ? Array(runs.indices) : runs.indices.reversed() {
@@ -129,7 +129,7 @@ extension NoteEditor.Coordinator: BlockEditing {
             Haptics.notify(.error)
             return
         }
-        for range in BlockOps.removals(of: ranges, in: text).reversed() { view.edit(range, "") }
+        if let removal = BlockRemoval(ranges, in: text) { view.takeOut(removal) }
         for edit in links.leaving(view.textStorage.string) { view.edit(edit.range, edit.name) }
         blocksEdited()
         flush()
@@ -143,5 +143,18 @@ extension NoteEditor.Coordinator: BlockEditing {
                 if next != text { _ = try? tools.save(next, to: other, base: text) }
             }
         }
+    }
+}
+
+extension UITextView {
+    /// Takes blocks out of the note, and the caret to where it stands then.
+    /// The note as it was and as it is, for an Undo offered later.
+    @discardableResult
+    func takeOut(_ removal: BlockRemoval) -> (before: String, after: String) {
+        let before = textStorage.string, selection = removal.place(selectedRange)
+        for change in removal.edits.reversed() { edit(change.range, change.replacement) }
+        if let counted = BlockOps.merged(removal.numbers, in: textStorage.string as NSString) { edit(counted.range, counted.replacement) }
+        selectedRange = selection
+        return (before, textStorage.string)
     }
 }

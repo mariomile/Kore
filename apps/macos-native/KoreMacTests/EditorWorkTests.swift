@@ -35,10 +35,8 @@ import XCTest
     /// Every selected block gets its card, the blank lines between them too
     /// (they once ended the walk, and only the first paragraph was shown).
     func testSelectedBlocksStepOverBlankLines() {
-        let styler = MacMarkdownStyler()
-        styler.titleFromFirstHeading = false
         let text = "One.\n\nTwo.\n\n- a\n\t- b\n\nThree.\n" as NSString
-        let blocks = BlockModel.blocks(in: NSRange(location: 0, length: text.length), of: text) { styler.gripBlock(at: $0, in: text) }
+        let blocks = BlockModel.blocks(in: NSRange(location: 0, length: text.length), of: text, block: BlockModel.reader(of: text, fences: []))
         XCTAssertEqual(blocks.map { text.substring(with: $0) }, ["One.\n", "Two.\n", "- a\n\t- b\n", "Three.\n"])
     }
 
@@ -280,7 +278,7 @@ import XCTest
         let title = try XCTUnwrap(MacMarkdownStyler.titleLine(note))
         let size = (storage.attribute(.font, at: title.location + 3, effectiveRange: nil) as? NSFont)?.pointSize ?? 0
         XCTAssertGreaterThan(size, MacTokens.text2xl, "the H1 is drawn at the title's size")
-        XCTAssertNil(styler.gripBlock(at: title, in: note))
+        XCTAssertNil(BlockModel.reader(of: note, fences: styler.fences)(title))
     }
 }
 
@@ -334,7 +332,7 @@ import XCTest
         storage.replaceCharacters(in: NSRange(location: 0, length: 0), with: note as String)
         RunLoop.main.run(until: Date().addingTimeInterval(0.3))
         let row = note.lineRange(for: NSRange(location: note.range(of: "| 1 |").location, length: 0))
-        let block = try XCTUnwrap(styler.gripBlock(at: row, in: note))
+        let block = try XCTUnwrap(BlockModel.reader(of: note, fences: styler.fences)(row))
         XCTAssertEqual(note.substring(with: block), "| a | b |\n| --- | --- |\n| 1 | 2 |\n")
     }
 }

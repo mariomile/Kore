@@ -164,7 +164,7 @@ final class VaultWatcher {
     /// one, a few at a time so no turn of the main thread grows long.
     private func announce(changed: Set<String>, removed: Set<String>) async {
         guard !changed.isEmpty || !removed.isEmpty else { return }
-        await store.tookIn(changed.sorted(), removed: Array(removed))
+        await store.notesChangedOnDisk(changed.sorted(), removed: Array(removed))
         store.onLocalChange?(Array(changed.union(removed)))
         for (i, path) in changed.sorted().enumerated() {
             // Another app wrote it: automations watching its type may run.

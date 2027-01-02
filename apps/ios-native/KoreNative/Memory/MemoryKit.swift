@@ -494,10 +494,14 @@ enum MemoryParse {
             runKeys: data["runs"]?.strings ?? [])
     }
 
-    /// Writes outside the kit's own logs (`runs/`, `archive/`).
+    /// Whether `path` is one of the kit's own logs (`runs/`, `archive/`).
+    static func isLog(_ path: String, system: String) -> Bool {
+        path.hasPrefix("\(system)/runs/") || path.hasPrefix("\(system)/archive/")
+    }
+
+    /// Writes outside the kit's own logs.
     static func visibleWrites(_ writes: [MemoryRunWrite], system: String) -> [MemoryRunWrite] {
-        let hidden = ["\(system)/runs/", "\(system)/archive/"]
-        return writes.filter { w in !hidden.contains { w.path.hasPrefix($0) } }
+        writes.filter { !isLog($0.path, system: system) }
     }
 
     /// An episode joined to the runs that wrote it: the lines changed, oldest

@@ -2,7 +2,7 @@
 # Runs KoreNativeUITests on the real app ci built ($BUILD, or build/), over the made-up
 # vaults, once per appearance. Screenshots land in shots/.
 #
-#   ci/flows.sh "light dark" all | ci/flows.sh light <Class or Class/testName>...
+#   ci/flows.sh light <Class or Class/testName>... | ci/flows.sh "light dark" <...>
 #   ci/flows.sh apart   # prints the flows that never run here
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -39,13 +39,6 @@ alone="$(tests VaultTests) $(tests FirstReadLinkTests) SyncTests"
 # as xcodebuild arguments; none when there are none.
 selected() {
   local group="$1" flow class home name; shift
-  if [ "$1" = all ]; then
-    case " $vaults " in *" $group "*) set -- ${!group} ;; *) set -- "$group" ;; esac
-    [ "$group" = ci ] || { printf -- '-only-testing:KoreNativeUITests/%s\n' "$@"; return; }
-    echo -only-testing:KoreNativeUITests
-    printf -- '-skip-testing:KoreNativeUITests/%s\n' $(for name in $vaults; do echo ${!name}; done) $alone
-    return
-  fi
   for flow in "$@"; do
     class="${flow%%/*}"
     case "$own" in *" $class "* | *" $flow "*) [ "$group" != ci ] || echo "$flow does not run here" >&2; continue ;; esac

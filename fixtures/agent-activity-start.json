@@ -1,0 +1,19 @@
+{
+  "aps": {
+    "timestamp": 1797624001,
+    "event": "start",
+    "input-push-token": 1,
+    "attributes-type": "AgentActivityAttributes",
+    "attributes": {},
+    "content-state": {
+      "agent": "Claude",
+      "startedAt": 1797624001,
+      "lastAt": 1797624000
+    },
+    "stale-date": 1797624181,
+    "alert": {
+      "title": "Claude",
+      "body": "Writing in your notes"
+    }
+  }
+}

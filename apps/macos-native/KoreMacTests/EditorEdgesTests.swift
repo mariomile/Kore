@@ -45,6 +45,8 @@ final class EditorEdgesTests: XCTestCase {
             Case("Delete over it", "above‸\n\n---\n\nbelow", .delete, gives: "above\n\n⟦---\n⟧\nbelow"),
             Case("letters on it", "above‸\n\n---\n\nbelow", .down, .type("x"), gives: "above\n\n---\n\nx‸\n\nbelow"),
             Case("letters after one just typed", "above\n\n--‸", .type("-"), .type("x"), gives: "above\n\n---\nx‸"),
+            Case("letters after three stars", "above\n\n***‸", .type("b"), gives: "above\n\n***b‸"),
+            Case("letters after a divider of stars", "above\n\n* * *‸", .type("b"), gives: "above\n\n* * *\n\nb‸"),
             Case("Return on it", "above‸\n\n---", .down, .enter, gives: "above\n\n---\n‸"),
             Case("⇧Return on it", "above‸\n\n---", .down, .lineBreak, gives: "above\n\n---\n‸"),
             Case("Esc on it", "above‸\n\n---\n\nbelow", .down, .escape, gives: "above\n\n---\n\n‸below"),
@@ -55,6 +57,16 @@ final class EditorEdgesTests: XCTestCase {
         XCTAssertTrue(view.string.hasPrefix("above\n") && view.string.hasSuffix("below"), view.string.debugDescription)
         press([.undo], in: view)
         XCTAssertEqual(NoteKeyCase.mark(view.string, view.selectedRange()), "above\n\n⟦---\n⟧\nbelow", "and Undo gives it back, selected")
+    }
+
+    /// Out of a table's last cell too.
+    func testTheArrowsLeaveATableOntoADivider() throws {
+        let table = "| a | b |\n|---|---|\n| c | d |"
+        try run([
+            Case("→", String(table.dropLast(2)) + "‸ |\n\n---\n\nbelow", .right, gives: table + "\n\n⟦---\n⟧\nbelow"),
+            Case("←", "above\n\n---\n\n| ‸" + table.dropFirst(2), .left, gives: "above\n\n⟦---\n⟧\n" + table),
+            Case("→ off the header", "| a | b‸" + table.dropFirst(7), .right, gives: table.replacingOccurrences(of: "c", with: "‸c")),
+        ])
     }
 
     func testALinksCardIsTakenWhole() throws {

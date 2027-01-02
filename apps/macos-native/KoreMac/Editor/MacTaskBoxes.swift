@@ -41,8 +41,8 @@ extension MacNoteTextView {
         let text = string as NSString
         return drawnControls(boxElements) { fragment, start in
             guard let line = fragment as? MacMarkerFragment, let state = line.marker?.kind.task, let box = line.markerFrame else { return nil }
-            let raw = text.substring(with: MacMarkdownStyler.trimmingNewline(text.paragraphRange(for: NSRange(location: start, length: 0)), text))
-            let words = ListItem.parse(raw).map { String(raw.dropFirst($0.markerLength)) } ?? ""
+            let task = NoteLine.onPage(text.paragraphRange(for: NSRange(location: start, length: 0)), in: text)
+            let words = task.item.map { text.substring(with: NSRange(location: NSMaxRange($0.marker), length: task.end - NSMaxRange($0.marker))) } ?? ""
             return DrawnControl(frame: box, role: .checkBox, label: "Task " + words, value: state.title) { [weak self] in self?.onToggleTask?(start) }
         }
     }
@@ -66,7 +66,7 @@ extension MacNoteTextView {
         let text = storage.string as NSString
         let line = text.paragraphRange(for: NSRange(location: min(lineStart, text.length), length: 0))
         let raw = text.substring(with: line)
-        guard let current = ListItem.parse(raw)?.kind.task else { return nil }
+        guard let current = NoteLine.onPage(raw).item?.task else { return nil }
         let menu = NSMenu(title: "Task")
         // The box's states alone: no AutoFill or Writing Tools after them.
         menu.allowsContextMenuPlugIns = false

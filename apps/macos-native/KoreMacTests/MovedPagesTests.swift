@@ -26,12 +26,12 @@ final class MovedPagesTests: XCTestCase {
         session.go(.tasks)
         session.newTab(old)
         session.newTab(old)
-        session.close(session.tabs[2].id)
+        session.tabs.close(session.tabs.all[2].id)
         session.follow(from: "Notes/Old.md", to: "Notes/New.md")
-        XCTAssertEqual(session.tabs[0].back, [.today, new])
-        XCTAssertEqual(session.tabs[0].route, .tasks, "the page in front of it stays")
-        XCTAssertEqual(session.tabs[1].route, new)
-        XCTAssertEqual(session.closedTabs.map(\.tab.route), [new])
+        XCTAssertEqual(session.tabs.all[0].back, [.today, new])
+        XCTAssertEqual(session.tabs.all[0].route, .tasks, "the page in front of it stays")
+        XCTAssertEqual(session.tabs.all[1].route, new)
+        XCTAssertEqual(session.tabs.closed.map(\.tab.route), [new])
         XCTAssertEqual(session.departures, [Departure(path: "Notes/Old.md", movedTo: "Notes/New.md")])
     }
 
@@ -40,7 +40,7 @@ final class MovedPagesTests: XCTestCase {
         session.go(old)
         session.follow(from: "Notes/Old.md", to: "Notes/New.md")
         XCTAssertEqual(session.route, new)
-        XCTAssertEqual(session.tabs[0].back, [.today], "Back never leads to the old name")
+        XCTAssertEqual(session.tabs.all[0].back, [.today], "Back never leads to the old name")
     }
 
     func testAPageFollowsANoteThatMovesTwiceAndGoes() {
@@ -61,7 +61,7 @@ final class MovedPagesTests: XCTestCase {
         session.go(.note("Gone.md"))
         session.newTab(old)
         session.apply(left)
-        XCTAssertEqual(session.tabs.map(\.route), [.today, new])
+        XCTAssertEqual(session.tabs.all.map(\.route), [.today, new])
     }
 
     /// A page about a file or a folder closes too, unless a note in the

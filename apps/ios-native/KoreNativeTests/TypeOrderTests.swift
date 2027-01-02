@@ -72,6 +72,49 @@ final class TypeOrderTests: XCTestCase {
         XCTAssertFalse(((try? String(contentsOf: file, encoding: .utf8)) ?? "").contains("typeOrder"))
     }
 
+    /// The whole vault read again (a sync, a return to the app) as a drag is still being written.
+    @MainActor func testAVaultReadAgainKeepsAMoveAndAPinStillBeingWritten() async throws {
+        let store = VaultStore(vault: Vault(root: root), id: UUID().uuidString)
+        await store.loadOrganization()
+        store.moveType("trip", onto: "book")
+        store.pin(VaultPin(kind: .type, target: "trip"))
+        await store.loadOrganization()
+        XCTAssertEqual(store.types.map(\.key), ["trip", "book", "person", "project"])
+        XCTAssertEqual(store.pins.map(\.id), ["type:trip"])
+    }
+
+    func testTwoDevicesOrdersComeTogether() {
+        func file(_ types: [String], _ pins: [String]) -> VaultOrganization { VaultOrganization(file: ["typeOrder": types, "pinned": pins.map { ["folder": $0] }]) }
+        let agreed = file(["a", "b", "c"], ["One", "Two"])
+        XCTAssertEqual(VaultOrganization.merged(agreed, file(["c", "a", "b"], ["Two"]), from: agreed), file(["c", "a", "b"], ["Two"]), "changed there only")
+        XCTAssertEqual(VaultOrganization.merged(file(["b", "a", "c"], []), agreed, from: agreed), file(["b", "a", "c"], []), "changed here only")
+        XCTAssertEqual(VaultOrganization.merged(file(["b", "a", "c"], ["Two", "Mine"]), file(["c", "a", "b"], ["Two", "One", "Theirs"]), from: agreed),
+                       file(["c", "a", "b"], ["Two", "Theirs", "Mine"]), "changed on both: nothing added is lost, nothing removed comes back")
+        XCTAssertEqual(VaultOrganization.merged(file([], ["Mine"]), file(["a"], ["One"]), from: VaultOrganization()), file(["a"], ["One", "Mine"]), "a first meeting")
+    }
+
+    /// `sent` may have arrived or not: what was undone here since stays undone, and what another device did stays too.
+    func testAChangeSentWithoutAnAnswerIsUndoneOnce() {
+        func pins(_ folders: String...) -> VaultOrganization { VaultOrganization(file: ["pinned": folders.map { ["folder": $0] }]) }
+        XCTAssertEqual(VaultOrganization.merged(pins("One"), pins("One", "New"), from: pins("One"), sent: pins("One", "New")), pins("One"), "pinned, sent, taken out")
+        XCTAssertEqual(VaultOrganization.merged(pins("One"), pins(), from: pins("One"), sent: pins()), pins("One"), "taken out, sent, pinned again")
+        XCTAssertEqual(VaultOrganization.merged(pins("One"), pins("One", "New", "Theirs"), from: pins("One"), sent: pins("One", "New")), pins("One", "Theirs"), "another device wrote after it")
+        XCTAssertEqual(VaultOrganization.merged(pins("One", "New"), pins("One", "Theirs"), from: pins("One"), sent: pins("One", "New")), pins("One", "Theirs", "New"), "it never arrived")
+        XCTAssertEqual(VaultOrganization.merged(pins("One", "New"), pins("New"), from: pins("One"), sent: pins("One", "New")), pins("New"), "taken out there after it")
+    }
+
+    func testAKoreCloudStartedAgainTakesNothingAway() throws {
+        try write(#"{"pinned":[{"folder":"One"}]}"#)
+        let one = VaultOrganization(file: ["pinned": [["folder": "One"]]])
+        try CloudOrganization(version: 7, organization: one).agree(with: "https://kore.example", root: root)
+        let (now, isNew) = try CloudOrganization(version: 0, organization: VaultOrganization()).take(from: "https://kore.example", root: root)
+        XCTAssertEqual(now, one)
+        XCTAssertFalse(isNew)
+        try FileManager.default.removeItem(at: file)
+        try CloudOrganization(version: 7, organization: one).agree(with: "https://kore.example", root: root)
+        XCTAssertEqual(try CloudOrganization(version: 7, organization: one).take(from: "https://kore.example", root: root).organization, one, "a file that is gone unpins nothing")
+    }
+
     @MainActor func testTypesReadAgainKeepAMoveStillBeingWritten() async throws {
         let store = VaultStore(vault: Vault(root: root), id: UUID().uuidString)
         await store.loadOrganization()

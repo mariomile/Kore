@@ -417,6 +417,18 @@ final class BlockSelectTests: XCTestCase {
         }
     }
 
+    /// The list a deleted block leaves counts on from the number it started with.
+    func testTheListADeletedItemLeavesCountsOnFromItsFirstNumber() throws {
+        for (list, picked, left) in [("3. a\n4. b\n5. c\n", "3. a\n", "3. b\n4. c\n"), ("1. a\n2. b\n3. c\n", "2. b\n", "1. a\n2. c\n")] {
+            let (_, view) = try editor(list, selecting: picked)
+            view.deleteBackward(nil)
+            assertText(of: view, left, picked)
+            view.undoManager?.undo()
+            assertText(of: view, list, "one Undo")
+            editors?.close()
+        }
+    }
+
     /// The item under a deleted one takes the next letter in its words too.
     func testTheItemUnderADeletedOneTakesTheNextLetterInItsWords() throws {
         let (_, view) = try editor(items, selecting: "- two\n")

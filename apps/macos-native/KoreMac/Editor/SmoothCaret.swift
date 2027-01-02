@@ -169,7 +169,11 @@ extension MacNoteTextView {
             showSystemCaret(false)
             return caret.hide()
         }
-        guard let now = caretLine() else { return }
+        guard let now = caretLine() else {
+            // A note deleted whole has no line, and its caret is at its start.
+            if caret.unseen != nil { caret.unseen = nil; followCaretSoon() }
+            return
+        }
         let was = caret.line, wasUnseen = caret.unseen != nil
         if !wasUnseen, let was, abs(now.top - was.top) <= 0.5 { return }
         if let was, was.caret == now.caret { caret.follow(by: now.top - was.top) }

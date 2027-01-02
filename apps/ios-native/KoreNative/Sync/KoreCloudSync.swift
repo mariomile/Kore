@@ -42,7 +42,7 @@ final class KoreCloudSync {
     /// The apps Kore Cloud let in, as last read (`watchAgents`).
     private(set) var agents: [CloudAgent] = []
 
-    @ObservationIgnored private let store: VaultStore
+    @ObservationIgnored let store: VaultStore
     @ObservationIgnored private var engine: CloudSyncEngine?
     /// PDFs, images and other attachments, beside the notes (Kore #868).
     @ObservationIgnored private var fileEngine: CloudFileSyncEngine?
@@ -78,6 +78,8 @@ final class KoreCloudSync {
     /// When a full cycle last compared the whole disk.
     @ObservationIgnored private var comparedAt: ContinuousClock.Instant?
     @ObservationIgnored private var attachmentWatch: NSObjectProtocol?
+    /// The last of the exchanges of the types' order and the pins (`syncOrganization`).
+    @ObservationIgnored var organizing: Task<Void, Never>?
     /// The question the user said yes to, until a sync takes the answer.
     /// The user's yes: which engine's pause, and the paths it listed then.
     @ObservationIgnored private var confirmed: (pause: ShownPause, paths: Set<String>)?
@@ -232,6 +234,7 @@ final class KoreCloudSync {
         if fileEngine == nil { fileEngine = CloudFileSyncEngine(access: access, vault: store.vault) }
         if live == nil {
             live = LiveChannel(access: access, onChange: { [weak self] in self?.syncSoon() },
+                               onOrganized: { [weak self] in self?.syncOrganization() },
                                onConnected: { [weak self] up in self?.liveUp = up })
         }
         if attachmentWatch == nil {
@@ -242,12 +245,14 @@ final class KoreCloudSync {
                 var isFolder: ObjCBool = false
                 let all = FileManager.default.fileExists(atPath: root.appendingPathComponent(path).path, isDirectory: &isFolder) && isFolder.boolValue
                 self?.localChanged(all ? nil : [path])
+                if path == ConnectorSettingsStore.vaultFile { self?.syncOrganization(edited: true) }
             }
         }
         // The look at every file a foreground owes runs quietly, as Tauri's
         // pill never turns for a routine pass: only a long one or a problem shows.
         if let retryAt, ContinuousClock.now < retryAt {} else { run(Work(cycle: .full, shown: false)) }
         schedulePoll()
+        syncOrganization()
         sendPushToken()
         #if os(iOS)
         sendActivityTokens()
@@ -541,6 +546,8 @@ final class KoreCloudSync {
     #if os(iOS)
     /// The Live Activity tokens Kore Cloud took since launch, and from which device key.
     private static var activitySent: [ActivityTarget.Kind: (deviceId: String, target: ActivityTarget)] = [:]
+    /// The device key whose Kore Cloud knows no such call: a wake leaves it alone, and opening the app asks again, as it may be a newer one by then.
+    private static var activityRefused: String?
 
     /// Gives Kore Cloud the tokens that show an agent at work with the app closed.
     func sendActivityTokens() {
@@ -551,7 +558,9 @@ final class KoreCloudSync {
             if let sent = Self.activitySent[kind], sent.deviceId == access.deviceId, sent.target == target { continue }
             Task {
                 do {
-                    if try await CloudClient(access: access).registerActivity(target) == .accepted { Self.activitySent[kind] = (access.deviceId, target) }
+                    let accepted = try await CloudClient(access: access).registerActivity(target) == .accepted
+                    Self.activityRefused = accepted ? nil : access.deviceId
+                    if accepted { Self.activitySent[kind] = (access.deviceId, target) }
                 } catch {
                     print("[kore-native] Live Activity token not sent: \(error.localizedDescription)")
                 }
@@ -569,6 +578,10 @@ final class KoreCloudSync {
     func wake(_ push: PushWake) async -> WakeResult {
         recoverAccess()
         guard let access, status != .needsDeviceVault else { return .failed }
+        #if os(iOS)
+        // One iOS gave while the key could not be read, or whose sending failed.
+        if Self.activityRefused != access.deviceId { sendActivityTokens() }
+        #endif
         if engine == nil { engine = CloudSyncEngine(access: access, vault: store.vault) }
         if let engine, !push.isNews(after: await engine.cursor), !unsent, edited.isEmpty, !editedAll { return .nothingNew }
         return await refreshInBackground() ? .synced : .failed
@@ -668,7 +681,7 @@ final class KoreCloudSync {
     private func took(_ writes: [AgentWrite]) async {
         AgentInk.shared.record(writes)
         #if os(iOS)
-        await AgentIsland.show(writes)
+        await AgentIsland.show(writes, root: store.vault.root)
         #endif
     }
 
@@ -756,8 +769,7 @@ final class KoreCloudSync {
         let removed = disk.removed.map(\.path)
         let batch = disk.changed.count + disk.removed.count > 50
         // Before `applying`: what the person saves while this reads is theirs to send.
-        // A few never wait for the index, which at launch looks at every file.
-        if batch { await store.notesChangedOnDisk(disk.changed, removed: removed) } else { await store.tookIn(disk.changed, removed: removed) }
+        await store.notesChangedOnDisk(disk.changed, removed: removed)
         applying = true
         defer { applying = false }
         if !batch { store.onLocalChange?(disk.changed + removed) }
@@ -843,6 +855,8 @@ final class KoreCloudSync {
         suspend()
         runningFiles?.cancel()
         runningFiles = nil
+        organizing?.cancel()
+        organizing = nil
         (queued, queuedFiles, filesHeld, filesProblem) = (Work(), Work(), nil, nil)
         (confirmed, shownPause, comparedAt) = (nil, nil, nil)
         (failures, retryAt, refused, step) = (0, nil, false, nil)
@@ -860,14 +874,16 @@ final class KoreCloudSync {
 }
 
 /// Kore Cloud's live channel (live-channel.ts): a WebSocket that hears
-/// `{"seq": n}` the moment any writer changes the vault. It reconnects with
-/// a growing delay and keeps itself alive with a ping.
+/// `{"seq": n}` the moment any writer changes the vault, and
+/// `{"organization": n}` when the types' order or the pins change. It
+/// reconnects with a growing delay and keeps itself alive with a ping.
 @MainActor
 final class LiveChannel: NSObject, URLSessionWebSocketDelegate {
     private let url: URL
     /// "kore-live" first, then the device key: the Worker reads it there.
     private let protocols: [String]
     private let onChange: @MainActor () -> Void
+    private let onOrganized: @MainActor () -> Void
     private let onConnected: @MainActor (Bool) -> Void
     private var session: URLSession?
     private var socket: URLSessionWebSocketTask?
@@ -876,11 +892,12 @@ final class LiveChannel: NSObject, URLSessionWebSocketDelegate {
     private var retryDelay: Duration = .seconds(1)
     private var closed = false
 
-    init(access: CloudAccess, onChange: @escaping @MainActor () -> Void, onConnected: @escaping @MainActor (Bool) -> Void) {
+    init(access: CloudAccess, onChange: @escaping @MainActor () -> Void, onOrganized: @escaping @MainActor () -> Void, onConnected: @escaping @MainActor (Bool) -> Void) {
         let ws = access.url.replacingOccurrences(of: "^http", with: "ws", options: .regularExpression) + "/sync/live"
         url = URL(string: ws)!
         protocols = ["kore-live", access.key]
         self.onChange = onChange
+        self.onOrganized = onOrganized
         self.onConnected = onConnected
         super.init()
         open()
@@ -911,7 +928,11 @@ final class LiveChannel: NSObject, URLSessionWebSocketDelegate {
                 guard let self, self.socket === socket else { return }
                 switch result {
                 case .success(let message):
-                    if case .string(let text) = message, text == "pong" {} else { self.onChange() }
+                    switch message {
+                    case .string("pong"): break
+                    case .string(let text) where text.hasPrefix("{\"organization\""): self.onOrganized()
+                    default: self.onChange()
+                    }
                     self.listen(socket)
                 case .failure:
                     self.dropped()
@@ -938,7 +959,9 @@ final class LiveChannel: NSObject, URLSessionWebSocketDelegate {
             guard self.socket === webSocketTask else { return }
             self.retryDelay = .seconds(1)
             self.onConnected(true)
-            self.onChange() // it may have missed some while it was down
+            // It may have missed some while it was down.
+            self.onChange()
+            self.onOrganized()
             self.ping?.cancel()
             self.ping = Task { [weak self] in
                 while !Task.isCancelled {

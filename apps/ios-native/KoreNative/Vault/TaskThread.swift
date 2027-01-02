@@ -95,6 +95,10 @@ struct TaskThread: Equatable, Sendable {
         return true
     }
 
+    /// Whether `other` says the same under the task: its details and what was
+    /// said, wherever it sits by now.
+    func reads(as other: TaskThread) -> Bool { details == other.details && comments == other.comments }
+
     /// The step an agent still has to do once the user approves (`Then: …`).
     var lastStep: String? {
         details.first { $0.lowercased().hasPrefix("then: ") }.map { String($0.dropFirst(6)) }
@@ -127,8 +131,10 @@ struct TaskThread: Equatable, Sendable {
 
 /// What the user does with a task that an agent has, or gives to one.
 enum TaskStep: Equatable, Sendable {
-    /// Closes finished work, or sends it back to the agent for its last step.
-    case approve
+    /// Closes finished work, or sends it back to the agent for its last step:
+    /// the one in `seen`, what the user had on screen. The note may ask for
+    /// something else by now, and that is never approved.
+    case approve(seen: TaskThread)
     case sendBack(String)
     /// To an agent, or to the user with nil.
     case handOver(to: String?, String)
@@ -137,10 +143,10 @@ enum TaskStep: Equatable, Sendable {
 
 extension TaskStep {
     /// What a notice says once the step is in the note; nil for a comment,
-    /// which shows by itself.
-    func outcome(for task: TaskItem, in thread: TaskThread) -> String? {
+    /// which shows by itself. An approval is there only as it was seen.
+    func outcome(for task: TaskItem) -> String? {
         switch self {
-        case .approve: thread.lastStep.map { "Approved. Then: \($0)" } ?? "Approved and closed"
+        case .approve(let seen): seen.lastStep.map { "Approved. Then: \($0)" } ?? "Approved and closed"
         case .sendBack: "Sent back to \(task.assignee.map { TaskPerson.name(of: $0) } ?? "the agent")"
         case .handOver(let agent, _): agent.map { "Handed to \(TaskPerson.name(of: $0))" } ?? "It’s yours now"
         case .comment: nil
@@ -155,24 +161,16 @@ extension Vault {
         return TaskThread(at: try offset(of: task, in: source), in: source as NSString)
     }
 
-    /// Takes `step` on the task in its note, and returns the note's new text.
-    func take(_ step: TaskStep, on task: TaskItem, now: Date = .now) throws -> String {
-        let source = try read(task.notePath)
-        let next = try Self.taking(step, at: offset(of: task, in: source), in: source, now: now)
-        _ = try save(next, to: task.notePath, base: source)
-        return next
+    /// Takes `step` on the task in its note.
+    func take(_ step: TaskStep, on task: TaskItem, now: Date = .now) throws -> NoteChange {
+        try edit(task.notePath) { try Self.taking(step, at: offset(of: task, in: $0), in: $0, now: now) }
     }
 
-    static func taking(_ step: TaskStep, at offset: Int, in source: String, now: Date) -> String {
+    private static func taking(_ step: TaskStep, at offset: Int, in source: String, now: Date) throws -> String {
         switch step {
-        case .approve:
-            // The next occurrence of a repeating task waits for an ok too:
-            // it is made while the line still asks for one.
-            let left = TaskThread(at: offset, in: source as NSString).lastStep != nil
-            let closed = marking(left ? "[/]" : "[x]", at: offset, in: source)
-            let text = left ? saying("Approved", at: offset, in: closed, now: now)
-                : TaskRepeats.occurrences(from: source, to: closed).map { (closed as NSString).replacingCharacters(in: $0.range, with: $0.text) } ?? closed
-            return rewriting(at: offset, in: text, TaskStamps.approving)
+        case .approve(let seen):
+            guard TaskThread(at: offset, in: source as NSString).reads(as: seen) else { throw TaskError.stale }
+            return approving(at: offset, in: source, now: now)
         case .sendBack(let why):
             return saying(why, at: offset, in: marking("[/]", at: offset, in: source), now: now)
         case .handOver(let name, let why):
@@ -183,10 +181,35 @@ extension Vault {
         }
     }
 
-    /// The edit that approves the waiting task whose box is at `offset`, for
-    /// a note open in the editor.
+    private static func approving(at offset: Int, in source: String, now: Date) -> String {
+        // The next occurrence of a repeating task waits for an ok too:
+        // it is made while the line still asks for one.
+        let left = TaskThread(at: offset, in: source as NSString).lastStep != nil
+        let closed = marking(left ? "[/]" : "[x]", at: offset, in: source)
+        let text = left ? saying("Approved", at: offset, in: closed, now: now)
+            : TaskRepeats.occurrences(from: source, to: closed).map { (closed as NSString).replacingCharacters(in: $0.range, with: $0.text) } ?? closed
+        return rewriting(at: offset, in: text, TaskStamps.approving)
+    }
+
+    /// Whether the file at `path` says of the task whose box is at `offset`
+    /// what `shown`, a page's text of it, does.
+    private func stillSays(of offset: Int, in shown: String, _ path: String) -> Bool {
+        let task = TaskText.extract(shown, path: path, title: "", modified: .distantPast, openOnly: true).first { $0.offset == offset }
+        return task.flatMap { try? thread(of: $0) }?.reads(as: TaskThread(at: offset, in: shown as NSString)) == true
+    }
+
+    /// The edit that approves the waiting task whose box is at `offset` of
+    /// `shown`, an open page's text of the note at `path`. Nil when the file
+    /// is no longer `base`, what the page took in last, and says something
+    /// else of the task: a page never approves what it doesn't show.
+    func approval(at offset: Int, in shown: String, of path: String, base: String) -> (range: NSRange, text: String)? {
+        guard (try? read(path)) ?? "" == base || stillSays(of: offset, in: shown, path) else { return nil }
+        return Self.approval(at: offset, in: shown)
+    }
+
+    /// The same for a page that shows what the file says.
     static func approval(at offset: Int, in source: String, now: Date = .now) -> (range: NSRange, text: String) {
-        let next = taking(.approve, at: offset, in: source, now: now) as NSString, was = source as NSString
+        let next = approving(at: offset, in: source, now: now) as NSString, was = source as NSString
         // The first change is the box itself.
         var kept = 0
         while kept < min(was.length, next.length) - offset, was.character(at: was.length - kept - 1) == next.character(at: next.length - kept - 1) { kept += 1 }

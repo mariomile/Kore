@@ -4,10 +4,11 @@
 //   node scripts/native-ci-plan.mjs --name flows --app "<folders>" \
 //     --tests <test folder> --owner <branch> --smoke "<classes>" \
 //     [--full true] [--ask "<classes or Class/testName>"] [--since "<shas>"] \
-//     [--machines <how many share a full pass's flows>]
+//     [--machines <how many share a full pass's flows>] [--looks "light dark"]
 //
 // Prints `owed=`, `full=`, `scope=` and `<name>=` lines for $GITHUB_OUTPUT, and
-// with --machines a `parts=` line, the job matrix (planParts). The change
+// with --machines a `parts=` line, the job matrix (planParts, or planLooks with
+// --looks, for an app whose flows run once per look). The change
 // is HEAD against the first --since commit under it; without one, or when a
 // force push dropped them, HEAD against the nearest version it was cut from:
 // the owner branch, or `<owner>-next`, the coming one, whose own changes its
@@ -64,16 +65,7 @@ export function planTests({ full, message, changed, asked, smoke, files }) {
 export function planParts({ scope, tests }, { target, files, machines }) {
   const run = (names) => names.map((name) => `-only-testing:${target}/${name}`)
   if (scope !== 'full') return [{ name: scope, units: true, flows: run(tests).join(' ') }]
-  const shares = Array.from({ length: machines }, () => ({ methods: 0, classes: [] }))
-  const classes = Object.values(files)
-    .flatMap((named) => Object.entries(named))
-    .sort(([one, mine], [other, theirs]) => theirs.length - mine.length || (one < other ? -1 : 1))
-  for (const [name, methods] of classes) {
-    const share = shares.reduce((least, next) => (next.methods < least.methods ? next : least))
-    share.methods += methods.length
-    share.classes.push(name)
-  }
-  const [, ...others] = shares.map((share) => share.classes)
+  const [, ...others] = shareClasses(files, machines)
   const rest = others.flat().map((name) => `-skip-testing:${target}/${name}`)
   const flows = [[`-only-testing:${target}`, ...rest], ...others.map(run)]
   return [
@@ -84,6 +76,46 @@ export function planParts({ scope, tests }, { target, files, machines }) {
       flows: list.join(' '),
     })),
   ]
+}
+
+/**
+ * The same for an app whose flows run once per look (light, dark): `flows` is
+ * the classes ci/flows.sh is given. A scoped run has its units on the first
+ * look's Mac. In a full pass `machines` share each look's flows, which one Mac
+ * alone can't end before it is taken away.
+ */
+export function planLooks({ scope, tests }, { looks, files, machines }) {
+  if (scope !== 'full')
+    return looks.map((look, index) => ({
+      name: `${scope}, ${look}`,
+      look,
+      units: index === 0,
+      flows: tests.join(' '),
+    }))
+  const shares = shareClasses(files, machines)
+  const flows = looks.flatMap((look) =>
+    shares.map((classes, index) => ({
+      name: `full, ${look} ${index + 1}`,
+      look,
+      units: false,
+      flows: classes.join(' '),
+    })),
+  )
+  return [{ name: 'full, units', look: looks[0], units: true, flows: '' }, ...flows]
+}
+
+/** Every test class in one of `machines` lists: each goes to the list with the fewest test methods. */
+function shareClasses(files, machines) {
+  const shares = Array.from({ length: machines }, () => ({ methods: 0, classes: [] }))
+  const classes = Object.values(files)
+    .flatMap((named) => Object.entries(named))
+    .sort(([one, mine], [other, theirs]) => theirs.length - mine.length || (one < other ? -1 : 1))
+  for (const [name, methods] of classes) {
+    const share = shares.reduce((least, next) => (next.methods < least.methods ? next : least))
+    share.methods += methods.length
+    share.classes.push(name)
+  }
+  return shares.map((share) => share.classes)
 }
 
 /** A list as the workflows pass it: names split by spaces, commas or lines. */
@@ -178,6 +210,7 @@ function main() {
       ask: { type: 'string', default: '' },
       since: { type: 'string', default: '' },
       machines: { type: 'string', default: '' },
+      looks: { type: 'string', default: '' },
     },
   })
   const base = changeBase(words(values.since), values.owner)
@@ -198,10 +231,13 @@ function main() {
   console.log(`${values.name}=${plan.tests.join(' ')}`)
   if (!values.machines) return
   const target = basename(values.tests)
-  const parts = planParts(
-    { scope, tests: plan.tests },
-    { target, files, machines: Number(values.machines) },
-  )
+  const machines = Number(values.machines)
+  const looks = words(values.looks)
+  const owes = { scope, tests: plan.tests }
+  const parts =
+    looks.length > 0
+      ? planLooks(owes, { looks, files, machines })
+      : planParts(owes, { target, files, machines })
   console.log(`parts=${JSON.stringify(parts)}`)
 }
 

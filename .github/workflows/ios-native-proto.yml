@@ -1,8 +1,10 @@
 # The tests of Kore Native for iPhone (apps/ios-native): the cheap checks on
 # Linux, then one Mac job that builds the app once and runs unit suites and
 # flows on it, in a simulator. Dark flows get a second such job, beside the light
-# ones, and a full pass, whose flows alone take hours, a third for its unit
-# suites and screens. Unsigned, no secrets. Never merged to master.
+# ones. A full pass has one job for its unit suites and screens, and shares the
+# flows of each look between `FLOW_MACHINES` Macs: one alone needs over four
+# hours, and our Macs are taken away after four. Unsigned, no secrets. Never
+# merged to master.
 #
 # Every thread uses this one workflow, never a copy of it. A feature branch
 # asks for a run by hand and gets the smoke tests plus the ones it changed
@@ -84,6 +86,7 @@ permissions:
 
 env:
   OWNER_BRANCH: claude/project-thread-8mb9ds
+  FLOW_MACHINES: 3
   SMOKE_FLOWS: >-
     DailyScreenTests
     EndToEndTests/test01TodayTakesWhatIsTyped
@@ -106,7 +109,7 @@ jobs:
       owed: ${{ steps.tests.outputs.owed }}
       full: ${{ steps.tests.outputs.full }}
       scope: ${{ steps.tests.outputs.scope }}
-      flows: ${{ steps.tests.outputs.flows }}
+      parts: ${{ steps.tests.outputs.parts }}
       suites: ${{ steps.tests.outputs.suites }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -181,6 +184,7 @@ jobs:
           FLOWS: ${{ inputs.flows }}
           SUITES: ${{ inputs.suites }}
           AGAIN: ${{ inputs.again }}
+          LOOKS: ${{ (inputs.full || inputs.dark || contains(github.event.head_commit.message, '[full]')) && 'light dark' || 'light' }}
           BEFORE: ${{ github.event.before }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -189,24 +193,24 @@ jobs:
           since=$(scripts/native-ci-since.sh ios-native-proto.yml)
           [ "$AGAIN" != true ] || since=$(git rev-parse HEAD)
           pick() {
-            node scripts/native-ci-plan.mjs --name "$1" --tests "apps/ios-native/$2" --smoke "$3" --ask "$4" \
+            node scripts/native-ci-plan.mjs --name "$1" --tests "apps/ios-native/$2" --smoke "$3" --ask "$4" "${@:5}" \
               --app apps/ios-native \
               --owner "$OWNER_BRANCH" --full "$FULL" --since "$since" | tee -a "$GITHUB_OUTPUT" "$GITHUB_STEP_SUMMARY"
           }
-          pick flows KoreNativeUITests "$SMOKE_FLOWS" "$FLOWS"
+          pick flows KoreNativeUITests "$SMOKE_FLOWS" "$FLOWS" --machines "$FLOW_MACHINES" --looks "$LOOKS"
           pick suites KoreNativeTests "$SMOKE_SUITES" "$SUITES"
 
   iphone:
-    name: iphone (${{ matrix.part }})
+    name: iphone (${{ matrix.name }})
     needs: plan
     if: ${{ !inputs.gate && (github.event_name != 'push' || needs.plan.outputs.owed == 'true') }}
-    runs-on: ${{ contains(matrix.part, 'dark') && inputs.dark_runner || inputs.runner || 'xcode-27' }}
+    runs-on: ${{ matrix.look == 'dark' && inputs.dark_runner || inputs.runner || 'xcode-27' }}
     # A push on the owner branch owes the tests of every merge since its last green one.
-    timeout-minutes: ${{ needs.plan.outputs.full == 'true' && 340 || 200 }}
+    timeout-minutes: ${{ needs.plan.outputs.full == 'true' && 235 || 200 }}
     strategy:
       fail-fast: false
       matrix:
-        part: ${{ fromJSON(needs.plan.outputs.full == 'true' && '["full, unit", "full, light", "full, dark"]' || inputs.dark && '["scoped, light", "scoped, dark"]' || '["scoped, light"]') }}
+        include: ${{ fromJSON(needs.plan.outputs.parts) }}
     defaults:
       run:
         working-directory: apps/ios-native
@@ -236,21 +240,21 @@ jobs:
       - name: Boot one simulator
         run: ci/boot-simulator.sh
       - name: Unit suites
-        if: matrix.part == 'scoped, light' || matrix.part == 'full, unit'
+        if: matrix.units
         env:
           SUITES: ${{ needs.plan.outputs.suites }}
         run: |
           if [ "$FULL" = true ]; then ci/unit-tests.sh all; else ci/unit-tests.sh $SUITES; fi
       - name: Flows on the real app
-        if: ${{ !cancelled() && matrix.part != 'full, unit' }}
+        if: ${{ !cancelled() && matrix.flows != '' }}
         env:
-          FLOWS: ${{ needs.plan.outputs.flows }}
-          SCHEME: ${{ contains(matrix.part, 'dark') && 'dark' || 'light' }}
+          FLOWS: ${{ matrix.flows }}
+          SCHEME: ${{ matrix.look }}
         run: |
           [ -n "${DEVICE:-}" ] || { echo "no app to drive"; exit 0; }
-          if [ "$FULL" = true ]; then ci/flows.sh "$SCHEME" all; else ci/flows.sh "$SCHEME" $FLOWS; fi
+          ci/flows.sh "$SCHEME" $FLOWS
       - name: Screens, light and dark
-        if: matrix.part == 'full, unit' || (matrix.part == 'scoped, light' && inputs.shots)
+        if: matrix.units && (needs.plan.outputs.full == 'true' || inputs.shots)
         run: ci/shots.sh
       - name: Screenshots into the log (small JPEGs, base64)
         if: always()
@@ -260,7 +264,7 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: always()
         with:
-          name: shots (${{ matrix.part }})
+          name: shots (${{ matrix.name }})
           path: apps/ios-native/shots
           if-no-files-found: ignore
       - name: Errors

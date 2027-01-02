@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { changeBase, nearestBase, planParts, planTests, testClasses } from './native-ci-plan.mjs'
+import {
+  changeBase,
+  nearestBase,
+  planLooks,
+  planParts,
+  planTests,
+  testClasses,
+} from './native-ci-plan.mjs'
 
 function plan(overrides) {
   return planTests({
@@ -115,6 +122,30 @@ test('a full pass gives every class to one Mac, and a class it cannot see to the
       units: false,
       flows: '-only-testing:App/CUITests -only-testing:App/BUITests',
     },
+  ])
+})
+
+test('a full pass in two looks gives every class to one Mac of each look', () => {
+  const files = {
+    'One.swift': { ATests: ['testA', 'testB'], BTests: ['testA'], CTests: ['testA'] },
+  }
+  const looks = ['light', 'dark']
+  const parts = planLooks({ scope: 'full', tests: [] }, { looks, files, machines: 2 })
+  assert.deepEqual(parts, [
+    { name: 'full, units', look: 'light', units: true, flows: '' },
+    { name: 'full, light 1', look: 'light', units: false, flows: 'ATests' },
+    { name: 'full, light 2', look: 'light', units: false, flows: 'BTests CTests' },
+    { name: 'full, dark 1', look: 'dark', units: false, flows: 'ATests' },
+    { name: 'full, dark 2', look: 'dark', units: false, flows: 'BTests CTests' },
+  ])
+})
+
+test('a scoped run in two looks has its units once', () => {
+  const plan = { scope: 'scoped', tests: ['ATests', 'BTests/testA'] }
+  const flows = 'ATests BTests/testA'
+  assert.deepEqual(planLooks(plan, { looks: ['light', 'dark'], files: {}, machines: 3 }), [
+    { name: 'scoped, light', look: 'light', units: true, flows },
+    { name: 'scoped, dark', look: 'dark', units: false, flows },
   ])
 })
 

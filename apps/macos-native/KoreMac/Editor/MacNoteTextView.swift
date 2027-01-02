@@ -1186,47 +1186,31 @@ final class MacNoteTextView: NSTextView {
 
     private var fillQueued = false
 
-    /// Lays out the page again when the lines on screen do not cover it. After
-    /// a change to the text TextKit picks them on guessed heights, and once it
-    /// has the real ones the page is empty over or under them until a scroll.
+    /// Lays out the page again when the lines on screen do not cover it, or do
+    /// not stand one under the other. After a change to the text TextKit picks
+    /// them on guessed heights, and once it has the real ones the page is empty
+    /// over or under them until a scroll. It can also leave the lines under the
+    /// change at their old places, one written over another.
     func fillPageSoon() {
-        guard !fillQueued, !embedded, !coversPage || (Self.probeCure > 0 && !linesFollow) else { return }
+        guard !fillQueued, !embedded, !coversPage || !linesFollow else { return }
         fillQueued = true
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             // Each pass corrects the guesses of the one before.
-            for _ in 0..<4 where !self.coversPage || (Self.probeCure > 0 && !self.linesFollow) {
-                if Self.probeCure > 0, !self.linesFollow { self.probeStraighten() }
-                self.textLayoutManager?.textViewportLayoutController.layoutViewport()
-            }
+            for _ in 0..<4 where !self.coversPage || !self.linesFollow { self.textLayoutManager?.textViewportLayoutController.layoutViewport() }
             self.fillQueued = false
         }
     }
 
-    /// Throwaway: 0 as it ships, 1 lays the screen out again, 2 forgets the
-    /// lines from the screen's first on, 3 the whole note's.
-    static var probeCure = 0
-    static var probeCures = 0
-
-    private func probeStraighten() {
-        guard let layout = textLayoutManager, let shown = layout.textViewportLayoutController.viewportRange else { return }
-        Self.probeCures += 1
-        switch Self.probeCure {
-        case 2: NSTextRange(location: shown.location, end: layout.documentRange.endLocation).map { layout.invalidateLayout(for: $0) }
-        case 3: layout.invalidateLayout(for: layout.documentRange)
-        default: break
-        }
-    }
-
-    /// Whether each line on screen stands right under the one before it.
-    var linesFollow: Bool {
+    /// Whether each line TextKit last put on screen stands right under the one before it.
+    private var linesFollow: Bool {
         guard let layout = textLayoutManager, let shown = layout.textViewportLayoutController.viewportRange else { return true }
-        var nextTop: CGFloat?, follow = true
-        layout.enumerateTextLayoutFragments(from: shown.location, options: []) { fragment in
-            guard fragment.rangeInElement.location.compare(shown.endLocation) == .orderedAscending else { return false }
-            let frame = fragment.layoutFragmentFrame
-            if let nextTop, abs(frame.minY - nextTop) > 0.5 { follow = false }
-            nextTop = frame.maxY
+        var end: CGFloat?, follow = true
+        layout.enumerateTextLayoutFragments(from: shown.location, options: []) { line in
+            guard line.rangeInElement.location.compare(shown.endLocation) == .orderedAscending else { return false }
+            let frame = line.layoutFragmentFrame
+            follow = end.map { abs(frame.minY - $0) <= 0.5 } ?? true
+            end = frame.maxY
             return follow
         }
         return follow

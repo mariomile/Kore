@@ -53,7 +53,57 @@ final class EditorFuzzTests: XCTestCase {
         setrlimit(RLIMIT_NOFILE, &limit)
     }
 
-    func testRandomEditSequences() { runHalf(0) }
+    /// Throwaway: does the iPhone's page leave lines written over each other
+    /// after a key, and for how long?
+    func testRandomEditSequences() {
+        let seeds = Array(repeating: UInt64(1_520_465), count: 30) + (0..<400).map { UInt64($0) &* 7919 &+ 17 }
+        var atOnce = 0, stayed = 0, steps = 0, pictures = 0
+        for seed in seeds {
+            autoreleasepool {
+                var rng = Rng(state: seed)
+                let original = rng.pick(Self.fixtures)
+                let h = EditorHarness(raw: original, selection: NSRange(location: (original as NSString).length, length: 0))
+                defer { h.tearDown() }
+                h.isOnScreen = seed.isMultiple(of: 2)
+                h.caret(rng.int((original as NSString).length + 1))
+                var log: [String] = []
+                for _ in 0..<25 {
+                    let before = h.marked
+                    apply(rng.pick(Op.allCases), to: h, rng: &rng, log: &log)
+                    steps += 1
+                    guard crooked(h.view) != nil else { continue }
+                    atOnce += 1
+                    let end = Date().addingTimeInterval(0.5)
+                    while crooked(h.view) != nil, Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+                    guard let fault = crooked(h.view) else { continue }
+                    stayed += 1
+                    print("Executed probe iphone seed \(seed) RED after \(log.last ?? "") on \(before.debugDescription): \(fault)")
+                    if pictures < 3 {
+                        pictures += 1
+                        let picture = UIGraphicsImageRenderer(bounds: h.window.bounds).image { _ in h.window.drawHierarchy(in: h.window.bounds, afterScreenUpdates: false) }
+                        print("Executed probe PICTURE \(pictures) \(picture.jpegData(compressionQuality: 0.3)?.base64EncodedString() ?? "")")
+                    }
+                    return
+                }
+            }
+        }
+        print("Executed probe iphone total: \(seeds.count) sequences, \(steps) steps, crooked at once \(atOnce), stayed \(stayed)")
+    }
+
+    private func crooked(_ view: UITextView) -> String? {
+        guard let layout = view.textLayoutManager else { return "no TextKit 2" }
+        guard let shown = layout.textViewportLayoutController.viewportRange else { return nil }
+        var lines: [String] = [], end: CGFloat?, isCrooked = false
+        layout.enumerateTextLayoutFragments(from: shown.location, options: []) { line in
+            guard line.rangeInElement.location.compare(shown.endLocation) == .orderedAscending else { return false }
+            let frame = line.layoutFragmentFrame
+            lines.append(String(format: "%.2f+%.2f", frame.minY, frame.height))
+            if let end, abs(frame.minY - end) > 0.5 { isCrooked = true }
+            end = frame.maxY
+            return true
+        }
+        return isCrooked ? lines.joined(separator: " ") : nil
+    }
 
     func testRandomEditSequencesSecondHalf() throws {
         try XCTSkipIf(ProcessInfo.processInfo.environment["KORE_FUZZ_SEED"] != nil, "the first half replays the seed")

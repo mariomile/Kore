@@ -958,3 +958,4 @@ a715fb948	apps/ios-native/KoreNativeTests/ActivityModelTests.swift#testLinesSayW
 91e9d4d5b	apps/macos-native/KoreMacTests/LongNotePlaceTests.swift#testThePageComesBackToItsLineAtOnce	fix(macos): a page comes back to the line it was left at, also after its note got shorter
 efc242225	apps/macos-native/KoreMacTests/WrittenElsewhereTests.swift#testLinesBetweenTwoChangesAreLeftAlone	fix(native): a write from elsewhere keeps up on a long note
 75dd702a8	apps/macos-native/KoreMacTests/LongNotePlaceTests.swift#testLinesUnderTheWindowAreTakenOutElsewhere	fix(native-mac): a very long note made shorter elsewhere leaves no gap between its lines
+7da0d4bc4	apps/macos-native/KoreMacTests/EditorFuzzTests.swift#testNoLineIsWrittenOverAnother	fix(macos-native): no line of a note is written over another after an edit

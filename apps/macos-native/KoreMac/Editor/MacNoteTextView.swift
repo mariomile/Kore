@@ -1186,18 +1186,34 @@ final class MacNoteTextView: NSTextView {
 
     private var fillQueued = false
 
-    /// Lays out the page again when the lines on screen do not cover it. After
-    /// a change to the text TextKit picks them on guessed heights, and once it
-    /// has the real ones the page is empty over or under them until a scroll.
+    /// Lays out the page again when the lines on screen do not cover it, or do
+    /// not stand one under the other. After a change to the text TextKit picks
+    /// them on guessed heights, and once it has the real ones the page is empty
+    /// over or under them until a scroll. It can also leave the lines under the
+    /// change at their old places, one written over another.
     func fillPageSoon() {
-        guard !fillQueued, !embedded, !coversPage else { return }
+        guard !fillQueued, !embedded, !coversPage || !linesFollow else { return }
         fillQueued = true
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             // Each pass corrects the guesses of the one before.
-            for _ in 0..<4 where !self.coversPage { self.textLayoutManager?.textViewportLayoutController.layoutViewport() }
+            for _ in 0..<4 where !self.coversPage || !self.linesFollow { self.textLayoutManager?.textViewportLayoutController.layoutViewport() }
             self.fillQueued = false
         }
+    }
+
+    /// Whether each line TextKit last put on screen stands right under the one before it.
+    private var linesFollow: Bool {
+        guard let layout = textLayoutManager, let shown = layout.textViewportLayoutController.viewportRange else { return true }
+        var end: CGFloat?, follow = true
+        layout.enumerateTextLayoutFragments(from: shown.location, options: []) { line in
+            guard line.rangeInElement.location.compare(shown.endLocation) == .orderedAscending else { return false }
+            let frame = line.layoutFragmentFrame
+            follow = end.map { abs(frame.minY - $0) <= 0.5 } ?? true
+            end = frame.maxY
+            return follow
+        }
+        return follow
     }
 
     /// Whether the lines TextKit last put on screen reach the edges of what is

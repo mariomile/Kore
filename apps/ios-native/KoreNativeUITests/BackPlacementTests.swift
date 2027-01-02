@@ -38,11 +38,11 @@ final class BackPlacementTests: XCTestCase {
         return (back, trailing)
     }
 
-    /// Same line, same gutter. A system bar item reports its frame inside
-    /// its glass (4 pt in from what is drawn), so edges may differ by that.
+    /// Same line, same gutter. A system bar item reports its icon, not the
+    /// round glass drawn around it: only the middles say where it stands.
     private func assertSame(_ a: CGRect, _ b: CGRect, _ what: String, file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertEqual(a.midY, b.midY, accuracy: 1, "\(what): centre line", file: file, line: line)
-        XCTAssertEqual(a.minX, b.minX, accuracy: 4.5, "\(what): left edge", file: file, line: line)
+        XCTAssertEqual(a.midX, b.midX, accuracy: 2, "\(what): centre", file: file, line: line)
     }
 
     private func pushHome(_ name: String) {
@@ -70,8 +70,8 @@ final class BackPlacementTests: XCTestCase {
 
         pushHome("Project")
         let type = bar("type", trailing: ["Project settings"])
-        // A note from the type page.
-        app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Atlas")).firstMatch.tap()
+        // A note from the type page: its title, whose row also has "Atlas, Status".
+        app.buttons["Atlas"].firstMatch.tap()
         p(1.5)
         let note = bar("note", trailing: ["Note actions"])
         pop(); pop()

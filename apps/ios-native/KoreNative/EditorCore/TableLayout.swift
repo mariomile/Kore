@@ -82,7 +82,7 @@ extension EditorSyntax {
     enum ColumnSide { case leading, center, trailing }
 
     /// The sides `:--`, `:-:` and `--:` ask for.
-    private static func sides(_ dashes: [unichar]) -> [ColumnSide] {
+    static func sides(_ dashes: [unichar]) -> [ColumnSide] {
         cells(dashes).cells.map { cell in
             let marks = dashes[cell.location..<NSMaxRange(cell)].filter { !isBlank($0) }
             return marks.last != 58 ? .leading : marks.first == 58 ? .center : .trailing

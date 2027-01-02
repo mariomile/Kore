@@ -67,6 +67,27 @@ import XCTest
         XCTAssertFalse(FileManager.default.fileExists(atPath: skills()[1].target.deletingLastPathComponent().path))
     }
 
+    /// Kore gone, by a crash too, its end of the pipe closes: the server goes
+    /// with it and leaves its port free.
+    func testTheServerEndsWithKore() throws {
+        let server = RemoteAccess.endingWithKore("/bin/sleep", ["60"])
+        try server.run()
+        defer { if server.isRunning { server.terminate() } }
+        usleep(300_000)
+        XCTAssertTrue(server.isRunning, "it runs while Kore does")
+        try XCTUnwrap(server.standardInput as? Pipe).fileHandleForWriting.close()
+        let deadline = Date().addingTimeInterval(5)
+        while server.isRunning, Date() < deadline { usleep(20_000) }
+        XCTAssertFalse(server.isRunning, "and ends with it")
+    }
+
+    func testTheServersOwnEndIsTheOneKoreSees() throws {
+        let server = RemoteAccess.endingWithKore("/bin/sh", ["-c", "exit 7"])
+        try server.run()
+        server.waitUntilExit()
+        XCTAssertEqual(server.terminationStatus, 7, "a server that can't start says so")
+    }
+
     func testReadsTailscaleLikeTheKoreApp() {
         XCTAssertEqual(RemoteAccess.parseStatus(#"{"BackendState":"Running","Self":{"DNSName":"mac.tail1.ts.net."}}"#), .online("mac.tail1.ts.net"))
         XCTAssertEqual(RemoteAccess.parseStatus(#"{"BackendState":"Stopped"}"#), .offline("Tailscale is not connected. Open it and sign in."))

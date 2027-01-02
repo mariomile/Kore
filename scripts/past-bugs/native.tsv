@@ -959,3 +959,4 @@ a715fb948	apps/ios-native/KoreNativeTests/ActivityModelTests.swift#testLinesSayW
 efc242225	apps/macos-native/KoreMacTests/WrittenElsewhereTests.swift#testLinesBetweenTwoChangesAreLeftAlone	fix(native): a write from elsewhere keeps up on a long note
 75dd702a8	apps/macos-native/KoreMacTests/LongNotePlaceTests.swift#testLinesUnderTheWindowAreTakenOutElsewhere	fix(native-mac): a very long note made shorter elsewhere leaves no gap between its lines
 7da0d4bc4	apps/macos-native/KoreMacTests/EditorFuzzTests.swift#testNoLineIsWrittenOverAnother	fix(macos-native): no line of a note is written over another after an edit
+5647ae74f	apps/macos-native/KoreMacTests/AgentAccessTests.swift#testTheServerEndsWithKore	fix(macos-native): remote access ends with Kore, also by a crash or a force quit

@@ -41,6 +41,7 @@ the app.
 - When an answer stops, the chat says why and what to do next. What the model wrote is under the pointer.
 - A note left open in another tab comes back to the line you were reading, also after sync or an agent made it shorter.
 - Turning a line into another kind of block no longer leaves two lines under it written one over the other.
+- Remote access ends with Kore, also after a crash or a force quit, and starts again with it.
 - VoiceOver reads the words of every line in Activity.
 
 ## 0.2.64 (2026-12-31)

@@ -851,6 +851,21 @@ import XCTest
         }
         print("[e2e] a property in \(properties) ms")
         XCTAssertTrue(page.text.string.contains("status: active\n"))
+        // Words taken out, and what an agent does: a property and a line at the end.
+        func elsewhere(_ change: (Int, NSString) -> String) throws -> [Double] {
+            try (1...5).map { round in
+                let new = change(round, page.text.string as NSString)
+                defer { wait(0.3) }
+                return try time { try writeElsewhere(new, on: page); page.window.displayIfNeeded() }
+            }
+        }
+        let shorter = try elsewhere { round, text in text.replacingCharacters(in: text.range(of: "Words of part \(round), tide after tide"), with: "Words") }
+        let apart = try elsewhere { round, text in
+            text.replacingCharacters(in: text.range(of: "status: "), with: "status: \(round)") + "Line \(round)\n"
+        }
+        print("[e2e] shorter in \(shorter) ms, a property and the end in \(apart) ms")
+        XCTAssertTrue(page.text.string.hasSuffix("Line 4\nLine 5\n"))
+        XCTAssertLessThan(median(apart), 50)
         XCTAssertLessThan(median(properties), 50)
         XCTAssertLessThan(median(writes), 50)
         XCTAssertLessThan(median(keys), 16)

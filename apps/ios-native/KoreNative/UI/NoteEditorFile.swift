@@ -310,9 +310,8 @@ extension NoteEditor.Coordinator {
             let both = NoteMerge.merge(base: fromDisk(clash.base), ours: mine, theirs: fromDisk(clash.theirs), newer: .ours)
                 ?? NoteMerge.keepBoth(base: fromDisk(clash.base), ours: mine, theirs: fromDisk(clash.theirs), newer: .ours)
             guard both != mine else { return }
-            let selection = TextChange.selection(view.selectedRange, from: view.textStorage.string, to: both)
+            let change = TextChange(from: view.textStorage.string, to: both), selection = change.selection(view.selectedRange)
             styler.needsFullRestyle = true
-            let change = TextChange(from: view.textStorage.string, to: both)
             view.textStorage.replaceCharacters(in: change.range, with: change.string)
             view.undoManager?.removeAllActions()
             view.selectedRange = selection
@@ -369,9 +368,9 @@ extension NoteEditor.Coordinator {
         guard let view = textView as? NoteTextView else { return }
         chrome.outsideChanges += 1
         let place = view.contentOffset.y > -view.adjustedContentInset.top ? view.place() : nil
-        let shown = view.textStorage.string, length = view.textStorage.length
+        let length = view.textStorage.length
         guard let change = load() else { return }
-        let selection = TextChange.selection(selected, from: shown, to: view.textStorage.string)
+        let selection = change.selection(selected)
         if view.selectedRange != selection { view.selectedRange = selection }
         if length > 0, change.range.location == length { return }
         view.chromeChanged()
@@ -405,7 +404,7 @@ extension NoteEditor.Coordinator {
         view.textStorage.replaceCharacters(in: change.range, with: change.string)
         // Another writer's lines are not this page's typing: Undo starts over.
         view.undoManager?.removeAllActions()
-        view.selectedRange = TextChange.selection(selected, from: mine, to: merged)
+        view.selectedRange = change.selection(selected)
         textViewDidChange(view)
         blockSelector?.textChanged(change)
     }

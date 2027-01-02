@@ -1,25 +1,77 @@
 import Foundation
 
-/// The one stretch of whole lines that turns a text into another.
-struct TextChange {
-    let range: NSRange
-    let string: String
+/// What turns a text into another, line by line. Made once for each write: the
+/// lines in the middle are compared only if something asks for them.
+final class TextChange {
+    /// Lines of the old text, and the words that take their place.
+    struct Stretch: Equatable {
+        let range: NSRange
+        let string: String
+    }
 
-    init(from old: String, to new: String) {
-        let a = old as NSString, b = new as NSString
-        let x = Array(old.utf16), y = Array(new.utf16)
-        let most = min(x.count, y.count)
+    /// The new text.
+    let text: String
+    /// The one stretch from the first line that changes to the last.
+    let whole: Stretch
+    var range: NSRange { whole.range }
+    var string: String { whole.string }
+
+    /// Both texts with a newline after the last line too, so every line ends in one.
+    private let old: [unichar], new: [unichar]
+    /// From the first line that changes to the last, in each text.
+    private let changed: (old: Range<Int>, new: Range<Int>)
+    /// Where each of those lines starts, and where the last one ends.
+    private lazy var starts = (old: TextChange.lineStarts(in: changed.old, of: old), new: TextChange.lineStarts(in: changed.new, of: new))
+    /// A note with more lines than this taken out and put in was written anew:
+    /// telling them apart would keep the page waiting.
+    private static let mostLines = 1_000
+    /// Which of those lines took the place of which, by their rows.
+    private lazy var hunks: [(old: Range<Int>, new: Range<Int>)] = {
+        func lines(_ range: Range<Int>, of units: [unichar]) -> [String] {
+            NoteMerge.lines(String(decoding: units[range], as: UTF16.self)).dropLast()
+        }
+        var grown = 0
+        return LineDiff.hunks(lines(changed.old, of: old), lines(changed.new, of: new), atMost: Self.mostLines).map { hunk in
+            let first = hunk.start + grown
+            grown += hunk.lines.count - (hunk.end - hunk.start)
+            return (old: hunk.start..<hunk.end, new: first..<first + hunk.lines.count)
+        }
+    }()
+
+    init(from before: String, to after: String) {
+        let old = TextChange.units(before), new = TextChange.units(after), most = min(old.count, new.count)
         var start = 0
-        while start < most, x[start] == y[start] { start += 1 }
+        while start < most, old[start] == new[start] { start += 1 }
         // Back to where that line starts, in both texts alike.
-        while start > 0, x[start - 1] != 10 { start -= 1 }
+        while start > 0, old[start - 1] != 10 { start -= 1 }
         var tail = 0
-        while tail < most - start, x[x.count - 1 - tail] == y[y.count - 1 - tail] { tail += 1 }
+        while tail < most - start, old[old.count - 1 - tail] == new[new.count - 1 - tail] { tail += 1 }
         // And what stays after it starts a line, again in both.
-        let startsLine = { (text: [UInt16], at: Int) in at == 0 || text[at - 1] == 10 }
-        while tail > 0, !(startsLine(x, x.count - tail) && startsLine(y, y.count - tail)) { tail -= 1 }
-        range = NSRange(location: start, length: a.length - tail - start)
-        string = b.substring(with: NSRange(location: start, length: b.length - tail - start))
+        func startsLine(_ units: [unichar], _ at: Int) -> Bool { at == start || units[at - 1] == 10 }
+        while tail > 0, !(startsLine(old, old.count - tail) && startsLine(new, new.count - tail)) { tail -= 1 }
+        text = after
+        self.old = old
+        self.new = new
+        changed = (old: start..<old.count - tail, new: start..<new.count - tail)
+        whole = TextChange.stretch(start..<old.count - tail, to: start..<new.count - tail, old: old, new: new)
+    }
+
+    /// The same change in pieces, for lines far from each other: between two of
+    /// them at least `gap` characters stay as they are. The last comes first,
+    /// so each can be written where it says.
+    func stretches(apart gap: Int) -> [Stretch] {
+        guard min(changed.old.count, changed.new.count) > gap else { return [whole] }
+        var pieces: [(old: Range<Int>, new: Range<Int>)] = []
+        for hunk in hunks {
+            let from = starts.old[hunk.old.lowerBound]..<starts.old[hunk.old.upperBound]
+            let to = starts.new[hunk.new.lowerBound]..<starts.new[hunk.new.upperBound]
+            if let last = pieces.last, from.lowerBound - last.old.upperBound < gap {
+                pieces[pieces.count - 1] = (old: last.old.lowerBound..<from.upperBound, new: last.new.lowerBound..<to.upperBound)
+            } else {
+                pieces.append((old: from, new: to))
+            }
+        }
+        return pieces.reversed().map { Self.stretch($0.old, to: $0.new, old: old, new: new) }
     }
 
     /// Where a place in the old text is in the new one.
@@ -36,66 +88,90 @@ struct TextChange {
         return NSRange(location: moved(lines.location), length: lines.length)
     }
 
-    /// Where a caret at `offset` of `old` stands once another writer made it
-    /// `new`: by the words it stood by, and never inside an emoji, where the
-    /// next key would cut it in two.
-    static func caret(_ offset: Int, from old: String, to new: String) -> Int {
-        let before = Array(old.utf16), after = Array(new.utf16), next = new as NSString
-        let shorter = min(before.count, after.count)
-        var head = 0
-        while head < shorter, before[head] == after[head] { head += 1 }
+    /// Where a caret at `offset` stands once another writer made the change: by
+    /// the words it stood by, and never inside an emoji, where the next key
+    /// would cut it in two.
+    func caret(_ offset: Int) -> Int {
+        let next = text as NSString, before = old.count - 1, after = new.count - 1, shorter = min(before, after)
+        var head = min(changed.old.lowerBound, shorter)
+        while head < shorter, head < offset, old[head] == new[head] { head += 1 }
         if offset <= head { return next.wholeCaret(at: offset) }
-        var tail = 0
-        while tail < shorter - head, before[before.count - 1 - tail] == after[after.count - 1 - tail] { tail += 1 }
-        if before.count - offset <= tail { return next.wholeCaret(at: offset + after.count - before.count) }
+        var tail = min(max(0, before - changed.old.upperBound), shorter - head)
+        while tail < shorter - head, old[before - 1 - tail] == new[after - 1 - tail] { tail += 1 }
+        if before - offset <= tail { return next.wholeCaret(at: offset + after - before) }
         // Changed above and below it: its own line, as far along it.
-        let lines = NoteMerge.lines(old), now = NoteMerge.lines(new)
-        let line = before[..<offset].count { $0 == 10 }, found = row(line, of: lines, in: now)
-        guard found.isThere else { return next.wholeCaret(at: min(offset, after.count - tail)) }
-        return next.wholeCaret(at: start(ofRow: found.row, in: now) + min(offset - start(ofRow: line, in: lines), now[found.row].utf16.count))
+        let line = Self.lineStart(offset, in: old), found = place(ofLine: line)
+        guard found.isThere else { return next.wholeCaret(at: min(offset, after - tail)) }
+        let end = new[found.start...].firstIndex(of: 10) ?? after
+        return next.wholeCaret(at: min(found.start + offset - line, end))
     }
 
     /// The same for a selection: the words between its two ends.
-    static func selection(_ range: NSRange, from old: String, to new: String) -> NSRange {
-        let start = caret(range.location, from: old, to: new)
-        return NSRange(location: start, length: range.length == 0 ? 0 : max(0, caret(NSMaxRange(range), from: old, to: new) - start))
+    func selection(_ range: NSRange) -> NSRange {
+        let start = caret(range.location)
+        return NSRange(location: start, length: range.length == 0 ? 0 : max(0, caret(NSMaxRange(range)) - start))
     }
 
-    /// Where the line that starts at `start` of `old` starts in `new`: past
+    /// Where the line at `offset` of the old text starts in the new one: past
     /// lines written right over it, and where they were when it is gone. An
     /// empty line goes with the words under it.
-    static func line(_ start: Int, from old: String, to new: String) -> Int {
-        let lines = NoteMerge.lines(old), now = NoteMerge.lines(new)
-        let first = NoteMerge.lines((old as NSString).substring(to: start)).count - 1
-        let row = lines[first...].firstIndex { !$0.isEmpty } ?? first
-        return self.start(ofRow: Self.row(row, of: lines, in: now).row - (row - first), in: now)
+    func line(_ offset: Int) -> Int {
+        let first = Self.lineStart(offset, in: old), words = old[first...].firstIndex { $0 != 10 } ?? first
+        var start = place(ofLine: words).start
+        for _ in first..<words where start > 0 { start = Self.lineStart(start - 1, in: new) }
+        return min(start, new.count - 1)
     }
 
     /// The same for a line that is still there, its words changed or not; nil
     /// when it was taken out.
-    static func lineThere(_ start: Int, from old: String, to new: String) -> Int? {
-        let lines = NoteMerge.lines(old), now = NoteMerge.lines(new)
-        let found = row(NoteMerge.lines((old as NSString).substring(to: start)).count - 1, of: lines, in: now)
-        return found.isThere ? self.start(ofRow: found.row, in: now) : nil
+    func lineThere(_ offset: Int) -> Int? {
+        let found = place(ofLine: Self.lineStart(offset, in: old))
+        return found.isThere ? found.start : nil
     }
 
-    /// The row of `now` that row `row` of `lines` is, or the one after where it was.
-    private static func row(_ row: Int, of lines: [String], in now: [String]) -> (row: Int, isThere: Bool) {
-        var moved = row
-        for hunk in LineDiff.hunks(lines, now) where hunk.start <= row {
-            guard hunk.end <= row else {
-                // One of the lines changed: the one that took its turn.
-                let past = row - hunk.start - hunk.lines.count
-                return (moved - max(0, past), past < 0)
-            }
-            moved += hunk.lines.count - (hunk.end - hunk.start)
+    /// Where the line that starts at `start` starts in the new text, or the one
+    /// after where it was.
+    private func place(ofLine start: Int) -> (start: Int, isThere: Bool) {
+        if start < changed.old.lowerBound { return (start, true) }
+        if start >= changed.old.upperBound { return (start + new.count - old.count, true) }
+        guard let row = starts.old.firstIndex(of: start), let hunk = hunks.last(where: { $0.old.lowerBound <= row }) else { return (start, true) }
+        if hunk.old.upperBound <= row { return (starts.new[hunk.new.upperBound + row - hunk.old.upperBound], true) }
+        // One of the lines changed: the one that took its turn.
+        let turn = hunk.new.lowerBound + row - hunk.old.lowerBound
+        return (starts.new[min(turn, hunk.new.upperBound)], turn < hunk.new.upperBound)
+    }
+
+    private static func units(_ text: String) -> [unichar] {
+        let text = text as NSString
+        var units = [unichar](repeating: 10, count: text.length + 1)
+        text.getCharacters(&units, range: NSRange(location: 0, length: text.length))
+        return units
+    }
+
+    private static func lineStart(_ offset: Int, in units: [unichar]) -> Int {
+        var start = min(max(0, offset), units.count - 1)
+        while start > 0, units[start - 1] != 10 { start -= 1 }
+        return start
+    }
+
+    private static func lineStarts(in range: Range<Int>, of units: [unichar]) -> [Int] {
+        [range.lowerBound] + range.filter { units[$0] == 10 }.map { $0 + 1 }
+    }
+
+    /// The lines at `from`, made those at `to`, in the texts as they are: the
+    /// last line of each has no newline there.
+    private static func stretch(_ from: Range<Int>, to: Range<Int>, old: [unichar], new: [unichar]) -> Stretch {
+        var start = from.lowerBound, first = to.lowerBound
+        // Lines added under the last one, or taken out down to the end: the
+        // last one that stays gains a newline, or loses it.
+        if start == old.count || first == new.count {
+            let line = lineStart(first - 1, in: new)
+            start -= first - line
+            first = line
         }
-        return (moved, true)
-    }
-
-    private static func start(ofRow row: Int, in lines: [String]) -> Int {
-        let before = lines.prefix(max(0, row)).reduce(0) { $0 + $1.utf16.count + 1 }
-        return row < lines.count ? before : max(0, before - 1)
+        if from.isEmpty, to.isEmpty { return Stretch(range: NSRange(location: start, length: 0), string: "") }
+        return Stretch(range: NSRange(start..<min(from.upperBound, old.count - 1)),
+                       string: String(decoding: new[first..<min(to.upperBound, new.count - 1)], as: UTF16.self))
     }
 }
 

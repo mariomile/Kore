@@ -93,7 +93,8 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     var cardsPages = true
     /// The lines of cards, folds and lists that came, went or changed with an
     /// edit elsewhere: `settle` lays them out again once the edit is done.
-    private(set) var movedLines: NSRange?
+    /// Apart when far from each other: a write can change both ends of a note.
+    private(set) var movedLines: [NSRange] = []
     /// The lines the caret left or entered while they were over the screen,
     /// not styled for it yet: they take their look as they come in sight.
     private var unseenLines = IndexSet()
@@ -454,19 +455,20 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
     }
 
     private func settleLater(_ lines: NSRange) {
-        movedLines = movedLines.map { NSUnionRange($0, lines) } ?? lines
+        func isNear(_ moved: NSRange) -> Bool { max(moved.location, lines.location) - min(NSMaxRange(moved), NSMaxRange(lines)) < NSTextStorage.linesApart }
+        let joined = movedLines.filter(isNear).reduce(lines, NSUnionRange)
+        movedLines = movedLines.filter { !isNear($0) } + [joined]
     }
 
     /// Lines hidden, shown or moved by an edit elsewhere (a card's own lines, a
     /// folded section's, a list's) take their new height only in an edit of their own.
     func settle(in storage: NSTextStorage) {
-        guard let moved = movedLines else { return }
-        movedLines = nil
-        let range = NSIntersectionRange(moved, NSRange(location: 0, length: storage.length))
-        guard range.length > 0 else { return }
-        storage.beginEditing()
-        style(storage, in: range)
-        storage.endEditing()
+        let moved = movedLines
+        movedLines = []
+        for lines in moved {
+            let range = NSIntersectionRange(lines, NSRange(location: 0, length: storage.length))
+            if range.length > 0 { restyle(range, in: storage) }
+        }
     }
 
     var hasUnseenLines: Bool { !unseenLines.isEmpty }
@@ -584,7 +586,7 @@ final class MacMarkdownStyler: NSObject, NSTextStorageDelegate {
         folds = workOutFolds(in: text)
         calloutFolds = Self.calloutFolds(in: text, fences: fences)
         pages = cardedPages(in: text)
-        movedLines = nil
+        movedLines = []
         unseenLines = IndexSet()
         let head = Self.paragraphEnd(after: Self.firstChars, in: text)
         style(storage, in: NSRange(location: 0, length: head))

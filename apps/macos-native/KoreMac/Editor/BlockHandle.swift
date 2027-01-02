@@ -280,11 +280,21 @@ extension EditorSession {
     /// One undoable replacement; false when the view refused it.
     @discardableResult
     func replace(_ range: NSRange, with string: String) -> Bool {
+        edit(range, with: string) { $0.replaceCharacters(in: range, with: string) }
+    }
+
+    /// The same for a change of the whole text: the lines that stay are left alone.
+    @discardableResult
+    func replace(_ change: TextChange) -> Bool {
+        edit(change.range, with: change.string) { $0.write(change) }
+    }
+
+    private func edit(_ range: NSRange, with string: String, _ write: (NSTextStorage) -> Void) -> Bool {
         guard let view = textView, let storage = view.textStorage else { return false }
         var allowed = false
         withoutCaretRules { allowed = view.shouldChangeText(in: range, replacementString: string) }
         guard allowed else { return false }
-        storage.replaceCharacters(in: range, with: string)
+        write(storage)
         view.didChangeText()
         return true
     }

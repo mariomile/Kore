@@ -261,10 +261,8 @@ struct LineHunk {
 /// Myers' O(ND) shortest edit script after trimming the common prefix and
 /// suffix, as `lineHunks` in line-diff.ts. Lines are compared as bytes.
 enum LineDiff {
-    /// Past this many differing lines the whole middle becomes one hunk.
-    private static let maxEditDistance = 4000
-
-    static func hunks(_ before: [String], _ after: [String]) -> [LineHunk] {
+    /// Past `most` differing lines the whole middle becomes one hunk.
+    static func hunks(_ before: [String], _ after: [String], atMost most: Int = 4000) -> [LineHunk] {
         // Intern lines by their bytes so the search compares integers.
         var ids: [Data: Int] = [:]
         func id(_ line: String) -> Int {
@@ -282,7 +280,7 @@ enum LineDiff {
         let a = Array(old[prefix..<(old.count - suffix)])
         let b = Array(new[prefix..<(new.count - suffix)])
         if a.isEmpty, b.isEmpty { return [] }
-        let matches = myersMatches(a, b) ?? []
+        let matches = myersMatches(a, b, atMost: most) ?? []
         var hunks: [LineHunk] = []
         var i = 0, j = 0
         for (mi, mj) in matches + [(a.count, b.count)] {
@@ -295,9 +293,9 @@ enum LineDiff {
         return hunks
     }
 
-    private static func myersMatches(_ a: [Int], _ b: [Int]) -> [(Int, Int)]? {
+    private static func myersMatches(_ a: [Int], _ b: [Int], atMost most: Int) -> [(Int, Int)]? {
         let n = a.count, m = b.count
-        let maxD = min(n + m, maxEditDistance)
+        let maxD = min(n + m, most)
         let offset = maxD + 1
         var v = [Int](repeating: 0, count: 2 * maxD + 3)
         func movesDown(_ frontier: [Int], _ k: Int, _ d: Int) -> Bool {

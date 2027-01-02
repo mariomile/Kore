@@ -73,13 +73,13 @@ extension MacNoteTextView {
         DispatchQueue.main.async { [weak self] in self?.placeBeforeEdit = nil }
     }
 
-    /// Runs `write`, which makes the note `text` in one go: another writer's
-    /// words, or the note's own with a property changed. The line being read
-    /// stays, found again in the new text. A page left at its old scroll could
-    /// stand under the text's end, blank.
-    func keepingPlace(writing text: String, _ write: () -> Void) {
+    /// Runs `write`, which makes `change` in one go: another writer's words, or
+    /// the note's own with a property changed. The line being read stays, found
+    /// again in the new text. A page left at its old scroll could stand under
+    /// the text's end, blank.
+    func keepingPlace(writing change: TextChange, _ write: () -> Void) {
         let isOnScreen = window != nil && !isHiddenOrHasHiddenAncestor
-        let was = isOnScreen ? shownPlace : placeLeft, line = was.map { TextChange.line($0.line, from: string, to: text) }
+        let text = change.text, was = isOnScreen ? shownPlace : placeLeft, line = was.map { change.line($0.line) }
         let isShorter = MacMarkdownStyler.shownLength(text as NSString) < MacMarkdownStyler.shownLength(string as NSString)
         write()
         guard var place = was, let line, string == text, let layout = textLayoutManager else { return }
@@ -130,12 +130,12 @@ extension MacNoteTextView {
     /// are laid out at once too, as far as a key has time for, and the line
     /// being read stays: AppKit would look for the caret on guessed heights.
     func settleLines() {
-        guard let styler, let textStorage, let moved = styler.movedLines else { return }
+        guard let styler, let textStorage, let first = styler.movedLines.map(\.location).min() else { return }
         styler.settle(in: textStorage)
-        guard let place = placeBeforeEdit, place.length == textStorage.length, moved.location < place.line,
+        guard let place = placeBeforeEdit, place.length == textStorage.length, first < place.line,
               let clip = enclosingScrollView?.contentView else { return }
         let hasScrolled = abs(clip.bounds.minY - place.scroll) > 0.5
-        hold(place, layingOutFrom: max(moved.location, place.line - Self.settledLength))
+        hold(place, layingOutFrom: max(first, place.line - Self.settledLength))
         // An undo had already gone to its caret.
         if hasScrolled { scrollRangeToVisible(selectedRange()) }
     }

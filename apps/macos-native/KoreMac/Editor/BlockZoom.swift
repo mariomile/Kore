@@ -118,15 +118,15 @@ extension EditorSession {
         return range.location >= zoom.location && NSMaxRange(range) <= NSMaxRange(zoom)
     }
 
-    /// Runs a change of the whole text with the zoom set aside, then zooms
+    /// Runs `write`, which makes `change`, with the zoom set aside, then zooms
     /// back into the same block, unless its first line was taken out.
-    func keepingZoom(_ change: () -> Void) {
-        guard let zoom = styler.zoom, let view = textView, let storage = view.textStorage else { return change() }
-        let was = view.string
+    func keepingZoom(writing change: TextChange, _ write: () -> Void) {
+        guard let zoom = styler.zoom, let view = textView, let storage = view.textStorage else { return write() }
         styler.setZoom(nil, in: storage)
-        change()
+        write()
         let now = view.string
-        if let line = TextChange.lineThere(zoom.location, from: was, to: now), let range = BlockZoomPath.zoomRange(in: now as NSString, at: line) {
+        // The view can refuse it: then the block is where it was.
+        if let line = now == change.text ? change.lineThere(zoom.location) : zoom.location, let range = BlockZoomPath.zoomRange(in: now as NSString, at: line) {
             styler.setZoom(range, in: storage)
             view.zoomBar = breadcrumb(above: range, in: now as NSString)
         } else {

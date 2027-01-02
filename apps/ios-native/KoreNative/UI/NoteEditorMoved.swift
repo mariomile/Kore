@@ -58,10 +58,11 @@ extension NoteEditor.Coordinator {
         // A title changed there and not settled yet is this page's to settle.
         if TitleRename.title(of: typed) != left.titleAtOpen { titleAtOpen = left.titleAtOpen }
         left.onTitleSettled = nil
-        view.selectedRange = TextChange.selection(from.selectedRange, from: typed, to: shown)
+        let change = TextChange(from: typed, to: shown)
+        view.selectedRange = change.selection(from.selectedRange)
         let typing = from.isFirstResponder
         var place = from.place()
-        let offset = TextChange.caret(place?.offset ?? 0, from: typed, to: shown)
+        let offset = change.caret(place?.offset ?? 0)
         place?.offset = offset
         DispatchQueue.main.async { [weak view] in
             guard let view else { return }

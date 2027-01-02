@@ -957,3 +957,4 @@ a715fb948	apps/ios-native/KoreNativeTests/ActivityModelTests.swift#testLinesSayW
 8385e193d	apps/macos-native/KoreMacUITests/KeptNotesFlowUITests.swift#testVersionsStartFromTheNoteAsItIsNow	fix(macos-native): the button that restores a version keeps its name in a narrow page
 91e9d4d5b	apps/macos-native/KoreMacTests/LongNotePlaceTests.swift#testThePageComesBackToItsLineAtOnce	fix(macos): a page comes back to the line it was left at, also after its note got shorter
 7da0d4bc4	apps/macos-native/KoreMacTests/EditorFuzzTests.swift#testNoLineIsWrittenOverAnother	fix(macos-native): no line of a note is written over another after an edit
+5647ae74f	apps/macos-native/KoreMacTests/AgentAccessTests.swift#testTheServerEndsWithKore	fix(macos-native): remote access ends with Kore, also by a crash or a force quit

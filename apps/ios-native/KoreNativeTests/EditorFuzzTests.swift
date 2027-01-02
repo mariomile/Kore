@@ -64,6 +64,11 @@ final class EditorFuzzTests: XCTestCase {
                 let original = rng.pick(Self.fixtures)
                 let h = EditorHarness(raw: original, selection: NSRange(location: (original as NSString).length, length: 0))
                 defer { h.tearDown() }
+                // On the phone's own screen, so its frames lay the page out as they do for a person.
+                h.window.windowScene = try? EditorHarness.scene()
+                h.window.makeKeyAndVisible()
+                _ = h.view.becomeFirstResponder()
+                RunLoop.main.run(until: Date().addingTimeInterval(0.05))
                 h.isOnScreen = seed.isMultiple(of: 2)
                 h.caret(rng.int((original as NSString).length + 1))
                 var log: [String] = []
@@ -81,6 +86,16 @@ final class EditorFuzzTests: XCTestCase {
                     }
                     if now.isOver {
                         over += 1
+                        let bad = picture(h.view), stale = drawn(h.view)
+                        h.view.setNeedsLayout()
+                        h.view.layoutIfNeeded()
+                        let passed = lines(h.view)
+                        h.view.textLayoutManager?.textViewportLayoutController.layoutViewport()
+                        let again = lines(h.view)
+                        print("Executed probe iphone CURE a layout pass leaves it \(passed.isOver ? "RED" : "green"), one more viewport \(again.isOver ? "RED" : "green"); drawn WAS \(stale) IS \(drawn(h.view))")
+                        for (name, shot) in [("over", bad), ("cured", picture(h.view))] {
+                            print("Executed probe PICTURE \(over)-\(name) \(shot.jpegData(compressionQuality: 0.3)?.base64EncodedString() ?? "")")
+                        }
                         print("Executed probe iphone OVER seed \(seed) after \(log.last ?? "") on \(before.debugDescription): \(now.text)")
                         return
                     }
@@ -109,6 +124,7 @@ final class EditorFuzzTests: XCTestCase {
                 }
             }
         }
+        print("Executed probe iphone scenes \(UIApplication.shared.connectedScenes.count)")
         print("Executed probe iphone total: \(seeds.count) sequences, \(steps) steps, over at once \(overAtOnce), over after half a second \(over), waiting \(waiting), compared \(compared), moved \(moved), redrawn \(redrawn)")
     }
 
@@ -145,12 +161,11 @@ final class EditorFuzzTests: XCTestCase {
         return found.sorted()
     }
 
+    /// The page as it is on screen now: nothing is laid out for the picture.
     private func picture(_ view: UIView) -> UIImage {
-        func show(_ layer: CALayer) { layer.displayIfNeeded(); layer.sublayers?.forEach(show) }
-        show(view.layer)
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
-        return UIGraphicsImageRenderer(bounds: view.bounds, format: format).image { view.layer.render(in: $0.cgContext) }
+        return UIGraphicsImageRenderer(bounds: view.bounds, format: format).image { _ in view.drawHierarchy(in: view.bounds, afterScreenUpdates: false) }
     }
 
     func testRandomEditSequencesSecondHalf() throws {

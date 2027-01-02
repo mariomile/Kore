@@ -26,17 +26,7 @@ final class TextChange {
     /// telling them apart would keep the page waiting.
     private static let mostLines = 1_000
     /// Which of those lines took the place of which, by their rows.
-    private lazy var hunks: [(old: Range<Int>, new: Range<Int>)] = {
-        func lines(_ range: Range<Int>, of units: [unichar]) -> [String] {
-            NoteMerge.lines(String(decoding: units[range], as: UTF16.self)).dropLast()
-        }
-        var grown = 0
-        return LineDiff.hunks(lines(changed.old, of: old), lines(changed.new, of: new), atMost: Self.mostLines).map { hunk in
-            let first = hunk.start + grown
-            grown += hunk.lines.count - (hunk.end - hunk.start)
-            return (old: hunk.start..<hunk.end, new: first..<first + hunk.lines.count)
-        }
-    }()
+    private lazy var hunks = LineDiff.rows(TextChange.lines(at: starts.old, of: old), TextChange.lines(at: starts.new, of: new), atMost: TextChange.mostLines)
 
     init(from before: String, to after: String) {
         let old = TextChange.units(before), new = TextChange.units(after), most = min(old.count, new.count)
@@ -154,8 +144,24 @@ final class TextChange {
         return start
     }
 
+    /// A plain loop: it reads a long note whole while the page waits.
     private static func lineStarts(in range: Range<Int>, of units: [unichar]) -> [Int] {
-        [range.lowerBound] + range.filter { units[$0] == 10 }.map { $0 + 1 }
+        var starts = [range.lowerBound], at = range.lowerBound
+        while at < range.upperBound {
+            at += 1
+            if units[at - 1] == 10 { starts.append(at) }
+        }
+        return starts
+    }
+
+    /// The lines between `starts`, as the bytes they are: made into strings
+    /// first, a long note took half the time of a write.
+    private static func lines(at starts: [Int], of units: [unichar]) -> [Data] {
+        units.withUnsafeBytes { bytes in
+            zip(starts, starts.dropFirst()).map { start, end in
+                Data(bytes[start * MemoryLayout<unichar>.stride..<end * MemoryLayout<unichar>.stride])
+            }
+        }
     }
 
     /// The lines at `from`, made those at `to`, in the texts as they are: the

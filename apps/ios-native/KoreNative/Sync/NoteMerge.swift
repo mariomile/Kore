@@ -261,14 +261,20 @@ struct LineHunk {
 /// Myers' O(ND) shortest edit script after trimming the common prefix and
 /// suffix, as `lineHunks` in line-diff.ts. Lines are compared as bytes.
 enum LineDiff {
-    /// Past `most` differing lines the whole middle becomes one hunk.
-    static func hunks(_ before: [String], _ after: [String], atMost most: Int = 4000) -> [LineHunk] {
+    static func hunks(_ before: [String], _ after: [String]) -> [LineHunk] {
+        rows(before.map { Data($0.utf8) }, after.map { Data($0.utf8) }, atMost: 4000).map { old, new in
+            LineHunk(start: old.lowerBound, end: old.upperBound, lines: Array(after[new]))
+        }
+    }
+
+    /// Which lines took the place of which, by their rows. Past `most`
+    /// differing lines the whole middle is one pair.
+    static func rows(_ before: [Data], _ after: [Data], atMost most: Int) -> [(old: Range<Int>, new: Range<Int>)] {
         // Intern lines by their bytes so the search compares integers.
         var ids: [Data: Int] = [:]
-        func id(_ line: String) -> Int {
-            let key = Data(line.utf8)
-            if let known = ids[key] { return known }
-            ids[key] = ids.count
+        func id(_ line: Data) -> Int {
+            if let known = ids[line] { return known }
+            ids[line] = ids.count
             return ids.count - 1
         }
         let old = before.map(id), new = after.map(id)
@@ -281,16 +287,14 @@ enum LineDiff {
         let b = Array(new[prefix..<(new.count - suffix)])
         if a.isEmpty, b.isEmpty { return [] }
         let matches = myersMatches(a, b, atMost: most) ?? []
-        var hunks: [LineHunk] = []
+        var rows: [(old: Range<Int>, new: Range<Int>)] = []
         var i = 0, j = 0
         for (mi, mj) in matches + [(a.count, b.count)] {
-            if mi > i || mj > j {
-                hunks.append(LineHunk(start: prefix + i, end: prefix + mi, lines: Array(after[(prefix + j)..<(prefix + mj)])))
-            }
+            if mi > i || mj > j { rows.append((old: prefix + i..<prefix + mi, new: prefix + j..<prefix + mj)) }
             i = mi + 1
             j = mj + 1
         }
-        return hunks
+        return rows
     }
 
     private static func myersMatches(_ a: [Int], _ b: [Int], atMost most: Int) -> [(Int, Int)]? {

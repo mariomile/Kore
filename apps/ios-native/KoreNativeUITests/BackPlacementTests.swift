@@ -19,23 +19,21 @@ final class BackPlacementTests: XCTestCase {
 
     private func p(_ seconds: Double = 1) { Thread.sleep(forTimeInterval: seconds) }
 
-    /// The first visible button among `names`, by label.
-    private func visible(_ names: [String]) -> CGRect? {
-        for name in names {
-            for button in app.buttons.matching(NSPredicate(format: "label == %@", name)).allElementsBoundByIndex
-            where button.frame.minY < 130 && button.frame.width > 0 && button.isHittable {
-                return button.frame
-            }
-        }
-        return nil
+    /// The round buttons in the bar on screen, from left to right.
+    private func barButtons() -> [XCUIElement] {
+        app.buttons.allElementsBoundByIndex
+            .filter { $0.frame.minY < 130 && $0.frame.width > 0 && $0.isHittable }
+            .sorted { $0.frame.minX < $1.frame.minX }
     }
 
-    /// Back, and the trailing round button when the screen has one.
-    private func bar(_ screen: String, trailing names: [String] = []) -> (back: CGRect, trailing: CGRect?) {
-        let back = visible(["Back"]) ?? .zero
-        let trailing = visible(names)
-        print("[back-placement] \(screen) back=\(back) trailing=\(trailing.map { "\($0)" } ?? "none")")
-        return (back, trailing)
+    /// Back, and the bar's last button. A folder and a type have
+    /// several, a note one: the last is the one that keeps its place.
+    private func bar(_ screen: String) -> (back: CGRect, trailing: CGRect?) {
+        let buttons = barButtons()
+        let back = buttons.first { $0.label == "Back" }?.frame ?? .zero
+        let trailing = buttons.last { $0.label != "Back" }
+        print("[back-placement] \(screen) back=\(back) trailing=\(trailing.map { "\($0.label) \($0.frame)" } ?? "none")")
+        return (back, trailing?.frame)
     }
 
     /// Same line, same gutter. A system bar item reports its icon, not the
@@ -65,15 +63,15 @@ final class BackPlacementTests: XCTestCase {
         pop()
 
         pushHome("Projects")
-        let folder = bar("folder", trailing: ["More"])
+        let folder = bar("folder")
         pop()
 
         pushHome("Project")
-        let type = bar("type", trailing: ["Project settings"])
+        let type = bar("type")
         // A note from the type page: its title, whose row also has "Atlas, Status".
         app.buttons["Atlas"].firstMatch.tap()
         p(1.5)
-        let note = bar("note", trailing: ["Note actions"])
+        let note = bar("note")
         pop(); pop()
 
         app.openSettings()

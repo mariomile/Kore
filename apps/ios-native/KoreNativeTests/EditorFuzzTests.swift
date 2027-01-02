@@ -54,11 +54,11 @@ final class EditorFuzzTests: XCTestCase {
     }
 
     /// Throwaway: does the iPhone's page leave lines written over each other
-    /// after a key, and for how long?
+    /// after a key, and does a line that waits for its layout look wrong?
     func testRandomEditSequences() {
-        let seeds = Array(repeating: UInt64(1_520_465), count: 30) + (0..<400).map { UInt64($0) &* 7919 &+ 17 }
-        var atOnce = 0, stayed = 0, steps = 0, pictures = 0
-        for seed in seeds {
+        let seeds = Array(repeating: UInt64(1_520_465), count: 40) + (0..<400).map { UInt64($0) &* 7919 &+ 17 }
+        var steps = 0, overAtOnce = 0, over = 0, waiting = 0, moved = 0, redrawn = 0, compared = 0, pictures = 0
+        for (turn, seed) in seeds.enumerated() {
             autoreleasepool {
                 var rng = Rng(state: seed)
                 let original = rng.pick(Self.fixtures)
@@ -71,38 +71,86 @@ final class EditorFuzzTests: XCTestCase {
                     let before = h.marked
                     apply(rng.pick(Op.allCases), to: h, rng: &rng, log: &log)
                     steps += 1
-                    guard crooked(h.view) != nil else { continue }
-                    atOnce += 1
+                    var now = lines(h.view)
+                    guard now.isOver || now.waits else { continue }
+                    if now.isOver { overAtOnce += 1 }
                     let end = Date().addingTimeInterval(0.5)
-                    while crooked(h.view) != nil, Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
-                    guard let fault = crooked(h.view) else { continue }
-                    stayed += 1
-                    print("Executed probe iphone seed \(seed) RED after \(log.last ?? "") on \(before.debugDescription): \(fault)")
-                    if pictures < 3 {
-                        pictures += 1
-                        let picture = UIGraphicsImageRenderer(bounds: h.window.bounds).image { _ in h.window.drawHierarchy(in: h.window.bounds, afterScreenUpdates: false) }
-                        print("Executed probe PICTURE \(pictures) \(picture.jpegData(compressionQuality: 0.3)?.base64EncodedString() ?? "")")
+                    while now.isOver || now.waits, Date() < end {
+                        RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+                        now = lines(h.view)
                     }
-                    return
+                    if now.isOver {
+                        over += 1
+                        print("Executed probe iphone OVER seed \(seed) after \(log.last ?? "") on \(before.debugDescription): \(now.text)")
+                        return
+                    }
+                    guard now.waits else { continue }
+                    waiting += 1
+                    // Half the turns are left as they are: what comes next may depend on it.
+                    guard !turn.isMultiple(of: 2) else { continue }
+                    compared += 1
+                    h.view.tintColor = .clear
+                    let old = drawn(h.view), oldPicture = picture(h.view)
+                    h.view.textLayoutManager?.textViewportLayoutController.layoutViewport()
+                    RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+                    let new = drawn(h.view), newPicture = picture(h.view)
+                    if old != new {
+                        moved += 1
+                        print("Executed probe iphone MOVED seed \(seed) after \(log.last ?? "") on \(before.debugDescription): \(now.text) WAS \(old) IS \(new)")
+                    }
+                    let isRedrawn = oldPicture.pngData() != newPicture.pngData()
+                    if isRedrawn { redrawn += 1 }
+                    if pictures < 6, isRedrawn || compared == 1 {
+                        pictures += 1
+                        for (name, shot) in [("was", oldPicture), ("is", newPicture)] {
+                            print("Executed probe PICTURE \(pictures)-\(name) \(shot.jpegData(compressionQuality: 0.3)?.base64EncodedString() ?? "")")
+                        }
+                    }
                 }
             }
         }
-        print("Executed probe iphone total: \(seeds.count) sequences, \(steps) steps, crooked at once \(atOnce), stayed \(stayed)")
+        print("Executed probe iphone total: \(seeds.count) sequences, \(steps) steps, over at once \(overAtOnce), over after half a second \(over), waiting \(waiting), compared \(compared), moved \(moved), redrawn \(redrawn)")
     }
 
-    private func crooked(_ view: UITextView) -> String? {
-        guard let layout = view.textLayoutManager else { return "no TextKit 2" }
-        guard let shown = layout.textViewportLayoutController.viewportRange else { return nil }
-        var lines: [String] = [], end: CGFloat?, isCrooked = false
+    /// The lines on screen: whether one stands off the end of the one before
+    /// it, and whether one still waits for its layout (its place reads zero).
+    private func lines(_ view: UITextView) -> (isOver: Bool, waits: Bool, text: String) {
+        guard let layout = view.textLayoutManager, let shown = layout.textViewportLayoutController.viewportRange else { return (false, false, "") }
+        var text: [String] = [], end: CGFloat?, isOver = false, waits = false
         layout.enumerateTextLayoutFragments(from: shown.location, options: []) { line in
             guard line.rangeInElement.location.compare(shown.endLocation) == .orderedAscending else { return false }
             let frame = line.layoutFragmentFrame
-            lines.append(String(format: "%.2f+%.2f", frame.minY, frame.height))
-            if let end, abs(frame.minY - end) > 0.5 { isCrooked = true }
+            text.append(String(format: "%.2f+%.2f", frame.minY, frame.height))
+            guard frame.height > 0 else { waits = true; end = nil; return true }
+            if let end, abs(frame.minY - end) > 0.5 { isOver = true }
             end = frame.maxY
             return true
         }
-        return isCrooked ? lines.joined(separator: " ") : nil
+        return (isOver, waits, text.joined(separator: " "))
+    }
+
+    /// Where the views that draw the lines stand.
+    private func drawn(_ view: UIView) -> [String] {
+        var found: [String] = []
+        func walk(_ view: UIView, in page: UIView) {
+            for child in view.subviews where !child.isHidden {
+                if String(describing: type(of: child)).contains("Fragment") {
+                    let box = child.convert(child.bounds, to: page)
+                    found.append(String(format: "%.1f+%.1f", box.minY, box.height))
+                }
+                walk(child, in: page)
+            }
+        }
+        walk(view, in: view)
+        return found.sorted()
+    }
+
+    private func picture(_ view: UIView) -> UIImage {
+        func show(_ layer: CALayer) { layer.displayIfNeeded(); layer.sublayers?.forEach(show) }
+        show(view.layer)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(bounds: view.bounds, format: format).image { view.layer.render(in: $0.cgContext) }
     }
 
     func testRandomEditSequencesSecondHalf() throws {

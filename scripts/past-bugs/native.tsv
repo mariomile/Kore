@@ -956,5 +956,7 @@ cb8c687b2	apps/ios-native/KoreNativeTests/RecentCardTests.swift#testALongNotesFa
 a715fb948	apps/ios-native/KoreNativeTests/ActivityModelTests.swift#testLinesSayWhatWasAddedTakenOutAndChangedSince	fix(native): VoiceOver reads the words of a line in Activity
 8385e193d	apps/macos-native/KoreMacUITests/KeptNotesFlowUITests.swift#testVersionsStartFromTheNoteAsItIsNow	fix(macos-native): the button that restores a version keeps its name in a narrow page
 91e9d4d5b	apps/macos-native/KoreMacTests/LongNotePlaceTests.swift#testThePageComesBackToItsLineAtOnce	fix(macos): a page comes back to the line it was left at, also after its note got shorter
+efc242225	apps/macos-native/KoreMacTests/WrittenElsewhereTests.swift#testLinesBetweenTwoChangesAreLeftAlone	fix(native): a write from elsewhere keeps up on a long note
+75dd702a8	apps/macos-native/KoreMacTests/LongNotePlaceTests.swift#testLinesUnderTheWindowAreTakenOutElsewhere	fix(native-mac): a very long note made shorter elsewhere leaves no gap between its lines
 7da0d4bc4	apps/macos-native/KoreMacTests/EditorFuzzTests.swift#testNoLineIsWrittenOverAnother	fix(macos-native): no line of a note is written over another after an edit
 5647ae74f	apps/macos-native/KoreMacTests/AgentAccessTests.swift#testTheServerEndsWithKore	fix(macos-native): remote access ends with Kore, also by a crash or a force quit

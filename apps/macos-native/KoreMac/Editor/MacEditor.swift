@@ -589,16 +589,11 @@ final class EditorSession: NSObject, NSTextViewDelegate {
 
     private func set(_ text: String) {
         guard let view = textView, let storage = view.textStorage else { return }
-        let selection = TextChange.selection(view.selectedRange(), from: storage.string, to: text)
+        let change = TextChange(from: storage.string, to: text), selection = change.selection(view.selectedRange())
         // What agents wrote keeps its place until the text is read again.
-        let change = TextChange(from: storage.string, to: text)
         MainActor.assumeIsolated { agentMarks.edited(change.range, change.string) }
-        view.keepingPlace(writing: text) {
-            keepingZoom {
-                // Only the lines that changed: TextKit lets go of the height of
-                // every line it is given again, and the styler styles each one.
-                storage.replaceCharacters(in: change.range, with: change.string)
-            }
+        view.keepingPlace(writing: change) {
+            keepingZoom(writing: change) { storage.write(change) }
             view.setSelectedRange(selection)
         }
         history.clear()
@@ -997,13 +992,13 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         let edit = TextChange(from: old, to: new)
         // Before the first change the caret stays (a contact's details land at
         // the end); after it, it moves with the text (icon, cover, property).
-        let selection = TextChange.selection(view.selectedRange(), from: old, to: new)
-        view.keepingPlace(writing: new) {
+        let selection = edit.selection(view.selectedRange())
+        view.keepingPlace(writing: edit) {
             view.breakUndoCoalescing()
             view.undoManager?.beginUndoGrouping()
             defer { view.undoManager?.endUndoGrouping() }
             view.undoManager?.disableUndoRegistration()
-            keepingZoom { replace(edit.range, with: edit.string) }
+            keepingZoom(writing: edit) { replace(edit) }
             view.undoManager?.enableUndoRegistration()
             if storage.string != old { view.undoManager?.registerUndo(withTarget: self) { session in session.rewrite { _ in old } } }
             // Once zoomed again: the whole note shows the caret's page as a card.

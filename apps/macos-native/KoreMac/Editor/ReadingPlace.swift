@@ -73,13 +73,13 @@ extension MacNoteTextView {
         DispatchQueue.main.async { [weak self] in self?.placeBeforeEdit = nil }
     }
 
-    /// Runs `write`, which makes the note `text` in one go: another writer's
-    /// words, or the note's own with a property changed. The line being read
-    /// stays, found again in the new text. A page left at its old scroll could
-    /// stand under the text's end, blank.
-    func keepingPlace(writing text: String, _ write: () -> Void) {
+    /// Runs `write`, which makes `change` in one go: another writer's words, or
+    /// the note's own with a property changed. The line being read stays, found
+    /// again in the new text. A page left at its old scroll could stand under
+    /// the text's end, blank.
+    func keepingPlace(writing change: TextChange, _ write: () -> Void) {
         let isOnScreen = window != nil && !isHiddenOrHasHiddenAncestor
-        let was = isOnScreen ? shownPlace : placeLeft, line = was.map { TextChange.line($0.line, from: string, to: text) }
+        let text = change.text, was = isOnScreen ? shownPlace : placeLeft, line = was.map { change.line($0.line) }
         let isShorter = MacMarkdownStyler.shownLength(text as NSString) < MacMarkdownStyler.shownLength(string as NSString)
         write()
         guard var place = was, let line, string == text, let layout = textLayoutManager else { return }
@@ -87,7 +87,9 @@ extension MacNoteTextView {
         styler?.styleTail(through: line + MacMarkdownStyler.firstChars)
         // Lines under the ones taken out stand where they were until TextKit
         // lays them out again, and a page can stop under them all: a guess
-        // from there was seen never to come back. No key waits for this.
+        // from there was seen never to come back. No key waits for this, and
+        // nothing less will do: laid out only near the line being read, the
+        // page moved, or stood with a gap of screens between two lines.
         place.isWhole = place.isWhole || isShorter
         if place.isWhole { layout.invalidateLayout(for: layout.documentRange) }
         place.line = line
@@ -108,7 +110,7 @@ extension MacNoteTextView {
 
     private func goBack(to place: ReadingPlace) {
         guard textStorage?.length == place.length else { return }
-        if place.isWhole { goBack(to: place, at: place.line) } else { hold(place, layingOutFrom: max(0, place.line - Self.settledLength)) }
+        if place.isWhole { goBack(to: place, at: place.line, layingOutWhole: true) } else { hold(place, layingOutFrom: max(0, place.line - Self.settledLength)) }
         // With no lines left from there on, the page stops at its own end.
         guard let scroll = enclosingScrollView, let layout = textLayoutManager else { return }
         sizeToFit()
@@ -130,12 +132,12 @@ extension MacNoteTextView {
     /// are laid out at once too, as far as a key has time for, and the line
     /// being read stays: AppKit would look for the caret on guessed heights.
     func settleLines() {
-        guard let styler, let textStorage, let moved = styler.movedLines else { return }
+        guard let styler, let textStorage, let first = styler.movedLines.map(\.location).min() else { return }
         styler.settle(in: textStorage)
-        guard let place = placeBeforeEdit, place.length == textStorage.length, moved.location < place.line,
+        guard let place = placeBeforeEdit, place.length == textStorage.length, first < place.line,
               let clip = enclosingScrollView?.contentView else { return }
         let hasScrolled = abs(clip.bounds.minY - place.scroll) > 0.5
-        hold(place, layingOutFrom: max(moved.location, place.line - Self.settledLength))
+        hold(place, layingOutFrom: max(first, place.line - Self.settledLength))
         // An undo had already gone to its caret.
         if hasScrolled { scrollRangeToVisible(selectedRange()) }
     }
@@ -288,12 +290,15 @@ extension MacNoteTextView {
     }
 
     /// Goes to the line that starts at `offset`, where `place` had it on the
-    /// page, and holds it there.
-    func goBack(to place: ReadingPlace, at offset: Int) {
+    /// page, and holds it there. `layingOutWhole`: once, also a note too long
+    /// to be held whole.
+    func goBack(to place: ReadingPlace, at offset: Int, layingOutWhole: Bool = false) {
         guard let length = textStorage?.length else { return }
+        let isHeldWhole = length <= Self.heldLength
         heldPlace = ReadingPlace(line: min(offset, length), offset: place.offset, length: length, scroll: place.scroll,
-                                 isWhole: length <= Self.heldLength)
+                                 isWhole: isHeldWhole || layingOutWhole)
         keepPlace()
+        heldPlace?.isWhole = isHeldWhole
     }
 
     /// How far the held line stands from its place.

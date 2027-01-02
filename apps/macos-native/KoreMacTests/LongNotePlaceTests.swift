@@ -745,6 +745,27 @@ import XCTest
         }
     }
 
+    /// Lines under the window are taken out: on the way down to the end every
+    /// line stands under the one before, in a note held whole and a longer one.
+    func testLinesUnderTheWindowAreTakenOutElsewhere() throws {
+        var long = briefing
+        for _ in 0..<3 { long = briefing.dropLast(8) + long }
+        for (name, lines) in [("held whole", briefing), ("very long", long)] {
+            let page = try page(lines, size: Self.narrow), old = page.text.string as NSString, title = old.range(of: "## 1.")
+            try goToTheEnd(page, by: "keys")
+            page.text.scrollRangeToVisible(title)
+            wait(0.4)
+            scroll(page, to: try XCTUnwrap(page.text.firstRectForLine(title)).minY - 8)
+            wait(0.4)
+            let start = try place(title, on: page), new = changed(old as String, .partLess)
+            try writeElsewhere(new, on: page)
+            wait(0.4)
+            XCTAssertEqual(page.text.string, new)
+            XCTAssertEqual(try place(title, on: page), start, accuracy: 2, "\(name): the line stays")
+            try expectWholeDown(page, name)
+        }
+    }
+
     /// Each height the page takes during `body`.
     private func heights(of page: Page, during body: () throws -> Void) rethrows -> [CGFloat] {
         var heights: [CGFloat] = []
@@ -851,6 +872,21 @@ import XCTest
         }
         print("[e2e] a property in \(properties) ms")
         XCTAssertTrue(page.text.string.contains("status: active\n"))
+        // Words taken out, and what an agent does: a property and a line at the end.
+        func elsewhere(_ change: (Int, NSString) -> String) throws -> [Double] {
+            try (1...5).map { round in
+                let new = change(round, page.text.string as NSString)
+                defer { wait(0.3) }
+                return try time { try writeElsewhere(new, on: page); page.window.displayIfNeeded() }
+            }
+        }
+        let shorter = try elsewhere { round, text in text.replacingCharacters(in: text.range(of: "Words of part \(round), tide after tide"), with: "Words") }
+        let apart = try elsewhere { round, text in
+            text.replacingCharacters(in: text.range(of: "status: "), with: "status: \(round)") + "Line \(round)\n"
+        }
+        print("[e2e] shorter in \(shorter) ms, a property and the end in \(apart) ms")
+        XCTAssertTrue(page.text.string.hasSuffix("Line 4\nLine 5\n"))
+        XCTAssertLessThan(median(apart), 50)
         XCTAssertLessThan(median(properties), 50)
         XCTAssertLessThan(median(writes), 50)
         XCTAssertLessThan(median(keys), 16)

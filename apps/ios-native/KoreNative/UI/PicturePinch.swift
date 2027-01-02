@@ -108,7 +108,7 @@ final class PicturePinch: NSObject, UIGestureRecognizerDelegate {
         defer { (view as? NoteTextView)?.chromeChanged() }
         guard isAsHeld(held) else {
             note.styler.stretched = nil
-            return note.styler.restyleLines(view.textStorage, at: [TextChange.line(held.embed.location, from: held.note, to: view.textStorage.string)])
+            return note.styler.restyleLines(view.textStorage, at: [TextChange(from: held.note, to: view.textStorage.string).line(held.embed.location)])
         }
         let old = (view.textStorage.string as NSString).substring(with: held.embed)
         let new = ImageWidthEdit.written(old, width: held.width == held.own ? nil : Int(held.width))
